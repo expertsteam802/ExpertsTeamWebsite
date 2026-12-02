@@ -1072,6 +1072,9 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
       ? settings.site_branding_settings as Record<string, unknown> : {};
     const terminal = root.terminalSettings && typeof root.terminalSettings === "object" && !Array.isArray(root.terminalSettings)
       ? root.terminalSettings as Record<string, unknown> : {};
+    const configuredIdleTimeout = Number(terminal.idleTimeoutMinutes ?? 30);
+    const idleTimeoutMinutes = Number.isInteger(configuredIdleTimeout) && configuredIdleTimeout >= 0 && configuredIdleTimeout <= 1440
+      ? configuredIdleTimeout : 30;
 
     const configuredClis = Array.isArray(terminal.enabledClis)
       ? terminal.enabledClis.filter((value): value is string => typeof value === "string" && ["kilo", "opencode", "aider"].includes(value))
@@ -1132,6 +1135,7 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
           binaryAssets,
           projectEnvironment,
           accountId,
+          idleTimeoutMinutes,
         );
       } catch (error) {
         failures.push(accountId + ": " + (error instanceof Error ? error.message : String(error)));
