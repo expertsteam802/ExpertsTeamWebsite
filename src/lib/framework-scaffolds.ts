@@ -68,7 +68,6 @@ export function createFrameworkStarterFiles(framework: AgentFramework, name: str
       "src/server.js":'import express from "express"; const app=express(); app.use(express.json()); app.get("/api/health",(_req,res)=>res.json({ok:true})); app.get("/",(_req,res)=>res.send("ExpertsTeam Node API is running")); const port=Number(process.env.PORT||3000); app.listen(port,"0.0.0.0",()=>console.log("API listening on "+port));',
     };
     case "html": return {
-      "package.json":pkg(name,{dev:"vite --host 0.0.0.0",build:"vite build",preview:"vite preview --host 0.0.0.0"},{},{"vite":"^6.1.0"}),
       "index.html":'<!doctype html><html><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>ExpertsTeam App</title></head><body><main><h1>Welcome</h1></main><script type="module" src="/src/main.js"></script></body></html>',
       "src/main.js":'console.log("ExpertsTeam app ready");',
       "src/style.css":css+"main{padding:40px}",
