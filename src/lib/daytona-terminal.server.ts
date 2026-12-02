@@ -369,9 +369,11 @@ export async function startDaytonaProjectPreview(
     const script = String(scripts[scriptName] ?? "");
     const isVite = /vite/i.test(script);
     const isNext = /next\s+(dev|start)/i.test(script);
-    const scriptPort = script.match(/--port(?:=|\s+)(\d{2,5})/i)?.[1];
+    const scriptPort = script.match(/(?:--port(?:=|\s+)|PORT=)(\d{2,5})/i)?.[1];
     const sourceText = entries.map(([, content]) => content).join("\n");
-    const envPort = sourceText.match(/process\.env\.PORT\s*(?:\|\||\?\?)\s*(\d{2,5})/i)?.[1];
+    const envPort = sourceText.match(/process\.env\.PORT\s*(?:\|\||\?\?)\s*(\d{2,5})/i)?.[1]
+      ?? sourceText.match(/(?:const|let|var)\s+PORT\s*=\s*(\d{2,5})/i)?.[1]
+      ?? sourceText.match(/\.listen\(\s*(\d{2,5})/i)?.[1];
     const port = Number(scriptPort ?? envPort ?? (isVite ? PREVIEW_PORT : 3000));
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("The app's preview port is invalid.");
     stage = "installing project dependencies";
