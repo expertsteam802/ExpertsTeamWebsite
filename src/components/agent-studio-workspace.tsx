@@ -154,6 +154,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   // Flush the last debounced editor state when the workspace is closed or
   // navigated away from, so the 900ms autosave window cannot drop final edits.
   useEffect(() => () => {
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = null;
     const latest = latestSaveRef.current;
     if (latest.shouldSave && latest.userId) {
       void saveProjectFiles(latest.projectId, latest.userId, latest.files).catch((error) => {
@@ -176,9 +178,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setSaveStatus("saved");
   }, [projectQuery.data, projectId, projectQuery.data?.project.updated_at]);
 
+  const saveTimerRef = useRef<number | null>(null);
   useEffect(() => {
     if (!user || !projectQuery.data || !filesReady || hydratedRef.current !== `${projectId}:${projectQuery.data.project.updated_at}` || persistedFilesRef.current === files) return;
     const timer = window.setTimeout(async () => {
+      saveTimerRef.current = null;
       setSaveStatus("saving");
       try {
         await saveProjectFiles(projectId, user.id, files);
@@ -190,7 +194,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         toast.error("Could not save your latest code changes.");
       }
     }, 900);
-    return () => window.clearTimeout(timer);
+    saveTimerRef.current = timer;
+    return () => {
+      window.clearTimeout(timer);
+      if (saveTimerRef.current === timer) saveTimerRef.current = null;
+    };
   }, [files, filesReady, projectId, projectQuery.data, user]);
 
   const paths = useMemo(() => Object.keys(files).sort((a, b) => a.localeCompare(b)), [files]);
@@ -846,7 +854,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         <button type="button" onClick={() => setMobilePane("workbench")} className={`flex-1 rounded-md px-3 py-2 text-[11px] font-medium ${mobilePane === "workbench" ? "bg-[#1E293B] text-[#93C5FD]" : "text-[#94A3B8]"}`}>Preview · Code · Terminal</button>
       </div>
       <div className="flex min-h-0 flex-1">
-        <WorkspaceControls projectId={projectId} userId={user.id} files={files} onRestore={async (next) => { await saveProjectFiles(projectId, user.id, next); persistedFilesRef.current = next; setFiles(next); setActivePath(Object.keys(next).sort()[0] ?? ""); if (runtimeActiveRef.current) await syncBrowserProject(projectId, withVisualInspector({ ...next, ...binaryAssets })); setSaveStatus("saved"); }} onSave={async () => { await saveProjectFiles(projectId, user.id, files); persistedFilesRef.current = files; setSaveStatus("saved"); }} onReload={async () => {
+        <WorkspaceControls projectId={projectId} userId={user.id} files={files} onRestore={async (next) => { await saveProjectFiles(projectId, user.id, next); persistedFilesRef.current = next; setFiles(next); setActivePath(Object.keys(next).sort()[0] ?? ""); if (runtimeActiveRef.current) await syncBrowserProject(projectId, withVisualInspector({ ...next, ...binaryAssets })); setSaveStatus("saved"); }} onSave={async () => { if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null; await saveProjectFiles(projectId, user.id, files); persistedFilesRef.current = files; setSaveStatus("saved"); }} onReload={async () => {
           const [next, assets] = await Promise.all([loadProjectFiles(projectId), loadProjectBinaryAssets(projectId, user.id)]);
           setFiles(next);
           persistedFilesRef.current = next;
