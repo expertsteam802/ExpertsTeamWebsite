@@ -233,6 +233,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
     ).slice(0, 400);
     const pulled: Record<string, string> = {};
     const pulledBinary: Array<{ path: string; buffer: Buffer; mimeType: string; sha256: string }> = [];
+    const observedRemotePaths = new Set<string>();
     let pulledTextBytes = 0;
     let pulledBinaryBytes = 0;
     const mimeByExtension: Record<string, string> = {
@@ -258,6 +259,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
         if (item.kind === "text") {
           if (item.content.includes("\uFFFD") || pulledTextBytes + item.size > 8_000_000) continue;
           pulled[item.path] = item.content;
+          observedRemotePaths.add(item.path);
           pulledTextBytes += item.size;
         } else {
           if (pulledBinaryBytes + item.bytes.byteLength > 30_000_000) continue;
@@ -266,6 +268,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
             path: item.path, buffer: item.bytes, sha256: item.sha256,
             mimeType: mimeByExtension[extension] ?? "application/octet-stream",
           });
+          observedRemotePaths.add(item.path);
           pulledBinaryBytes += item.bytes.byteLength;
         }
       }
@@ -297,7 +300,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
         if (upsertError) throw upsertError;
       }
       const binaryPaths = new Set(pulledBinary.map(asset => asset.path));
-      const obsolete = (previousAssets ?? []).filter(asset => !binaryPaths.has(asset.file_path));
+      const obsolete = (previousAssets ?? []).filter(asset => observedRemotePaths.has(asset.file_path) && !binaryPaths.has(asset.file_path));
       if (obsolete.length) {
         const { error: deleteError } = await supabaseAdmin.from("agent_project_assets")
           .delete().eq("project_id", data.projectId).eq("user_id", context.userId)
@@ -305,7 +308,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
         if (deleteError) throw deleteError;
       }
       const replacedPaths = (previousAssets ?? []).filter(asset =>
-        !binaryPaths.has(asset.file_path) || nextAssetRows.some(row => row.file_path === asset.file_path))
+        (observedRemotePaths.has(asset.file_path) && !binaryPaths.has(asset.file_path)) || nextAssetRows.some(row => row.file_path === asset.file_path))
         .map(asset => asset.storage_path);
       if (replacedPaths.length) {
         const { error: removeError } = await supabaseAdmin.storage.from("builder-project-assets").remove(replacedPaths);
