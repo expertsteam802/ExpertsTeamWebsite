@@ -24,20 +24,6 @@ export const Route = createFileRoute("/apps/$slug")({
   component: LiveApp,
 });
 
-function documentWithAssetBase(html: string, deploymentUrl: string) {
-  const baseUrl = new URL(".", deploymentUrl).href;
-  const safeBaseUrl = baseUrl.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
-  const baseTag = `<base href="${safeBaseUrl}">`;
-  const withoutExistingBase = html.replace(/<base\b[^>]*>/i, "");
-  if (/<head\b[^>]*>/i.test(withoutExistingBase)) {
-    return withoutExistingBase.replace(/<head\b[^>]*>/i, (head) => head + baseTag);
-  }
-  if (/<html\b[^>]*>/i.test(withoutExistingBase)) {
-    return withoutExistingBase.replace(/<html\b[^>]*>/i, (htmlTag) => htmlTag + `<head>${baseTag}</head>`);
-  }
-  return `<!doctype html><html><head>${baseTag}</head><body>${withoutExistingBase}</body></html>`;
-}
-
 function LiveApp() {
   const { slug } = Route.useParams();
   const lastView = useRef("");
@@ -53,30 +39,19 @@ function LiveApp() {
         .eq("published", true)
         .maybeSingle();
       if (error) throw error;
-      if (!data?.deployment_url) return data ? { ...data, document: null as string | null, directUrl: null as string | null } : null;
-      // Static releases are served from the public Storage bucket. Server
-      // deployments (currently Daytona Node.js apps) are embedded directly.
-      if (!data.deployment_url.includes("/storage/v1/object/public/published-apps/")) {
-        return { ...data, document: null as string | null, directUrl: data.deployment_url };
-      }
-      const response = await fetch(data.deployment_url, { cache: "no-store" });
-      if (!response.ok) {
-        throw new Error(`The published app could not be loaded (HTTP ${response.status}).`);
-      }
-      const html = await response.text();
-      const normalizedHtml = html.replace(/^\uFEFF/, "").trimStart().toLowerCase();
-      if (!normalizedHtml.startsWith("<!doctype html") && !normalizedHtml.startsWith("<html")) {
-        throw new Error("The published entry file is not a valid HTML document.");
-      }
-      return { ...data, document: documentWithAssetBase(html, data.deployment_url), directUrl: null as string | null };
+      if (!data?.deployment_url) return data ? { ...data, directUrl: null as string | null } : null;
+      // Load the release from its real origin rather than srcDoc. This keeps
+      // storage-relative assets, framework base paths, and client-side routing
+      // anchored to the actual published release URL.
+      return { ...data, directUrl: data.deployment_url };
     },
   });
 
   useEffect(() => {
-    if ((!data?.document && !data?.directUrl) || lastView.current === slug) return;
+    if (!data?.directUrl || lastView.current === slug) return;
     lastView.current = slug;
     void supabase.rpc("record_public_project_event", { p_slug: slug, p_event_type: "view", p_route_path: "/" });
-  }, [data?.document, slug]);
+  }, [data?.directUrl, slug]);
 
   useEffect(() => {
     if (!error || lastError.current === slug) return;
@@ -98,13 +73,12 @@ function LiveApp() {
           </p>
           <Link to="/" className="text-sm font-semibold text-blue-700 underline">Back to ExpertsTeam</Link>
         </div>
-      ) : data?.directUrl || data?.document ? (
+      ) : data?.directUrl ? (
         <>
           <iframe
             title={data.name}
-            {...(data.directUrl
-              ? { src: data.directUrl, sandbox: "allow-scripts allow-forms allow-modals allow-popups allow-downloads allow-same-origin" }
-              : { srcDoc: data.document ?? "", sandbox: "allow-scripts allow-forms allow-modals allow-popups allow-downloads" })}
+            src={data.directUrl}
+            sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads allow-same-origin"
             allow="clipboard-read; clipboard-write; fullscreen"
             referrerPolicy="strict-origin-when-cross-origin"
             className="fixed inset-0 h-screen w-screen border-0 bg-white"
