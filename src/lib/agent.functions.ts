@@ -1128,7 +1128,7 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     for (const accountId of configuredAccounts as ("daytona1" | "daytona2")[]) {
       try {
         return await startDaytonaProjectTerminal(
-          daytonaTerminalSandboxName(context.userId, accountId),
+          daytonaTerminalSandboxName(context.userId, data.projectId, accountId),
           files,
           data.username ?? "ExpertsTeam",
           cli as "kilo" | "opencode" | "aider",
@@ -1150,8 +1150,53 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     const { assertDaytonaTerminalSandboxName, readDaytonaProjectFiles } = await import("./daytona-terminal.server");
-    const snapshot = await readDaytonaProjectFiles(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName));
-    await assertBuilderResourcePolicy(context.supabase, context.userId, snapshot.files);
+    const snapshot = await readDaytonaProjectFiles(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId));
+    await assertBuilderResourcePolicy(context.supabase, context.userId, snapshot.files, undefined, snapshot.binaryAssets.map((asset) => asset.buffer.byteLength));
+
+    // Save binary assets written by the CLI into the private project bucket.
+    const { data: previousAssets, error: previousAssetsError } = await context.supabase
+      .from("agent_project_assets").select("file_path,storage_path")
+      .eq("project_id", data.projectId).eq("user_id", context.userId);
+    if (previousAssetsError) throw new Error("Could not load existing project assets: " + previousAssetsError.message);
+
+    const nextAssetRows = [];
+    const uploadedStoragePaths: string[] = [];
+    try {
+      for (const asset of snapshot.binaryAssets) {
+        const storagePath = context.userId + "/" + data.projectId + "/" + crypto.randomUUID() + "/" + asset.filePath;
+        const { error: uploadError } = await context.supabase.storage.from("builder-project-assets")
+          .upload(storagePath, asset.buffer, { contentType: asset.mimeType, upsert: false });
+        if (uploadError) throw new Error("Could not save binary asset " + asset.filePath + ": " + uploadError.message);
+        uploadedStoragePaths.push(storagePath);
+        nextAssetRows.push({
+          project_id: data.projectId, user_id: context.userId, file_path: asset.filePath,
+          storage_path: storagePath, mime_type: asset.mimeType, size_bytes: asset.buffer.byteLength, sha256: asset.sha256,
+        });
+      }
+      if (nextAssetRows.length) {
+        const { error: upsertError } = await context.supabase.from("agent_project_assets")
+          .upsert(nextAssetRows, { onConflict: "project_id,file_path" });
+        if (upsertError) throw upsertError;
+      }
+      const retained = new Set(snapshot.binaryAssets.map((asset) => asset.filePath));
+      const stale = (previousAssets ?? []).filter((asset) => !retained.has(asset.file_path));
+      if (stale.length) {
+        const { error: deleteError } = await context.supabase.from("agent_project_assets")
+          .delete().eq("project_id", data.projectId).eq("user_id", context.userId)
+          .in("file_path", stale.map((asset) => asset.file_path));
+        if (deleteError) throw deleteError;
+      }
+      const oldPaths = (previousAssets ?? []).filter((asset) =>
+        !retained.has(asset.file_path) || nextAssetRows.some((row) => row.file_path === asset.file_path))
+        .map((asset) => asset.storage_path);
+      if (oldPaths.length) {
+        const { error: removeError } = await context.supabase.storage.from("builder-project-assets").remove(oldPaths);
+        if (removeError) console.warn("[Agent Studio] Old binary asset cleanup failed:", removeError.message);
+      }
+    } catch (error) {
+      if (uploadedStoragePaths.length) await context.supabase.storage.from("builder-project-assets").remove(uploadedStoragePaths);
+      throw error;
+    }
     return { files: snapshot.files, binaryAssetCount: snapshot.binaryAssets.length };
   });
 

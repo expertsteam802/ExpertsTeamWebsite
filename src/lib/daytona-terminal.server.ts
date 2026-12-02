@@ -70,17 +70,21 @@ function cleanOutput(value: string) {
     .slice(-30_000);
 }
 
-export function daytonaTerminalSandboxName(userId: string, accountId: DaytonaAccountId = "daytona1") {
+export function daytonaTerminalSandboxName(userId: string, projectId: string, accountId: DaytonaAccountId = "daytona1") {
   const owner = createHash("sha256").update(userId).digest("hex").slice(0, 12);
-  return accountId === "daytona2" ? "experts-terminal-2-" + owner : "experts-terminal-" + owner;
+  const project = createHash("sha256").update(projectId).digest("hex").slice(0, 12);
+  const prefix = accountId === "daytona2" ? "experts-terminal-2-" : "experts-terminal-";
+  return prefix + owner + "-" + project;
 }
-export function assertDaytonaTerminalSandboxName(userId: string, name: string) {
+export function assertDaytonaTerminalSandboxName(userId: string, name: string, projectId?: string) {
   const owner = createHash("sha256").update(userId).digest("hex").slice(0, 12);
+  const project = projectId ? createHash("sha256").update(projectId).digest("hex").slice(0, 12) : "";
+  const current = /^experts-terminal-(?:2-)?([a-f0-9]{12})-([a-f0-9]{12})$/i.exec(name);
   const legacyPrefix = "experts-terminal-" + owner + "-";
   const legacyId = name.startsWith(legacyPrefix) ? name.slice(legacyPrefix.length) : "";
   const legacySession = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(legacyId);
-  const valid = name === "experts-terminal-" + owner || name === "experts-terminal-1-" + owner || name === "experts-terminal-2-" + owner || legacySession;
-  if (!valid) throw new Error("This terminal session does not belong to the signed-in account.");
+  const validCurrent = Boolean(current && current[1] === owner && (!project || current[2] === project));
+  if (!validCurrent && !( !projectId && legacySession)) throw new Error("This terminal session does not belong to this project and signed-in account.");
   return name;
 }
 export async function getDaytonaProjectPortForwardUrl(sandboxName: string, port: number) {
@@ -655,7 +659,7 @@ export async function startDaytonaProjectTerminal(
   const { api } = client(accountId);
   let stage = "connecting to your saved Daytona workspace";
   try {
-    const sandbox = await getOrCreateSandbox(api, name);
+    const sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes);
     const workdir = await workspacePath(sandbox);
     stage = "preparing the project directory";
     await command(sandbox, "mkdir -p " + shellQuote(path.join(workdir, BRIDGE_DIR)), workdir, undefined, 30);

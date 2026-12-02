@@ -298,16 +298,27 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         catch { throw new Error("The project's package.json is invalid."); }
       }
       const buildScript = manifest.scripts?.build;
+      const projectFramework = String(projectQuery.data?.project.framework ?? "").toLowerCase();
+      if (!buildScript && (projectFramework === "node" || projectFramework.includes("node.js") || projectFramework.includes("nodejs"))) {
+        throw new Error("Node.js API projects need a server deployment target. Static publishing cannot run an API server, so this project was not published as a placeholder site.");
+      }
       let outputDirectory = runtime.workdir;
       if (buildScript) {
         toast.message("Building a production release…");
         const declaredManager = manifest.packageManager?.split("@")[0];
         const manager = declaredManager === "pnpm" || declaredManager === "yarn" || declaredManager === "npm" ? declaredManager : (files["pnpm-lock.yaml"] ? "pnpm" : files["yarn.lock"] ? "yarn" : "npm");
         const publicEnvironment = await getProjectPublicEnvironment({ data: { projectId } });
-        const build = await runtime.spawn(manager, ["run", "build"], { env: publicEnvironment });
+        const isViteProject = Boolean(manifestText && (() => {
+          try {
+            const parsed = JSON.parse(manifestText) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+            return Boolean(parsed.dependencies?.vite || parsed.devDependencies?.vite);
+          } catch { return false; }
+        })());
+        const buildArgs = ["run", "build", ...(isViteProject ? ["--", "--base=./"] : [])];
+        const build = await runtime.spawn(manager, buildArgs, { env: publicEnvironment });
         let buildOutput = "";
         const reader = build.output.getReader();
-        void (async () => {
+        const outputReader = (async () => {
           try {
             while (true) {
               const { value, done } = await reader.read();
@@ -317,6 +328,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           } catch (error) { console.debug("[Agent Studio] Build output stream closed.", error); }
         })();
         const exitCode = await build.exit;
+        await outputReader;
         if (exitCode !== 0) throw new Error("Production build failed. " + buildOutput.slice(-1800));
         const candidates = ["dist", "build", "out"];
         let found = false;
