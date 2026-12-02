@@ -405,8 +405,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           source = source.replace(/tanstackStart\s*\(\s*\)/, 'tanstackStart({ spa: { enabled: true } })');
         } else if (/tanstackStart\s*\(\s*\{/.test(source) && !/spa\s*:/.test(source)) {
           source = source.replace(/tanstackStart\s*\(\s*\{/, 'tanstackStart({ spa: { enabled: true },');
-        } else if (/spa\s*:\s*\{[^}]*enabled\s*:\s*false/.test(source)) {
-          source = source.replace(/enabled\s*:\s*false/, "enabled: true");
+        } else if (/spa\s*:\s*false/.test(source)) {
+          source = source.replace(/spa\s*:\s*false/, "spa: { enabled: true }");
+        } else if (/spa\s*:\s*\{/.test(source)) {
+          if (/enabled\s*:\s*false/.test(source)) source = source.replace(/enabled\s*:\s*false/, "enabled: true");
+          else if (!/enabled\s*:/.test(source)) source = source.replace(/spa\s*:\s*\{/, "spa: { enabled: true,");
         } else if (!/tanstackStart\s*\(/.test(source)) {
           throw new Error("Could not locate the tanstackStart() plugin in vite.config. Enable spa: { enabled: true } to publish this project.");
         }
@@ -445,6 +448,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           source = source.replace(/export\s+default\s*\{/, 'export default { kit: { adapter: adapter({ fallback: "200.html", strict: false }) },');
         } else {
           throw new Error("Could not safely add adapter-static to svelte.config. Configure @sveltejs/adapter-static and try again.");
+        }
+        if (/adapter\s*:\s*\w+\s*\(\s*\{/.test(source)) {
+          if (!/fallback\s*:/.test(source)) source = source.replace(/(adapter\s*:\s*\w+\s*\(\s*\{)/, '$1 fallback: "200.html",');
+          if (/strict\s*:/.test(source)) source = source.replace(/strict\s*:\s*(?:true|false)/, "strict: false");
+          else source = source.replace(/(adapter\s*:\s*\w+\s*\(\s*\{)/, "$1 strict: false,");
         }
         if (/paths\s*:\s*\{/.test(source)) {
           if (/base\s*:/.test(source)) source = source.replace(/base\s*:\s*[^,}]+/, 'base: "' + publicAppBasePath + '"');
