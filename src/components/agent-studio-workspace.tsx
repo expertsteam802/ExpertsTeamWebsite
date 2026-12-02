@@ -355,6 +355,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       const root = user!.id + "/" + projectId + "/" + releaseId;
       const publicIndexUrl = supabase.storage.from("published-apps").getPublicUrl(root + "/index.html").data.publicUrl;
       const publicReleaseBase = publicIndexUrl.replace(/\/index\.html(?:\?.*)?$/, "");
+      const publicReleasePath = new URL(publicReleaseBase).pathname.replace(/\/$/, "");
       const readConfig = async (candidates: string[]) => {
         for (const path of candidates) {
           const source = await runtime.fs.readFile(runtime.workdir + "/" + path, "utf-8").catch(() => "");
@@ -384,6 +385,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         } else {
           source = insertConfigProperties(source, 'assetPrefix: "' + publicReleaseBase + '",');
         }
+        if (/basePath\s*:/.test(source)) {
+          source = source.replace(/basePath\s*:\s*["'][^"']*["']/, 'basePath: "' + publicReleasePath + '"');
+        } else {
+          source = insertConfigProperties(source, 'basePath: "' + publicReleasePath + '",');
+        }
         if (!/images\s*:/.test(source)) {
           source = insertConfigProperties(source, 'images: { unoptimized: true },');
         } else if (/images\s*:\s*\{/.test(source) && !/unoptimized\s*:/.test(source)) {
@@ -404,6 +410,19 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           throw new Error("Could not locate the tanstackStart() plugin in vite.config. Enable spa: { enabled: true } to publish this project.");
         }
         await runtime.fs.writeFile(runtime.workdir + "/" + config.path, source);
+        const routerSource = Object.entries(files).find(([path, content]) =>
+          path.startsWith("src/") && /\.(?:tsx?|jsx?)$/.test(path) && content.includes("createRouter(")
+        );
+        if (!routerSource) throw new Error("Could not find the TanStack createRouter() call to configure the published app base path.");
+        let routerConfig = await runtime.fs.readFile(runtime.workdir + "/" + routerSource[0], "utf-8");
+        if (/basepath\s*:/.test(routerConfig)) {
+          routerConfig = routerConfig.replace(/basepath\s*:\s*["'][^"']*["']/, 'basepath: "' + publicReleasePath + '"');
+        } else if (/createRouter\s*\(\s*\{/.test(routerConfig)) {
+          routerConfig = routerConfig.replace(/createRouter\s*\(\s*\{/, 'createRouter({ basepath: "' + publicReleasePath + '",');
+        } else {
+          throw new Error("Could not safely add the TanStack Router basepath.");
+        }
+        await runtime.fs.writeFile(runtime.workdir + "/" + routerSource[0], routerConfig);
       } else if (projectFramework === "sveltekit") {
         const config = await readConfig(["svelte.config.js", "svelte.config.mjs", "svelte.config.ts", "svelte.config.cjs"]);
         let source = config?.source ?? "export default { kit: {} };\n";
@@ -425,6 +444,14 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           source = source.replace(/export\s+default\s*\{/, 'export default { kit: { adapter: adapter({ fallback: "200.html", strict: false }) },');
         } else {
           throw new Error("Could not safely add adapter-static to svelte.config. Configure @sveltejs/adapter-static and try again.");
+        }
+        if (/paths\s*:\s*\{/.test(source)) {
+          if (/base\s*:/.test(source)) source = source.replace(/base\s*:\s*["'][^"']*["']/, 'base: "' + publicReleasePath + '"');
+          else source = source.replace(/paths\s*:\s*\{/, 'paths: { base: "' + publicReleasePath + '",');
+          if (/assets\s*:/.test(source)) source = source.replace(/assets\s*:\s*["'][^"']*["']/, 'assets: "' + publicReleaseBase + '"');
+          else source = source.replace(/paths\s*:\s*\{/, 'paths: { assets: "' + publicReleaseBase + '",');
+        } else if (/kit\s*:\s*\{/.test(source)) {
+          source = source.replace(/kit\s*:\s*\{/, 'kit: { paths: { base: "' + publicReleasePath + '", assets: "' + publicReleaseBase + '" },');
         }
         await runtime.fs.writeFile(runtime.workdir + "/" + (config?.path ?? "svelte.config.js"), source);
         if (!manifest.dependencies?.["@sveltejs/adapter-static"] && !manifest.devDependencies?.["@sveltejs/adapter-static"]) {
