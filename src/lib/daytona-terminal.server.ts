@@ -107,7 +107,7 @@ async function findSandboxByName(api: DaytonaApi, name: string): Promise<Daytona
   return undefined;
 }
 
-async function getOrCreateSandbox(api: DaytonaApi, name: string): Promise<DaytonaSandbox> {
+async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES): Promise<DaytonaSandbox> {
   let sandbox = await findSandboxByName(api, name);
 
   if (!sandbox) {
@@ -116,7 +116,7 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string): Promise<Dayton
         name,
         language: "typescript",
         public: true,
-        autoStopInterval: WORKSPACE_IDLE_MINUTES,
+        autoStopInterval: idleTimeoutMinutes,
         autoDeleteInterval: 120,
       });
     } catch (createError) {
@@ -131,7 +131,7 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string): Promise<Dayton
     await sandbox.start(120);
   }
 
-  if (typeof sandbox.setAutostopInterval === "function") await sandbox.setAutostopInterval(WORKSPACE_IDLE_MINUTES);
+  if (typeof sandbox.setAutostopInterval === "function") await sandbox.setAutostopInterval(idleTimeoutMinutes);
   if (typeof sandbox.setAutoDeleteInterval === "function") await sandbox.setAutoDeleteInterval(120);
   if (typeof sandbox.setPublic === "function") await sandbox.setPublic(true);
   if (typeof sandbox.refreshActivity === "function") await sandbox.refreshActivity();
@@ -321,7 +321,7 @@ export async function startDaytonaProjectPreview(
   const name = previewSandboxName(projectId);
   let stage = "connecting to Daytona";
   try {
-    const sandbox = await getOrCreateSandbox(api, name);
+    const sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes);
     const workdir = await workspacePath(sandbox);
     stage = "syncing project files";
     await command(sandbox, "mkdir -p " + shellQuote(workdir), workdir, undefined, 20);
@@ -646,6 +646,7 @@ export async function startDaytonaProjectTerminal(
   binaryAssets: AgentProjectBinaryAsset[] = [],
   projectEnvironment: Record<string, string> = {},
   accountId: DaytonaAccountId = "daytona1",
+  idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES,
 ) {
   if (Object.keys(sourceFiles).length === 0) {
     throw new Error("Cannot start the CLI with an empty workspace. Reload the saved project files and reconnect.");
