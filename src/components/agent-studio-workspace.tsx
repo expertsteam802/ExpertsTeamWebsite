@@ -134,6 +134,31 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     },
   });
 
+  const latestSaveRef = useRef<{ projectId: string; userId: string | null; files: ProjectFiles; shouldSave: boolean }>({
+    projectId, userId: user?.id ?? null, files, shouldSave: false,
+  });
+  latestSaveRef.current = {
+    projectId,
+    userId: user?.id ?? null,
+    files,
+    shouldSave: Boolean(
+      user && projectQuery.data && filesReady &&
+      hydratedRef.current === `${projectId}:${projectQuery.data.project.updated_at}` &&
+      persistedFilesRef.current !== files
+    ),
+  };
+
+  // Flush the last debounced editor state when the workspace is closed or
+  // navigated away from, so the 900ms autosave window cannot drop final edits.
+  useEffect(() => () => {
+    const latest = latestSaveRef.current;
+    if (latest.shouldSave && latest.userId) {
+      void saveProjectFiles(latest.projectId, latest.userId, latest.files).catch((error) => {
+        console.error("[Agent Studio] Final workspace save failed:", error);
+      });
+    }
+  }, []);
+
   useEffect(() => {
     if (!projectQuery.data) return;
     const hydrationKey = `${projectId}:${projectQuery.data.project.updated_at}`;
