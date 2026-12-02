@@ -529,6 +529,13 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           if (publishedFiles.length > 1000) throw new Error("This release contains more than 1,000 files.");
         }
       };
+      if (projectFramework === "tanstack") {
+        const rootIndex = await runtime.fs.stat(outputDirectory + "/index.html").catch(() => null);
+        if (!rootIndex) {
+          const shellHtml = await runtime.fs.readFile(outputDirectory + "/_shell.html", "utf-8").catch(() => "");
+          if (shellHtml) await runtime.fs.writeFile(outputDirectory + "/index.html", shellHtml);
+        }
+      }
       if (projectFramework === "sveltekit") {
         const rootIndex = await runtime.fs.stat(outputDirectory + "/index.html").catch(() => null);
         if (!rootIndex) {
@@ -559,17 +566,30 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         }
         publishedFiles[index] = { ...file, body: new Blob([source], { type: file.contentType }), size: new TextEncoder().encode(source).byteLength };
       }
-      if (projectFramework === "nextjs" || projectFramework === "sveltekit") {
+      if (projectFramework === "nextjs" || projectFramework === "sveltekit" || projectFramework === "tanstack") {
         const existingPaths = new Set(publishedFiles.map((file) => file.path));
         const routeAliases: typeof publishedFiles = [];
         for (const file of publishedFiles) {
           if (file.contentType !== "text/html") continue;
           let aliasPath = "";
           if (file.path.endsWith("/index.html")) aliasPath = file.path.slice(0, -"/index.html".length);
-          else if (file.path.endsWith(".html") && file.path !== "index.html") aliasPath = file.path.slice(0, -".html".length);
+          else if (file.path.endsWith(".html") && file.path !== "index.html" && file.path !== "200.html" && file.path !== "_shell.html") aliasPath = file.path.slice(0, -".html".length);
           if (aliasPath && !existingPaths.has(aliasPath)) {
             existingPaths.add(aliasPath);
             routeAliases.push({ ...file, path: aliasPath });
+          }
+        }
+        if (projectFramework === "tanstack") {
+          const shell = publishedFiles.find((file) => file.path === "index.html");
+          if (!shell) throw new Error("TanStack Start SPA build did not produce its _shell.html application shell.");
+          for (const routeFile of Object.keys(files).filter((path) => path.startsWith("src/routes/") && /\.(?:tsx?|jsx?)$/.test(path))) {
+            const routeName = routeFile.replace(/^src\/routes\//, "").replace(/\.(?:tsx?|jsx?)$/, "");
+            const segments = routeName.split(/[./]/).filter((part) => part && part !== "index" && part !== "__root");
+            if (!segments.length || segments.some((part) => part.startsWith("$") || part.startsWith("_"))) continue;
+            const aliasPath = segments.join("/");
+            if (existingPaths.has(aliasPath)) continue;
+            existingPaths.add(aliasPath);
+            routeAliases.push({ ...shell, path: aliasPath });
           }
         }
         publishedFiles.push(...routeAliases);
