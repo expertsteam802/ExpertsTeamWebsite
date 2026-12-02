@@ -435,7 +435,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   };
 
   useEffect(() => {
-    if (!terminalConnected || tab !== "chat" || !daytonaSandboxName) return;
+    if (!terminalConnected || !daytonaSandboxName) return;
     let disposed = false;
     const refresh = () => {
       void refreshAgentTerminal({ data: { projectId, sandboxName: daytonaSandboxName } })
@@ -447,7 +447,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       disposed = true;
       window.clearInterval(interval);
     };
-  }, [terminalConnected, tab, daytonaSandboxName, projectId]);
+  }, [terminalConnected, daytonaSandboxName, projectId]);
 
   // Keep the coding agent mounted in the permanent left chat pane, independent
   // of which workbench tab is selected on the right.
