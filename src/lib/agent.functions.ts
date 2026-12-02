@@ -1201,7 +1201,7 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
     return { files: snapshot.files, binaryAssetCount: snapshot.binaryAssets.length };
   });
 
-const nodeDeploymentRequest = z.object({ projectId: z.string().uuid() });
+const nodeDeploymentRequest = z.object({ projectId: z.string().uuid(), recordDeployment: z.boolean().optional() });
 
 /**
  * Node.js API deployments run as a production process in a project-isolated
@@ -1214,7 +1214,7 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     const { data: project, error: projectError } = await context.supabase
-      .from("agent_projects").select("id,name,framework,slug,daytona_deployment_account")
+      .from("agent_projects").select("id,name,framework,slug,published,deployment_url,daytona_deployment_account")
       .eq("id", data.projectId).eq("user_id", context.userId).single();
     if (projectError || !project) throw new Error("Project not found or access denied.");
     if (!["node", "node.js", "nodejs"].includes(String(project.framework).toLowerCase())) {
@@ -1320,20 +1320,23 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
     }
 
     const slug = project.slug || (baseProjectSlug(project.name).slice(0, 48).replace(/-+$/, "") + "-" + data.projectId.slice(0, 6));
-    const releaseId = "daytona-" + new Date().toISOString().replace(/\D/g, "").slice(0, 14) + "-" + randomUUID().slice(0, 8);
-    const { error: recordError } = await context.supabase.rpc("record_agent_project_deployment", {
-      p_project_id: data.projectId,
-      p_slug: slug,
-      p_environment: "production",
-      p_release_id: releaseId,
-      p_deployment_url: server.url,
-      p_public_url: server.url,
-      p_file_count: Object.keys(files).length + binaryAssets.length,
-    });
-    if (recordError) {
-      await stopDaytonaProjectPreview(data.projectId, selectedAccount).catch(() => undefined);
-      await context.supabase.from("agent_projects").update({ daytona_deployment_account: null }).eq("id", data.projectId).eq("user_id", context.userId);
-      throw new Error("The Node.js server is running, but its production deployment could not be recorded: " + recordError.message);
+    const shouldRecordDeployment = data.recordDeployment === true || !project.published || !project.deployment_url || project.deployment_url !== server.url || !project.slug;
+    if (shouldRecordDeployment) {
+      const releaseId = "daytona-" + new Date().toISOString().replace(/\D/g, "").slice(0, 14) + "-" + randomUUID().slice(0, 8);
+      const { error: recordError } = await context.supabase.rpc("record_agent_project_deployment", {
+        p_project_id: data.projectId,
+        p_slug: slug,
+        p_environment: "production",
+        p_release_id: releaseId,
+        p_deployment_url: server.url,
+        p_public_url: server.url,
+        p_file_count: Object.keys(files).length + binaryAssets.length,
+      });
+      if (recordError) {
+        await stopDaytonaProjectPreview(data.projectId, selectedAccount).catch(() => undefined);
+        await context.supabase.from("agent_projects").update({ daytona_deployment_account: null }).eq("id", data.projectId).eq("user_id", context.userId);
+        throw new Error("The Node.js server is running, but its production deployment could not be recorded: " + recordError.message);
+      }
     }
     const previousAccount = project.daytona_deployment_account === "daytona2" ? "daytona2" : "daytona1";
     if (previousAccount !== selectedAccount) {
