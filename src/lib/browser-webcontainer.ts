@@ -60,7 +60,7 @@ export function getBrowserRuntime() {
       if (apiKey) configureAPIKey(apiKey);
       runtimeState.apiKeyConfigured = true;
     }
-    runtimeState.bootPromise = WebContainer.boot({ workdirName: "experts-project", coep: "require-corp", forwardPreviewErrors: "exceptions-only" }).catch((error) => {
+    runtimeState.bootPromise = WebContainer.boot({ workdirName: "experts-project", coep: "credentialless", forwardPreviewErrors: "exceptions-only" }).catch((error) => {
       runtimeState.bootPromise = null;
       throw explainBootFailure(error);
     });
