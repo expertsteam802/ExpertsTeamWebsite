@@ -8,7 +8,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { runCodingAgent } from "@/lib/agent.functions";
+import { runCodingAgent, stopNodeProjectDeployment } from "@/lib/agent.functions";
 import { createFrameworkStarterFiles, detectAgentFramework, FRAMEWORK_OPTIONS, type AgentFramework } from "@/lib/framework-scaffolds";
 import { saveProjectFiles } from "@/lib/project-files";
 import { listConnectedGitHubRepositories, importConnectedGitHubRepository } from "@/lib/github-import.functions";
@@ -153,6 +153,7 @@ const templates = [
 export function AgentProjectDashboard() {
   const { user } = useAuth();
   const removeDomain = useServerFn(removeProjectCustomDomain);
+  const stopNodeDeployment = useServerFn(stopNodeProjectDeployment);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [prompt,setPrompt] = useState("");
@@ -435,6 +436,9 @@ export function AgentProjectDashboard() {
     if (!user || !window.confirm('Permanently delete "' + project.name + '" and all its saved files and assets? This cannot be undone.')) return;
     setBusy(true);
     try {
+      if (String(project.framework).toLowerCase() === "node" && project.published) {
+        await stopNodeDeployment({ data: { projectId: project.id } });
+      }
       const { data: linkedDomains, error: linkedDomainsError } = await supabase.from("agent_project_domains")
         .select("id").eq("project_id", project.id).eq("user_id", user.id);
       if (linkedDomainsError) throw new Error("Could not load custom domains: " + linkedDomainsError.message);
