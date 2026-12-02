@@ -317,7 +317,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       }
       const runtime = await getBrowserRuntime();
       const manifestText = await runtime.fs.readFile(runtime.workdir + "/package.json", "utf-8").catch(() => "");
-      let manifest: { scripts?: Record<string, string>; packageManager?: string } = {};
+      let manifest: { scripts?: Record<string, string>; packageManager?: string; dependencies?: Record<string, string>; devDependencies?: Record<string, string> } = {};
       if (manifestText) {
         try { manifest = JSON.parse(manifestText) as { scripts?: Record<string, string>; packageManager?: string }; }
         catch { throw new Error("The project's package.json is invalid."); }
@@ -325,20 +325,106 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       const buildScript = manifest.scripts?.build;
       const projectFramework = String(projectQuery.data?.project.framework ?? "").toLowerCase();
       if (projectFramework === "node" || projectFramework.includes("node.js") || projectFramework.includes("nodejs")) {
-        throw new Error("Node.js API projects need a server deployment target. Static publishing cannot run an API server, so this project was not published as a placeholder site.");
+        throw new Error("Node.js API projects need a server deployment target. Static publishing cannot run an API server. Choose a static frontend framework or wait for the Node.js server deployment target.");
+      }
+      const serverDependencies = ["express", "fastify", "@nestjs/core", "koa", "hono", "elysia"];
+      const hasServerDependency = serverDependencies.some((name) => manifest.dependencies?.[name] || manifest.devDependencies?.[name]);
+      if (hasServerDependency && !manifest.dependencies?.vite && !manifest.devDependencies?.vite && !manifest.dependencies?.next && !manifest.devDependencies?.next && !manifest.dependencies?.["@sveltejs/kit"] && !manifest.devDependencies?.["@sveltejs/kit"] && !manifest.dependencies?.["@tanstack/react-start"] && !manifest.devDependencies?.["@tanstack/react-start"]) {
+        throw new Error("This project appears to be a Node.js API server. Static publishing cannot run server endpoints; use a server deployment target.");
+      }
+      const declaredManager = manifest.packageManager?.split("@")[0];
+      const manager = declaredManager === "pnpm" || declaredManager === "yarn" || declaredManager === "npm" ? declaredManager : (files["pnpm-lock.yaml"] ? "pnpm" : files["yarn.lock"] ? "yarn" : "npm");
+      const publicIndexUrl = supabase.storage.from("published-apps").getPublicUrl(root + "/index.html").data.publicUrl;
+      const publicReleaseBase = publicIndexUrl.replace(/\\/index\\.html(?:\\?.*)?$/, "");
+      const readConfig = async (candidates: string[]) => {
+        for (const path of candidates) {
+          const source = await runtime.fs.readFile(runtime.workdir + "/" + path, "utf-8").catch(() => "");
+          if (source) return { path, source };
+        }
+        return null;
+      };
+      const insertConfigProperties = (source: string, properties: string) => {
+        const objectStart = /(?:const\\s+\\w+\\s*(?::[^=]+)?=\\s*|module\\.exports\\s*=\\s*|export\\s+default\\s*)\\{/;
+        if (!objectStart.test(source)) throw new Error("The framework config uses a dynamic function export that cannot be safely adapted for static publishing. Configure its official static adapter and try again.");
+        return source.replace(objectStart, (match) => match + "\\n  " + properties + "\\n");
+      };
+
+      if (projectFramework === "nextjs") {
+        const config = await readConfig(["next.config.js", "next.config.mjs", "next.config.ts", "next.config.cjs"]);
+        let source = config?.source ?? "/** ExpertsTeam static export configuration */\\nconst nextConfig = {};\\nexport default nextConfig;\\n";
+        if (/output\\s*:/.test(source)) {
+          if (!/output\\s*:\\s*["']export["']/.test(source)) {
+            source = source.replace(/output\\s*:\\s*[^,}]+/, 'output: "export"');
+            if (!/output\\s*:\\s*["']export["']/.test(source)) throw new Error("Set output: 'export' in next.config to publish this Next.js project as a static site.");
+          }
+        } else {
+          source = insertConfigProperties(source, 'output: "export",');
+        }
+        if (/assetPrefix\\s*:/.test(source)) {
+          source = source.replace(/assetPrefix\\s*:\\s*[^,}]+/, 'assetPrefix: "' + publicReleaseBase + '"');
+        } else {
+          source = insertConfigProperties(source, 'assetPrefix: "' + publicReleaseBase + '",');
+        }
+        if (!/images\\s*:/.test(source)) {
+          source = insertConfigProperties(source, 'images: { unoptimized: true },');
+        } else if (/images\\s*:\\s*\\{/.test(source) && !/unoptimized\\s*:/.test(source)) {
+          source = source.replace(/images\\s*:\\s*\\{/, 'images: { unoptimized: true,');
+        }
+        await runtime.fs.writeFile(runtime.workdir + "/" + (config?.path ?? "next.config.mjs"), source);
+      } else if (projectFramework === "tanstack") {
+        const config = await readConfig(["vite.config.ts", "vite.config.js", "vite.config.mts", "vite.config.mjs"]);
+        if (!config) throw new Error("TanStack Start publishing needs a vite.config file so the workspace can enable the official SPA output mode.");
+        let source = config.source;
+        if (/tanstackStart\\s*\\(\\s*\\)/.test(source)) {
+          source = source.replace(/tanstackStart\\s*\\(\\s*\\)/, 'tanstackStart({ spa: { enabled: true } })');
+        } else if (/tanstackStart\\s*\\(\\s*\\{/.test(source) && !/spa\\s*:/.test(source)) {
+          source = source.replace(/tanstackStart\\s*\\(\\s*\\{/, 'tanstackStart({ spa: { enabled: true },');
+        } else if (/spa\\s*:\\s*\\{[^}]*enabled\\s*:\\s*false/.test(source)) {
+          source = source.replace(/enabled\\s*:\\s*false/, "enabled: true");
+        } else if (!/tanstackStart\\s*\\(/.test(source)) {
+          throw new Error("Could not locate the tanstackStart() plugin in vite.config. Enable spa: { enabled: true } to publish this project.");
+        }
+        await runtime.fs.writeFile(runtime.workdir + "/" + config.path, source);
+      } else if (projectFramework === "sveltekit") {
+        const config = await readConfig(["svelte.config.js", "svelte.config.mjs", "svelte.config.ts", "svelte.config.cjs"]);
+        let source = config?.source ?? "export default { kit: {} };\\n";
+        const adapterImport = /import\\s+(\\w+)\\s+from\\s+["']@sveltejs\\/adapter-(?:auto|static)["']/;
+        const adapterMatch = source.match(adapterImport);
+        const adapterName = adapterMatch?.[1] ?? "adapter";
+        if (adapterMatch) {
+          source = source.replace(adapterImport, 'import ' + adapterName + ' from "@sveltejs/adapter-static"');
+        } else {
+          source = 'import adapter from "@sveltejs/adapter-static";\\n' + source;
+        }
+        if (/adapter\\s*:\\s*\\w+\\s*\\(\\s*\\)/.test(source)) {
+          source = source.replace(/adapter\\s*:\\s*(\\w+)\\s*\\(\\s*\\)/, 'adapter: $1({ fallback: "200.html", strict: false })');
+        } else if (/adapter\\s*:\\s*\\w+\\s*\\(/.test(source)) {
+          if (!/fallback\\s*:/.test(source)) source = source.replace(/(adapter\\s*:\\s*\\w+\\s*\\(\\s*\\{)/, '$1 fallback: "200.html", strict: false,');
+        } else if (/kit\\s*:\\s*\\{/.test(source)) {
+          source = source.replace(/kit\\s*:\\s*\\{/, 'kit: { adapter: adapter({ fallback: "200.html", strict: false }),');
+        } else if (/export\\s+default\\s*\\{/.test(source)) {
+          source = source.replace(/export\\s+default\\s*\\{/, 'export default { kit: { adapter: adapter({ fallback: "200.html", strict: false }) },');
+        } else {
+          throw new Error("Could not safely add adapter-static to svelte.config. Configure @sveltejs/adapter-static and try again.");
+        }
+        await runtime.fs.writeFile(runtime.workdir + "/" + (config?.path ?? "svelte.config.js"), source);
+        if (!manifest.dependencies?.["@sveltejs/adapter-static"] && !manifest.devDependencies?.["@sveltejs/adapter-static"]) {
+          toast.message("Installing SvelteKit's static adapter…");
+          const installArgs = manager === "pnpm" ? ["add", "-D", "@sveltejs/adapter-static"] : manager === "yarn" ? ["add", "-D", "@sveltejs/adapter-static"] : ["install", "--save-dev", "@sveltejs/adapter-static"];
+          const install = await runtime.spawn(manager, installArgs);
+          const installExit = await install.exit;
+          if (installExit !== 0) throw new Error("Could not install @sveltejs/adapter-static. Check the package registry connection and try publishing again.");
+        }
+      }
+
+      if (!buildScript && !["html", "vite", "vue"].includes(projectFramework)) {
+        throw new Error("This framework needs a production build script before it can be published.");
       }
       let outputDirectory = runtime.workdir;
       if (buildScript) {
         toast.message("Building a production release…");
-        const declaredManager = manifest.packageManager?.split("@")[0];
-        const manager = declaredManager === "pnpm" || declaredManager === "yarn" || declaredManager === "npm" ? declaredManager : (files["pnpm-lock.yaml"] ? "pnpm" : files["yarn.lock"] ? "yarn" : "npm");
         const publicEnvironment = await getProjectPublicEnvironment({ data: { projectId } });
-        const isViteProject = Boolean(manifestText && (() => {
-          try {
-            const parsed = JSON.parse(manifestText) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
-            return Boolean(parsed.dependencies?.vite || parsed.devDependencies?.vite);
-          } catch { return false; }
-        })());
+        const isViteProject = Boolean(manifest.dependencies?.vite || manifest.devDependencies?.vite);
         const buildArgs = ["run", "build", ...(isViteProject ? ["--", "--base=./"] : [])];
         const build = await runtime.spawn(manager, buildArgs, { env: publicEnvironment });
         let buildOutput = "";
@@ -355,7 +441,13 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         const exitCode = await build.exit;
         await outputReader;
         if (exitCode !== 0) throw new Error("Production build failed. " + buildOutput.slice(-1800));
-        const candidates = ["dist", "build", "out"];
+        const candidates = projectFramework === "nextjs"
+          ? ["out"]
+          : projectFramework === "sveltekit"
+            ? ["build", "dist"]
+            : projectFramework === "tanstack"
+              ? ["dist/client", "dist/public", "dist", "build", "out"]
+              : ["dist", "build", "out"];
         let found = false;
         for (const candidate of candidates) {
           try {
@@ -363,7 +455,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             if (stat.isDirectory()) { outputDirectory = runtime.workdir + "/" + candidate; found = true; break; }
           } catch (error) { console.debug("[Agent Studio] Build output directory not found:", candidate, error); }
         }
-        if (!found) throw new Error("Build completed, but no dist/, build/, or out/ directory was created. Configure a static output directory to publish this app.");
+        if (!found) throw new Error("Build completed, but no supported static output folder was created. Next.js requires output: 'export' (out/), SvelteKit requires adapter-static (build/), and TanStack Start requires SPA mode (dist/client/).");
       }
       const publishedFiles: Array<{ path: string; body: Blob; size: number; contentType: string }> = [];
       const mimeType = (path: string) => {
@@ -392,7 +484,19 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         }
       };
       await walk(outputDirectory);
-      if (!publishedFiles.some(file => file.path === "index.html")) throw new Error("The production output must contain an index.html file.");
+      // Storage releases are nested under a per-project prefix, so rewrite
+      // root-relative HTML/CSS asset references to that release directory.
+      for (let index = 0; index < publishedFiles.length; index++) {
+        const file = publishedFiles[index];
+        if (file.contentType !== "text/html" && file.contentType !== "text/css") continue;
+        let source = await file.body.text();
+        source = source
+          .replace(/((?:src|href|poster|action)\\s*=\\s*["'])\\/(?!\\/)/gi, "$1./")
+          .replace(/(url\\(\\s*["']?)\\/(?!\\/)/gi, "$1./")
+          .replace(/(@import\\s+["'])\\/(?!\\/)/gi, "$1./");
+        publishedFiles[index] = { ...file, body: new Blob([source], { type: file.contentType }), size: new TextEncoder().encode(source).byteLength };
+      }
+      if (!publishedFiles.some(file => file.path === "index.html")) throw new Error("The static production output must contain an index.html file. Next.js needs output: 'export', SvelteKit needs a prerendered root page, and TanStack Start needs SPA mode.");
       const totalBytes = publishedFiles.reduce((total, file) => total + file.size, 0);
       if (totalBytes > 45_000_000) throw new Error("The production output exceeds the 45 MB total publish limit.");
       const slug = projectQuery.data!.project.slug || (baseProjectSlug(projectQuery.data!.project.name).slice(0, 48).replace(/-+$/,"") + "-" + projectId.slice(0, 6));
