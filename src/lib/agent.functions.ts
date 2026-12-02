@@ -1214,7 +1214,7 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     const { data: project, error: projectError } = await context.supabase
-      .from("agent_projects").select("id,name,framework,slug")
+      .from("agent_projects").select("id,name,framework,slug,daytona_deployment_account")
       .eq("id", data.projectId).eq("user_id", context.userId).single();
     if (projectError || !project) throw new Error("Project not found or access denied.");
     if (!["node", "node.js", "nodejs"].includes(String(project.framework).toLowerCase())) {
@@ -1334,6 +1334,12 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
       await stopDaytonaProjectPreview(data.projectId, selectedAccount).catch(() => undefined);
       await context.supabase.from("agent_projects").update({ daytona_deployment_account: null }).eq("id", data.projectId).eq("user_id", context.userId);
       throw new Error("The Node.js server is running, but its production deployment could not be recorded: " + recordError.message);
+    }
+    const previousAccount = project.daytona_deployment_account === "daytona2" ? "daytona2" : "daytona1";
+    if (previousAccount !== selectedAccount) {
+      await stopDaytonaProjectPreview(data.projectId, previousAccount).catch((error) =>
+        console.warn("[Agent Studio] Previous Node.js Daytona account cleanup failed:", error)
+      );
     }
     return { slug, deploymentUrl: server.url, provider: "daytona" as const, idleTimeoutMinutes, accountId: selectedAccount };
   });
