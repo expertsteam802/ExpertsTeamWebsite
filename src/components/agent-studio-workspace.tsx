@@ -389,7 +389,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         if (/basePath\s*:/.test(source)) {
           source = source.replace(/basePath\s*:\s*["'][^"']*["']/, 'basePath: "' + publicAppBasePath + '"');
         } else {
-          source = insertConfigProperties(source, 'basePath: "' + publicReleasePath + '",');
+          source = insertConfigProperties(source, 'basePath: "' + publicAppBasePath + '",');
         }
         if (!/images\s*:/.test(source)) {
           source = insertConfigProperties(source, 'images: { unoptimized: true },');
@@ -419,7 +419,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         if (/basepath\s*:/.test(routerConfig)) {
           routerConfig = routerConfig.replace(/basepath\s*:\s*["'][^"']*["']/, 'basepath: "' + publicAppBasePath + '"');
         } else if (/createRouter\s*\(\s*\{/.test(routerConfig)) {
-          routerConfig = routerConfig.replace(/createRouter\s*\(\s*\{/, 'createRouter({ basepath: "' + publicReleasePath + '",');
+          routerConfig = routerConfig.replace(/createRouter\s*\(\s*\{/, 'createRouter({ basepath: "' + publicAppBasePath + '",');
         } else {
           throw new Error("Could not safely add the TanStack Router basepath.");
         }
@@ -448,11 +448,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         }
         if (/paths\s*:\s*\{/.test(source)) {
           if (/base\s*:/.test(source)) source = source.replace(/base\s*:\s*["'][^"']*["']/, 'base: "' + publicAppBasePath + '"');
-          else source = source.replace(/paths\s*:\s*\{/, 'paths: { base: "' + publicReleasePath + '",');
+          else source = source.replace(/paths\s*:\s*\{/, 'paths: { base: "' + publicAppBasePath + '",');
           if (/assets\s*:/.test(source)) source = source.replace(/assets\s*:\s*["'][^"']*["']/, 'assets: "' + publicReleaseBase + '"');
           else source = source.replace(/paths\s*:\s*\{/, 'paths: { assets: "' + publicReleaseBase + '",');
         } else if (/kit\s*:\s*\{/.test(source)) {
-          source = source.replace(/kit\s*:\s*\{/, 'kit: { paths: { base: "' + publicReleasePath + '", assets: "' + publicReleaseBase + '" },');
+          source = source.replace(/kit\s*:\s*\{/, 'kit: { paths: { base: "' + publicAppBasePath + '", assets: "' + publicReleaseBase + '" },');
         }
         await runtime.fs.writeFile(runtime.workdir + "/" + (config?.path ?? "svelte.config.js"), source);
         if (!manifest.dependencies?.["@sveltejs/adapter-static"] && !manifest.devDependencies?.["@sveltejs/adapter-static"]) {
