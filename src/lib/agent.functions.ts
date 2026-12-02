@@ -1128,7 +1128,7 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
           daytonaTerminalSandboxName(context.userId, accountId),
           files,
           data.username ?? "ExpertsTeam",
-          cli,
+          cli as "kilo" | "opencode" | "aider",
           binaryAssets,
           projectEnvironment,
           accountId,
