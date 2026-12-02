@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Code2, FolderCode, Plus, Search, Copy, ExternalLink, Sparkles, Zap, Github, ImagePlus, MoreHorizontal, X, GitBranch, Lock, Globe, RefreshCw, Pencil, Trash2, Rocket, Eye, EyeOff } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -12,6 +13,7 @@ import { createFrameworkStarterFiles, detectAgentFramework, FRAMEWORK_OPTIONS, t
 import { saveProjectFiles } from "@/lib/project-files";
 import { listConnectedGitHubRepositories, importConnectedGitHubRepository } from "@/lib/github-import.functions";
 import { projectSlug } from "@/lib/agent-project-slug";
+import { removeProjectCustomDomain } from "@/lib/deployment.functions";
 import { MyLeadOfferwall } from "@/components/mylead-offerwall";
 
 type AgentProject = { id:string; name:string; description:string; framework:string; updated_at:string; thumbnail_url:string|null; slug:string|null; deployment_url:string|null; published:boolean };
@@ -150,6 +152,7 @@ const templates = [
 
 export function AgentProjectDashboard() {
   const { user } = useAuth();
+  const removeDomain = useServerFn(removeProjectCustomDomain);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [prompt,setPrompt] = useState("");
@@ -401,6 +404,13 @@ export function AgentProjectDashboard() {
     if (!user || !window.confirm('Permanently delete "' + project.name + '" and all its saved files and assets? This cannot be undone.')) return;
     setBusy(true);
     try {
+      const { data: linkedDomains, error: linkedDomainsError } = await supabase.from("agent_project_domains")
+        .select("id").eq("project_id", project.id).eq("user_id", user.id);
+      if (linkedDomainsError) throw new Error("Could not load custom domains: " + linkedDomainsError.message);
+      for (const domain of linkedDomains ?? []) {
+        await removeDomain({ data: { domainId: domain.id } });
+      }
+
       // Remove every public production release before deleting the project row.
       // The bucket is public for downloads, but deletion is owner-scoped by its
       // first path segment and the published-apps Storage policy.
