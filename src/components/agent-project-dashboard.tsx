@@ -399,6 +399,33 @@ export function AgentProjectDashboard() {
     if (!user || !window.confirm('Permanently delete "' + project.name + '" and all its saved files and assets? This cannot be undone.')) return;
     setBusy(true);
     try {
+      // Remove every public production release before deleting the project row.
+      // The bucket is public for downloads, but deletion is owner-scoped by its
+      // first path segment and the published-apps Storage policy.
+      const { data: deployments, error: deploymentError } = await supabase.from("agent_project_deployments")
+        .select("release_id").eq("project_id", project.id).eq("user_id", user.id);
+      if (deploymentError) throw new Error("Could not load published releases: " + deploymentError.message);
+      const releaseFiles: string[] = [];
+      const collectReleaseFiles = async (folder: string): Promise<void> => {
+        for (let offset = 0; ; offset += 1000) {
+          const { data, error: listError } = await supabase.storage.from("published-apps").list(folder, { limit: 1000, offset });
+          if (listError) throw new Error("Could not inspect published release files: " + listError.message);
+          for (const item of data ?? []) {
+            const itemPath = folder + "/" + item.name;
+            if (item.id || item.metadata) releaseFiles.push(itemPath);
+            else await collectReleaseFiles(itemPath);
+          }
+          if (!data || data.length < 1000) break;
+        }
+      };
+      for (const release of deployments ?? []) {
+        if (release.release_id) await collectReleaseFiles(user.id + "/" + project.id + "/" + release.release_id);
+      }
+      for (let i = 0; i < releaseFiles.length; i += 100) {
+        const { error: removeError } = await supabase.storage.from("published-apps").remove(releaseFiles.slice(i, i + 100));
+        if (removeError) throw new Error("Could not remove public release files: " + removeError.message);
+      }
+
       const { data: assets, error: assetError } = await supabase.from("agent_project_assets").select("storage_path").eq("project_id", project.id).eq("user_id", user.id);
       if (assetError) throw assetError;
       const paths = (assets ?? []).map((asset) => asset.storage_path);
