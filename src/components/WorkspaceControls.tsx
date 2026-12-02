@@ -112,7 +112,7 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
     setBusy(true);
     try {
       if (direction === "push") await onSave();
-      const result = await syncGitHub({ data: { projectId, direction, ...(direction === "push" ? { files } : {}) } });
+      const result = await syncGitHub({ data: { projectId, direction } });
       if (result.direction === "pull") {
         // Pull persists source files and private binary assets on the server;
         // reload the full snapshot rather than returning a large file payload.
