@@ -8,7 +8,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { deployNodeProjectToDaytona, runCodingAgent, stopNodeProjectDeployment } from "@/lib/agent.functions";
+import { deleteAgentProjectTerminals, deployNodeProjectToDaytona, runCodingAgent, stopNodeProjectDeployment } from "@/lib/agent.functions";
 import { createFrameworkStarterFiles, detectAgentFramework, FRAMEWORK_OPTIONS, type AgentFramework } from "@/lib/framework-scaffolds";
 import { saveProjectFiles } from "@/lib/project-files";
 import { listConnectedGitHubRepositories, importConnectedGitHubRepository } from "@/lib/github-import.functions";
@@ -154,6 +154,7 @@ export function AgentProjectDashboard() {
   const { user } = useAuth();
   const removeDomain = useServerFn(removeProjectCustomDomain);
   const stopNodeDeployment = useServerFn(stopNodeProjectDeployment);
+  const deleteProjectTerminals = useServerFn(deleteAgentProjectTerminals);
   const deployNodeProject = useServerFn(deployNodeProjectToDaytona);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -418,6 +419,10 @@ export function AgentProjectDashboard() {
       if (["node", "node.js", "nodejs"].includes(String(project.framework).toLowerCase()) && project.deployment_url && !project.deployment_url.includes("/storage/v1/object/public/published-apps/")) {
         await stopNodeDeployment({ data: { projectId: project.id } });
       }
+      const terminalCleanup = await deleteProjectTerminals({ data: { projectId: project.id } });
+      if (terminalCleanup.failures.length) {
+        console.warn("[Agent Studio] Some Daytona CLI sandboxes could not be deleted:", terminalCleanup.failures);
+      }
       const { data: linkedDomains, error: linkedDomainsError } = await supabase.from("agent_project_domains")
         .select("id").eq("project_id", project.id).eq("user_id", user.id);
       if (linkedDomainsError) throw new Error("Could not load custom domains: " + linkedDomainsError.message);
@@ -465,6 +470,7 @@ export function AgentProjectDashboard() {
       await queryClient.invalidateQueries({ queryKey: ["public-project-showcase"] });
       setMenuId(null);
       toast.success("Project deleted.");
+      if (terminalCleanup.failures.length) toast.info("One or more Daytona terminal sandboxes could not be deleted and may need cleanup in Daytona.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not delete this project.");
     } finally {
