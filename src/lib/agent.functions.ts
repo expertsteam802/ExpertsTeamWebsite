@@ -1281,6 +1281,19 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
     return { slug, deploymentUrl: server.url, provider: "daytona" as const, idleTimeoutMinutes };
   });
 
+export const stopNodeProjectDeployment = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => nodeDeploymentRequest.parse(input))
+  .handler(async ({ data, context }) => {
+    await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    const { data: project, error } = await context.supabase.from("agent_projects")
+      .select("framework").eq("id", data.projectId).eq("user_id", context.userId).single();
+    if (error || !project) throw new Error("Project not found or access denied.");
+    if (String(project.framework).toLowerCase() !== "node") return { stopped: true, skipped: true };
+    const { stopDaytonaProjectPreview } = await import("./daytona-terminal.server");
+    return stopDaytonaProjectPreview(data.projectId);
+  });
+
 export const stopAgentTerminal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ sandboxName: z.string().min(20).max(80) }).parse(input))
