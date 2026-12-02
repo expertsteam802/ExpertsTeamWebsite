@@ -95,7 +95,8 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
       !item.path.startsWith(".git/") &&
       !item.path.split("/").some((part) => ["node_modules", "dist", "build", ".next", ".turbo", ".venv", "venv"].includes(part)) &&
       !/(^|\/)\.env(?:\.|$)/i.test(item.path) &&
-      !/(^|\/)(?:id_rsa|id_ed25519|credentials\.json|secrets\.json)$/i.test(item.path) &&
+      !/(^|\/)(?:id_rsa|id_ed25519|credentials\.json|secrets\.json|service-account(?:-key)?\.json|firebase-adminsdk[^/]*\.json)$/i.test(item.path) &&
+      !/(^|\/)(?:\.npmrc|\.pypirc|\.netrc)$/i.test(item.path) &&
       !/\.(pem|key|p12|pfx)$/i.test(item.path) &&
       (item.size ?? 0) <= 2_000_000
     ).slice(0, 400);
