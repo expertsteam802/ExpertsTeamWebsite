@@ -431,7 +431,7 @@ function AdminPage() {
               : fallback.accounts;
             const allowed = accounts.length ? accounts : fallback.accounts;
             const preferred = value.defaultAccount === "daytona2" ? "daytona2" : "daytona1";
-            return [rank, { accounts: allowed, defaultAccount: allowed.includes(preferred) ? preferred : allowed[0] }];
+            return [rank, { accounts: allowed, defaultAccount: allowed.includes(preferred) ? preferred : (allowed[0] ?? "daytona1") }];
           }));
         })(),
         builder_max_project_mb: (() => {
@@ -580,7 +580,7 @@ function AdminPage() {
         const saved = form.terminal_rank_routing[rank] ?? { accounts: supportedAccounts, defaultAccount: "daytona1" };
         const accounts = saved.accounts.filter((account) => supportedAccounts.includes(account));
         if (!accounts.length) throw new Error("Assign at least one Daytona account to every rank.");
-        const defaultAccount = accounts.includes(saved.defaultAccount) ? saved.defaultAccount : accounts[0];
+        const defaultAccount = accounts.includes(saved.defaultAccount) ? saved.defaultAccount : (accounts[0] ?? "daytona1");
         return [rank, { accounts, defaultAccount }];
       }));
       if (!Number.isInteger(terminalIdleTimeout) || terminalIdleTimeout < 0 || terminalIdleTimeout > 1440)
@@ -1320,7 +1320,7 @@ function AdminPage() {
                                             ...form.terminal_rank_routing,
                                             [rank]: {
                                               accounts,
-                                              defaultAccount: accounts.includes(policy.defaultAccount) ? policy.defaultAccount : accounts[0],
+                                              defaultAccount: accounts.includes(policy.defaultAccount) ? policy.defaultAccount : (accounts[0] ?? "daytona1"),
                                             },
                                           },
                                         });
