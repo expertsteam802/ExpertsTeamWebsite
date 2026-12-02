@@ -85,6 +85,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [binaryAssets, setBinaryAssets] = useState<Record<string, Uint8Array>>({});
   const [activePath, setActivePath] = useState("");
   const [tab, setTab] = useState<WorkbenchTab>("preview");
+  const [chatPanelWidth, setChatPanelWidth] = useState(360);
+  const [explorerPanelWidth, setExplorerPanelWidth] = useState(220);
+  const chatResizeStart = useRef<{ x: number; width: number } | null>(null);
+  const explorerResizeStart = useRef<{ x: number; width: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [filesReady, setFilesReady] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"loading" | "saving" | "saved" | "error">("loading");
@@ -571,7 +575,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
       <div className="flex min-h-0 flex-1">
         <WorkspaceControls projectId={projectId} userId={user.id} files={files} onRestore={async (next) => { await saveProjectFiles(projectId, user.id, next); persistedFilesRef.current = next; setFiles(next); setActivePath(Object.keys(next).sort()[0] ?? ""); if (runtimeActiveRef.current) await syncBrowserProject(projectId, withVisualInspector({ ...next, ...binaryAssets })); setSaveStatus("saved"); }} onSave={async () => { await saveProjectFiles(projectId, user.id, files); persistedFilesRef.current = files; setSaveStatus("saved"); }} onReload={async () => { const [next, assets] = await Promise.all([loadProjectFiles(projectId), loadProjectBinaryAssets(projectId, user.id)]); setFiles(next); persistedFilesRef.current = next; setBinaryAssets(assets); setActivePath(Object.keys(next).sort()[0] ?? ""); await syncBrowserProject(projectId, withVisualInspector({ ...next, ...assets })); runtimeActiveRef.current = true; setRuntimeReady(true); setSaveStatus("saved"); }} onPublish={() => void publishProject()} publishing={publishing} publishedUrl={publishedUrl} onFocusChat={() => { chatTerminalHost.current?.scrollIntoView({ block: "nearest" }); }} modal={workspaceModal} onModalChange={setWorkspaceModal}/>
-        <aside className="flex w-[360px] min-w-[300px] max-w-[40vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-lg:w-[320px] max-sm:hidden">
+        <div role="separator" aria-orientation="vertical" aria-label="Resize activity rail and chat panel" className="hidden w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6] sm:block" onPointerDown={(event) => { chatResizeStart.current = { x: event.clientX, width: chatPanelWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!chatResizeStart.current) return; setChatPanelWidth(Math.max(260, Math.min(620, chatResizeStart.current.width + event.clientX - chatResizeStart.current.x))); }} onPointerUp={() => { chatResizeStart.current = null; }} onPointerCancel={() => { chatResizeStart.current = null; }} />
+        <aside style={{ width: chatPanelWidth }} className="hidden min-w-[260px] max-w-[620px] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] sm:flex">
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
             <span className="flex items-center gap-2 text-[11px] font-semibold text-[#E2E8F0]"><MessageSquare size={13} className="text-[#60A5FA]"/> ExpertAI Chat</span>
             <span className="rounded-full border border-[#10B981]/25 bg-[#10B981]/10 px-2 py-1 text-[9px] text-[#6EE7B7]">{terminalConnected ? "Agent online" : "Launching agent"}</span>
@@ -582,6 +587,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           </div>
           <div ref={chatTerminalHost} className="min-h-0 flex-1 overflow-hidden p-2"/>
         </aside>
+        <div role="separator" aria-orientation="vertical" aria-label="Resize chat and workbench panels" className="hidden w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6] sm:block" onPointerDown={(event) => { chatResizeStart.current = { x: event.clientX, width: chatPanelWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!chatResizeStart.current) return; setChatPanelWidth(Math.max(260, Math.min(620, chatResizeStart.current.width + event.clientX - chatResizeStart.current.x))); }} onPointerUp={() => { chatResizeStart.current = null; }} onPointerCancel={() => { chatResizeStart.current = null; }} />
         <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#070B14]">
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] bg-[#0D1322] px-3">
             <div className="flex h-full items-stretch gap-1">
@@ -614,10 +620,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           />}
           {tab === "code" && <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex min-h-0 flex-1">
-              <aside className="flex w-[220px] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-sm:w-[150px]">
+              <aside style={{ width: explorerPanelWidth }} className="flex min-w-[150px] max-w-[420px] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-sm:w-[150px]">
                 <div className="flex h-10 shrink-0 items-center justify-between border-b border-white/[0.06] px-3"><span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#94A3B8]">Files</span><span className="text-[10px] text-[#94A3B8]">{paths.length}</span></div>
                 <div className="min-h-0 flex-1 overflow-y-auto p-2"><BoltFileTree paths={paths} selectedPath={activePath} onSelect={setActivePath}/></div>
               </aside>
+              <div role="separator" aria-orientation="vertical" aria-label="Resize file explorer and editor" className="w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6]" onPointerDown={(event) => { explorerResizeStart.current = { x: event.clientX, width: explorerPanelWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!explorerResizeStart.current) return; setExplorerPanelWidth(Math.max(150, Math.min(420, explorerResizeStart.current.width + event.clientX - explorerResizeStart.current.x))); }} onPointerUp={() => { explorerResizeStart.current = null; }} onPointerCancel={() => { explorerResizeStart.current = null; }} />
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <div className="flex h-10 shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#0D1322] px-3"><span className="flex min-w-0 items-center gap-2 truncate text-[11px] text-[#CBD5E1]">{activePath ? <><FileCode2 size={13} className="shrink-0 text-[#60A5FA]"/><span className="truncate">{activePath}</span></> : "Select a file"}</span><span className={`flex items-center gap-1.5 text-[10px] ${saveStatus === "saved" ? "text-[#10B981]" : saveStatus === "error" ? "text-rose-300" : "text-[#CBD5E1]"}`}><Save size={11}/>{saveStatus === "saved" ? "✓ Saved" : saveStatus === "saving" ? "Saving changes…" : "Save failed"}</span></div>
                 {activePath ? <div className="min-h-0 flex-1 overflow-hidden"><CodeMirror value={activeContent} height="100%" theme={oneDark} extensions={[editorLanguage(activePath), expertsEditorTheme]} onChange={(value) => setFiles(current => ({...current,[activePath]:value}))} basicSetup={{ lineNumbers:true, foldGutter:true, highlightActiveLine:true, highlightActiveLineGutter:true, bracketMatching:true, closeBrackets:true, autocompletion:true, indentOnInput:true }} /></div> : <div className="grid flex-1 place-items-center text-[11px] text-[#94A3B8]">Select a file from the explorer</div>}
