@@ -2,13 +2,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { ArrowLeft, Code2, Eye, FileCode2, Play, Save, SquareTerminal, TerminalSquare, Database, Github, Upload, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { loadProjectBinaryAssets, loadProjectFiles, saveProjectFiles } from "@/lib/project-files";
-import { getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles, refreshAgentTerminal } from "@/lib/agent.functions";
+import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles, refreshAgentTerminal } from "@/lib/agent.functions";
 import { getBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, watchBrowserProject, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
 import CodeMirror from "@uiw/react-codemirror";
 import { oneDark } from "@codemirror/theme-one-dark";
@@ -81,6 +82,7 @@ function extensionLanguage(path: string) {
 export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const { user, loading: authLoading, profile } = useAuth();
   const queryClient = useQueryClient();
+  const deployNodeProject = useServerFn(deployNodeProjectToDaytona);
   const [files, setFiles] = useState<ProjectFiles>({});
   const [binaryAssets, setBinaryAssets] = useState<Record<string, Uint8Array>>({});
   const [activePath, setActivePath] = useState("");
@@ -303,6 +305,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (!filesReady || !projectQuery.data || autoBootStarted.current) return;
     autoBootStarted.current = true;
+    if (String(projectQuery.data.project.framework).toLowerCase() === "node") return;
     void openPreview();
   }, [filesReady, projectQuery.data]);
 
@@ -311,6 +314,19 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setPublishing(true);
     const uploadedPaths: string[] = [];
     try {
+      const projectFramework = String(projectQuery.data?.project.framework ?? "").toLowerCase();
+      if (projectFramework === "node") {
+        if (!user) throw new Error("Sign in to deploy this Node.js project.");
+        await saveProjectFiles(projectId, user.id, files);
+        const deployed = await deployNodeProject({ data: { projectId } });
+        const publicUrl = window.location.origin + "/apps/" + deployed.slug;
+        setPreviewUrl(deployed.deploymentUrl);
+        setPublishedUrl(publicUrl);
+        await queryClient.invalidateQueries({ queryKey: ["agent-project-deployments", projectId] });
+        await queryClient.invalidateQueries({ queryKey: ["agent-studio-projects", user.id] });
+        toast.success("Node.js API deployed on Daytona. Its server follows the Admin idle-timeout policy (" + deployed.idleTimeoutMinutes + " minutes).");
+        return;
+      }
       if (!runtimeReady) {
         await openPreview();
         if (!runtimeActiveRef.current) throw new Error("Start the browser preview successfully before publishing.");
