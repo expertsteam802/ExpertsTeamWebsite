@@ -85,6 +85,15 @@ export async function deleteProjectFile(projectId: string, filePath: string) {
 async function persistProjectFiles(projectId: string, userId: string, files: ProjectFiles) {
   const entries = Object.entries(files);
 
+  // Reserve a database-ordered revision before uploading. This protects
+  // against a slower save from another browser tab finalizing after a newer one.
+  const { data: revision, error: revisionError } = await supabase.rpc("begin_agent_project_file_staging", {
+    p_project_id: projectId,
+  });
+  if (revisionError || revision === null) {
+    throw new Error("Could not reserve a safe project save revision: " + (revisionError?.message ?? "no revision returned"));
+  }
+
   const importId = crypto.randomUUID();
   let batch: {
     import_id: string;
@@ -123,6 +132,7 @@ async function persistProjectFiles(projectId: string, userId: string, files: Pro
     const { error } = await supabase.rpc("finalize_agent_project_file_staging", {
       p_project_id: projectId,
       p_import_id: importId,
+      p_revision: revision,
     });
     if (error) throw error;
   } catch (error) {
