@@ -694,12 +694,13 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     try {
       const result = await syncAgentTerminalFiles({ data: { projectId, sandboxName: daytonaSandboxName } });
       await saveProjectFiles(projectId, user.id, result.files);
+      const syncedBinaryAssets = await loadProjectBinaryAssets(projectId);
       persistedFilesRef.current = result.files;
       setFiles(result.files);
+      setBinaryAssets(syncedBinaryAssets);
       setActivePath(Object.keys(result.files).sort()[0] ?? "");
       setSaveStatus("saved");
-      toast.success("Daytona project files synced to the editor.");
-      if (result.binaryAssetCount) toast.info(result.binaryAssetCount + " binary assets remain in the Daytona workspace.");
+      toast.success("Daytona source files and " + result.binaryAssetCount + " binary assets synced to the editor.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not sync Daytona files.");
     } finally { setBusy(false); }
