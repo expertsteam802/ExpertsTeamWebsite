@@ -332,7 +332,8 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
       !item.path.startsWith(".git/") &&
       !item.path.split("/").some(part => ["node_modules", "dist", "build", ".next", ".turbo", ".ssh", ".venv", "venv"].includes(part)) &&
       !/(^|\/)\.env(?:\.|$)/i.test(item.path) &&
-      !/(^|\/)(?:id_rsa|id_ed25519|credentials\.json|secrets\.json)$/i.test(item.path) &&
+      !/(^|\/)(?:id_rsa|id_ed25519|credentials\.json|secrets\.json|service-account(?:-key)?\.json|firebase-adminsdk[^/]*\.json)$/i.test(item.path) &&
+      !/(^|\/)(?:\.npmrc|\.pypirc|\.netrc)$/i.test(item.path) &&
       !/\.(pem|key|p12|pfx)$/i.test(item.path) &&
       (item.size ?? 0) <= 2_000_000
     ).slice(0, 400);
@@ -340,6 +341,11 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
     const pulledBinary: Array<{ path: string; buffer: Buffer; mimeType: string; sha256: string }> = [];
     const observedRemotePaths = new Set<string>();
     const remoteTreePaths = new Set(remoteTree.tree.filter(item => item.type === "blob").map(item => item.path));
+    const sensitiveRemotePaths = new Set(remoteTree.tree.filter(item => item.type === "blob" && (
+      /(^|\/)\.env(?:\.|$)/i.test(item.path) ||
+      /(^|\/)(?:id_rsa|id_ed25519|credentials\.json|secrets\.json|service-account(?:-key)?\.json|firebase-adminsdk[^/]*\.json|\.npmrc|\.pypirc|\.netrc)$/i.test(item.path) ||
+      /\.(pem|key|p12|pfx)$/i.test(item.path)
+    )).map(item => item.path));
     let pulledTextBytes = 0;
     let pulledBinaryBytes = 0;
     const mimeByExtension: Record<string, string> = {
@@ -443,6 +449,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
       const binaryPaths = new Set(pulledBinary.map(asset => asset.path));
       const obsolete = (previousAssets ?? []).filter(asset =>
         !remoteTreePaths.has(asset.file_path) ||
+        sensitiveRemotePaths.has(asset.file_path) ||
         (observedRemotePaths.has(asset.file_path) && !binaryPaths.has(asset.file_path)));
       if (obsolete.length) {
         const { error: deleteError } = await supabaseAdmin.from("agent_project_assets")
