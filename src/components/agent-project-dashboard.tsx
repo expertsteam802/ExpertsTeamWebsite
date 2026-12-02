@@ -265,6 +265,8 @@ export function AgentProjectDashboard() {
     if (!user || githubImporting) return;
     setGithubImporting(repo.full_name);
     setGithubError("");
+    const uploadedPaths: string[] = [];
+    let createdProjectId: string | null = null;
     try {
       const imported = await importConnectedGitHubRepository({
         data: { owner: repo.owner.login, repo: repo.name, branch: repo.default_branch },
@@ -281,7 +283,31 @@ export function AgentProjectDashboard() {
         workspace_settings: {},
       }).select("id").single();
       if (error) throw error;
-      await saveProjectFiles(data.id, user.id, imported.files);
+      createdProjectId = data.id;
+      if (Object.keys(imported.files).length) {
+        await saveProjectFiles(data.id, user.id, imported.files);
+      }
+
+      const binaryRows: Array<{ project_id: string; user_id: string; file_path: string; storage_path: string; mime_type: string; size_bytes: number; sha256: string }> = [];
+      for (const asset of imported.binaryAssets ?? []) {
+        const decoded = atob(asset.contentBase64);
+        const bytes = new Uint8Array(decoded.length);
+        for (let index = 0; index < decoded.length; index++) bytes[index] = decoded.charCodeAt(index);
+        const storagePath = user.id + "/" + data.id + "/" + crypto.randomUUID() + "/" + asset.path;
+        const { error: uploadError } = await supabase.storage.from("builder-project-assets")
+          .upload(storagePath, new Blob([bytes], { type: asset.mimeType }), { contentType: asset.mimeType, upsert: false });
+        if (uploadError) throw new Error("Could not import asset " + asset.path + ": " + uploadError.message);
+        uploadedPaths.push(storagePath);
+        binaryRows.push({
+          project_id: data.id, user_id: user.id, file_path: asset.path, storage_path: storagePath,
+          mime_type: asset.mimeType, size_bytes: asset.sizeBytes, sha256: asset.sha256,
+        });
+      }
+      if (binaryRows.length) {
+        const { error: assetInsertError } = await supabase.from("agent_project_assets").insert(binaryRows);
+        if (assetInsertError) throw new Error("Binary assets were uploaded, but their project records could not be saved: " + assetInsertError.message);
+      }
+
       const { error: linkError } = await supabase.from("project_repos").upsert({
         project_id: data.id,
         user_id: user.id,
@@ -291,12 +317,17 @@ export function AgentProjectDashboard() {
         active_branch: repo.default_branch,
         auto_sync_enabled: false,
       }, { onConflict: "project_id" });
-      if (linkError) console.warn("[Agent Studio] Imported files, but repository link metadata could not be saved:", linkError.message);
+      if (linkError) throw new Error("Repository imported, but GitHub sync could not be linked: " + linkError.message);
       await queryClient.invalidateQueries({ queryKey: ["agent-studio-projects", user.id] });
       setGithubOpen(false);
-      toast.success(`Imported ${imported.importedCount} files from ${repo.full_name}.`);
+      toast.success(`Imported ${imported.importedCount} files, including ${binaryRows.length} binary assets, from ${repo.full_name}.`);
       void navigate({ to: "/agent/$projectName", params: { projectName: projectSlug({ id: data.id, name: repo.name }, [...(projects.data ?? []), { id: data.id, name: repo.name }]) } });
     } catch (error) {
+      if (uploadedPaths.length) await supabase.storage.from("builder-project-assets").remove(uploadedPaths);
+      if (createdProjectId) {
+        await supabase.from("agent_project_assets").delete().eq("project_id", createdProjectId).eq("user_id", user.id);
+        await supabase.from("agent_projects").delete().eq("id", createdProjectId).eq("user_id", user.id);
+      }
       setGithubError(error instanceof Error ? error.message : "Could not import this repository.");
       toast.error(error instanceof Error ? error.message : "Could not import this repository.");
     } finally {
