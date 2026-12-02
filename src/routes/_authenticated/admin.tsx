@@ -398,9 +398,9 @@ function AdminPage() {
             ? settings.site_branding_settings as Record<string, unknown> : {};
           const terminal = root.terminalSettings && typeof root.terminalSettings === "object" && !Array.isArray(root.terminalSettings)
             ? root.terminalSettings as Record<string, unknown> : {};
-          const saved = Array.isArray(terminal.enabledClis) ? terminal.enabledClis.filter((v): v is string => typeof v === "string") : ["kilo"];
+          const saved = Array.isArray(terminal.enabledClis) ? terminal.enabledClis.filter((v): v is string => typeof v === "string") : ["kilo", "opencode", "aider"];
           const allowed = saved.filter((v) => ["kilo", "opencode", "aider"].includes(v));
-          return allowed.length ? allowed : ["kilo"];
+          return allowed.length ? allowed : ["kilo", "opencode", "aider"];
         })(),
         terminal_cli_default: (() => {
           const root = settings.site_branding_settings && typeof settings.site_branding_settings === "object" && !Array.isArray(settings.site_branding_settings)
