@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -194,27 +195,96 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
     if (remoteTree.truncated) throw new Error("GitHub's repository tree is too large to pull in one pass.");
     const sourceFiles = remoteTree.tree.filter(item => item.type === "blob" &&
       !item.path.startsWith(".git/") &&
-      !item.path.split("/").some(part => ["node_modules", "dist", "build", ".next", ".turbo", ".ssh"].includes(part)) &&
+      !item.path.split("/").some(part => ["node_modules", "dist", "build", ".next", ".turbo", ".ssh", ".venv", "venv"].includes(part)) &&
       !/(^|\/)\.env(?:\.|$)/i.test(item.path) &&
       !/(^|\/)(?:id_rsa|id_ed25519|credentials\.json|secrets\.json)$/i.test(item.path) &&
-      (item.size ?? 0) <= 750_000 &&
-      !/\.(png|jpe?g|gif|webp|ico|pdf|zip|gz|woff2?|ttf|otf|mp[34]|mov|wasm|exe|dll|lockb)$/i.test(item.path)
-    ).slice(0, 400);
+      !/\.(pem|key|p12|pfx)$/i.test(item.path) &&
+      (item.size ?? 0) <= 2_000_000
+    ).slice(0, 600);
     const pulled: Record<string, string> = {};
+    const pulledBinary: Array<{ path: string; buffer: Buffer; mimeType: string; sha256: string }> = [];
+    let pulledTextBytes = 0;
+    let pulledBinaryBytes = 0;
+    const mimeByExtension: Record<string, string> = {
+      png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp",
+      svg: "image/svg+xml", ico: "image/x-icon", bmp: "image/bmp", avif: "image/avif",
+      mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", mp4: "video/mp4", webm: "video/webm",
+      pdf: "application/pdf", zip: "application/zip", gz: "application/gzip", wasm: "application/wasm",
+      woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf",
+    };
     for (let index = 0; index < sourceFiles.length; index += 8) {
       const batch = await Promise.all(sourceFiles.slice(index, index + 8).map(async file => {
         const blob = await githubRequest<{ encoding: string; content: string }>(prefix + "/git/blobs/" + file.sha, token);
         if (blob.encoding !== "base64") return null;
         const bytes = Buffer.from(blob.content.replace(/\s/g, ""), "base64");
-        if (bytes.includes(0)) return null;
         const content = bytes.toString("utf8");
-        if (content.includes("\uFFFD")) return null;
-        return [file.path, content] as const;
+        const isBinary = bytes.includes(0) || !Buffer.from(content, "utf8").equals(bytes);
+        return isBinary
+          ? { kind: "binary" as const, path: file.path, bytes, sha256: createHash("sha256").update(bytes).digest("hex") }
+          : { kind: "text" as const, path: file.path, content, size: bytes.byteLength };
       }));
-      for (const item of batch) if (item) pulled[item[0]] = item[1];
+      for (const item of batch) {
+        if (!item) continue;
+        if (item.kind === "text") {
+          if (item.content.includes("\uFFFD") || pulledTextBytes + item.size > 8_000_000) continue;
+          pulled[item.path] = item.content;
+          pulledTextBytes += item.size;
+        } else {
+          if (pulledBinaryBytes + item.bytes.byteLength > 30_000_000) continue;
+          const extension = item.path.split(".").at(-1)?.toLowerCase() ?? "";
+          pulledBinary.push({
+            path: item.path, buffer: item.bytes, sha256: item.sha256,
+            mimeType: mimeByExtension[extension] ?? "application/octet-stream",
+          });
+          pulledBinaryBytes += item.bytes.byteLength;
+        }
+      }
     }
-    if (!Object.keys(pulled).length) throw new Error("No readable source files were found in the linked GitHub branch.");
+    if (!Object.keys(pulled).length && !pulledBinary.length) throw new Error("No readable source files or binary assets were found in the linked GitHub branch.");
+
+    const { data: previousAssets, error: previousAssetsError } = await supabaseAdmin
+      .from("agent_project_assets").select("file_path,storage_path")
+      .eq("project_id", data.projectId).eq("user_id", context.userId);
+    if (previousAssetsError) throw new Error("Could not load existing binary project assets: " + previousAssetsError.message);
+    const nextAssetRows = [];
+    const uploadedPaths: string[] = [];
+    try {
+      for (const asset of pulledBinary) {
+        const storagePath = context.userId + "/" + data.projectId + "/" + crypto.randomUUID() + "/" + asset.path;
+        const { error: uploadError } = await supabaseAdmin.storage.from("builder-project-assets")
+          .upload(storagePath, asset.buffer, { contentType: asset.mimeType, upsert: false });
+        if (uploadError) throw new Error("Could not save GitHub asset " + asset.path + ": " + uploadError.message);
+        uploadedPaths.push(storagePath);
+        nextAssetRows.push({
+          project_id: data.projectId, user_id: context.userId, file_path: asset.path,
+          storage_path: storagePath, mime_type: asset.mimeType, size_bytes: asset.buffer.byteLength, sha256: asset.sha256,
+        });
+      }
+      if (nextAssetRows.length) {
+        const { error: upsertError } = await supabaseAdmin.from("agent_project_assets")
+          .upsert(nextAssetRows, { onConflict: "project_id,file_path" });
+        if (upsertError) throw upsertError;
+      }
+      const binaryPaths = new Set(pulledBinary.map(asset => asset.path));
+      const obsolete = (previousAssets ?? []).filter(asset => !binaryPaths.has(asset.file_path));
+      if (obsolete.length) {
+        const { error: deleteError } = await supabaseAdmin.from("agent_project_assets")
+          .delete().eq("project_id", data.projectId).eq("user_id", context.userId)
+          .in("file_path", obsolete.map(asset => asset.file_path));
+        if (deleteError) throw deleteError;
+      }
+      const replacedPaths = (previousAssets ?? []).filter(asset =>
+        !binaryPaths.has(asset.file_path) || nextAssetRows.some(row => row.file_path === asset.file_path))
+        .map(asset => asset.storage_path);
+      if (replacedPaths.length) {
+        const { error: removeError } = await supabaseAdmin.storage.from("builder-project-assets").remove(replacedPaths);
+        if (removeError) console.warn("[Agent Studio] Old GitHub-pulled asset cleanup failed:", removeError.message);
+      }
+    } catch (error) {
+      if (uploadedPaths.length) await supabaseAdmin.storage.from("builder-project-assets").remove(uploadedPaths);
+      throw error;
+    }
     const { error: syncMetadataError } = await context.supabase.from("project_repos").update({ last_synced_sha: ref.object.sha, active_branch: branch, updated_at: new Date().toISOString() }).eq("project_id", data.projectId).eq("user_id", context.userId);
     if (syncMetadataError) throw new Error("GitHub pull completed, but sync metadata could not be saved.");
-    return { direction: "pull" as const, branch, count: Object.keys(pulled).length, files: pulled, repository: link.repo_owner + "/" + link.repo_name };
+    return { direction: "pull" as const, branch, count: Object.keys(pulled).length + pulledBinary.length, files: pulled, binaryAssetCount: pulledBinary.length, repository: link.repo_owner + "/" + link.repo_name };
   });
