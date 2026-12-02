@@ -334,8 +334,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       }
       const declaredManager = manifest.packageManager?.split("@")[0];
       const manager = declaredManager === "pnpm" || declaredManager === "yarn" || declaredManager === "npm" ? declaredManager : (files["pnpm-lock.yaml"] ? "pnpm" : files["yarn.lock"] ? "yarn" : "npm");
+      const releaseId = new Date().toISOString().replace(/\D/g, "").slice(0, 14) + "-" + crypto.randomUUID().slice(0, 8);
+      const root = user!.id + "/" + projectId + "/" + releaseId;
       const publicIndexUrl = supabase.storage.from("published-apps").getPublicUrl(root + "/index.html").data.publicUrl;
-      const publicReleaseBase = publicIndexUrl.replace(/\\/index\\.html(?:\\?.*)?$/, "");
+      const publicReleaseBase = publicIndexUrl.replace(/\/index\.html(?:\?.*)?$/, "");
       const readConfig = async (candidates: string[]) => {
         for (const path of candidates) {
           const source = await runtime.fs.readFile(runtime.workdir + "/" + path, "utf-8").catch(() => "");
@@ -344,66 +346,66 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         return null;
       };
       const insertConfigProperties = (source: string, properties: string) => {
-        const objectStart = /(?:const\\s+\\w+\\s*(?::[^=]+)?=\\s*|module\\.exports\\s*=\\s*|export\\s+default\\s*)\\{/;
+        const objectStart = /(?:const\s+\w+\s*(?::[^=]+)?=\s*|module\.exports\s*=\s*|export\s+default\s*)\{/;
         if (!objectStart.test(source)) throw new Error("The framework config uses a dynamic function export that cannot be safely adapted for static publishing. Configure its official static adapter and try again.");
-        return source.replace(objectStart, (match) => match + "\\n  " + properties + "\\n");
+        return source.replace(objectStart, (match) => match + "\n  " + properties + "\n");
       };
 
       if (projectFramework === "nextjs") {
         const config = await readConfig(["next.config.js", "next.config.mjs", "next.config.ts", "next.config.cjs"]);
-        let source = config?.source ?? "/** ExpertsTeam static export configuration */\\nconst nextConfig = {};\\nexport default nextConfig;\\n";
-        if (/output\\s*:/.test(source)) {
-          if (!/output\\s*:\\s*["']export["']/.test(source)) {
-            source = source.replace(/output\\s*:\\s*[^,}]+/, 'output: "export"');
-            if (!/output\\s*:\\s*["']export["']/.test(source)) throw new Error("Set output: 'export' in next.config to publish this Next.js project as a static site.");
+        let source = config?.source ?? "/** ExpertsTeam static export configuration */\nconst nextConfig = {};\nexport default nextConfig;\n";
+        if (/output\s*:/.test(source)) {
+          if (!/output\s*:\s*["']export["']/.test(source)) {
+            source = source.replace(/output\s*:\s*[^,}]+/, 'output: "export"');
+            if (!/output\s*:\s*["']export["']/.test(source)) throw new Error("Set output: 'export' in next.config to publish this Next.js project as a static site.");
           }
         } else {
           source = insertConfigProperties(source, 'output: "export",');
         }
-        if (/assetPrefix\\s*:/.test(source)) {
-          source = source.replace(/assetPrefix\\s*:\\s*[^,}]+/, 'assetPrefix: "' + publicReleaseBase + '"');
+        if (/assetPrefix\s*:/.test(source)) {
+          source = source.replace(/assetPrefix\s*:\s*[^,}]+/, 'assetPrefix: "' + publicReleaseBase + '"');
         } else {
           source = insertConfigProperties(source, 'assetPrefix: "' + publicReleaseBase + '",');
         }
-        if (!/images\\s*:/.test(source)) {
+        if (!/images\s*:/.test(source)) {
           source = insertConfigProperties(source, 'images: { unoptimized: true },');
-        } else if (/images\\s*:\\s*\\{/.test(source) && !/unoptimized\\s*:/.test(source)) {
-          source = source.replace(/images\\s*:\\s*\\{/, 'images: { unoptimized: true,');
+        } else if (/images\s*:\s*\{/.test(source) && !/unoptimized\s*:/.test(source)) {
+          source = source.replace(/images\s*:\s*\{/, 'images: { unoptimized: true,');
         }
         await runtime.fs.writeFile(runtime.workdir + "/" + (config?.path ?? "next.config.mjs"), source);
       } else if (projectFramework === "tanstack") {
         const config = await readConfig(["vite.config.ts", "vite.config.js", "vite.config.mts", "vite.config.mjs"]);
         if (!config) throw new Error("TanStack Start publishing needs a vite.config file so the workspace can enable the official SPA output mode.");
         let source = config.source;
-        if (/tanstackStart\\s*\\(\\s*\\)/.test(source)) {
-          source = source.replace(/tanstackStart\\s*\\(\\s*\\)/, 'tanstackStart({ spa: { enabled: true } })');
-        } else if (/tanstackStart\\s*\\(\\s*\\{/.test(source) && !/spa\\s*:/.test(source)) {
-          source = source.replace(/tanstackStart\\s*\\(\\s*\\{/, 'tanstackStart({ spa: { enabled: true },');
-        } else if (/spa\\s*:\\s*\\{[^}]*enabled\\s*:\\s*false/.test(source)) {
-          source = source.replace(/enabled\\s*:\\s*false/, "enabled: true");
-        } else if (!/tanstackStart\\s*\\(/.test(source)) {
+        if (/tanstackStart\s*\(\s*\)/.test(source)) {
+          source = source.replace(/tanstackStart\s*\(\s*\)/, 'tanstackStart({ spa: { enabled: true } })');
+        } else if (/tanstackStart\s*\(\s*\{/.test(source) && !/spa\s*:/.test(source)) {
+          source = source.replace(/tanstackStart\s*\(\s*\{/, 'tanstackStart({ spa: { enabled: true },');
+        } else if (/spa\s*:\s*\{[^}]*enabled\s*:\s*false/.test(source)) {
+          source = source.replace(/enabled\s*:\s*false/, "enabled: true");
+        } else if (!/tanstackStart\s*\(/.test(source)) {
           throw new Error("Could not locate the tanstackStart() plugin in vite.config. Enable spa: { enabled: true } to publish this project.");
         }
         await runtime.fs.writeFile(runtime.workdir + "/" + config.path, source);
       } else if (projectFramework === "sveltekit") {
         const config = await readConfig(["svelte.config.js", "svelte.config.mjs", "svelte.config.ts", "svelte.config.cjs"]);
-        let source = config?.source ?? "export default { kit: {} };\\n";
-        const adapterImport = /import\\s+(\\w+)\\s+from\\s+["']@sveltejs\\/adapter-(?:auto|static)["']/;
+        let source = config?.source ?? "export default { kit: {} };\n";
+        const adapterImport = /import\s+(\w+)\s+from\s+["']@sveltejs\/adapter-(?:auto|static)["']/;
         const adapterMatch = source.match(adapterImport);
         const adapterName = adapterMatch?.[1] ?? "adapter";
         if (adapterMatch) {
           source = source.replace(adapterImport, 'import ' + adapterName + ' from "@sveltejs/adapter-static"');
         } else {
-          source = 'import adapter from "@sveltejs/adapter-static";\\n' + source;
+          source = 'import adapter from "@sveltejs/adapter-static";\n' + source;
         }
-        if (/adapter\\s*:\\s*\\w+\\s*\\(\\s*\\)/.test(source)) {
-          source = source.replace(/adapter\\s*:\\s*(\\w+)\\s*\\(\\s*\\)/, 'adapter: $1({ fallback: "200.html", strict: false })');
-        } else if (/adapter\\s*:\\s*\\w+\\s*\\(/.test(source)) {
-          if (!/fallback\\s*:/.test(source)) source = source.replace(/(adapter\\s*:\\s*\\w+\\s*\\(\\s*\\{)/, '$1 fallback: "200.html", strict: false,');
-        } else if (/kit\\s*:\\s*\\{/.test(source)) {
-          source = source.replace(/kit\\s*:\\s*\\{/, 'kit: { adapter: adapter({ fallback: "200.html", strict: false }),');
-        } else if (/export\\s+default\\s*\\{/.test(source)) {
-          source = source.replace(/export\\s+default\\s*\\{/, 'export default { kit: { adapter: adapter({ fallback: "200.html", strict: false }) },');
+        if (/adapter\s*:\s*\w+\s*\(\s*\)/.test(source)) {
+          source = source.replace(/adapter\s*:\s*(\w+)\s*\(\s*\)/, 'adapter: $1({ fallback: "200.html", strict: false })');
+        } else if (/adapter\s*:\s*\w+\s*\(/.test(source)) {
+          if (!/fallback\s*:/.test(source)) source = source.replace(/(adapter\s*:\s*\w+\s*\(\s*\{)/, '$1 fallback: "200.html", strict: false,');
+        } else if (/kit\s*:\s*\{/.test(source)) {
+          source = source.replace(/kit\s*:\s*\{/, 'kit: { adapter: adapter({ fallback: "200.html", strict: false }),');
+        } else if (/export\s+default\s*\{/.test(source)) {
+          source = source.replace(/export\s+default\s*\{/, 'export default { kit: { adapter: adapter({ fallback: "200.html", strict: false }) },');
         } else {
           throw new Error("Could not safely add adapter-static to svelte.config. Configure @sveltejs/adapter-static and try again.");
         }
