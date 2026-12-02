@@ -306,7 +306,7 @@ export function AgentProjectDashboard() {
   const renameProject = async (project: AgentProject) => {
     const entered = window.prompt("Rename project", project.name);
     if (entered === null) return;
-    const name = entered.trim().replace(/\\s+/g, " ");
+    const name = entered.trim().replace(/\s+/g, " ");
     if (!name) { toast.error("Project name cannot be empty."); return; }
     if (name.length > 100) { toast.error("Project names must be 100 characters or fewer."); return; }
     if (name === project.name) return;
