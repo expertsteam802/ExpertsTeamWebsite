@@ -105,7 +105,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [terminalConnected, setTerminalConnected] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [terminalRuntime, setTerminalRuntime] = useState<"daytona" | "browser">("daytona");
-  const [selectedCli, setSelectedCli] = useState<"kilo" | "opencode" | "aider">("kilo");
+  const [selectedCli, setSelectedCli] = useState<"default" | "kilo" | "opencode" | "aider">("default");
   const [daytonaSandboxName, setDaytonaSandboxName] = useState<string | null>(null);
   const hydratedRef = useRef("");
   const persistedFilesRef = useRef<ProjectFiles | null>(null);
@@ -464,7 +464,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         data: {
           projectId,
           username: profile?.username || "ExpertsTeam",
-          cli: selectedCli,
+          ...(selectedCli === "default" ? {} : { cli: selectedCli }),
         },
       }).then((session) => {
         if (disposed) return;
@@ -556,8 +556,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
                 <option value="daytona">Daytona CLI</option>
                 <option value="browser">Browser shell</option>
               </select>
-              {terminalRuntime === "daytona" && <select aria-label="Coding CLI" value={selectedCli} onChange={(event) => { setSelectedCli(event.target.value as "kilo" | "opencode" | "aider"); setTerminalConnected(false); }} className="h-7 rounded-md border border-white/10 bg-[#0D1322] px-2 text-[10px] text-[#CBD5E1]">
-                <option value="kilo">Kilo</option><option value="opencode">OpenCode</option><option value="aider">Aider</option>
+              {terminalRuntime === "daytona" && <select aria-label="Coding CLI" value={selectedCli} onChange={(event) => { setSelectedCli(event.target.value as "default" | "kilo" | "opencode" | "aider"); setTerminalConnected(false); }} className="h-7 rounded-md border border-white/10 bg-[#0D1322] px-2 text-[10px] text-[#CBD5E1]">
+                <option value="default">Admin default</option><option value="kilo">Kilo</option><option value="opencode">OpenCode</option><option value="aider">Aider</option>
               </select>}
               {terminalRuntime === "daytona" && terminalOpen && daytonaSandboxName && <Button type="button" size="sm" variant="outline" onClick={() => void syncDaytonaFiles()} disabled={busy} className="h-7 px-2 text-[10px]">Sync files</Button>}
               <Button type="button" size="sm" variant="outline" onClick={() => void openTerminal()} disabled={busy} className="h-7 gap-1.5 rounded-md border-white/10 bg-transparent px-2.5 text-[10px] text-[#CBD5E1] hover:bg-white/[0.06] hover:text-white"><SquareTerminal size={12}/>{terminalOpen ? "Hide terminal" : terminalConnected ? "Show terminal" : "Terminal"}</Button>
