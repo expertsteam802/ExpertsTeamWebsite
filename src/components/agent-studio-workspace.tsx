@@ -241,7 +241,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
   const openPreview = async () => {
     if (previewBooting) return;
-    if (String(projectQuery.data?.project.framework ?? "").toLowerCase() === "node") {
+    if (["node", "node.js", "nodejs"].includes(String(projectQuery.data?.project.framework ?? "").toLowerCase())) {
       if (!previewUrl) toast.info("Deploy the Node.js API to start its Daytona server preview.");
       return;
     }
@@ -310,7 +310,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (!filesReady || !projectQuery.data || autoBootStarted.current) return;
     autoBootStarted.current = true;
-    if (String(projectQuery.data.project.framework).toLowerCase() === "node") return;
+    if (["node", "node.js", "nodejs"].includes(String(projectQuery.data.project.framework).toLowerCase())) return;
     void openPreview();
   }, [filesReady, projectQuery.data]);
 
@@ -320,7 +320,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     const uploadedPaths: string[] = [];
     try {
       const projectFramework = String(projectQuery.data?.project.framework ?? "").toLowerCase();
-      if (projectFramework === "node") {
+      if (["node", "node.js", "nodejs"].includes(projectFramework)) {
         if (!user) throw new Error("Sign in to deploy this Node.js project.");
         await saveProjectFiles(projectId, user.id, files);
         const deployed = await deployNodeProject({ data: { projectId } });

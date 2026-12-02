@@ -1217,7 +1217,7 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
       .from("agent_projects").select("id,name,framework,slug")
       .eq("id", data.projectId).eq("user_id", context.userId).single();
     if (projectError || !project) throw new Error("Project not found or access denied.");
-    if (String(project.framework).toLowerCase() !== "node") {
+    if (!["node", "node.js", "nodejs"].includes(String(project.framework).toLowerCase())) {
       throw new Error("This deployment target is reserved for Node.js API projects.");
     }
 
@@ -1289,7 +1289,7 @@ export const stopNodeProjectDeployment = createServerFn({ method: "POST" })
     const { data: project, error } = await context.supabase.from("agent_projects")
       .select("framework").eq("id", data.projectId).eq("user_id", context.userId).single();
     if (error || !project) throw new Error("Project not found or access denied.");
-    if (String(project.framework).toLowerCase() !== "node") return { stopped: true, skipped: true };
+    if (!["node", "node.js", "nodejs"].includes(String(project.framework).toLowerCase())) return { stopped: true, skipped: true };
     const { stopDaytonaProjectPreview } = await import("./daytona-terminal.server");
     return stopDaytonaProjectPreview(data.projectId);
   });

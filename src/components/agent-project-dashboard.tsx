@@ -390,7 +390,7 @@ export function AgentProjectDashboard() {
     if (!user || !window.confirm('Permanently delete "' + project.name + '" and all its saved files and assets? This cannot be undone.')) return;
     setBusy(true);
     try {
-      if (String(project.framework).toLowerCase() === "node" && project.published) {
+      if (["node", "node.js", "nodejs"].includes(String(project.framework).toLowerCase()) && project.published) {
         await stopNodeDeployment({ data: { projectId: project.id } });
       }
       const { data: linkedDomains, error: linkedDomainsError } = await supabase.from("agent_project_domains")
