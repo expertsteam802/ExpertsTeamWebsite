@@ -295,7 +295,7 @@ export function AgentProjectDashboard() {
         for (let index = 0; index < decoded.length; index++) bytes[index] = decoded.charCodeAt(index);
         const storagePath = user.id + "/" + data.id + "/" + crypto.randomUUID() + "/" + asset.path;
         const { error: uploadError } = await supabase.storage.from("builder-project-assets")
-          .upload(storagePath, new Blob([bytes], { type: asset.mimeType }), { contentType: asset.mimeType, upsert: false });
+          .upload(storagePath, new Blob([bytes.slice().buffer as ArrayBuffer], { type: asset.mimeType }), { contentType: asset.mimeType, upsert: false });
         if (uploadError) throw new Error("Could not import asset " + asset.path + ": " + uploadError.message);
         uploadedPaths.push(storagePath);
         binaryRows.push({
