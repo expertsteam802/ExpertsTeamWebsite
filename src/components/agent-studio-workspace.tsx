@@ -174,6 +174,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     persistedFilesRef.current = projectQuery.data.files;
     setBinaryAssets(projectQuery.data.binaryAssets);
     if (projectQuery.data.project.published && projectQuery.data.project.slug) setPublishedUrl(window.location.origin + "/apps/" + projectQuery.data.project.slug);
+    else setPublishedUrl(null);
+    if (["node", "node.js", "nodejs"].includes(String(projectQuery.data.project.framework).toLowerCase())) {
+      setPreviewUrl(projectQuery.data.project.published ? projectQuery.data.project.deployment_url ?? "" : "");
+    }
     setActivePath(Object.keys(projectQuery.data.files).sort()[0] ?? "");
     setFilesReady(true);
     setSaveStatus("saved");
@@ -250,7 +254,23 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const openPreview = async () => {
     if (previewBooting) return;
     if (["node", "node.js", "nodejs"].includes(String(projectQuery.data?.project.framework ?? "").toLowerCase())) {
-      if (!previewUrl) toast.info("Deploy the Node.js API to start its Daytona server preview.");
+      if (!projectQuery.data?.project.published) {
+        toast.info("Deploy the Node.js API before opening its public server preview.");
+        return;
+      }
+      setPreviewBooting(true);
+      setTab("preview");
+      setRuntimeOutput("");
+      try {
+        const deployment = await deployNodeProject({ data: { projectId, recordDeployment: false } });
+        setPreviewUrl(deployment.deploymentUrl);
+        setPublishedUrl(new URL("/apps/" + deployment.slug, window.location.origin).toString());
+        toast.success("Node.js server preview refreshed.");
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Could not restart the Node.js server.");
+      } finally {
+        setPreviewBooting(false);
+      }
       return;
     }
     setPreviewBooting(true);
@@ -331,7 +351,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (["node", "node.js", "nodejs"].includes(projectFramework)) {
         if (!user) throw new Error("Sign in to deploy this Node.js project.");
         await saveProjectFiles(projectId, user.id, files);
-        const deployed = await deployNodeProject({ data: { projectId } });
+        const deployed = await deployNodeProject({ data: { projectId, recordDeployment: true } });
         const publicUrl = window.location.origin + "/apps/" + deployed.slug;
         setPreviewUrl(deployed.deploymentUrl);
         setPublishedUrl(publicUrl);
