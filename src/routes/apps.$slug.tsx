@@ -53,7 +53,12 @@ function LiveApp() {
         .eq("published", true)
         .maybeSingle();
       if (error) throw error;
-      if (!data?.deployment_url) return data ? { ...data, document: null as string | null } : null;
+      if (!data?.deployment_url) return data ? { ...data, document: null as string | null, directUrl: null as string | null } : null;
+      // Static releases are served from the public Storage bucket. Server
+      // deployments (currently Daytona Node.js apps) are embedded directly.
+      if (!data.deployment_url.includes("/storage/v1/object/public/published-apps/")) {
+        return { ...data, document: null as string | null, directUrl: data.deployment_url };
+      }
       const response = await fetch(data.deployment_url, { cache: "no-store" });
       if (!response.ok) {
         throw new Error(`The published app could not be loaded (HTTP ${response.status}).`);
@@ -63,12 +68,12 @@ function LiveApp() {
       if (!normalizedHtml.startsWith("<!doctype html") && !normalizedHtml.startsWith("<html")) {
         throw new Error("The published entry file is not a valid HTML document.");
       }
-      return { ...data, document: documentWithAssetBase(html, data.deployment_url) };
+      return { ...data, document: documentWithAssetBase(html, data.deployment_url), directUrl: null as string | null };
     },
   });
 
   useEffect(() => {
-    if (!data?.document || lastView.current === slug) return;
+    if ((!data?.document && !data?.directUrl) || lastView.current === slug) return;
     lastView.current = slug;
     void supabase.rpc("record_public_project_event", { p_slug: slug, p_event_type: "view", p_route_path: "/" });
   }, [data?.document, slug]);
@@ -93,12 +98,13 @@ function LiveApp() {
           </p>
           <Link to="/" className="text-sm font-semibold text-blue-700 underline">Back to ExpertsTeam</Link>
         </div>
-      ) : data?.document ? (
+      ) : data?.directUrl || data?.document ? (
         <>
           <iframe
             title={data.name}
-            srcDoc={data.document}
-            sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads"
+            {...(data.directUrl
+              ? { src: data.directUrl, sandbox: "allow-scripts allow-forms allow-modals allow-popups allow-downloads allow-same-origin" }
+              : { srcDoc: data.document ?? "", sandbox: "allow-scripts allow-forms allow-modals allow-popups allow-downloads" })}
             allow="clipboard-read; clipboard-write; fullscreen"
             referrerPolicy="strict-origin-when-cross-origin"
             className="fixed inset-0 h-screen w-screen border-0 bg-white"
