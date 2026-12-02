@@ -635,6 +635,16 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             }
           }
         }
+        if (projectFramework === "sveltekit") {
+          for (const file of publishedFiles) {
+            if (!file.path.includes("/") || file.path === "200.html" || file.path.endsWith(".html") ||
+              file.path.startsWith("_app/") || file.path.startsWith("assets/") || file.path.startsWith("static/")) continue;
+            const aliasPath = "index.html/" + file.path;
+            if (existingPaths.has(aliasPath)) continue;
+            existingPaths.add(aliasPath);
+            routeAliases.push({ ...file, path: aliasPath });
+          }
+        }
         if (projectFramework === "tanstack") {
           const shell = publishedFiles.find((file) => file.path === "index.html");
           if (!shell) throw new Error("TanStack Start SPA build did not produce its _shell.html application shell.");
