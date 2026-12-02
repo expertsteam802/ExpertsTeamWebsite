@@ -1375,6 +1375,31 @@ export const stopAgentTerminal = createServerFn({ method: "POST" })
   });
 
 
+export const deleteAgentProjectTerminals = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    const { daytonaTerminalSandboxName, deleteDaytonaProjectTerminal } = await import("./daytona-terminal.server");
+    const accounts = ([
+      ["daytona1", process.env.DAYTONA_API_KEY],
+      ["daytona2", process.env.DAYTONA_API_KEY_2],
+    ] as const).filter(([, key]) => Boolean(key?.trim()));
+    const results = await Promise.all(accounts.map(async ([accountId]) => {
+      try {
+        await deleteDaytonaProjectTerminal(daytonaTerminalSandboxName(context.userId, data.projectId, accountId));
+        return { accountId, deleted: true as const };
+      } catch (error) {
+        return { accountId, deleted: false as const, error: error instanceof Error ? error.message : String(error) };
+      }
+    }));
+    return {
+      deleted: results.filter((result) => result.deleted).map((result) => result.accountId),
+      failures: results.filter((result) => !result.deleted),
+      skippedAccounts: (["daytona1", "daytona2"] as const).filter((accountId) => !accounts.some(([configured]) => configured === accountId)),
+    };
+  });
+
 export const refreshAgentTerminal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ projectId: z.string().uuid(), sandboxName: z.string().min(20).max(80) }).parse(input))
