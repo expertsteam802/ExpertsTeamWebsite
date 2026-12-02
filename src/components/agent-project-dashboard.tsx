@@ -8,7 +8,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { runCodingAgent, stopNodeProjectDeployment } from "@/lib/agent.functions";
+import { deployNodeProjectToDaytona, runCodingAgent, stopNodeProjectDeployment } from "@/lib/agent.functions";
 import { createFrameworkStarterFiles, detectAgentFramework, FRAMEWORK_OPTIONS, type AgentFramework } from "@/lib/framework-scaffolds";
 import { saveProjectFiles } from "@/lib/project-files";
 import { listConnectedGitHubRepositories, importConnectedGitHubRepository } from "@/lib/github-import.functions";
@@ -154,6 +154,7 @@ export function AgentProjectDashboard() {
   const { user } = useAuth();
   const removeDomain = useServerFn(removeProjectCustomDomain);
   const stopNodeDeployment = useServerFn(stopNodeProjectDeployment);
+  const deployNodeProject = useServerFn(deployNodeProjectToDaytona);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [prompt,setPrompt] = useState("");
@@ -376,6 +377,30 @@ export function AgentProjectDashboard() {
       return;
     }
     const nextPublished = !project.published;
+    const isNodeProject = ["node", "node.js", "nodejs"].includes(String(project.framework).toLowerCase());
+    if (isNodeProject) {
+      setBusy(true);
+      try {
+        if (nextPublished) {
+          await deployNodeProject({ data: { projectId: project.id } });
+        } else {
+          await stopNodeDeployment({ data: { projectId: project.id } });
+          const { error } = await supabase.from("agent_projects").update({ published: false }).eq("id", project.id).eq("user_id", user.id);
+          if (error) throw error;
+        }
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["agent-studio-projects", user.id] }),
+          queryClient.invalidateQueries({ queryKey: ["public-project-showcase"] }),
+        ]);
+        setMenuId(null);
+        toast.success(nextPublished ? "Node.js API restarted and added to the public Showcase." : "Node.js API stopped and removed from the public Showcase.");
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Could not update the Node.js deployment.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     const { error } = await supabase.from("agent_projects").update({ published: nextPublished }).eq("id", project.id).eq("user_id", user.id);
     if (error) { toast.error("Could not update Showcase visibility: " + error.message); return; }
     await Promise.all([
@@ -390,7 +415,7 @@ export function AgentProjectDashboard() {
     if (!user || !window.confirm('Permanently delete "' + project.name + '" and all its saved files and assets? This cannot be undone.')) return;
     setBusy(true);
     try {
-      if (["node", "node.js", "nodejs"].includes(String(project.framework).toLowerCase()) && project.published) {
+      if (["node", "node.js", "nodejs"].includes(String(project.framework).toLowerCase()) && project.deployment_url && !project.deployment_url.includes("/storage/v1/object/public/published-apps/")) {
         await stopNodeDeployment({ data: { projectId: project.id } });
       }
       const { data: linkedDomains, error: linkedDomainsError } = await supabase.from("agent_project_domains")
