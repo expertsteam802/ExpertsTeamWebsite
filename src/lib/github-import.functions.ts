@@ -316,6 +316,14 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
       return { direction: "push" as const, branch: pushed.branch, count: Object.keys(files).length + binaryAssets.length, commit: pushed.commitSha, repository: link.repo_owner + "/" + link.repo_name };
     }
 
+    // Reserve the pull revision before fetching the remote tree so edits
+    // started in another tab after this action cannot be overwritten by it.
+    const { data: fileRevision, error: revisionError } = await context.supabase.rpc("begin_agent_project_file_staging", {
+      p_project_id: data.projectId,
+    });
+    if (revisionError || fileRevision === null) throw new Error("Could not reserve the GitHub pull snapshot: " + (revisionError?.message ?? "revision missing"));
+    const fileImportId = randomUUID();
+
     const remoteTree = await githubRequest<{ truncated?: boolean; tree: Array<{ path: string; type: string; sha: string; size?: number }> }>(
       prefix + "/git/trees/" + encodeURIComponent(branch) + "?recursive=1", token,
     );
@@ -375,13 +383,8 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
     if (!Object.keys(pulled).length && !pulledBinary.length) throw new Error("No readable source files or binary assets were found in the linked GitHub branch.");
 
     // Persist the pull on the server instead of returning megabytes of source
-    // over the server-function response. The revision token prevents an older
-    // GitHub snapshot from overwriting edits made in another browser tab.
-    const { data: fileRevision, error: revisionError } = await context.supabase.rpc("begin_agent_project_file_staging", {
-      p_project_id: data.projectId,
-    });
-    if (revisionError || fileRevision === null) throw new Error("Could not reserve the GitHub pull snapshot: " + (revisionError?.message ?? "revision missing"));
-    const fileImportId = randomUUID();
+    // over the server-function response. The revision token protects edits
+    // started in other tabs after this pull began.
     let fileBatch: Array<{ import_id: string; project_id: string; user_id: string; file_path: string; content: string }> = [];
     let fileBatchBytes = 0;
     const flushFileBatch = async () => {
