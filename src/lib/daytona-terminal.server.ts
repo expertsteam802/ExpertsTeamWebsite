@@ -76,7 +76,10 @@ export function daytonaTerminalSandboxName(userId: string, accountId: DaytonaAcc
 }
 export function assertDaytonaTerminalSandboxName(userId: string, name: string) {
   const owner = createHash("sha256").update(userId).digest("hex").slice(0, 12);
-  const valid = name === "experts-terminal-" + owner || name === "experts-terminal-1-" + owner || name === "experts-terminal-2-" + owner;
+  const legacyPrefix = "experts-terminal-" + owner + "-";
+  const legacyId = name.startsWith(legacyPrefix) ? name.slice(legacyPrefix.length) : "";
+  const legacySession = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(legacyId);
+  const valid = name === "experts-terminal-" + owner || name === "experts-terminal-1-" + owner || name === "experts-terminal-2-" + owner || legacySession;
   if (!valid) throw new Error("This terminal session does not belong to the signed-in account.");
   return name;
 }
