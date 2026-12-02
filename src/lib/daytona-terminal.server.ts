@@ -483,7 +483,7 @@ export async function publishDaytonaProject(
   const name = previewSandboxName(projectId);
   let stage = "connecting to Daytona";
   try {
-    const sandbox = await getOrCreateSandbox(api, name);
+    const sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes);
     const workdir = await workspacePath(sandbox);
     stage = "syncing project files";
     await command(sandbox, "mkdir -p " + shellQuote(workdir), workdir, undefined, 20);
