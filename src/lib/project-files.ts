@@ -82,7 +82,7 @@ export async function deleteProjectFile(projectId: string, filePath: string) {
  * Upload the next file tree in bounded batches, then atomically swap it into
  * the live table. A failed upload leaves the previous saved project untouched.
  */
-export async function saveProjectFiles(projectId: string, userId: string, files: ProjectFiles) {
+async function persistProjectFiles(projectId: string, userId: string, files: ProjectFiles) {
   const entries = Object.entries(files);
 
   const importId = crypto.randomUUID();
@@ -134,6 +134,20 @@ export async function saveProjectFiles(projectId: string, userId: string, files:
       .eq("user_id", userId);
     throw error;
   }
+}
+
+// Serialize full-tree replacements per project. The staging/finalize RPC is
+// atomic per call, but overlapping calls can otherwise finalize out of order
+// and let an older snapshot replace a newer edit.
+const projectSaveQueues = new Map<string, Promise<void>>();
+
+export function saveProjectFiles(projectId: string, userId: string, files: ProjectFiles) {
+  const previous = projectSaveQueues.get(projectId) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(() => persistProjectFiles(projectId, userId, files));
+  projectSaveQueues.set(projectId, next);
+  return next.finally(() => {
+    if (projectSaveQueues.get(projectId) === next) projectSaveQueues.delete(projectId);
+  });
 }
 
 /**

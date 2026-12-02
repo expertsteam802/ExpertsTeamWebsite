@@ -325,7 +325,7 @@ export async function startDaytonaProjectPreview(
   const name = previewSandboxName(projectId);
   let stage = "connecting to Daytona";
   try {
-    const sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes);
+    const sandbox = await getOrCreateSandbox(api, name);
     const workdir = await workspacePath(sandbox);
     stage = "syncing project files";
     await command(sandbox, "mkdir -p " + shellQuote(workdir), workdir, undefined, 20);
@@ -487,7 +487,7 @@ export async function publishDaytonaProject(
   const name = previewSandboxName(projectId);
   let stage = "connecting to Daytona";
   try {
-    const sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes);
+    const sandbox = await getOrCreateSandbox(api, name);
     const workdir = await workspacePath(sandbox);
     stage = "syncing project files";
     await command(sandbox, "mkdir -p " + shellQuote(workdir), workdir, undefined, 20);
