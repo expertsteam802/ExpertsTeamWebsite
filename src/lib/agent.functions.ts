@@ -1,8 +1,9 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { baseProjectSlug } from "@/lib/agent-project-slug";
 
 export const claimFreeAiCredits = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -1198,6 +1199,86 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
       throw error;
     }
     return { files: snapshot.files, binaryAssetCount: snapshot.binaryAssets.length };
+  });
+
+const nodeDeploymentRequest = z.object({ projectId: z.string().uuid() });
+
+/**
+ * Node.js API deployments run as a production process in a project-isolated
+ * Daytona sandbox. The returned public preview URL is recorded as the app's
+ * production deployment; the Admin idle timeout controls its lifecycle.
+ */
+export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => nodeDeploymentRequest.parse(input))
+  .handler(async ({ data, context }) => {
+    await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    const { data: project, error: projectError } = await context.supabase
+      .from("agent_projects").select("id,name,framework,slug")
+      .eq("id", data.projectId).eq("user_id", context.userId).single();
+    if (projectError || !project) throw new Error("Project not found or access denied.");
+    if (String(project.framework).toLowerCase() !== "node") {
+      throw new Error("This deployment target is reserved for Node.js API projects.");
+    }
+
+    const files = await loadProjectSourceFiles(context.supabase, data.projectId, context.userId);
+    if (!Object.keys(files).length) throw new Error("Add your Node.js API source files before deploying.");
+    let manifest: { scripts?: Record<string, string> };
+    try { manifest = JSON.parse(files["package.json"] ?? "{}") as { scripts?: Record<string, string> }; }
+    catch { throw new Error("package.json is invalid. Fix it before deploying the Node.js server."); }
+    if (!manifest.scripts?.start) {
+      throw new Error('Add a production "start" script to package.json, for example: "start": "node index.js".');
+    }
+
+    await assertBuilderResourcePolicy(context.supabase, context.userId, files);
+    const { data: assetRows, error: assetError } = await context.supabase
+      .from("agent_project_assets").select("file_path,storage_path,mime_type,sha256")
+      .eq("project_id", data.projectId).eq("user_id", context.userId);
+    if (assetError) throw new Error("Could not load the Node.js project's binary assets: " + assetError.message);
+    const binaryAssets: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }> = [];
+    for (const asset of assetRows ?? []) {
+      const { data: blob, error } = await context.supabase.storage.from("builder-project-assets").download(asset.storage_path);
+      if (error || !blob) throw new Error("Could not restore " + asset.file_path + ": " + (error?.message ?? "asset unavailable"));
+      binaryAssets.push({
+        filePath: asset.file_path, buffer: Buffer.from(await blob.arrayBuffer()),
+        mimeType: asset.mime_type, sha256: asset.sha256,
+      });
+    }
+    await assertBuilderResourcePolicy(
+      context.supabase, context.userId, files, undefined,
+      binaryAssets.map((asset) => asset.buffer.byteLength),
+    );
+
+    const { loadProjectEnvironment } = await import("./project-secrets.server");
+    const projectEnvironment = await loadProjectEnvironment(context.supabase, context.userId, data.projectId);
+    const { data: settings, error: settingsError } = await context.supabase
+      .from("site_settings").select("site_branding_settings").eq("id", 1).single();
+    if (settingsError) throw new Error("Could not load the administrator's server lifecycle policy.");
+    const settingsRoot = settings.site_branding_settings && typeof settings.site_branding_settings === "object" && !Array.isArray(settings.site_branding_settings)
+      ? settings.site_branding_settings as Record<string, unknown> : {};
+    const terminalSettings = settingsRoot.terminalSettings && typeof settingsRoot.terminalSettings === "object" && !Array.isArray(settingsRoot.terminalSettings)
+      ? settingsRoot.terminalSettings as Record<string, unknown> : {};
+    const configuredIdle = Number(terminalSettings.idleTimeoutMinutes ?? 30);
+    const idleTimeoutMinutes = Number.isInteger(configuredIdle) && configuredIdle >= 0 && configuredIdle <= 1440 ? configuredIdle : 30;
+
+    const { startDaytonaProjectPreview } = await import("./daytona-terminal.server");
+    const server = await startDaytonaProjectPreview(
+      data.projectId, files, projectEnvironment, binaryAssets,
+      { preferProduction: true, idleTimeoutMinutes },
+    );
+    const slug = project.slug || (baseProjectSlug(project.name).slice(0, 48).replace(/-+$/, "") + "-" + data.projectId.slice(0, 6));
+    const releaseId = "daytona-" + new Date().toISOString().replace(/\\D/g, "").slice(0, 14) + "-" + randomUUID().slice(0, 8);
+    const { error: recordError } = await context.supabase.rpc("record_agent_project_deployment", {
+      p_project_id: data.projectId,
+      p_slug: slug,
+      p_environment: "production",
+      p_release_id: releaseId,
+      p_deployment_url: server.url,
+      p_public_url: server.url,
+      p_file_count: Object.keys(files).length + binaryAssets.length,
+    });
+    if (recordError) throw new Error("The Node.js server is running, but its production deployment could not be recorded: " + recordError.message);
+    return { slug, deploymentUrl: server.url, provider: "daytona" as const, idleTimeoutMinutes };
   });
 
 export const stopAgentTerminal = createServerFn({ method: "POST" })
