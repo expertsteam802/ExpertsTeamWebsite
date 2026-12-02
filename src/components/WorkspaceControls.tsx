@@ -114,11 +114,10 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
       if (direction === "push") await onSave();
       const result = await syncGitHub({ data: { projectId, direction, ...(direction === "push" ? { files } : {}) } });
       if ("files" in result && result.files) {
-        await onRestore(result.files);
-        // Pull also reconciles private binary assets on the server; reload the
-        // complete project snapshot so the editor and WebContainer see them.
+        // Pull persists source files and private binary assets on the server;
+        // reload the full snapshot rather than returning a large file payload.
         await onReload();
-        toast.success("Pulled " + result.count + " files from " + result.repository + ".");
+        toast.success("Pulled " + result.textFileCount + " source files and " + result.binaryAssetCount + " binary assets from " + result.repository + ".");
       } else {
         await queryClient.invalidateQueries({ queryKey: ["agent-github-link", projectId] });
         toast.success("Pushed " + result.count + " files to " + result.repository + " (" + result.branch + ").");
