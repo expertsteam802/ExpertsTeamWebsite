@@ -1081,7 +1081,7 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
       : ["kilo", "opencode", "aider"];
     const enabledClis = configuredClis.length ? configuredClis : ["kilo", "opencode", "aider"];
     const defaultCli = typeof terminal.defaultCli === "string" && enabledClis.includes(terminal.defaultCli)
-      ? terminal.defaultCli : enabledClis[0];
+      ? terminal.defaultCli : (enabledClis[0] ?? "kilo");
     const cli = data.cli ?? defaultCli;
     if (!enabledClis.includes(cli)) throw new Error("This coding CLI is not enabled by the administrator.");
 
