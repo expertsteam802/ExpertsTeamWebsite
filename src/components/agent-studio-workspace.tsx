@@ -1,5 +1,5 @@
 /* eslint-disable no-control-regex, @typescript-eslint/no-explicit-any */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Code2, Eye, FileCode2, Play, Save, SquareTerminal, TerminalSquare, Database, Github, Upload } from "lucide-react";
@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { loadProjectBinaryAssets, loadProjectFiles, saveProjectFiles } from "@/lib/project-files";
-import { getProjectPublicEnvironment, runCodingAgent, startAgentTerminal, syncAgentTerminalFiles } from "@/lib/agent.functions";
+import { getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles } from "@/lib/agent.functions";
 import { getBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, watchBrowserProject, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
 import CodeMirror from "@uiw/react-codemirror";
 import { oneDark } from "@codemirror/theme-one-dark";
@@ -19,14 +19,12 @@ import { json } from "@codemirror/lang-json";
 import { EditorView } from "@codemirror/view";
 import { Terminal } from "@xterm/xterm";
 import { BoltFileTree } from "@/components/bolt-port/FileTree";
-import { BoltChatPanel } from "@/components/bolt-port/Chat";
 import { BoltPreviewPanel } from "@/components/bolt-port/Preview";
 import { WorkspaceControls, type WorkspaceModal } from "@/components/WorkspaceControls";
 import { FitAddon } from "@xterm/addon-fit";
 import { baseProjectSlug } from "@/lib/agent-project-slug";
 import "@xterm/xterm/css/xterm.css";
 
-type ChatMessage = { role: "user" | "assistant"; content: string; createdAt?: string };
 type ProjectFiles = Record<string, string>;
 type WorkbenchTab = "preview" | "code";
 
@@ -61,14 +59,6 @@ function withVisualInspector(files: Record<string, string | Uint8Array>) {
   return previewFiles;
 }
 
-function readMessages(value: unknown): ChatMessage[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((item): item is ChatMessage =>
-    Boolean(item && typeof item === "object" &&
-      ((item as ChatMessage).role === "user" || (item as ChatMessage).role === "assistant") &&
-      typeof (item as ChatMessage).content === "string"),
-  ).slice(-100);
-}
 
 const expertsEditorTheme = EditorView.theme({
   "&": { backgroundColor: "#070B14", color: "#E2E8F0" },
@@ -93,9 +83,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient();
   const [files, setFiles] = useState<ProjectFiles>({});
   const [binaryAssets, setBinaryAssets] = useState<Record<string, Uint8Array>>({});
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [prompt, setPrompt] = useState("");
-  const [chatWidth, setChatWidth] = useState(440);
   const [activePath, setActivePath] = useState("");
   const [tab, setTab] = useState<WorkbenchTab>("preview");
   const [busy, setBusy] = useState(false);
@@ -104,9 +91,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [previewBooting, setPreviewBooting] = useState(false);
   const [previewVisualEdit, setPreviewVisualEdit] = useState(false);
   const [workspaceModal, setWorkspaceModal] = useState<WorkspaceModal>(null);
-  const [tutorMode, setTutorMode] = useState(false);
-  const [attachedImage, setAttachedImage] = useState<{ name: string; mimeType: "image/png" | "image/jpeg" | "image/webp"; data: string } | null>(null);
-  const [selectedElement, setSelectedElement] = useState("");
   const [previewUrl, setPreviewUrl] = useState("");
   const [publishing, setPublishing] = useState(false);
   const [publishedUrl, setPublishedUrl] = useState("");
@@ -138,12 +122,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     queryFn: async () => {
       if (!user) throw new Error("Sign in to open this private project.");
       const { data, error } = await supabase.from("agent_projects")
-        .select("id,name,framework,messages,updated_at,slug,published")
+        .select("id,name,framework,updated_at,slug,published")
         .eq("id", projectId).eq("user_id", user.id).maybeSingle();
       if (error) throw error;
       if (!data) throw new Error("Project not found or you do not have access.");
       const [files, binaryAssets] = await Promise.all([loadProjectFiles(projectId), loadProjectBinaryAssets(projectId, user.id)]);
-      return { project: data, files, binaryAssets, messages: readMessages(data.messages) };
+      return { project: data, files, binaryAssets };
     },
   });
 
@@ -155,7 +139,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setFiles(projectQuery.data.files);
     persistedFilesRef.current = projectQuery.data.files;
     setBinaryAssets(projectQuery.data.binaryAssets);
-    setMessages(projectQuery.data.messages);
     if (projectQuery.data.project.published && projectQuery.data.project.slug) setPublishedUrl(window.location.origin + "/apps/" + projectQuery.data.project.slug);
     setActivePath(Object.keys(projectQuery.data.files).sort()[0] ?? "");
     setFilesReady(true);
@@ -223,64 +206,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     };
   }, [runtimeReady, projectId]);
 
-  const persistConversation = useCallback(async (next: ChatMessage[]) => {
-    if (!user) return;
-    const { error } = await supabase.from("agent_projects").update({ messages: next })
-      .eq("id", projectId).eq("user_id", user.id);
-    if (error) throw error;
-    setMessages(next);
-    await queryClient.invalidateQueries({ queryKey: ["agent-studio-projects", user.id] });
-  }, [projectId, queryClient, user]);
 
-  const sendMessage = useCallback(async (options: { modelTier: "fast" | "architect"; tutorMode: boolean } = { modelTier: "fast", tutorMode: false }) => {
-    const text = (selectedElement ? prompt + "\n\nSelected element context:\n" + selectedElement : prompt).trim();
-    if (!text || busy || !user) return;
-    const userMessage: ChatMessage = { role: "user", content: text, createdAt: new Date().toISOString() };
-    const nextHistory = [...messages, userMessage].slice(-100);
-    setPrompt("");
-    setMessages(nextHistory);
-    setBusy(true);
-    try {
-      await persistConversation(nextHistory);
-      try { await (supabase as any).from("agent_project_checkpoints").insert({ project_id: projectId, user_id: user.id, name: "Before AI change", files }); } catch (checkpointError) { console.warn("[Agent Studio] Could not create pre-change checkpoint:", checkpointError); }
-      const result = await runCodingAgent({
-        data: {
-          prompt: options.tutorMode ? "Tutor Mode: explain the reasoning and teach me while making the requested changes. " + text : text,
-          mode: "build",
-          modelTier: options.modelTier,
-          framework: projectQuery.data?.project.framework as "nextjs" | "tanstack" | "vite" | "vue" | "sveltekit" | "node" | "html" | undefined,
-          files,
-          history: messages.slice(-8).map(({ role, content }) => ({ role, content: content.slice(-3000) })),
-          ...(attachedImage ? { referenceImage: attachedImage } : {}),
-        },
-      });
-      const updated = { ...files };
-      for (const [path, content] of Object.entries(result.files ?? {})) {
-        if (content === null) delete updated[path];
-        else if (typeof content === "string") updated[path] = content;
-      }
-      if (Object.keys(result.files ?? {}).length) {
-        await saveProjectFiles(projectId, user.id, updated);
-        persistedFilesRef.current = updated;
-        setFiles(updated);
-        if (!activePath || !(activePath in updated)) setActivePath(Object.keys(updated).sort()[0] ?? "");
-      }
-      const answer = result.message || (result.complete ? "The requested changes have been generated." : "I’ve completed this batch and can continue with the next part.");
-      const completedHistory = [...nextHistory, { role: "assistant" as const, content: answer, createdAt: new Date().toISOString() }].slice(-100);
-      await persistConversation(completedHistory);
-      await queryClient.invalidateQueries({ queryKey: ["profile", user.id] });
-      toast.success(Object.keys(result.files ?? {}).length ? "Workspace files updated." : "Agent replied.");
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : "The agent request failed.";
-      const failedHistory = [...nextHistory, { role: "assistant" as const, content: "I couldn't complete that request: " + reason, createdAt: new Date().toISOString() }].slice(-100);
-      await persistConversation(failedHistory).catch(() => undefined);
-      toast.error(reason);
-    } finally {
-      setBusy(false);
-      setSelectedElement("");
-      setAttachedImage(null);
-    }
-  }, [activePath, attachedImage, busy, files, messages, persistConversation, projectId, projectQuery.data?.project.framework, prompt, selectedElement, user]);
 
   const openPreview = async () => {
     if (previewBooting) return;
@@ -615,28 +541,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <WorkspaceControls projectId={projectId} userId={user.id} files={files} onRestore={async (next) => { await saveProjectFiles(projectId, user.id, next); persistedFilesRef.current = next; setFiles(next); setActivePath(Object.keys(next).sort()[0] ?? ""); if (runtimeActiveRef.current) await syncBrowserProject(projectId, withVisualInspector({ ...next, ...binaryAssets })); setSaveStatus("saved"); }} onSave={async () => { await saveProjectFiles(projectId, user.id, files); persistedFilesRef.current = files; setSaveStatus("saved"); }} onReload={async () => { const [next, assets] = await Promise.all([loadProjectFiles(projectId), loadProjectBinaryAssets(projectId, user.id)]); setFiles(next); persistedFilesRef.current = next; setBinaryAssets(assets); setActivePath(Object.keys(next).sort()[0] ?? ""); await syncBrowserProject(projectId, withVisualInspector({ ...next, ...assets })); runtimeActiveRef.current = true; setRuntimeReady(true); setSaveStatus("saved"); }} onPublish={() => void publishProject()} publishing={publishing} publishedUrl={publishedUrl} onFocusChat={() => { document.querySelector<HTMLTextAreaElement>('textarea[placeholder="How can ExpertsTeam help you today?"]')?.focus(); }} modal={workspaceModal} onModalChange={setWorkspaceModal}/>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
-        <BoltChatPanel
-          projectName={projectQuery.data.project.name}
-          messages={messages}
-          prompt={prompt}
-          busy={busy}
-          onPromptChange={setPrompt}
-          onSend={(options) => void sendMessage(options)}
-          onAttachImage={(file) => { if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>2_000_000){toast.error("Choose a PNG, JPG or WebP image under 2 MB.");return;} const reader=new FileReader(); reader.onload=()=>{const value=String(reader.result??"");const data=value.split(",")[1];if(data)setAttachedImage({name:file.name,mimeType:file.type as "image/png"|"image/jpeg"|"image/webp",data});};reader.readAsDataURL(file); }}
-          attachedImageName={attachedImage?.name}
-          onRemoveImage={() => setAttachedImage(null)}
-          tutorMode={tutorMode}
-          onTutorModeChange={setTutorMode}
-          onSelectElement={() => { setTab("preview"); setPreviewVisualEdit(true); }}
-          width={chatWidth}
-        />
-        <div role="separator" aria-label="Resize chat panel" aria-orientation="vertical" tabIndex={0}
-          onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); }}
-          onPointerMove={(event) => { if (event.buttons === 1) setChatWidth(Math.max(320, Math.min(700, event.clientX - 48)) ); }}
-          onKeyDown={(event) => { if (event.key === "ArrowLeft") setChatWidth((value) => Math.max(320, value - 20)); if (event.key === "ArrowRight") setChatWidth((value) => Math.min(700, value + 20)); }}
-          className="hidden w-1 shrink-0 cursor-col-resize bg-white/[0.035] transition hover:bg-[#2563EB]/40 focus-visible:bg-[#2563EB]/50 md:block" />
+        <WorkspaceControls projectId={projectId} userId={user.id} files={files} onRestore={async (next) => { await saveProjectFiles(projectId, user.id, next); persistedFilesRef.current = next; setFiles(next); setActivePath(Object.keys(next).sort()[0] ?? ""); if (runtimeActiveRef.current) await syncBrowserProject(projectId, withVisualInspector({ ...next, ...binaryAssets })); setSaveStatus("saved"); }} onSave={async () => { await saveProjectFiles(projectId, user.id, files); persistedFilesRef.current = files; setSaveStatus("saved"); }} onReload={async () => { const [next, assets] = await Promise.all([loadProjectFiles(projectId), loadProjectBinaryAssets(projectId, user.id)]); setFiles(next); persistedFilesRef.current = next; setBinaryAssets(assets); setActivePath(Object.keys(next).sort()[0] ?? ""); await syncBrowserProject(projectId, withVisualInspector({ ...next, ...assets })); runtimeActiveRef.current = true; setRuntimeReady(true); setSaveStatus("saved"); }} onPublish={() => void publishProject()} publishing={publishing} publishedUrl={publishedUrl} onFocusChat={() => { setTab("code"); setTerminalOpen(true); }} modal={workspaceModal} onModalChange={setWorkspaceModal}/>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+
 
         <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#070B14]">
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] bg-[#0D1322] px-3">
@@ -667,7 +574,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             canRun={filesReady}
             visualEdit={previewVisualEdit}
             onToggleVisualEdit={setPreviewVisualEdit}
-            onElementSelected={(details) => { setSelectedElement(details); setPrompt(current => (current ? current + "\n\n" : "") + "Please update the selected element: " + details); toast.success("Element selected. Describe the change and send it in chat."); }}
+            onElementSelected={(details) => { toast.info("Element selected in preview: " + details.slice(0, 180) + ". Use the terminal CLI to make the change."); }}
             onStart={() => void openPreview()}
             onSelectPort={(port) => {
               const selected = previewPorts.find((item) => item.port === port);
