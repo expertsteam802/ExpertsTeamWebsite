@@ -566,7 +566,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
               {([{id:"code",label:"Code",icon:Code2},{id:"preview",label:"Preview",icon:Eye}] as const).map((item) => { const Icon=item.icon; return <button key={item.id} type="button" onClick={() => setTab(item.id)} className={`inline-flex items-center gap-2 border-b-2 px-3 text-[11px] transition ${tab===item.id?"border-[#2563EB] text-[#93C5FD]":"border-transparent text-[#94A3B8] hover:text-[#E2E8F0]"}`}><Icon size={13}/>{item.label}</button>; })}
             </div>
             <div className="flex items-center gap-2">
-              <span className="hidden text-[10px] text-[#94A3B8] sm:inline">{runtimeReady ? "Browser runtime ready" : "Local browser runtime"}</span>
+              <span className="hidden text-[10px] text-[#94A3B8] sm:inline">{terminalRuntime === "daytona" ? "Daytona CLI runtime" : runtimeReady ? "Browser runtime ready" : "Local browser runtime"}</span>
               <select aria-label="Terminal runtime" value={terminalRuntime} onChange={(event) => { setTerminalRuntime(event.target.value as "daytona" | "browser"); setTerminalConnected(false); }} className="h-7 rounded-md border border-white/10 bg-[#0D1322] px-2 text-[10px] text-[#CBD5E1]">
                 <option value="daytona">Daytona CLI</option>
                 <option value="browser">Browser shell</option>
