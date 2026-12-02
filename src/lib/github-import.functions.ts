@@ -1,8 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { detectAgentFramework } from "@/lib/framework-scaffolds";
 import { pushToGithub } from "./agent.server";
 
 type GitHubRepository = {
@@ -100,7 +101,7 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
     ).slice(0, 400);
     if (!sourceFiles.length) throw new Error("No importable source files were found in this repository.");
     const files: Record<string, string> = {};
-    const binaryAssets: Array<{ path: string; contentBase64: string; mimeType: string; sizeBytes: number; sha256: string }> = [];
+    const binaryAssets: Array<{ path: string; buffer: Buffer; mimeType: string; sizeBytes: number; sha256: string }> = [];
     let totalTextBytes = 0;
     let totalBinaryBytes = 0;
     const mimeByExtension: Record<string, string> = {
@@ -127,7 +128,7 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
         }
         const extension = file.path.split(".").at(-1)?.toLowerCase() ?? "";
         return {
-          kind: "binary" as const, path: file.path, contentBase64: decoded.toString("base64"),
+          kind: "binary" as const, path: file.path, buffer: decoded,
           mimeType: mimeByExtension[extension] ?? "application/octet-stream",
           bytes: decoded.byteLength, sha256: createHash("sha256").update(decoded).digest("hex"),
         };
@@ -141,7 +142,7 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
         } else {
           if (totalBinaryBytes + blob.bytes > 20_000_000) continue;
           binaryAssets.push({
-            path: blob.path, contentBase64: blob.contentBase64, mimeType: blob.mimeType,
+            path: blob.path, buffer: blob.buffer, mimeType: blob.mimeType,
             sizeBytes: blob.bytes, sha256: blob.sha256,
           });
           totalBinaryBytes += blob.bytes;
@@ -150,16 +151,99 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
       if (totalTextBytes + totalBinaryBytes >= 28_000_000) break;
     }
     if (!Object.keys(files).length && !binaryAssets.length) throw new Error("GitHub returned no importable source files or binary assets.");
-    return {
-      owner: data.owner,
-      repo: data.repo,
-      branch: data.branch,
-      files,
-      binaryAssets,
-      importedCount: Object.keys(files).length + binaryAssets.length,
-      binaryAssetCount: binaryAssets.length,
-      skippedCount: tree.tree.filter((item) => item.type === "blob").length - Object.keys(files).length - binaryAssets.length,
-    };
+
+    let projectId: string | null = null;
+    const uploadedPaths: string[] = [];
+    try {
+      const framework = detectAgentFramework("Import existing repository " + data.owner + "/" + data.repo + " " + (files["package.json"] ?? ""));
+      const { data: project, error: projectError } = await context.supabase.from("agent_projects").insert({
+        user_id: context.userId,
+        name: data.repo,
+        description: "Imported from GitHub: " + data.owner + "/" + data.repo,
+        framework,
+        files: {},
+        workspace_settings: {},
+      }).select("id").single();
+      if (projectError || !project) throw new Error("Could not create the imported project: " + (projectError?.message ?? "project record missing"));
+      projectId = project.id;
+
+      if (Object.keys(files).length) {
+        const { data: revision, error: revisionError } = await context.supabase.rpc("begin_agent_project_file_staging", {
+          p_project_id: project.id,
+        });
+        if (revisionError || revision === null) throw new Error("Could not reserve the imported project file snapshot: " + (revisionError?.message ?? "revision missing"));
+        const importId = randomUUID();
+        let batch: Array<{ import_id: string; project_id: string; user_id: string; file_path: string; content: string }> = [];
+        let batchBytes = 0;
+        const flush = async () => {
+          if (!batch.length) return;
+          const { error } = await context.supabase.from("agent_project_file_staging").insert(batch);
+          if (error) throw new Error("Could not stage imported source files: " + error.message);
+          batch = [];
+          batchBytes = 0;
+        };
+        try {
+          for (const [filePath, content] of Object.entries(files)) {
+            const bytes = Buffer.byteLength(content, "utf8");
+            if (batch.length && (batch.length >= 100 || batchBytes + bytes > 4_000_000)) await flush();
+            batch.push({ import_id: importId, project_id: project.id, user_id: context.userId, file_path: filePath, content });
+            batchBytes += bytes;
+          }
+          await flush();
+          const { error } = await context.supabase.rpc("finalize_agent_project_file_staging", {
+            p_project_id: project.id, p_import_id: importId, p_revision: revision,
+          });
+          if (error) throw new Error("Could not finalize imported source files: " + error.message);
+        } catch (error) {
+          await context.supabase.from("agent_project_file_staging").delete()
+            .eq("project_id", project.id).eq("user_id", context.userId).eq("import_id", importId);
+          throw error;
+        }
+      }
+
+      const assetRows: Array<{ project_id: string; user_id: string; file_path: string; storage_path: string; mime_type: string; size_bytes: number; sha256: string }> = [];
+      for (const asset of binaryAssets) {
+        const storagePath = context.userId + "/" + project.id + "/" + randomUUID() + "/" + asset.path;
+        const { error } = await context.supabase.storage.from("builder-project-assets")
+          .upload(storagePath, asset.buffer, { contentType: asset.mimeType, upsert: false });
+        if (error) throw new Error("Could not store imported asset " + asset.path + ": " + error.message);
+        uploadedPaths.push(storagePath);
+        assetRows.push({
+          project_id: project.id, user_id: context.userId, file_path: asset.path,
+          storage_path: storagePath, mime_type: asset.mimeType, size_bytes: asset.sizeBytes, sha256: asset.sha256,
+        });
+      }
+      if (assetRows.length) {
+        const { error } = await context.supabase.from("agent_project_assets").insert(assetRows);
+        if (error) throw new Error("Could not save imported binary asset records: " + error.message);
+      }
+      const { error: linkError } = await context.supabase.from("project_repos").upsert({
+        project_id: project.id, user_id: context.userId, repo_owner: data.owner, repo_name: data.repo,
+        default_branch: data.branch, active_branch: data.branch, auto_sync_enabled: false,
+      }, { onConflict: "project_id" });
+      if (linkError) throw new Error("Project imported, but GitHub could not be linked: " + linkError.message);
+
+      return {
+        projectId: project.id,
+        projectName: data.repo,
+        owner: data.owner,
+        repo: data.repo,
+        branch: data.branch,
+        importedCount: Object.keys(files).length + binaryAssets.length,
+        binaryAssetCount: binaryAssets.length,
+        skippedCount: tree.tree.filter((item) => item.type === "blob").length - Object.keys(files).length - binaryAssets.length,
+      };
+    } catch (error) {
+      if (uploadedPaths.length) await context.supabase.storage.from("builder-project-assets").remove(uploadedPaths);
+      if (projectId) {
+        await context.supabase.from("agent_project_assets").delete().eq("project_id", projectId).eq("user_id", context.userId);
+        await context.supabase.from("agent_project_files").delete().eq("project_id", projectId).eq("user_id", context.userId);
+        await context.supabase.from("agent_project_file_staging").delete().eq("project_id", projectId).eq("user_id", context.userId);
+        await context.supabase.from("project_repos").delete().eq("project_id", projectId).eq("user_id", context.userId);
+        await context.supabase.from("agent_projects").delete().eq("id", projectId).eq("user_id", context.userId);
+      }
+      throw error;
+    }
   });
 
 
