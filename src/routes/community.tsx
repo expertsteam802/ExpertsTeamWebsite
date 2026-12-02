@@ -1004,7 +1004,7 @@ function PostCard({
         <img
           src={post.media_url}
           alt={post.title}
-          loading="lazy"
+          loading="eager"
           className="max-h-[620px] w-full bg-secondary/40 object-contain"
         />
       )}
