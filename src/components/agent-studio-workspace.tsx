@@ -241,6 +241,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
   const openPreview = async () => {
     if (previewBooting) return;
+    if (String(projectQuery.data?.project.framework ?? "").toLowerCase() === "node") {
+      if (!previewUrl) toast.info("Deploy the Node.js API to start its Daytona server preview.");
+      return;
+    }
     setPreviewBooting(true);
     setTab("preview");
     setRuntimeOutput("");
