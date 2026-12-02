@@ -382,7 +382,7 @@ export function AgentProjectDashboard() {
       setBusy(true);
       try {
         if (nextPublished) {
-          await deployNodeProject({ data: { projectId: project.id } });
+          await deployNodeProject({ data: { projectId: project.id, recordDeployment: true } });
         } else {
           await stopNodeDeployment({ data: { projectId: project.id } });
           const { error } = await supabase.from("agent_projects").update({ published: false }).eq("id", project.id).eq("user_id", user.id);
