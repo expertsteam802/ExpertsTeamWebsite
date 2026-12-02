@@ -87,6 +87,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [binaryAssets, setBinaryAssets] = useState<Record<string, Uint8Array>>({});
   const [activePath, setActivePath] = useState("");
   const [tab, setTab] = useState<WorkbenchTab>("preview");
+  const [mobilePane, setMobilePane] = useState<"chat" | "workbench">("workbench");
   const [chatPanelWidth, setChatPanelWidth] = useState(360);
   const [explorerPanelWidth, setExplorerPanelWidth] = useState(220);
   const chatResizeStart = useRef<{ x: number; width: number } | null>(null);
@@ -501,6 +502,13 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           if (publishedFiles.length > 1000) throw new Error("This release contains more than 1,000 files.");
         }
       };
+      if (projectFramework === "sveltekit") {
+        const rootIndex = await runtime.fs.stat(outputDirectory + "/index.html").catch(() => null);
+        if (!rootIndex) {
+          const fallbackHtml = await runtime.fs.readFile(outputDirectory + "/200.html", "utf-8").catch(() => "");
+          if (fallbackHtml) await runtime.fs.writeFile(outputDirectory + "/index.html", fallbackHtml);
+        }
+      }
       await walk(outputDirectory);
       // Storage releases are nested under a per-project prefix, so rewrite
       // root-relative HTML/CSS asset references to that release directory.
@@ -732,9 +740,13 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         </div>
       </header>
 
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-[#1E293B] bg-[#0D1322] px-2 sm:hidden">
+        <button type="button" onClick={() => setMobilePane("chat")} className={`flex-1 rounded-md px-3 py-2 text-[11px] font-medium ${mobilePane === "chat" ? "bg-[#1E293B] text-[#93C5FD]" : "text-[#94A3B8]"}`}>ExpertAI Chat</button>
+        <button type="button" onClick={() => setMobilePane("workbench")} className={`flex-1 rounded-md px-3 py-2 text-[11px] font-medium ${mobilePane === "workbench" ? "bg-[#1E293B] text-[#93C5FD]" : "text-[#94A3B8]"}`}>Preview · Code · Terminal</button>
+      </div>
       <div className="flex min-h-0 flex-1">
         <WorkspaceControls projectId={projectId} userId={user.id} files={files} onRestore={async (next) => { await saveProjectFiles(projectId, user.id, next); persistedFilesRef.current = next; setFiles(next); setActivePath(Object.keys(next).sort()[0] ?? ""); if (runtimeActiveRef.current) await syncBrowserProject(projectId, withVisualInspector({ ...next, ...binaryAssets })); setSaveStatus("saved"); }} onSave={async () => { await saveProjectFiles(projectId, user.id, files); persistedFilesRef.current = files; setSaveStatus("saved"); }} onReload={async () => { const [next, assets] = await Promise.all([loadProjectFiles(projectId), loadProjectBinaryAssets(projectId, user.id)]); setFiles(next); persistedFilesRef.current = next; setBinaryAssets(assets); setActivePath(Object.keys(next).sort()[0] ?? ""); await syncBrowserProject(projectId, withVisualInspector({ ...next, ...assets })); runtimeActiveRef.current = true; setRuntimeReady(true); setSaveStatus("saved"); }} onPublish={() => void publishProject()} publishing={publishing} publishedUrl={publishedUrl} onFocusChat={() => { chatTerminalHost.current?.scrollIntoView({ block: "nearest" }); }} modal={workspaceModal} onModalChange={setWorkspaceModal}/>
-        <aside style={{ width: chatPanelWidth }} className="hidden min-w-[260px] max-w-[620px] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] sm:flex">
+        <aside style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[620px] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-sm:!w-full sm:min-w-[260px] sm:flex`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
             <span className="flex items-center gap-2 text-[11px] font-semibold text-[#E2E8F0]"><MessageSquare size={13} className="text-[#60A5FA]"/> ExpertAI Chat</span>
             <span className="rounded-full border border-[#10B981]/25 bg-[#10B981]/10 px-2 py-1 text-[9px] text-[#6EE7B7]">{terminalConnected ? "Agent online" : "Launching agent"}</span>
@@ -746,7 +758,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           <div ref={chatTerminalHost} className="min-h-0 flex-1 overflow-hidden p-2"/>
         </aside>
         <div role="separator" aria-orientation="vertical" aria-label="Resize chat and workbench panels" className="hidden w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6] sm:block" onPointerDown={(event) => { chatResizeStart.current = { x: event.clientX, width: chatPanelWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!chatResizeStart.current) return; setChatPanelWidth(Math.max(260, Math.min(620, chatResizeStart.current.width + event.clientX - chatResizeStart.current.x))); }} onPointerUp={() => { chatResizeStart.current = null; }} onPointerCancel={() => { chatResizeStart.current = null; }} />
-        <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#070B14]">
+        <section className={`${mobilePane === "workbench" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col bg-[#070B14] sm:flex`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] bg-[#0D1322] px-3">
             <div className="flex h-full items-stretch gap-1">
               {([{id:"preview",label:"Preview",icon:Eye},{id:"code",label:"Code",icon:Code2},{id:"terminal",label:"Terminal",icon:TerminalSquare}] as const).map((item) => { const Icon=item.icon; return <button key={item.id} type="button" onClick={() => void openWorkbenchTab(item.id)} disabled={busy} className={`inline-flex items-center gap-2 border-b-2 px-3 text-[11px] transition disabled:opacity-50 ${tab===item.id?"border-[#2563EB] text-[#93C5FD]":"border-transparent text-[#94A3B8] hover:text-[#E2E8F0]"}`}><Icon size={13}/>{item.label}</button>; })}
