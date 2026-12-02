@@ -387,7 +387,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           source = insertConfigProperties(source, 'assetPrefix: "' + publicReleaseBase + '",');
         }
         if (/basePath\s*:/.test(source)) {
-          source = source.replace(/basePath\s*:\s*["'][^"']*["']/, 'basePath: "' + publicAppBasePath + '"');
+          source = source.replace(/basePath\s*:\s*[^,}]+/, 'basePath: "' + publicAppBasePath + '"');
         } else {
           source = insertConfigProperties(source, 'basePath: "' + publicAppBasePath + '",');
         }
@@ -417,7 +417,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         if (!routerSource) throw new Error("Could not find the TanStack createRouter() call to configure the published app base path.");
         let routerConfig = await runtime.fs.readFile(runtime.workdir + "/" + routerSource[0], "utf-8");
         if (/basepath\s*:/.test(routerConfig)) {
-          routerConfig = routerConfig.replace(/basepath\s*:\s*["'][^"']*["']/, 'basepath: "' + publicAppBasePath + '"');
+          routerConfig = routerConfig.replace(/basepath\s*:\s*[^,}]+/, 'basepath: "' + publicAppBasePath + '"');
         } else if (/createRouter\s*\(\s*\{/.test(routerConfig)) {
           routerConfig = routerConfig.replace(/createRouter\s*\(\s*\{/, 'createRouter({ basepath: "' + publicAppBasePath + '",');
         } else {
@@ -447,9 +447,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           throw new Error("Could not safely add adapter-static to svelte.config. Configure @sveltejs/adapter-static and try again.");
         }
         if (/paths\s*:\s*\{/.test(source)) {
-          if (/base\s*:/.test(source)) source = source.replace(/base\s*:\s*["'][^"']*["']/, 'base: "' + publicAppBasePath + '"');
+          if (/base\s*:/.test(source)) source = source.replace(/base\s*:\s*[^,}]+/, 'base: "' + publicAppBasePath + '"');
           else source = source.replace(/paths\s*:\s*\{/, 'paths: { base: "' + publicAppBasePath + '",');
-          if (/assets\s*:/.test(source)) source = source.replace(/assets\s*:\s*["'][^"']*["']/, 'assets: "' + publicReleaseBase + '"');
+          if (/assets\s*:/.test(source)) source = source.replace(/assets\s*:\s*[^,}]+/, 'assets: "' + publicReleaseBase + '"');
           else source = source.replace(/paths\s*:\s*\{/, 'paths: { assets: "' + publicReleaseBase + '",');
         } else if (/kit\s*:\s*\{/.test(source)) {
           source = source.replace(/kit\s*:\s*\{/, 'kit: { paths: { base: "' + publicAppBasePath + '", assets: "' + publicReleaseBase + '" },');
@@ -604,8 +604,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           if (!shell) throw new Error("TanStack Start SPA build did not produce its _shell.html application shell.");
           for (const routeFile of Object.keys(files).filter((path) => path.startsWith("src/routes/") && /\.(?:tsx?|jsx?)$/.test(path))) {
             const routeName = routeFile.replace(/^src\/routes\//, "").replace(/\.(?:tsx?|jsx?)$/, "");
-            const segments = routeName.split(/[./]/).filter((part) => part && part !== "index" && part !== "__root");
-            if (!segments.length || segments.some((part) => part.startsWith("$") || part.startsWith("_"))) continue;
+            const segments = routeName.split(/[./]/).filter((part) => part && part !== "index" && part !== "__root" && !part.startsWith("_"));
+            if (!segments.length || segments.some((part) => part.startsWith("$"))) continue;
             const aliasPath = "index.html/" + segments.join("/");
             if (existingPaths.has(aliasPath)) continue;
             existingPaths.add(aliasPath);
