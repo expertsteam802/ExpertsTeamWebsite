@@ -273,7 +273,18 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
     const ref = await githubRequest<{ object: { sha: string } }>(prefix + "/git/ref/heads/" + encodeURIComponent(branch), token);
 
     if (data.direction === "push") {
-      const files = data.files ?? {};
+      const { data: projectSnapshot, error: projectError } = await context.supabase.from("agent_projects")
+        .select("files,file_storage_ready_at").eq("id", data.projectId).eq("user_id", context.userId).single();
+      if (projectError || !projectSnapshot) throw new Error("Could not load the saved project snapshot: " + (projectError?.message ?? "project missing"));
+      let files: Record<string, string> = {};
+      if (projectSnapshot.file_storage_ready_at) {
+        const { data: fileRows, error: fileRowsError } = await context.supabase.from("agent_project_files")
+          .select("file_path,content").eq("project_id", data.projectId).eq("user_id", context.userId);
+        if (fileRowsError) throw new Error("Could not load saved source files: " + fileRowsError.message);
+        files = Object.fromEntries((fileRows ?? []).map((file) => [file.file_path, file.content]));
+      } else {
+        files = (projectSnapshot.files ?? {}) as Record<string, string>;
+      }
       if (!Object.keys(files).length) throw new Error("There are no saved source files to push.");
       const { data: assetRows, error: assetError } = await context.supabase
         .from("agent_project_assets").select("file_path,storage_path,size_bytes")
