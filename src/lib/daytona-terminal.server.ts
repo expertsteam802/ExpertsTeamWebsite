@@ -327,6 +327,13 @@ export async function startDaytonaProjectPreview(
   const name = previewSandboxName(projectId, accountId);
   let stage = "connecting to Daytona";
   try {
+    if (accountId === "daytona1") {
+      const legacyName = "experts-preview-" + projectId.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 36);
+      const legacySandbox = await findSandboxByName(api, legacyName);
+      if (legacySandbox && !["stopped", "archived"].includes(String(legacySandbox.state ?? "").toLowerCase())) {
+        await legacySandbox.stop();
+      }
+    }
     const sandbox = await getOrCreateSandbox(api, name, options.idleTimeoutMinutes);
     const workdir = await workspacePath(sandbox);
     stage = "syncing project files";
