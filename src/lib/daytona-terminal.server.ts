@@ -331,7 +331,7 @@ export async function startDaytonaProjectPreview(
       const legacyName = "experts-preview-" + projectId.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 36);
       const legacySandbox = await findSandboxByName(api, legacyName);
       if (legacySandbox && !["stopped", "archived"].includes(String(legacySandbox.state ?? "").toLowerCase())) {
-        await legacySandbox.stop();
+        await legacySandbox.delete(60, true);
       }
     }
     const sandbox = await getOrCreateSandbox(api, name, options.idleTimeoutMinutes);
@@ -457,15 +457,16 @@ export async function startDaytonaProjectPreview(
 }
 export async function stopDaytonaProjectPreview(projectId: string, accountId: DaytonaAccountId = "daytona1") {
   const { api } = client(accountId);
-  const sandbox = await findSandboxByName(api, previewSandboxName(projectId, accountId));
-  // Stop the old account-1 preview name as a one-time compatibility cleanup.
-  const legacySandbox = !sandbox && accountId === "daytona1"
-    ? await findSandboxByName(api, "experts-preview-" + projectId.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 36))
-    : null;
-  const target = sandbox ?? legacySandbox;
-  if (!target) return { stopped: true };
-  if (!["stopped", "archived"].includes(String(target.state ?? "").toLowerCase())) await target.stop();
-  return { stopped: true };
+  const names = [previewSandboxName(projectId, accountId)];
+  if (accountId === "daytona1") names.push("experts-preview-" + projectId.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 36));
+  let deleted = 0;
+  for (const name of [...new Set(names)]) {
+    const sandbox = await findSandboxByName(api, name);
+    if (!sandbox) continue;
+    await sandbox.delete(60, true);
+    deleted += 1;
+  }
+  return { stopped: true, deleted: true, deletedSandboxCount: deleted };
 }
 
 
