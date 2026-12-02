@@ -200,7 +200,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
       !/(^|\/)(?:id_rsa|id_ed25519|credentials\.json|secrets\.json)$/i.test(item.path) &&
       !/\.(pem|key|p12|pfx)$/i.test(item.path) &&
       (item.size ?? 0) <= 2_000_000
-    ).slice(0, 600);
+    ).slice(0, 400);
     const pulled: Record<string, string> = {};
     const pulledBinary: Array<{ path: string; buffer: Buffer; mimeType: string; sha256: string }> = [];
     let pulledTextBytes = 0;
@@ -239,6 +239,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
           pulledBinaryBytes += item.bytes.byteLength;
         }
       }
+      if (pulledTextBytes + pulledBinaryBytes >= 38_000_000) break;
     }
     if (!Object.keys(pulled).length && !pulledBinary.length) throw new Error("No readable source files or binary assets were found in the linked GitHub branch.");
 
