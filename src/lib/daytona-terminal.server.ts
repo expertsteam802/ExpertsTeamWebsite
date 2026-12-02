@@ -72,11 +72,11 @@ function cleanOutput(value: string) {
 
 export function daytonaTerminalSandboxName(userId: string, accountId: DaytonaAccountId = "daytona1") {
   const owner = createHash("sha256").update(userId).digest("hex").slice(0, 12);
-  return "experts-terminal-" + (accountId === "daytona2" ? "2-" : "1-") + owner;
+  return accountId === "daytona2" ? "experts-terminal-2-" + owner : "experts-terminal-" + owner;
 }
 export function assertDaytonaTerminalSandboxName(userId: string, name: string) {
   const owner = createHash("sha256").update(userId).digest("hex").slice(0, 12);
-  const valid = name === "experts-terminal-1-" + owner || name === "experts-terminal-2-" + owner;
+  const valid = name === "experts-terminal-" + owner || name === "experts-terminal-1-" + owner || name === "experts-terminal-2-" + owner;
   if (!valid) throw new Error("This terminal session does not belong to the signed-in account.");
   return name;
 }
