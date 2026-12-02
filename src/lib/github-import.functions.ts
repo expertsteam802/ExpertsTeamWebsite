@@ -361,6 +361,37 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
     }
     if (!Object.keys(pulled).length && !pulledBinary.length) throw new Error("No readable source files or binary assets were found in the linked GitHub branch.");
 
+    // Persist the pull on the server instead of returning megabytes of source
+    // over the server-function response. The revision token prevents an older
+    // GitHub snapshot from overwriting edits made in another browser tab.
+    const { data: fileRevision, error: revisionError } = await context.supabase.rpc("begin_agent_project_file_staging", {
+      p_project_id: data.projectId,
+    });
+    if (revisionError || fileRevision === null) throw new Error("Could not reserve the GitHub pull snapshot: " + (revisionError?.message ?? "revision missing"));
+    const fileImportId = randomUUID();
+    let fileBatch: Array<{ import_id: string; project_id: string; user_id: string; file_path: string; content: string }> = [];
+    let fileBatchBytes = 0;
+    const flushFileBatch = async () => {
+      if (!fileBatch.length) return;
+      const { error } = await context.supabase.from("agent_project_file_staging").insert(fileBatch);
+      if (error) throw new Error("Could not stage GitHub source files: " + error.message);
+      fileBatch = [];
+      fileBatchBytes = 0;
+    };
+    try {
+      for (const [filePath, content] of Object.entries(pulled)) {
+        const bytes = Buffer.byteLength(content, "utf8");
+        if (fileBatch.length && (fileBatch.length >= 100 || fileBatchBytes + bytes > 4_000_000)) await flushFileBatch();
+        fileBatch.push({ import_id: fileImportId, project_id: data.projectId, user_id: context.userId, file_path: filePath, content });
+        fileBatchBytes += bytes;
+      }
+      await flushFileBatch();
+    } catch (error) {
+      await context.supabase.from("agent_project_file_staging").delete()
+        .eq("project_id", data.projectId).eq("user_id", context.userId).eq("import_id", fileImportId);
+      throw error;
+    }
+
     const { data: previousAssets, error: previousAssetsError } = await supabaseAdmin
       .from("agent_project_assets").select("file_path,storage_path")
       .eq("project_id", data.projectId).eq("user_id", context.userId);
@@ -379,6 +410,11 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
           storage_path: storagePath, mime_type: asset.mimeType, size_bytes: asset.buffer.byteLength, sha256: asset.sha256,
         });
       }
+      const { data: finalizedCount, error: finalizeError } = await context.supabase.rpc("finalize_agent_project_file_staging", {
+        p_project_id: data.projectId, p_import_id: fileImportId, p_revision: fileRevision,
+      });
+      if (finalizeError) throw new Error("Could not finalize GitHub source files: " + finalizeError.message);
+      if (finalizedCount === -1) throw new Error("Newer project edits superseded this GitHub pull. Save or reload the latest workspace, then retry Pull.");
       if (nextAssetRows.length) {
         const { error: upsertError } = await supabaseAdmin.from("agent_project_assets")
           .upsert(nextAssetRows, { onConflict: "project_id,file_path" });
@@ -405,5 +441,5 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
     }
     const { error: syncMetadataError } = await context.supabase.from("project_repos").update({ last_synced_sha: ref.object.sha, active_branch: branch, updated_at: new Date().toISOString() }).eq("project_id", data.projectId).eq("user_id", context.userId);
     if (syncMetadataError) throw new Error("GitHub pull completed, but sync metadata could not be saved.");
-    return { direction: "pull" as const, branch, count: Object.keys(pulled).length + pulledBinary.length, files: pulled, binaryAssetCount: pulledBinary.length, repository: link.repo_owner + "/" + link.repo_name };
+    return { direction: "pull" as const, branch, count: Object.keys(pulled).length + pulledBinary.length, textFileCount: Object.keys(pulled).length, binaryAssetCount: pulledBinary.length, repository: link.repo_owner + "/" + link.repo_name };
   });
