@@ -1,7 +1,7 @@
 export type SlugProject = { id: string; name: string };
 
 export function baseProjectSlug(name: string) {
-  return name.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "project";
+  return name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "project";
 }
 
 export function projectSlug(project: SlugProject, projects: SlugProject[]) {
