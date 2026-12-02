@@ -551,9 +551,25 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         if (file.contentType !== "text/html" && file.contentType !== "text/css") continue;
         let source = await file.body.text();
         source = source
-          .replace(/((?:src|srcset|href|poster|action)\s*=\s*["'])\/(?!\/)/gi, "$1./")
-          .replace(/(url\(\s*["']?)\/(?!\/)/gi, "$1./")
-          .replace(/(@import\s+["'])\/(?!\/)/gi, "$1./");
+          .replace(/((?:src|href|poster|action)\s*=\s*["'])(\/[^"']*)(["'])/gi, (match, prefix, value, suffix) => {
+            const path = value.slice(1);
+            return value.startsWith("//") || path.startsWith(publicReleasePath.slice(1)) ? match : prefix + "./" + path + suffix;
+          })
+          .replace(/(srcset\s*=\s*["'])([^"']+)(["'])/gi, (_match, prefix, value, suffix) =>
+            prefix + value.split(",").map((candidate: string) => {
+              const parts = candidate.trim().split(/\s+/);
+              if (parts[0]?.startsWith("/") && !parts[0].startsWith("//") && !parts[0].slice(1).startsWith(publicReleasePath.slice(1))) {
+                parts[0] = "./" + parts[0].slice(1);
+              }
+              return parts.join(" ");
+            }).join(", ") + suffix
+          )
+          .replace(/(url\(\s*["']?)\/(?!\/)([^)"']+)/gi, (match, prefix, path) =>
+            path.startsWith(publicReleasePath.slice(1)) ? match : prefix + "./" + path
+          )
+          .replace(/(@import\s+["'])\/(?!\/)([^"']+)/gi, (match, prefix, path) =>
+            path.startsWith(publicReleasePath.slice(1)) ? match : prefix + "./" + path
+          );
         if (projectFramework === "nextjs" || projectFramework === "sveltekit") {
           source = source.replace(/(href\s*=\s*["']\.\/[^"'?#]+)\/([?#]?)/gi, "$1$2");
         }
