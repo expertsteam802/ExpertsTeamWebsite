@@ -99,7 +99,7 @@ function ShowcasePage() {
                   <img
                     src={project.thumbnail_url || `https://image.thum.io/get/width/1200/crop/675/noanimate/maxAge/24/https://expertsteam.giize.com/apps/${encodeURIComponent(project.slug ?? "")}`}
                     alt={project.name + " live app preview"}
-                    loading="lazy"
+                    loading="eager"
                     className="mb-4 aspect-video w-full rounded-xl border border-border/60 bg-secondary object-cover"
                   />
                   <h2 className="mt-5 font-display text-xl font-semibold">{project.name}</h2>
