@@ -285,7 +285,6 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
       } else {
         files = (projectSnapshot.files ?? {}) as Record<string, string>;
       }
-      if (!Object.keys(files).length) throw new Error("There are no saved source files to push.");
       const { data: assetRows, error: assetError } = await context.supabase
         .from("agent_project_assets").select("file_path,storage_path,size_bytes")
         .eq("project_id", data.projectId).eq("user_id", context.userId);
@@ -300,6 +299,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
         }));
         binaryAssets.push(...loaded);
       }
+      if (!Object.keys(files).length && !binaryAssets.length) throw new Error("There are no saved source files or binary assets to push.");
       const pushed = await pushToGithub({
         token,
         repo: link.repo_owner + "/" + link.repo_name,
