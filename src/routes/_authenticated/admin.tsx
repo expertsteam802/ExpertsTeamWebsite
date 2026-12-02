@@ -81,6 +81,7 @@ type SettingsForm = {
   terminal_idle_timeout_minutes: string;
   terminal_cli_enabled: string[];
   terminal_cli_default: string;
+  terminal_rank_routing: Record<string, { accounts: string[]; defaultAccount: string }>;
   builder_max_project_mb: string;
   builder_max_file_mb: string;
   builder_max_files: string;
@@ -409,6 +410,30 @@ function AdminPage() {
           const preferred = typeof terminal.defaultCli === "string" ? terminal.defaultCli : "kilo";
           return ["kilo", "opencode", "aider"].includes(preferred) ? preferred : "kilo";
         })(),
+        terminal_rank_routing: (() => {
+          const root = settings.site_branding_settings && typeof settings.site_branding_settings === "object" && !Array.isArray(settings.site_branding_settings)
+            ? settings.site_branding_settings as Record<string, unknown> : {};
+          const terminal = root.terminalSettings && typeof root.terminalSettings === "object" && !Array.isArray(root.terminalSettings)
+            ? root.terminalSettings as Record<string, unknown> : {};
+          const saved = terminal.rankRouting && typeof terminal.rankRouting === "object" && !Array.isArray(terminal.rankRouting)
+            ? terminal.rankRouting as Record<string, unknown> : {};
+          const defaults = {
+            creator: { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1" },
+            admin: { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1" },
+            developer: { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1" },
+            member: { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1" },
+          };
+          return Object.fromEntries(Object.entries(defaults).map(([rank, fallback]) => {
+            const value = saved[rank] && typeof saved[rank] === "object" && !Array.isArray(saved[rank])
+              ? saved[rank] as Record<string, unknown> : fallback;
+            const accounts = Array.isArray(value.accounts)
+              ? value.accounts.filter((account): account is string => account === "daytona1" || account === "daytona2")
+              : fallback.accounts;
+            const allowed = accounts.length ? accounts : fallback.accounts;
+            const preferred = value.defaultAccount === "daytona2" ? "daytona2" : "daytona1";
+            return [rank, { accounts: allowed, defaultAccount: allowed.includes(preferred) ? preferred : allowed[0] }];
+          }));
+        })(),
         builder_max_project_mb: (() => {
           const root = settings.site_branding_settings && typeof settings.site_branding_settings === "object" && !Array.isArray(settings.site_branding_settings)
             ? settings.site_branding_settings as Record<string, unknown> : {};
@@ -550,6 +575,14 @@ function AdminPage() {
       const enabledClis = form.terminal_cli_enabled.filter((cli) => supportedClis.includes(cli));
       if (!enabledClis.length) throw new Error("Enable at least one terminal CLI.");
       if (!enabledClis.includes(form.terminal_cli_default)) throw new Error("The default CLI must be enabled.");
+      const supportedAccounts = ["daytona1", "daytona2"];
+      const rankRouting = Object.fromEntries(["creator", "admin", "developer", "member"].map((rank) => {
+        const saved = form.terminal_rank_routing[rank] ?? { accounts: supportedAccounts, defaultAccount: "daytona1" };
+        const accounts = saved.accounts.filter((account) => supportedAccounts.includes(account));
+        if (!accounts.length) throw new Error("Assign at least one Daytona account to every rank.");
+        const defaultAccount = accounts.includes(saved.defaultAccount) ? saved.defaultAccount : accounts[0];
+        return [rank, { accounts, defaultAccount }];
+      }));
       if (!Number.isInteger(terminalIdleTimeout) || terminalIdleTimeout < 0 || terminalIdleTimeout > 1440)
         throw new Error("Terminal inactivity timeout must be between 0 and 1,440 minutes.");
       if (!Number.isInteger(freeCredits) || freeCredits < 0 || freeCredits > 100000)
@@ -576,6 +609,7 @@ function AdminPage() {
               idleTimeoutMinutes: terminalIdleTimeout,
               enabledClis,
               defaultCli: form.terminal_cli_default,
+              rankRouting,
             },
             builderLimits,
             siteNavigation: navigationLabels,
@@ -1250,6 +1284,71 @@ function AdminPage() {
                             ))}
                           </select>
                         </div>
+                      </div>
+                      <div className="space-y-3 rounded-xl border border-border/70 p-4">
+                        <div>
+                          <h3 className="text-sm font-semibold">Daytona account routing by rank</h3>
+                          <p className="mt-1 text-xs leading-5 text-muted-foreground">Choose which of your two server-side Daytona accounts each rank can use. If the preferred account is busy or unavailable, the runtime tries the other assigned account. Both accounts are enabled for every rank by default.</p>
+                        </div>
+                        {([
+                          ["creator", "Creator"],
+                          ["admin", "Admin"],
+                          ["developer", "Developer"],
+                          ["member", "Member"],
+                        ] as const).map(([rank, title]) => {
+                          const policy = form.terminal_rank_routing[rank] ?? { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1" };
+                          return (
+                            <div key={rank} className="grid gap-3 rounded-lg border border-border/60 p-3 sm:grid-cols-[120px_1fr_180px] sm:items-center">
+                              <span className="text-sm font-medium">{title}</span>
+                              <div className="flex flex-wrap gap-4">
+                                {([
+                                  ["daytona1", "Daytona account 1"],
+                                  ["daytona2", "Daytona account 2"],
+                                ] as const).map(([account, label]) => (
+                                  <label key={account} className="flex items-center gap-2 text-xs">
+                                    <input
+                                      type="checkbox"
+                                      checked={policy.accounts.includes(account)}
+                                      disabled={policy.accounts.length === 1 && policy.accounts.includes(account)}
+                                      onChange={(event) => {
+                                        const accounts = event.target.checked
+                                          ? [...policy.accounts, account]
+                                          : policy.accounts.filter((value) => value !== account);
+                                        setForm({
+                                          ...form,
+                                          terminal_rank_routing: {
+                                            ...form.terminal_rank_routing,
+                                            [rank]: {
+                                              accounts,
+                                              defaultAccount: accounts.includes(policy.defaultAccount) ? policy.defaultAccount : accounts[0],
+                                            },
+                                          },
+                                        });
+                                      }}
+                                    />
+                                    {label}
+                                  </label>
+                                ))}
+                              </div>
+                              <select
+                                aria-label={title + " preferred Daytona account"}
+                                className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+                                value={policy.defaultAccount}
+                                onChange={(event) => setForm({
+                                  ...form,
+                                  terminal_rank_routing: {
+                                    ...form.terminal_rank_routing,
+                                    [rank]: { ...policy, defaultAccount: event.target.value },
+                                  },
+                                })}
+                              >
+                                {policy.accounts.map((account) => (
+                                  <option key={account} value={account}>{account === "daytona1" ? "Prefer account 1" : "Prefer account 2"}</option>
+                                ))}
+                              </select>
+                            </div>
+                          );
+                        })}
                       </div>
                       <div className="max-w-sm space-y-2">
                         <Label htmlFor="terminal_idle_timeout_minutes">Idle timeout (minutes)</Label>
