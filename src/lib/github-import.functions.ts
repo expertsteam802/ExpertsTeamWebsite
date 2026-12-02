@@ -320,6 +320,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
     const pulled: Record<string, string> = {};
     const pulledBinary: Array<{ path: string; buffer: Buffer; mimeType: string; sha256: string }> = [];
     const observedRemotePaths = new Set<string>();
+    const remoteTreePaths = new Set(remoteTree.tree.filter(item => item.type === "blob").map(item => item.path));
     let pulledTextBytes = 0;
     let pulledBinaryBytes = 0;
     const mimeByExtension: Record<string, string> = {
@@ -426,15 +427,18 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
         if (upsertError) throw upsertError;
       }
       const binaryPaths = new Set(pulledBinary.map(asset => asset.path));
-      const obsolete = (previousAssets ?? []).filter(asset => observedRemotePaths.has(asset.file_path) && !binaryPaths.has(asset.file_path));
+      const obsolete = (previousAssets ?? []).filter(asset =>
+        !remoteTreePaths.has(asset.file_path) ||
+        (observedRemotePaths.has(asset.file_path) && !binaryPaths.has(asset.file_path)));
       if (obsolete.length) {
         const { error: deleteError } = await supabaseAdmin.from("agent_project_assets")
           .delete().eq("project_id", data.projectId).eq("user_id", context.userId)
           .in("file_path", obsolete.map(asset => asset.file_path));
         if (deleteError) throw deleteError;
       }
+      const obsoletePaths = new Set(obsolete.map(asset => asset.file_path));
       const replacedPaths = (previousAssets ?? []).filter(asset =>
-        (observedRemotePaths.has(asset.file_path) && !binaryPaths.has(asset.file_path)) || nextAssetRows.some(row => row.file_path === asset.file_path))
+        obsoletePaths.has(asset.file_path) || nextAssetRows.some(row => row.file_path === asset.file_path))
         .map(asset => asset.storage_path);
       if (replacedPaths.length) {
         const { error: removeError } = await supabaseAdmin.storage.from("builder-project-assets").remove(replacedPaths);
