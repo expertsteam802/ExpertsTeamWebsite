@@ -884,6 +884,14 @@ export async function stopDaytonaProjectTerminal(name: string) {
   return { stopped: true, preserved: true };
 }
 
+export async function deleteDaytonaProjectTerminal(name: string) {
+  const { api } = client(accountFromSandboxName(name));
+  const sandbox = await findSandboxByName(api, name);
+  if (!sandbox) return { deleted: true, existed: false };
+  await sandbox.delete(60, true);
+  return { deleted: true, existed: true };
+}
+
 export async function readDaytonaProjectFiles(name: string, maxFileBytes = 0) {
   const { api } = client(accountFromSandboxName(name));
   const sandbox = await findSandboxByName(api, name) as DaytonaSandbox | undefined;
