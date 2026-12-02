@@ -1267,7 +1267,7 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
       { preferProduction: true, idleTimeoutMinutes },
     );
     const slug = project.slug || (baseProjectSlug(project.name).slice(0, 48).replace(/-+$/, "") + "-" + data.projectId.slice(0, 6));
-    const releaseId = "daytona-" + new Date().toISOString().replace(/\\D/g, "").slice(0, 14) + "-" + randomUUID().slice(0, 8);
+    const releaseId = "daytona-" + new Date().toISOString().replace(/\D/g, "").slice(0, 14) + "-" + randomUUID().slice(0, 8);
     const { error: recordError } = await context.supabase.rpc("record_agent_project_deployment", {
       p_project_id: data.projectId,
       p_slug: slug,
