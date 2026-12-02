@@ -1022,3 +1022,113 @@ const publishRequest = z.object({
   slug: z.string().regex(/^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/),
   environment: z.enum(["production", "staging"]).default("production"),
 });
+
+
+const terminalStartRequest = z.object({
+  projectId: z.string().uuid(),
+  username: z.string().trim().min(1).max(39).regex(/^[a-zA-Z0-9_-]+$/).optional(),
+  cli: z.enum(["kilo", "opencode", "aider"]).optional(),
+});
+
+export const startAgentTerminal = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => terminalStartRequest.parse(input))
+  .handler(async ({ data, context }) => {
+    await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    const files = await loadProjectSourceFiles(context.supabase, data.projectId, context.userId);
+    if (!Object.keys(files).length) throw new Error("This project has no saved source files for the terminal.");
+    await assertBuilderResourcePolicy(context.supabase, context.userId, files);
+
+    const { data: settings, error: settingsError } = await context.supabase
+      .from("site_settings").select("site_branding_settings").eq("id", 1).single();
+    if (settingsError) throw new Error("Could not load the administrator's terminal policy.");
+    const root = settings.site_branding_settings && typeof settings.site_branding_settings === "object" && !Array.isArray(settings.site_branding_settings)
+      ? settings.site_branding_settings as Record<string, unknown> : {};
+    const terminal = root.terminalSettings && typeof root.terminalSettings === "object" && !Array.isArray(root.terminalSettings)
+      ? root.terminalSettings as Record<string, unknown> : {};
+
+    const configuredClis = Array.isArray(terminal.enabledClis)
+      ? terminal.enabledClis.filter((value): value is string => typeof value === "string" && ["kilo", "opencode", "aider"].includes(value))
+      : ["kilo", "opencode", "aider"];
+    const enabledClis = configuredClis.length ? configuredClis : ["kilo", "opencode", "aider"];
+    const defaultCli = typeof terminal.defaultCli === "string" && enabledClis.includes(terminal.defaultCli)
+      ? terminal.defaultCli : enabledClis[0];
+    const cli = data.cli ?? defaultCli;
+    if (!enabledClis.includes(cli)) throw new Error("This coding CLI is not enabled by the administrator.");
+
+    const roleChecks = await Promise.all(
+      (["creator", "admin", "developer"] as const).map(async (role) => {
+        const result = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: role });
+        if (result.error) throw new Error("Could not verify your workspace rank.");
+        return [role, Boolean(result.data)] as const;
+      }),
+    );
+    const roleMap = Object.fromEntries(roleChecks) as Record<string, boolean>;
+    const rank = roleMap.creator ? "creator" : roleMap.admin ? "admin" : roleMap.developer ? "developer" : "member";
+
+    const defaultRouting = {
+      creator: { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1" },
+      admin: { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1" },
+      developer: { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1" },
+      member: { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1" },
+    };
+    const savedRouting = terminal.rankRouting && typeof terminal.rankRouting === "object" && !Array.isArray(terminal.rankRouting)
+      ? terminal.rankRouting as Record<string, unknown> : {};
+    const rawPolicy = savedRouting[rank] && typeof savedRouting[rank] === "object" && !Array.isArray(savedRouting[rank])
+      ? savedRouting[rank] as Record<string, unknown> : defaultRouting[rank as keyof typeof defaultRouting];
+    const requestedAccounts = Array.isArray(rawPolicy.accounts)
+      ? rawPolicy.accounts.filter((value): value is string => value === "daytona1" || value === "daytona2")
+      : ["daytona1", "daytona2"];
+    const allowedAccounts = requestedAccounts.length ? requestedAccounts : ["daytona1", "daytona2"];
+    const preferred = rawPolicy.defaultAccount === "daytona2" ? "daytona2" : "daytona1";
+    const accountOrder = [preferred, ...allowedAccounts.filter((account) => account !== preferred)]
+      .filter((account, index, all) => allowedAccounts.includes(account) && all.indexOf(account) === index);
+    const configuredAccounts = accountOrder.filter((account) =>
+      account === "daytona1" ? Boolean(process.env.DAYTONA_API_KEY?.trim()) : Boolean(process.env.DAYTONA_API_KEY_2?.trim()),
+    );
+    if (!configuredAccounts.length) throw new Error("No Daytona account assigned to your rank is configured on the server.");
+
+    const { loadProjectEnvironment, loadProjectPublicEnvironment } = await import("./project-secrets.server");
+    const [privateEnvironment, publicEnvironment] = await Promise.all([
+      loadProjectEnvironment(context.supabase as any, context.userId, data.projectId),
+      loadProjectPublicEnvironment(context.supabase as any, context.userId, data.projectId),
+    ]);
+    const projectEnvironment = { ...publicEnvironment, ...privateEnvironment };
+    const { daytonaTerminalSandboxName, startDaytonaProjectTerminal } = await import("./daytona-terminal.server");
+    const failures: string[] = [];
+    for (const accountId of configuredAccounts as ("daytona1" | "daytona2")[]) {
+      try {
+        return await startDaytonaProjectTerminal(
+          daytonaTerminalSandboxName(context.userId, accountId),
+          files,
+          data.username ?? "ExpertsTeam",
+          cli,
+          [],
+          projectEnvironment,
+          accountId,
+        );
+      } catch (error) {
+        failures.push(accountId + ": " + (error instanceof Error ? error.message : String(error)));
+      }
+    }
+    throw new Error("All Daytona accounts assigned to your rank failed. " + failures.join(" | "));
+  });
+
+export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ projectId: z.string().uuid(), sandboxName: z.string().min(20).max(80) }).parse(input))
+  .handler(async ({ data, context }) => {
+    await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    const { assertDaytonaTerminalSandboxName, readDaytonaProjectFiles } = await import("./daytona-terminal.server");
+    const snapshot = await readDaytonaProjectFiles(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName));
+    await assertBuilderResourcePolicy(context.supabase, context.userId, snapshot.files);
+    return { files: snapshot.files, binaryAssetCount: snapshot.binaryAssets.length };
+  });
+
+export const stopAgentTerminal = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ sandboxName: z.string().min(20).max(80) }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { assertDaytonaTerminalSandboxName, stopDaytonaProjectTerminal } = await import("./daytona-terminal.server");
+    return stopDaytonaProjectTerminal(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName));
+  });
