@@ -96,14 +96,15 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [publishedUrl, setPublishedUrl] = useState("");
   const [previewPorts, setPreviewPorts] = useState<BrowserPreviewPort[]>([]);
   const [selectedPreviewPort, setSelectedPreviewPort] = useState<number | null>(null);
-  const terminalHost = useRef<HTMLDivElement>(null);
-  const terminalRef = useRef<Terminal | null>(null);
+  const chatTerminalHost = useRef<HTMLDivElement>(null);
+  const browserTerminalHost = useRef<HTMLDivElement>(null);
+  const chatTerminalRef = useRef<Terminal | null>(null);
+  const browserTerminalRef = useRef<Terminal | null>(null);
   const terminalSessionRef = useRef<{ write: (value: string) => void; resize: (size: { cols: number; rows: number }) => void; close: () => void } | null>(null);
   const runtimeActiveRef = useRef(false);
   const [runtimeOutput, setRuntimeOutput] = useState("");
   const [runtimeReady, setRuntimeReady] = useState(false);
   const [terminalConnected, setTerminalConnected] = useState(false);
-  const [selectedCli, setSelectedCli] = useState<"default" | "kilo" | "opencode" | "aider">("default");
   const [daytonaSandboxName, setDaytonaSandboxName] = useState<string | null>(null);
   const hydratedRef = useRef("");
   const persistedFilesRef = useRef<ProjectFiles | null>(null);
@@ -448,86 +449,100 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     };
   }, [terminalConnected, tab, daytonaSandboxName, projectId]);
 
+  // Keep the coding agent mounted in the permanent left chat pane, independent
+  // of which workbench tab is selected on the right.
   useEffect(() => {
-    if ((tab !== "chat" && tab !== "terminal") || !terminalHost.current) return;
+    if (!chatTerminalHost.current || !filesReady || !projectQuery.data) return;
     const terminal = new Terminal({ cursorBlink: true, convertEol: true, fontSize: 12, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", theme: { background: "#070B14", foreground: "#E2E8F0", cursor: "#3B82F6" } });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
-    terminal.open(terminalHost.current);
+    terminal.open(chatTerminalHost.current);
+    fit.fit();
+    let disposed = false;
+    let socket: WebSocket | null = null;
+    chatTerminalRef.current = terminal;
+    terminal.writeln("\x1b[90mStarting the administrator-selected ExpertAI agent…\x1b[0m");
+    void startAgentTerminal({
+      data: { projectId, username: profile?.username || "ExpertsTeam" },
+    }).then((session) => {
+      if (disposed) return;
+      setDaytonaSandboxName(session.sandboxName);
+      socket = new WebSocket(session.url, session.token);
+      socket.binaryType = "arraybuffer";
+      socket.onopen = () => {
+        if (disposed) { socket?.close(); return; }
+        setTerminalConnected(true);
+        terminal.write("\r\n\x1b[90mConnected · " + session.cli + " · Daytona account " + (session.accountId === "daytona2" ? "2" : "1") + "\x1b[0m\r\n");
+        terminal.onData((value) => { if (socket?.readyState === WebSocket.OPEN) socket.send(value); });
+        terminal.onResize(({ cols, rows }) => {
+          if (socket?.readyState === WebSocket.OPEN) socket.send("\0" + JSON.stringify({ type: "resize", cols, rows }));
+        });
+      };
+      socket.onmessage = (event) => {
+        if (typeof event.data === "string") terminal.write(event.data);
+        else if (event.data instanceof ArrayBuffer) terminal.write(new TextDecoder().decode(event.data));
+        else if (event.data instanceof Blob) void event.data.text().then((value) => terminal.write(value));
+      };
+      socket.onerror = () => terminal.writeln("\r\n\x1b[31mAgent connection failed. Try refreshing this workspace.\x1b[0m");
+      socket.onclose = () => {
+        setTerminalConnected(false);
+        if (!disposed) terminal.writeln("\r\n\x1b[90mAgent disconnected.\x1b[0m");
+      };
+      terminalSessionRef.current = {
+        write: (value) => { if (socket?.readyState === WebSocket.OPEN) socket.send(value); },
+        resize: ({ cols, rows }) => { if (socket?.readyState === WebSocket.OPEN) socket.send("\0" + JSON.stringify({ type: "resize", cols, rows })); },
+        close: () => socket?.close(),
+      };
+    }).catch((error) => {
+      setTerminalConnected(false);
+      terminal.writeln("\r\n\x1b[31m" + (error instanceof Error ? error.message : "Could not launch the ExpertAI coding agent.") + "\x1b[0m");
+    });
+    const observer = new ResizeObserver(() => { try { fit.fit(); } catch (error) { console.debug("[Agent Studio] Agent terminal resize skipped.", error); } });
+    observer.observe(chatTerminalHost.current);
+    return () => {
+      disposed = true;
+      observer.disconnect();
+      socket?.close();
+      terminalSessionRef.current = null;
+      chatTerminalRef.current = null;
+      setTerminalConnected(false);
+      terminal.dispose();
+    };
+  }, [projectId, profile?.username, filesReady, projectQuery.data]);
+
+  // The right-side Terminal tab is a separate, free WebContainer shell.
+  useEffect(() => {
+    if (tab !== "terminal" || !browserTerminalHost.current) return;
+    const terminal = new Terminal({ cursorBlink: true, convertEol: true, fontSize: 12, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", theme: { background: "#070B14", foreground: "#E2E8F0", cursor: "#3B82F6" } });
+    const fit = new FitAddon();
+    terminal.loadAddon(fit);
+    terminal.open(browserTerminalHost.current);
     fit.fit();
     let disposed = false;
     let closeSession: (() => void) | null = null;
-    terminalRef.current = terminal;
-
-    if (tab === "terminal") {
-      terminal.writeln("\x1b[90mStarting your free browser terminal…\x1b[0m");
-      void openBrowserTerminal((chunk) => terminal.write(chunk), { cols: terminal.cols, rows: terminal.rows })
-        .then((session) => {
-          if (disposed) { session.close(); return; }
-          terminalSessionRef.current = session;
-          closeSession = session.close;
-          terminal.onData(session.write);
-          terminal.onResize(session.resize);
-          setTerminalConnected(true);
-          terminal.writeln("\r\n\x1b[90mConnected to your free browser project terminal.\x1b[0m");
-        })
-        .catch((error) => terminal.writeln("\r\n\x1b[31m" + (error instanceof Error ? error.message : "Could not start terminal.") + "\x1b[0m"));
-    } else {
-      terminal.writeln("\x1b[90mStarting your ExpertAI coding agent on Daytona…\x1b[0m");
-      void startAgentTerminal({
-        data: {
-          projectId,
-          username: profile?.username || "ExpertsTeam",
-          ...(selectedCli === "default" ? {} : { cli: selectedCli }),
-        },
-      }).then((session) => {
-        if (disposed) return;
-        setDaytonaSandboxName(session.sandboxName);
-        const socket = new WebSocket(session.url, session.token);
-        socket.binaryType = "arraybuffer";
-        socket.onopen = () => {
-          if (disposed) { socket.close(); return; }
-          setTerminalConnected(true);
-          terminal.write("\r\n\x1b[90mConnected to Daytona account " + (session.accountId === "daytona2" ? "2" : "1") + " · " + session.cli + "\x1b[0m\r\n");
-          terminal.onData((value) => { if (socket.readyState === WebSocket.OPEN) socket.send(value); });
-          terminal.onResize(({ cols, rows }) => {
-            if (socket.readyState === WebSocket.OPEN) socket.send("\0" + JSON.stringify({ type: "resize", cols, rows }));
-          });
-        };
-        socket.onmessage = (event) => {
-          if (typeof event.data === "string") terminal.write(event.data);
-          else if (event.data instanceof ArrayBuffer) terminal.write(new TextDecoder().decode(event.data));
-          else if (event.data instanceof Blob) void event.data.text().then((value) => terminal.write(value));
-        };
-        socket.onerror = () => terminal.writeln("\r\n\x1b[31mDaytona terminal connection failed. Try reconnecting.\x1b[0m");
-        socket.onclose = () => {
-          setTerminalConnected(false);
-          if (!disposed) terminal.writeln("\r\n\x1b[90mDaytona terminal disconnected.\x1b[0m");
-        };
-        closeSession = () => socket.close();
-        terminalSessionRef.current = {
-          write: (value) => { if (socket.readyState === WebSocket.OPEN) socket.send(value); },
-          resize: ({ cols, rows }) => { if (socket.readyState === WebSocket.OPEN) socket.send("\0" + JSON.stringify({ type: "resize", cols, rows })); },
-          close: () => socket.close(),
-        };
-      }).catch((error) => {
-        setTerminalConnected(false);
-        terminal.writeln("\r\n\x1b[31m" + (error instanceof Error ? error.message : "Could not launch the ExpertAI coding agent.") + "\x1b[0m");
-      });
-    }
-
-    const observer = new ResizeObserver(() => { try { fit.fit(); } catch (error) { console.debug("[Agent Studio] Terminal resize skipped during shutdown.", error); } });
-    observer.observe(terminalHost.current);
+    browserTerminalRef.current = terminal;
+    terminal.writeln("\x1b[90mStarting your free browser terminal…\x1b[0m");
+    void openBrowserTerminal((chunk) => terminal.write(chunk), { cols: terminal.cols, rows: terminal.rows })
+      .then((session) => {
+        if (disposed) { session.close(); return; }
+        terminalSessionRef.current = session;
+        closeSession = session.close;
+        terminal.onData(session.write);
+        terminal.onResize(session.resize);
+        terminal.writeln("\r\n\x1b[90mConnected to your free browser project terminal.\x1b[0m");
+      })
+      .catch((error) => terminal.writeln("\r\n\x1b[31m" + (error instanceof Error ? error.message : "Could not start terminal.") + "\x1b[0m"));
+    const observer = new ResizeObserver(() => { try { fit.fit(); } catch (error) { console.debug("[Agent Studio] Browser terminal resize skipped.", error); } });
+    observer.observe(browserTerminalHost.current);
     return () => {
       disposed = true;
       observer.disconnect();
       closeSession?.();
       terminalSessionRef.current = null;
+      browserTerminalRef.current = null;
       terminal.dispose();
-      terminalRef.current = null;
-      setTerminalConnected(false);
     };
-  }, [tab, selectedCli, projectId, profile?.username]);
+  }, [tab, projectId]);
 
   if (authLoading) return <main className="grid h-screen place-items-center bg-[#070B14] text-sm text-[#94A3B8]">Restoring your session…</main>;
   if (!user) return <main className="grid h-screen place-items-center bg-[#070B14] text-[#CBD5E1]"><a href="/auth" className="underline">Sign in to open this project</a></main>;
@@ -555,27 +570,28 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <WorkspaceControls projectId={projectId} userId={user.id} files={files} onRestore={async (next) => { await saveProjectFiles(projectId, user.id, next); persistedFilesRef.current = next; setFiles(next); setActivePath(Object.keys(next).sort()[0] ?? ""); if (runtimeActiveRef.current) await syncBrowserProject(projectId, withVisualInspector({ ...next, ...binaryAssets })); setSaveStatus("saved"); }} onSave={async () => { await saveProjectFiles(projectId, user.id, files); persistedFilesRef.current = files; setSaveStatus("saved"); }} onReload={async () => { const [next, assets] = await Promise.all([loadProjectFiles(projectId), loadProjectBinaryAssets(projectId, user.id)]); setFiles(next); persistedFilesRef.current = next; setBinaryAssets(assets); setActivePath(Object.keys(next).sort()[0] ?? ""); await syncBrowserProject(projectId, withVisualInspector({ ...next, ...assets })); runtimeActiveRef.current = true; setRuntimeReady(true); setSaveStatus("saved"); }} onPublish={() => void publishProject()} publishing={publishing} publishedUrl={publishedUrl} onFocusChat={() => { void openWorkbenchTab("chat"); }} modal={workspaceModal} onModalChange={setWorkspaceModal}/>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-
-
+        <WorkspaceControls projectId={projectId} userId={user.id} files={files} onRestore={async (next) => { await saveProjectFiles(projectId, user.id, next); persistedFilesRef.current = next; setFiles(next); setActivePath(Object.keys(next).sort()[0] ?? ""); if (runtimeActiveRef.current) await syncBrowserProject(projectId, withVisualInspector({ ...next, ...binaryAssets })); setSaveStatus("saved"); }} onSave={async () => { await saveProjectFiles(projectId, user.id, files); persistedFilesRef.current = files; setSaveStatus("saved"); }} onReload={async () => { const [next, assets] = await Promise.all([loadProjectFiles(projectId), loadProjectBinaryAssets(projectId, user.id)]); setFiles(next); persistedFilesRef.current = next; setBinaryAssets(assets); setActivePath(Object.keys(next).sort()[0] ?? ""); await syncBrowserProject(projectId, withVisualInspector({ ...next, ...assets })); runtimeActiveRef.current = true; setRuntimeReady(true); setSaveStatus("saved"); }} onPublish={() => void publishProject()} publishing={publishing} publishedUrl={publishedUrl} onFocusChat={() => { chatTerminalHost.current?.scrollIntoView({ block: "nearest" }); }} modal={workspaceModal} onModalChange={setWorkspaceModal}/>
+        <aside className="flex w-[360px] min-w-[300px] max-w-[40vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-lg:w-[320px] max-sm:hidden">
+          <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
+            <span className="flex items-center gap-2 text-[11px] font-semibold text-[#E2E8F0]"><MessageSquare size={13} className="text-[#60A5FA]"/> ExpertAI Chat</span>
+            <span className="rounded-full border border-[#10B981]/25 bg-[#10B981]/10 px-2 py-1 text-[9px] text-[#6EE7B7]">{terminalConnected ? "Agent online" : "Launching agent"}</span>
+          </div>
+          <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 text-[10px] text-[#94A3B8]">
+            <span>Administrator-selected agent</span>
+            {daytonaSandboxName && <button type="button" onClick={() => void syncDaytonaFiles()} disabled={busy} className="rounded border border-white/10 px-2 py-1 text-[10px] text-[#CBD5E1] hover:border-blue-400/40 disabled:opacity-50">Sync files</button>}
+          </div>
+          <div ref={chatTerminalHost} className="min-h-0 flex-1 overflow-hidden p-2"/>
+        </aside>
         <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#070B14]">
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] bg-[#0D1322] px-3">
             <div className="flex h-full items-stretch gap-1">
-              {([{id:"chat",label:"Chat",icon:MessageSquare},{id:"preview",label:"Preview",icon:Eye},{id:"code",label:"Code",icon:Code2},{id:"terminal",label:"Terminal",icon:TerminalSquare}] as const).map((item) => { const Icon=item.icon; return <button key={item.id} type="button" onClick={() => void openWorkbenchTab(item.id)} disabled={busy} className={`inline-flex items-center gap-2 border-b-2 px-3 text-[11px] transition disabled:opacity-50 ${tab===item.id?"border-[#2563EB] text-[#93C5FD]":"border-transparent text-[#94A3B8] hover:text-[#E2E8F0]"}`}><Icon size={13}/>{item.label}</button>; })}
+              {([{id:"preview",label:"Preview",icon:Eye},{id:"code",label:"Code",icon:Code2},{id:"terminal",label:"Terminal",icon:TerminalSquare}] as const).map((item) => { const Icon=item.icon; return <button key={item.id} type="button" onClick={() => void openWorkbenchTab(item.id)} disabled={busy} className={`inline-flex items-center gap-2 border-b-2 px-3 text-[11px] transition disabled:opacity-50 ${tab===item.id?"border-[#2563EB] text-[#93C5FD]":"border-transparent text-[#94A3B8] hover:text-[#E2E8F0]"}`}><Icon size={13}/>{item.label}</button>; })}
             </div>
             <div className="flex items-center gap-2">
-              {tab === "chat" && <>
-                <span className="hidden text-[10px] text-[#94A3B8] sm:inline">ExpertAI agent · Daytona</span>
-                <select aria-label="Coding agent" value={selectedCli} onChange={(event) => { setSelectedCli(event.target.value as "default" | "kilo" | "opencode" | "aider"); setTerminalConnected(false); }} className="h-7 rounded-md border border-white/10 bg-[#0D1322] px-2 text-[10px] text-[#CBD5E1]">
-                  <option value="default">Admin default</option><option value="kilo">Kilo</option><option value="opencode">OpenCode</option><option value="aider">Aider</option>
-                </select>
-                {daytonaSandboxName && <Button type="button" size="sm" variant="outline" onClick={() => void syncDaytonaFiles()} disabled={busy} className="h-7 px-2 text-[10px]">Sync files</Button>}
-              </>}
               {tab === "terminal" && <span className="hidden text-[10px] text-[#94A3B8] sm:inline">Free browser terminal · no Daytona usage</span>}
+              {tab === "code" && <span className="hidden text-[10px] text-[#94A3B8] sm:inline">{paths.length} project files</span>}
             </div>
           </div>
-
           {tab === "preview" && <BoltPreviewPanel
             previewUrl={previewUrl}
             previewPorts={previewPorts}
@@ -586,7 +602,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             canRun={filesReady}
             visualEdit={previewVisualEdit}
             onToggleVisualEdit={setPreviewVisualEdit}
-            onElementSelected={(details) => { toast.info("Element selected in preview: " + details.slice(0, 180) + ". Use the terminal CLI to make the change."); }}
+            onElementSelected={(details) => { toast.info("Element selected in preview: " + details.slice(0, 180) + ". Use the ExpertAI chat to make the change."); }}
             onStart={() => void openPreview()}
             onSelectPort={(port) => {
               const selected = previewPorts.find((item) => item.port === port);
@@ -596,31 +612,23 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
               }
             }}
           />}
-
           {tab === "code" && <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex min-h-0 flex-1">
               <aside className="flex w-[220px] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-sm:w-[150px]">
                 <div className="flex h-10 shrink-0 items-center justify-between border-b border-white/[0.06] px-3"><span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#94A3B8]">Files</span><span className="text-[10px] text-[#94A3B8]">{paths.length}</span></div>
-                <div className="min-h-0 flex-1 overflow-y-auto p-2">
-                  <BoltFileTree paths={paths} selectedPath={activePath} onSelect={setActivePath}/>
-                </div>
+                <div className="min-h-0 flex-1 overflow-y-auto p-2"><BoltFileTree paths={paths} selectedPath={activePath} onSelect={setActivePath}/></div>
               </aside>
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <div className="flex h-10 shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#0D1322] px-3"><span className="flex min-w-0 items-center gap-2 truncate text-[11px] text-[#CBD5E1]">{activePath ? <><FileCode2 size={13} className="shrink-0 text-[#60A5FA]"/><span className="truncate">{activePath}</span></> : "Select a file"}</span><span className={`flex items-center gap-1.5 text-[10px] ${saveStatus === "saved" ? "text-[#10B981]" : saveStatus === "error" ? "text-rose-300" : "text-[#CBD5E1]"}`}><Save size={11}/>{saveStatus === "saved" ? "✓ Saved" : saveStatus === "saving" ? "Saving changes…" : "Save failed"}</span></div>
                 {activePath ? <div className="min-h-0 flex-1 overflow-hidden"><CodeMirror value={activeContent} height="100%" theme={oneDark} extensions={[editorLanguage(activePath), expertsEditorTheme]} onChange={(value) => setFiles(current => ({...current,[activePath]:value}))} basicSetup={{ lineNumbers:true, foldGutter:true, highlightActiveLine:true, highlightActiveLineGutter:true, bracketMatching:true, closeBrackets:true, autocompletion:true, indentOnInput:true }} /></div> : <div className="grid flex-1 place-items-center text-[11px] text-[#94A3B8]">Select a file from the explorer</div>}
               </div>
             </div>
-          {(tab === "chat" || tab === "terminal") && <div className="flex min-h-0 flex-1 flex-col bg-[#070B14]">
-            <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.07] px-3 text-[10px] text-[#94A3B8]">
-              <span className="flex items-center gap-2">{tab === "chat" ? <><MessageSquare size={12}/> ExpertAI coding agent</> : <><TerminalSquare size={12}/> Free browser terminal</>}</span>
-              <span>{tab === "chat" ? (terminalConnected ? "Connected to Daytona" : "Launching agent…") : (terminalConnected ? "Browser shell connected" : "Starting browser shell…")}</span>
-            </div>
-            <div ref={terminalHost} className="min-h-0 flex-1 overflow-hidden p-3"/>
           </div>}
+          {tab === "terminal" && <div className="flex min-h-0 flex-1 flex-col bg-[#070B14]">
+            <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.07] px-3 text-[10px] text-[#94A3B8]"><span className="flex items-center gap-2"><TerminalSquare size={12}/> Free browser terminal</span><span>Browser shell · no Daytona usage</span></div>
+            <div ref={browserTerminalHost} className="min-h-0 flex-1 overflow-hidden p-3"/>
           </div>}
-
         </section>
-        </div>
       </div>
     </main>
   );
