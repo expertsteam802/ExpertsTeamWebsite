@@ -690,6 +690,8 @@ export type Database = {
           deployment_url: string | null
           description: string
           file_storage_ready_at: string | null
+          file_revision: number
+          daytona_deployment_account: string | null
           files: Json
           framework: string
           github_repo: string | null
@@ -713,6 +715,8 @@ export type Database = {
           deployment_url?: string | null
           description?: string
           file_storage_ready_at?: string | null
+          file_revision?: number
+          daytona_deployment_account?: string | null
           files?: Json
           framework?: string
           github_repo?: string | null
@@ -736,6 +740,8 @@ export type Database = {
           deployment_url?: string | null
           description?: string
           file_storage_ready_at?: string | null
+          file_revision?: number
+          daytona_deployment_account?: string | null
           files?: Json
           framework?: string
           github_repo?: string | null
