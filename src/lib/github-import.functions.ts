@@ -92,13 +92,24 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
     const sourceFiles = tree.tree.filter((item) =>
       item.type === "blob" &&
       !item.path.startsWith(".git/") &&
-      !item.path.split("/").some((part) => part === "node_modules" || part === "dist" || part === "build" || part === ".next" || part === ".turbo") &&
-      (item.size ?? 0) <= 750_000 &&
-      !/\.(png|jpe?g|gif|webp|ico|pdf|zip|gz|woff2?|ttf|otf|mp[34]|mov|wasm|exe|dll|lockb)$/i.test(item.path)
+      !item.path.split("/").some((part) => ["node_modules", "dist", "build", ".next", ".turbo", ".venv", "venv"].includes(part)) &&
+      !/(^|\/)\.env(?:\.|$)/i.test(item.path) &&
+      !/(^|\/)(?:id_rsa|id_ed25519|credentials\.json|secrets\.json)$/i.test(item.path) &&
+      !/\.(pem|key|p12|pfx)$/i.test(item.path) &&
+      (item.size ?? 0) <= 2_000_000
     ).slice(0, 400);
     if (!sourceFiles.length) throw new Error("No importable source files were found in this repository.");
     const files: Record<string, string> = {};
-    let totalBytes = 0;
+    const binaryAssets: Array<{ path: string; contentBase64: string; mimeType: string; sizeBytes: number; sha256: string }> = [];
+    let totalTextBytes = 0;
+    let totalBinaryBytes = 0;
+    const mimeByExtension: Record<string, string> = {
+      png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp",
+      svg: "image/svg+xml", ico: "image/x-icon", bmp: "image/bmp", avif: "image/avif",
+      mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", mp4: "video/mp4", webm: "video/webm",
+      pdf: "application/pdf", zip: "application/zip", gz: "application/gzip", wasm: "application/wasm",
+      woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf",
+    };
     for (let i = 0; i < sourceFiles.length; i += 8) {
       const batch = sourceFiles.slice(i, i + 8);
       const blobs = await Promise.all(batch.map(async (file) => {
@@ -108,27 +119,46 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
         );
         if (blob.encoding !== "base64" || typeof blob.content !== "string") return null;
         const decoded = Buffer.from(blob.content.replace(/\s/g, ""), "base64");
-        if (decoded.includes(0)) return null;
         const content = decoded.toString("utf8");
-        if (content.includes("\uFFFD")) return null;
-        return { path: file.path, content, bytes: decoded.byteLength };
+        const isBinary = decoded.includes(0) || !Buffer.from(content, "utf8").equals(decoded);
+        if (!isBinary) {
+          if (content.includes("\uFFFD")) return null;
+          return { kind: "text" as const, path: file.path, content, bytes: decoded.byteLength };
+        }
+        const extension = file.path.split(".").at(-1)?.toLowerCase() ?? "";
+        return {
+          kind: "binary" as const, path: file.path, contentBase64: decoded.toString("base64"),
+          mimeType: mimeByExtension[extension] ?? "application/octet-stream",
+          bytes: decoded.byteLength, sha256: createHash("sha256").update(decoded).digest("hex"),
+        };
       }));
       for (const blob of blobs) {
         if (!blob) continue;
-        if (totalBytes + blob.bytes > 8_000_000) break;
-        files[blob.path] = blob.content;
-        totalBytes += blob.bytes;
+        if (blob.kind === "text") {
+          if (totalTextBytes + blob.bytes > 8_000_000) continue;
+          files[blob.path] = blob.content;
+          totalTextBytes += blob.bytes;
+        } else {
+          if (totalBinaryBytes + blob.bytes > 20_000_000) continue;
+          binaryAssets.push({
+            path: blob.path, contentBase64: blob.contentBase64, mimeType: blob.mimeType,
+            sizeBytes: blob.bytes, sha256: blob.sha256,
+          });
+          totalBinaryBytes += blob.bytes;
+        }
       }
-      if (totalBytes >= 8_000_000) break;
+      if (totalTextBytes + totalBinaryBytes >= 28_000_000) break;
     }
-    if (!Object.keys(files).length) throw new Error("GitHub returned no text source files that can be imported.");
+    if (!Object.keys(files).length && !binaryAssets.length) throw new Error("GitHub returned no importable source files or binary assets.");
     return {
       owner: data.owner,
       repo: data.repo,
       branch: data.branch,
       files,
-      importedCount: Object.keys(files).length,
-      skippedCount: tree.tree.filter((item) => item.type === "blob").length - Object.keys(files).length,
+      binaryAssets,
+      importedCount: Object.keys(files).length + binaryAssets.length,
+      binaryAssetCount: binaryAssets.length,
+      skippedCount: tree.tree.filter((item) => item.type === "blob").length - Object.keys(files).length - binaryAssets.length,
     };
   });
 
