@@ -121,7 +121,7 @@ export function VideoGrid({ videos }: { videos: VideoItem[] }) {
                 <img
                   src={video.thumbnail_url || youTubeThumb(video.youtube_id)}
                   alt={video.title}
-                  loading="lazy"
+                  loading="eager"
                   className="aspect-video w-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
                 <span className="absolute inset-0 grid place-items-center bg-background/30 opacity-0 transition-opacity group-hover:opacity-100">
