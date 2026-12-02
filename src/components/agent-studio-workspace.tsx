@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { loadProjectBinaryAssets, loadProjectFiles, saveProjectFiles } from "@/lib/project-files";
-import { getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles } from "@/lib/agent.functions";
+import { getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles, refreshAgentTerminal } from "@/lib/agent.functions";
 import { getBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, watchBrowserProject, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
 import CodeMirror from "@uiw/react-codemirror";
 import { oneDark } from "@codemirror/theme-one-dark";
@@ -433,6 +433,21 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       toast.error(error instanceof Error ? error.message : "Could not sync Daytona files.");
     } finally { setBusy(false); }
   };
+
+  useEffect(() => {
+    if (!terminalConnected || terminalRuntime !== "daytona" || !daytonaSandboxName) return;
+    let disposed = false;
+    const refresh = () => {
+      void refreshAgentTerminal({ data: { projectId, sandboxName: daytonaSandboxName } })
+        .catch((error) => { if (!disposed) console.warn("[Agent Studio] Daytona heartbeat failed:", error); });
+    };
+    refresh();
+    const interval = window.setInterval(refresh, 5 * 60 * 1000);
+    return () => {
+      disposed = true;
+      window.clearInterval(interval);
+    };
+  }, [terminalConnected, terminalRuntime, daytonaSandboxName, projectId]);
 
   useEffect(() => {
     if (!terminalOpen || !terminalHost.current) return;
