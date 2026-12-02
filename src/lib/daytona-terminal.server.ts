@@ -425,7 +425,7 @@ export async function startDaytonaProjectPreview(
     if (!ready) {
       const start = "nohup npm run " + scriptName + extraArgs + " > .experts-preview.log 2>&1 < /dev/null & echo $! > .experts-preview.pid";
       await command(sandbox, start, workdir,
-        { ...projectEnvironment, HOST: "0.0.0.0", PORT: String(port), ...(isVite ? { __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: host } : {}) }, 30);
+        { ...projectEnvironment, ...(options.preferProduction ? { NODE_ENV: "production" } : {}), HOST: "0.0.0.0", PORT: String(port), ...(isVite ? { __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: host } : {}) }, 30);
       for (let attempt = 0; attempt < 40; attempt++) {
         try {
           const response = await fetch(previewUrl, { cache: "no-store", signal: AbortSignal.timeout(2500) });
