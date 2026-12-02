@@ -455,7 +455,7 @@ export async function startDaytonaProjectPreview(
     throw new Error("Daytona preview failed while " + stage + ": " + detail);
   }
 }
-export async function stopDaytonaProjectPreview(projectId: string, accountId: DaytonaAccountId = "daytona1") {
+export async function deleteDaytonaProjectPreview(projectId: string, accountId: DaytonaAccountId = "daytona1") {
   const { api } = client(accountId);
   const names = [previewSandboxName(projectId, accountId)];
   if (accountId === "daytona1") names.push("experts-preview-" + projectId.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 36));
