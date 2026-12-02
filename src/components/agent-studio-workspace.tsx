@@ -356,6 +356,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       const publicIndexUrl = supabase.storage.from("published-apps").getPublicUrl(root + "/index.html").data.publicUrl;
       const publicReleaseBase = publicIndexUrl.replace(/\/index\.html(?:\?.*)?$/, "");
       const publicReleasePath = new URL(publicReleaseBase).pathname.replace(/\/$/, "");
+      const publicAppBasePath = new URL(publicIndexUrl).pathname;
       const readConfig = async (candidates: string[]) => {
         for (const path of candidates) {
           const source = await runtime.fs.readFile(runtime.workdir + "/" + path, "utf-8").catch(() => "");
@@ -386,7 +387,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           source = insertConfigProperties(source, 'assetPrefix: "' + publicReleaseBase + '",');
         }
         if (/basePath\s*:/.test(source)) {
-          source = source.replace(/basePath\s*:\s*["'][^"']*["']/, 'basePath: "' + publicReleasePath + '"');
+          source = source.replace(/basePath\s*:\s*["'][^"']*["']/, 'basePath: "' + publicAppBasePath + '"');
         } else {
           source = insertConfigProperties(source, 'basePath: "' + publicReleasePath + '",');
         }
@@ -416,7 +417,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         if (!routerSource) throw new Error("Could not find the TanStack createRouter() call to configure the published app base path.");
         let routerConfig = await runtime.fs.readFile(runtime.workdir + "/" + routerSource[0], "utf-8");
         if (/basepath\s*:/.test(routerConfig)) {
-          routerConfig = routerConfig.replace(/basepath\s*:\s*["'][^"']*["']/, 'basepath: "' + publicReleasePath + '"');
+          routerConfig = routerConfig.replace(/basepath\s*:\s*["'][^"']*["']/, 'basepath: "' + publicAppBasePath + '"');
         } else if (/createRouter\s*\(\s*\{/.test(routerConfig)) {
           routerConfig = routerConfig.replace(/createRouter\s*\(\s*\{/, 'createRouter({ basepath: "' + publicReleasePath + '",');
         } else {
@@ -446,7 +447,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           throw new Error("Could not safely add adapter-static to svelte.config. Configure @sveltejs/adapter-static and try again.");
         }
         if (/paths\s*:\s*\{/.test(source)) {
-          if (/base\s*:/.test(source)) source = source.replace(/base\s*:\s*["'][^"']*["']/, 'base: "' + publicReleasePath + '"');
+          if (/base\s*:/.test(source)) source = source.replace(/base\s*:\s*["'][^"']*["']/, 'base: "' + publicAppBasePath + '"');
           else source = source.replace(/paths\s*:\s*\{/, 'paths: { base: "' + publicReleasePath + '",');
           if (/assets\s*:/.test(source)) source = source.replace(/assets\s*:\s*["'][^"']*["']/, 'assets: "' + publicReleaseBase + '"');
           else source = source.replace(/paths\s*:\s*\{/, 'paths: { assets: "' + publicReleaseBase + '",');
@@ -590,9 +591,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           let aliasPath = "";
           if (file.path.endsWith("/index.html")) aliasPath = file.path.slice(0, -"/index.html".length);
           else if (file.path.endsWith(".html") && file.path !== "index.html" && file.path !== "200.html" && file.path !== "_shell.html") aliasPath = file.path.slice(0, -".html".length);
-          if (aliasPath && !existingPaths.has(aliasPath)) {
-            existingPaths.add(aliasPath);
-            routeAliases.push({ ...file, path: aliasPath });
+          if (aliasPath) {
+            if (projectFramework === "nextjs" || projectFramework === "sveltekit") aliasPath = "index.html/" + aliasPath;
+            if (!existingPaths.has(aliasPath)) {
+              existingPaths.add(aliasPath);
+              routeAliases.push({ ...file, path: aliasPath });
+            }
           }
         }
         if (projectFramework === "tanstack") {
@@ -602,7 +606,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             const routeName = routeFile.replace(/^src\/routes\//, "").replace(/\.(?:tsx?|jsx?)$/, "");
             const segments = routeName.split(/[./]/).filter((part) => part && part !== "index" && part !== "__root");
             if (!segments.length || segments.some((part) => part.startsWith("$") || part.startsWith("_"))) continue;
-            const aliasPath = segments.join("/");
+            const aliasPath = "index.html/" + segments.join("/");
             if (existingPaths.has(aliasPath)) continue;
             existingPaths.add(aliasPath);
             routeAliases.push({ ...shell, path: aliasPath });
