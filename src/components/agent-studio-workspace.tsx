@@ -137,6 +137,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     },
   });
 
+  const saveTimerRef = useRef<number | null>(null);
   const latestSaveRef = useRef<{ projectId: string; userId: string | null; files: ProjectFiles; shouldSave: boolean }>({
     projectId, userId: user?.id ?? null, files, shouldSave: false,
   });
@@ -178,7 +179,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setSaveStatus("saved");
   }, [projectQuery.data, projectId, projectQuery.data?.project.updated_at]);
 
-  const saveTimerRef = useRef<number | null>(null);
   useEffect(() => {
     if (!user || !projectQuery.data || !filesReady || hydratedRef.current !== `${projectId}:${projectQuery.data.project.updated_at}` || persistedFilesRef.current === files) return;
     const timer = window.setTimeout(async () => {
