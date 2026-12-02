@@ -517,10 +517,35 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         if (file.contentType !== "text/html" && file.contentType !== "text/css") continue;
         let source = await file.body.text();
         source = source
-          .replace(/((?:src|href|poster|action)\s*=\s*["'])\/(?!\/)/gi, "$1./")
+          .replace(/((?:src|srcset|href|poster|action)\s*=\s*["'])\/(?!\/)/gi, "$1./")
           .replace(/(url\(\s*["']?)\/(?!\/)/gi, "$1./")
           .replace(/(@import\s+["'])\/(?!\/)/gi, "$1./");
+        if (projectFramework === "nextjs" || projectFramework === "sveltekit") {
+          source = source.replace(/(href\s*=\s*["']\.\/[^"'?#]+)\/([?#]?)/gi, "$1$2");
+        }
+        if (file.contentType === "text/html") {
+          const baseTag = '<base href="' + publicReleaseBase + '/">';
+          source = source.replace(/<base\b[^>]*>/i, "");
+          source = /<head\b[^>]*>/i.test(source)
+            ? source.replace(/<head\b[^>]*>/i, (head) => head + baseTag)
+            : "<head>" + baseTag + "</head>" + source;
+        }
         publishedFiles[index] = { ...file, body: new Blob([source], { type: file.contentType }), size: new TextEncoder().encode(source).byteLength };
+      }
+      if (projectFramework === "nextjs" || projectFramework === "sveltekit") {
+        const existingPaths = new Set(publishedFiles.map((file) => file.path));
+        const routeAliases: typeof publishedFiles = [];
+        for (const file of publishedFiles) {
+          if (file.contentType !== "text/html") continue;
+          let aliasPath = "";
+          if (file.path.endsWith("/index.html")) aliasPath = file.path.slice(0, -"/index.html".length);
+          else if (file.path.endsWith(".html") && file.path !== "index.html") aliasPath = file.path.slice(0, -".html".length);
+          if (aliasPath && !existingPaths.has(aliasPath)) {
+            existingPaths.add(aliasPath);
+            routeAliases.push({ ...file, path: aliasPath });
+          }
+        }
+        publishedFiles.push(...routeAliases);
       }
       if (!publishedFiles.some(file => file.path === "index.html")) throw new Error("The static production output must contain an index.html file. Next.js needs output: 'export', SvelteKit needs a prerendered root page, and TanStack Start needs SPA mode.");
       const totalBytes = publishedFiles.reduce((total, file) => total + file.size, 0);
