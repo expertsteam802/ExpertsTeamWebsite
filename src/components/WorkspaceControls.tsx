@@ -111,7 +111,7 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
     if (direction === "pull" && !window.confirm("Pulling replaces the current local project files. Continue?")) return;
     setBusy(true);
     try {
-      if (direction === "push") await onSave();
+      await onSave();
       const result = await syncGitHub({ data: { projectId, direction } });
       if (result.direction === "pull") {
         // Pull persists source files and private binary assets on the server;
