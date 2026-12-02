@@ -1261,11 +1261,64 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
     const configuredIdle = Number(terminalSettings.idleTimeoutMinutes ?? 30);
     const idleTimeoutMinutes = Number.isInteger(configuredIdle) && configuredIdle >= 0 && configuredIdle <= 1440 ? configuredIdle : 30;
 
-    const { startDaytonaProjectPreview } = await import("./daytona-terminal.server");
-    const server = await startDaytonaProjectPreview(
-      data.projectId, files, projectEnvironment, binaryAssets,
-      { preferProduction: true, idleTimeoutMinutes },
+    const roleChecks = await Promise.all(
+      (["creator", "admin", "developer"] as const).map(async (role) => {
+        const result = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: role });
+        if (result.error) throw new Error("Could not verify your workspace rank.");
+        return [role, Boolean(result.data)] as const;
+      }),
     );
+    const roleMap = Object.fromEntries(roleChecks) as Record<string, boolean>;
+    const rank = roleMap.creator ? "creator" : roleMap.admin ? "admin" : roleMap.developer ? "developer" : "member";
+    const defaultRouting = {
+      creator: { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1" },
+      admin: { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1" },
+      developer: { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1" },
+      member: { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1" },
+    };
+    const savedRouting = terminalSettings.rankRouting && typeof terminalSettings.rankRouting === "object" && !Array.isArray(terminalSettings.rankRouting)
+      ? terminalSettings.rankRouting as Record<string, unknown> : {};
+    const rawPolicy = savedRouting[rank] && typeof savedRouting[rank] === "object" && !Array.isArray(savedRouting[rank])
+      ? savedRouting[rank] as Record<string, unknown> : defaultRouting[rank as keyof typeof defaultRouting];
+    const requestedAccounts = Array.isArray(rawPolicy.accounts)
+      ? rawPolicy.accounts.filter((value): value is string => value === "daytona1" || value === "daytona2")
+      : ["daytona1", "daytona2"];
+    const allowedAccounts = requestedAccounts.length ? requestedAccounts : ["daytona1", "daytona2"];
+    const preferred = rawPolicy.defaultAccount === "daytona2" ? "daytona2" : "daytona1";
+    const accountOrder = [preferred, ...allowedAccounts.filter((account) => account !== preferred)]
+      .filter((account, index, all) => allowedAccounts.includes(account) && all.indexOf(account) === index);
+    const configuredAccounts = accountOrder.filter((account) =>
+      account === "daytona1" ? Boolean(process.env.DAYTONA_API_KEY?.trim()) : Boolean(process.env.DAYTONA_API_KEY_2?.trim()),
+    );
+    if (!configuredAccounts.length) throw new Error("No Daytona account assigned to your rank is configured on the server.");
+
+    const { startDaytonaProjectPreview, stopDaytonaProjectPreview } = await import("./daytona-terminal.server");
+    const failures: string[] = [];
+    let server: Awaited<ReturnType<typeof startDaytonaProjectPreview>> | null = null;
+    let selectedAccount: "daytona1" | "daytona2" | null = null;
+    for (const accountId of configuredAccounts as ("daytona1" | "daytona2")[]) {
+      try {
+        server = await startDaytonaProjectPreview(
+          data.projectId, files, projectEnvironment, binaryAssets,
+          { preferProduction: true, idleTimeoutMinutes, accountId },
+        );
+        selectedAccount = accountId;
+        break;
+      } catch (error) {
+        failures.push(accountId + ": " + (error instanceof Error ? error.message : String(error)));
+        await stopDaytonaProjectPreview(data.projectId, accountId).catch(() => undefined);
+      }
+    }
+    if (!server || !selectedAccount) throw new Error("All Daytona accounts assigned to your rank failed. " + failures.join(" | "));
+
+    const { error: accountUpdateError } = await context.supabase.from("agent_projects")
+      .update({ daytona_deployment_account: selectedAccount })
+      .eq("id", data.projectId).eq("user_id", context.userId);
+    if (accountUpdateError) {
+      await stopDaytonaProjectPreview(data.projectId, selectedAccount).catch(() => undefined);
+      throw new Error("The Node.js server started, but its Daytona account assignment could not be saved: " + accountUpdateError.message);
+    }
+
     const slug = project.slug || (baseProjectSlug(project.name).slice(0, 48).replace(/-+$/, "") + "-" + data.projectId.slice(0, 6));
     const releaseId = "daytona-" + new Date().toISOString().replace(/\D/g, "").slice(0, 14) + "-" + randomUUID().slice(0, 8);
     const { error: recordError } = await context.supabase.rpc("record_agent_project_deployment", {
@@ -1277,8 +1330,12 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
       p_public_url: server.url,
       p_file_count: Object.keys(files).length + binaryAssets.length,
     });
-    if (recordError) throw new Error("The Node.js server is running, but its production deployment could not be recorded: " + recordError.message);
-    return { slug, deploymentUrl: server.url, provider: "daytona" as const, idleTimeoutMinutes };
+    if (recordError) {
+      await stopDaytonaProjectPreview(data.projectId, selectedAccount).catch(() => undefined);
+      await context.supabase.from("agent_projects").update({ daytona_deployment_account: null }).eq("id", data.projectId).eq("user_id", context.userId);
+      throw new Error("The Node.js server is running, but its production deployment could not be recorded: " + recordError.message);
+    }
+    return { slug, deploymentUrl: server.url, provider: "daytona" as const, idleTimeoutMinutes, accountId: selectedAccount };
   });
 
 export const stopNodeProjectDeployment = createServerFn({ method: "POST" })
@@ -1287,11 +1344,16 @@ export const stopNodeProjectDeployment = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     const { data: project, error } = await context.supabase.from("agent_projects")
-      .select("framework").eq("id", data.projectId).eq("user_id", context.userId).single();
+      .select("framework,daytona_deployment_account").eq("id", data.projectId).eq("user_id", context.userId).single();
     if (error || !project) throw new Error("Project not found or access denied.");
     if (!["node", "node.js", "nodejs"].includes(String(project.framework).toLowerCase())) return { stopped: true, skipped: true };
+    const accountId = project.daytona_deployment_account === "daytona2" ? "daytona2" : "daytona1";
     const { stopDaytonaProjectPreview } = await import("./daytona-terminal.server");
-    return stopDaytonaProjectPreview(data.projectId);
+    const result = await stopDaytonaProjectPreview(data.projectId, accountId);
+    const { error: clearError } = await context.supabase.from("agent_projects")
+      .update({ daytona_deployment_account: null }).eq("id", data.projectId).eq("user_id", context.userId);
+    if (clearError) throw new Error("Node.js server stopped, but its Daytona account assignment could not be cleared: " + clearError.message);
+    return result;
   });
 
 export const stopAgentTerminal = createServerFn({ method: "POST" })
