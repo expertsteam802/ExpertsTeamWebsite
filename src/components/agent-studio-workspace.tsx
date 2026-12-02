@@ -344,10 +344,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         catch { throw new Error("The project's package.json is invalid."); }
       }
       const buildScript = manifest.scripts?.build;
-      const projectFramework = String(projectQuery.data?.project.framework ?? "").toLowerCase();
-      if (projectFramework === "node" || projectFramework.includes("node.js") || projectFramework.includes("nodejs")) {
-        throw new Error("Node.js API projects need a server deployment target. Static publishing cannot run an API server. Choose a static frontend framework or wait for the Node.js server deployment target.");
-      }
       const serverDependencies = ["express", "fastify", "@nestjs/core", "koa", "hono", "elysia"];
       const hasServerDependency = serverDependencies.some((name) => manifest.dependencies?.[name] || manifest.devDependencies?.[name]);
       if (hasServerDependency && !manifest.dependencies?.vite && !manifest.devDependencies?.vite && !manifest.dependencies?.next && !manifest.devDependencies?.next && !manifest.dependencies?.["@sveltejs/kit"] && !manifest.devDependencies?.["@sveltejs/kit"] && !manifest.dependencies?.["@tanstack/react-start"] && !manifest.devDependencies?.["@tanstack/react-start"]) {
