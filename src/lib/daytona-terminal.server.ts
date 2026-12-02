@@ -308,6 +308,7 @@ export async function startDaytonaProjectPreview(
   sourceFiles: AgentProjectFiles,
   projectEnvironment: Record<string, string> = {},
   binaryAssets: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }> = [],
+  options: { preferProduction?: boolean; idleTimeoutMinutes?: number } = {},
 ) {
   const entries = Object.entries(sourceFiles);
   if (!entries.length && !binaryAssets.length) throw new Error("Add project files before starting the preview.");
@@ -325,7 +326,7 @@ export async function startDaytonaProjectPreview(
   const name = previewSandboxName(projectId);
   let stage = "connecting to Daytona";
   try {
-    const sandbox = await getOrCreateSandbox(api, name);
+    const sandbox = await getOrCreateSandbox(api, name, options.idleTimeoutMinutes);
     const workdir = await workspacePath(sandbox);
     stage = "syncing project files";
     await command(sandbox, "mkdir -p " + shellQuote(workdir), workdir, undefined, 20);
@@ -352,15 +353,19 @@ export async function startDaytonaProjectPreview(
       }
     }
     await sandbox.fs.uploadFile(Buffer.from(JSON.stringify(nextManifest), "utf8"), path.join(workdir, PREVIEW_META_FILE));
-    if (environmentChanged) {
+    if (environmentChanged || changed.length || changedAssets.length) {
       await command(sandbox, "if [ -f .experts-preview.pid ]; then kill \"$(cat .experts-preview.pid)\" 2>/dev/null || true; fi; rm -f .experts-preview.pid", workdir, undefined, 10);
     }
     let pkg: Record<string, unknown> = {};
     try { pkg = JSON.parse(sourceFiles["package.json"] ?? "{}") as Record<string, unknown>; }
     catch { throw new Error("package.json contains invalid JSON. Fix it before previewing."); }
     const scripts = pkg.scripts && typeof pkg.scripts === "object" ? pkg.scripts as Record<string, string> : {};
-    const scriptName = scripts.dev ? "dev" : scripts.start ? "start" : "";
-    if (!scriptName) throw new Error("This project has no dev or start script. Add one to package.json.");
+    const scriptName = options.preferProduction
+      ? (scripts.start ? "start" : scripts.dev ? "dev" : "")
+      : (scripts.dev ? "dev" : scripts.start ? "start" : "");
+    if (!scriptName) throw new Error(options.preferProduction
+      ? "This Node.js project needs a package.json start script for its production server."
+      : "This project has no dev or start script. Add one to package.json.");
     const script = String(scripts[scriptName] ?? "");
     const isVite = /vite/i.test(script);
     const isNext = /next\s+(dev|start)/i.test(script);
@@ -378,7 +383,15 @@ export async function startDaytonaProjectPreview(
         : "npm install --no-audit --no-fund";
       await command(sandbox, install, workdir, projectEnvironment, 300);
     }
-    stage = "starting the development server";
+    if (options.preferProduction && scripts.build) {
+      stage = "building the Node.js production server";
+      const buildCommand = sourceFiles["pnpm-lock.yaml"] ? "pnpm run build"
+        : sourceFiles["yarn.lock"] ? "corepack yarn build"
+        : sourceFiles["bun.lock"] || sourceFiles["bun.lockb"] ? "bun run build"
+        : "npm run build";
+      await command(sandbox, buildCommand, workdir, projectEnvironment, 600);
+    }
+    stage = options.preferProduction ? "starting the production server" : "starting the development server";
     const link = await sandbox.getPreviewLink(port);
     const previewUrl = link.url;
     const host = new URL(previewUrl).hostname;
