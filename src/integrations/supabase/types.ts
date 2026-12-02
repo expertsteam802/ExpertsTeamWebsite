@@ -2825,8 +2825,12 @@ export type Database = {
         Returns: boolean
       }
       dispatch_agent_project_uptime_checks: { Args: never; Returns: number }
+      begin_agent_project_file_staging: {
+        Args: { p_project_id: string }
+        Returns: number
+      }
       finalize_agent_project_file_staging: {
-        Args: { p_import_id: string; p_project_id: string }
+        Args: { p_import_id: string; p_project_id: string; p_revision: number }
         Returns: number
       }
       finalize_agent_project_workspace_staging: {
