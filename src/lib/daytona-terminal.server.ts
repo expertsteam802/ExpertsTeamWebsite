@@ -295,8 +295,8 @@ async function ensureCliInstalled(sandbox: DaytonaSandbox, cli: CliName, workdir
 
 const PREVIEW_PORT = 5173;
 const PREVIEW_META_FILE = ".experts-preview-files.json";
-function previewSandboxName(projectId: string) {
-  return "experts-preview-" + projectId.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 36);
+function previewSandboxName(projectId: string, accountId: DaytonaAccountId = "daytona1") {
+  return "experts-preview-" + accountId + "-" + projectId.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 30);
 }
 function safePreviewPath(filePath: string) {
   return Boolean(filePath && !filePath.startsWith("/") && !filePath.includes("\\\\") &&
@@ -308,7 +308,7 @@ export async function startDaytonaProjectPreview(
   sourceFiles: AgentProjectFiles,
   projectEnvironment: Record<string, string> = {},
   binaryAssets: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }> = [],
-  options: { preferProduction?: boolean; idleTimeoutMinutes?: number } = {},
+  options: { preferProduction?: boolean; idleTimeoutMinutes?: number; accountId?: DaytonaAccountId } = {},
 ) {
   const entries = Object.entries(sourceFiles);
   if (!entries.length && !binaryAssets.length) throw new Error("Add project files before starting the preview.");
@@ -322,8 +322,9 @@ export async function startDaytonaProjectPreview(
     const digest = createHash("sha256").update(asset.buffer).digest("hex");
     if (digest !== asset.sha256) throw new Error("The saved binary asset checksum is invalid: " + asset.filePath);
   }
-  const { api } = client();
-  const name = previewSandboxName(projectId);
+  const accountId = options.accountId ?? "daytona1";
+  const { api } = client(accountId);
+  const name = previewSandboxName(projectId, accountId);
   let stage = "connecting to Daytona";
   try {
     const sandbox = await getOrCreateSandbox(api, name, options.idleTimeoutMinutes);
@@ -447,11 +448,16 @@ export async function startDaytonaProjectPreview(
     throw new Error("Daytona preview failed while " + stage + ": " + detail);
   }
 }
-export async function stopDaytonaProjectPreview(projectId: string) {
-  const { api } = client();
-  const sandbox = await findSandboxByName(api, previewSandboxName(projectId));
-  if (!sandbox) return { stopped: true };
-  if (!["stopped", "archived"].includes(String(sandbox.state ?? "").toLowerCase())) await sandbox.stop();
+export async function stopDaytonaProjectPreview(projectId: string, accountId: DaytonaAccountId = "daytona1") {
+  const { api } = client(accountId);
+  const sandbox = await findSandboxByName(api, previewSandboxName(projectId, accountId));
+  // Stop the old account-1 preview name as a one-time compatibility cleanup.
+  const legacySandbox = !sandbox && accountId === "daytona1"
+    ? await findSandboxByName(api, "experts-preview-" + projectId.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 36))
+    : null;
+  const target = sandbox ?? legacySandbox;
+  if (!target) return { stopped: true };
+  if (!["stopped", "archived"].includes(String(target.state ?? "").toLowerCase())) await target.stop();
   return { stopped: true };
 }
 
