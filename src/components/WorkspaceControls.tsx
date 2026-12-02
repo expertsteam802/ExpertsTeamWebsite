@@ -115,6 +115,9 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
       const result = await syncGitHub({ data: { projectId, direction, ...(direction === "push" ? { files } : {}) } });
       if ("files" in result && result.files) {
         await onRestore(result.files);
+        // Pull also reconciles private binary assets on the server; reload the
+        // complete project snapshot so the editor and WebContainer see them.
+        await onReload();
         toast.success("Pulled " + result.count + " files from " + result.repository + ".");
       } else {
         await queryClient.invalidateQueries({ queryKey: ["agent-github-link", projectId] });
