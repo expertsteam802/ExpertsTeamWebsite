@@ -395,7 +395,11 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
     const { data: previousAssets, error: previousAssetsError } = await supabaseAdmin
       .from("agent_project_assets").select("file_path,storage_path")
       .eq("project_id", data.projectId).eq("user_id", context.userId);
-    if (previousAssetsError) throw new Error("Could not load existing binary project assets: " + previousAssetsError.message);
+    if (previousAssetsError) {
+      await context.supabase.from("agent_project_file_staging").delete()
+        .eq("project_id", data.projectId).eq("user_id", context.userId).eq("import_id", fileImportId);
+      throw new Error("Could not load existing binary project assets: " + previousAssetsError.message);
+    }
     const nextAssetRows = [];
     const uploadedPaths: string[] = [];
     try {
@@ -436,6 +440,8 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
         if (removeError) console.warn("[Agent Studio] Old GitHub-pulled asset cleanup failed:", removeError.message);
       }
     } catch (error) {
+      await context.supabase.from("agent_project_file_staging").delete()
+        .eq("project_id", data.projectId).eq("user_id", context.userId).eq("import_id", fileImportId);
       if (uploadedPaths.length) await supabaseAdmin.storage.from("builder-project-assets").remove(uploadedPaths);
       throw error;
     }
