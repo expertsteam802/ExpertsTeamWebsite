@@ -493,9 +493,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         if (file.contentType !== "text/html" && file.contentType !== "text/css") continue;
         let source = await file.body.text();
         source = source
-          .replace(/((?:src|href|poster|action)\\s*=\\s*["'])\\/(?!\\/)/gi, "$1./")
-          .replace(/(url\\(\\s*["']?)\\/(?!\\/)/gi, "$1./")
-          .replace(/(@import\\s+["'])\\/(?!\\/)/gi, "$1./");
+          .replace(/((?:src|href|poster|action)\s*=\s*["'])\/(?!\/)/gi, "$1./")
+          .replace(/(url\(\s*["']?)\/(?!\/)/gi, "$1./")
+          .replace(/(@import\s+["'])\/(?!\/)/gi, "$1./");
         publishedFiles[index] = { ...file, body: new Blob([source], { type: file.contentType }), size: new TextEncoder().encode(source).byteLength };
       }
       if (!publishedFiles.some(file => file.path === "index.html")) throw new Error("The static production output must contain an index.html file. Next.js needs output: 'export', SvelteKit needs a prerendered root page, and TanStack Start needs SPA mode.");
