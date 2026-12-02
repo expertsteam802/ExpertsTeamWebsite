@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Code2, FolderCode, Plus, Search, Copy, ExternalLink, Sparkles, Zap, Github, ImagePlus, MoreHorizontal, X, GitBranch, Lock, Globe, RefreshCw } from "lucide-react";
+import { Code2, FolderCode, Plus, Search, Copy, ExternalLink, Sparkles, Zap, Github, ImagePlus, MoreHorizontal, X, GitBranch, Lock, Globe, RefreshCw, Pencil, Trash2, Rocket, Eye, EyeOff } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
@@ -13,7 +13,7 @@ import { saveProjectFiles } from "@/lib/project-files";
 import { listConnectedGitHubRepositories, importConnectedGitHubRepository } from "@/lib/github-import.functions";
 import { projectSlug } from "@/lib/agent-project-slug";
 
-type AgentProject = { id:string; name:string; description:string; framework:string; updated_at:string; thumbnail_url:string|null };
+type AgentProject = { id:string; name:string; description:string; framework:string; updated_at:string; thumbnail_url:string|null; slug:string|null; deployment_url:string|null; published:boolean };
 
 function ExpertBackground() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -171,7 +171,7 @@ export function AgentProjectDashboard() {
     queryKey:["agent-studio-projects",user?.id], enabled:Boolean(user),
     queryFn:async()=> {
       if(!user) return [];
-      const {data,error}=await supabase.from("agent_projects").select("id,name,description,framework,updated_at,thumbnail_url").eq("user_id",user.id).order("updated_at",{ascending:false});
+      const {data,error}=await supabase.from("agent_projects").select("id,name,description,framework,updated_at,thumbnail_url,slug,deployment_url,published").eq("user_id",user.id).order("updated_at",{ascending:false});
       if(error) throw error; return (data??[]) as AgentProject[];
     }
   });
@@ -303,6 +303,122 @@ export function AgentProjectDashboard() {
     (repo.full_name + " " + (repo.description ?? "")).toLowerCase().includes(githubSearch.toLowerCase())
   );
 
+  const renameProject = async (project: AgentProject) => {
+    const entered = window.prompt("Rename project", project.name);
+    if (entered === null) return;
+    const name = entered.trim().replace(/\\s+/g, " ");
+    if (!name) { toast.error("Project name cannot be empty."); return; }
+    if (name.length > 100) { toast.error("Project names must be 100 characters or fewer."); return; }
+    if (name === project.name) return;
+    const { error } = await supabase.from("agent_projects").update({ name }).eq("id", project.id).eq("user_id", user!.id);
+    if (error) { toast.error("Could not rename this project: " + error.message); return; }
+    await queryClient.invalidateQueries({ queryKey: ["agent-studio-projects", user!.id] });
+    setMenuId(null);
+    toast.success("Project renamed.");
+  };
+
+  const duplicateProject = async (project: AgentProject) => {
+    if (!user || busy) return;
+    setBusy(true);
+    const createdStoragePaths: string[] = [];
+    let newProjectId: string | null = null;
+    try {
+      const [{ data: source, error: sourceError }, sourceFiles, { data: sourceAssets, error: assetError }] = await Promise.all([
+        supabase.from("agent_projects").select("name,description,framework,messages").eq("id", project.id).eq("user_id", user.id).single(),
+        import("@/lib/project-files").then(({ loadProjectFiles }) => loadProjectFiles(project.id)),
+        supabase.from("agent_project_assets").select("file_path,storage_path,mime_type,size_bytes,sha256").eq("project_id", project.id).eq("user_id", user.id),
+      ]);
+      if (sourceError) throw sourceError;
+      if (assetError) throw assetError;
+      const newName = (source.name || project.name) + " copy";
+      const { data: created, error: createError } = await supabase.from("agent_projects").insert({
+        user_id: user.id,
+        name: newName.slice(0, 100),
+        description: source.description || "",
+        framework: source.framework || project.framework || "vite",
+        files: {},
+        messages: Array.isArray(source.messages) ? source.messages : [],
+        published: false,
+        slug: null,
+        workspace_settings: {},
+      }).select("id").single();
+      if (createError) throw createError;
+      newProjectId = created.id;
+
+      if (Object.keys(sourceFiles).length) {
+        const { saveProjectFiles: saveFiles } = await import("@/lib/project-files");
+        await saveFiles(created.id, user.id, sourceFiles);
+      }
+
+      const copiedAssetRows: Array<{ project_id: string; user_id: string; file_path: string; storage_path: string; mime_type: string; size_bytes: number; sha256: string }> = [];
+      for (const asset of sourceAssets ?? []) {
+        const { data: blob, error: downloadError } = await supabase.storage.from("builder-project-assets").download(asset.storage_path);
+        if (downloadError || !blob) throw new Error("Could not copy asset " + asset.file_path + ": " + (downloadError?.message || "file unavailable"));
+        const storagePath = user.id + "/" + created.id + "/" + crypto.randomUUID() + "/" + asset.file_path;
+        const { error: uploadError } = await supabase.storage.from("builder-project-assets").upload(storagePath, blob, { contentType: asset.mime_type, upsert: false });
+        if (uploadError) throw new Error("Could not duplicate asset " + asset.file_path + ": " + uploadError.message);
+        createdStoragePaths.push(storagePath);
+        copiedAssetRows.push({ project_id: created.id, user_id: user.id, file_path: asset.file_path, storage_path: storagePath, mime_type: asset.mime_type, size_bytes: asset.size_bytes, sha256: asset.sha256 });
+      }
+      if (copiedAssetRows.length) {
+        const { error: insertAssetsError } = await supabase.from("agent_project_assets").insert(copiedAssetRows);
+        if (insertAssetsError) throw insertAssetsError;
+      }
+      await queryClient.invalidateQueries({ queryKey: ["agent-studio-projects", user.id] });
+      setMenuId(null);
+      toast.success("Project duplicated, including its saved files and assets.");
+      await navigate({ to: "/agent/$projectName", params: { projectName: projectSlug({ id: created.id, name: newName }, [...(projects.data ?? []), { id: created.id, name: newName }]) } });
+    } catch (error) {
+      if (createdStoragePaths.length) await supabase.storage.from("builder-project-assets").remove(createdStoragePaths);
+      if (newProjectId) await supabase.from("agent_projects").delete().eq("id", newProjectId).eq("user_id", user.id);
+      toast.error(error instanceof Error ? error.message : "Could not duplicate this project.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleShowcase = async (project: AgentProject) => {
+    if (!user) return;
+    if (!project.published && (!project.slug || !project.deployment_url)) {
+      toast.error("Publish this project to production first. Then you can add it to the public Showcase.");
+      setMenuId(null);
+      return;
+    }
+    const nextPublished = !project.published;
+    const { error } = await supabase.from("agent_projects").update({ published: nextPublished }).eq("id", project.id).eq("user_id", user.id);
+    if (error) { toast.error("Could not update Showcase visibility: " + error.message); return; }
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["agent-studio-projects", user.id] }),
+      queryClient.invalidateQueries({ queryKey: ["public-project-showcase"] }),
+    ]);
+    setMenuId(null);
+    toast.success(nextPublished ? "Project added to the public Showcase." : "Project removed from the public Showcase.");
+  };
+
+  const deleteProject = async (project: AgentProject) => {
+    if (!user || !window.confirm('Permanently delete "' + project.name + '" and all its saved files and assets? This cannot be undone.')) return;
+    setBusy(true);
+    try {
+      const { data: assets, error: assetError } = await supabase.from("agent_project_assets").select("storage_path").eq("project_id", project.id).eq("user_id", user.id);
+      if (assetError) throw assetError;
+      const paths = (assets ?? []).map((asset) => asset.storage_path);
+      for (let i = 0; i < paths.length; i += 100) {
+        const { error: removeError } = await supabase.storage.from("builder-project-assets").remove(paths.slice(i, i + 100));
+        if (removeError) throw new Error("Could not remove saved project assets: " + removeError.message);
+      }
+      const { error } = await supabase.from("agent_projects").delete().eq("id", project.id).eq("user_id", user.id);
+      if (error) throw error;
+      await queryClient.invalidateQueries({ queryKey: ["agent-studio-projects", user.id] });
+      await queryClient.invalidateQueries({ queryKey: ["public-project-showcase"] });
+      setMenuId(null);
+      toast.success("Project deleted.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not delete this project.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const copyProjectLink=async(id:string)=>{
     try{await navigator.clipboard.writeText(new URL("/agent/"+projectSlug(projects.data?.find((project) => project.id === id) ?? {id,name:"project"}, projects.data ?? []),window.location.origin).toString());toast.success("Project link copied.");}
     catch{toast.error("Could not copy the project link.");}
@@ -369,7 +485,7 @@ export function AgentProjectDashboard() {
           </div>
         </div>
         {projects.isLoading?<div className="py-16 text-center text-sm text-slate-500">Loading projects…</div>:projects.isError?<div className="py-16 text-center text-sm text-rose-300">Could not load projects. Refresh and try again.</div>:visibleProjects.length?<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{visibleProjects.map(project=><article key={project.id} className="group overflow-hidden rounded-xl border border-white/10 bg-[#111827] transition hover:border-emerald-400/30">
-          <div className="relative h-36 overflow-hidden bg-gradient-to-br from-slate-800 via-[#111827] to-emerald-950/40">{project.thumbnail_url?<img src={project.thumbnail_url} alt="" className="h-full w-full object-cover"/>:<div className="flex h-full items-center justify-center"><div className="rounded-2xl border border-white/10 bg-black/20 p-5 text-emerald-300"><FolderCode size={34}/></div></div>}<span className="absolute left-3 top-3 rounded-md border border-white/10 bg-black/50 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-200">{project.framework||"Project"}</span><button type="button" onClick={()=>setMenuId(menuId===project.id?null:project.id)} className="absolute right-3 top-3 rounded-md bg-black/50 p-2 text-white hover:bg-black/70" aria-label="Project menu"><MoreHorizontal size={16}/></button>{menuId===project.id&&<div className="absolute right-3 top-12 z-10 min-w-36 rounded-lg border border-white/10 bg-[#0b0f17] p-1 shadow-xl"><Link to="/agent/$projectName" params={{projectName:projectSlug(project, projects.data ?? [])}} className="block rounded px-3 py-2 text-xs hover:bg-white/5">Open</Link><button type="button" onClick={()=>void copyProjectLink(project.id)} className="block w-full rounded px-3 py-2 text-left text-xs hover:bg-white/5">Copy link</button><button type="button" onClick={()=>toast.info("Rename, duplicate, showcase and delete actions are not wired yet.")} className="block w-full rounded px-3 py-2 text-left text-xs hover:bg-white/5">More actions…</button></div>}</div>
+          <div className="relative h-36 overflow-hidden bg-gradient-to-br from-slate-800 via-[#111827] to-emerald-950/40">{project.thumbnail_url?<img src={project.thumbnail_url} alt="" className="h-full w-full object-cover"/>:<div className="flex h-full items-center justify-center"><div className="rounded-2xl border border-white/10 bg-black/20 p-5 text-emerald-300"><FolderCode size={34}/></div></div>}<span className="absolute left-3 top-3 rounded-md border border-white/10 bg-black/50 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-200">{project.framework||"Project"}</span><button type="button" onClick={()=>setMenuId(menuId===project.id?null:project.id)} className="absolute right-3 top-3 rounded-md bg-black/50 p-2 text-white hover:bg-black/70" aria-label="Project menu"><MoreHorizontal size={16}/></button>{menuId===project.id&&<div className="absolute right-3 top-12 z-10 min-w-36 rounded-lg border border-white/10 bg-[#0b0f17] p-1 shadow-xl"><Link to="/agent/$projectName" params={{projectName:projectSlug(project, projects.data ?? [])}} className="block rounded px-3 py-2 text-xs hover:bg-white/5">Open</Link><button type="button" onClick={()=>void copyProjectLink(project.id)} className="block w-full rounded px-3 py-2 text-left text-xs hover:bg-white/5">Copy link</button><button type="button" onClick={()=>void renameProject(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs hover:bg-white/5"><Pencil size={12}/> Rename</button><button type="button" disabled={busy} onClick={()=>void duplicateProject(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs hover:bg-white/5 disabled:opacity-50"><Copy size={12}/> Duplicate</button><button type="button" onClick={()=>void toggleShowcase(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs hover:bg-white/5">{project.published?<><EyeOff size={12}/> Remove from Showcase</>:<><Rocket size={12}/> Add to Showcase</>}</button><div className="my-1 border-t border-white/10"/><button type="button" disabled={busy} onClick={()=>void deleteProject(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs text-rose-300 hover:bg-rose-500/10 disabled:opacity-50"><Trash2 size={12}/> Delete project</button></div>}</div>
           <div className="p-4"><h3 className="truncate text-sm font-semibold">{project.name}</h3><p className="mt-1 min-h-8 line-clamp-2 text-xs text-slate-500">{project.description||"No description yet"}</p><div className="mt-4 flex items-center justify-between border-t border-white/5 pt-3"><button type="button" onClick={()=>void copyProjectLink(project.id)} className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-white"><Copy size={13}/> Share</button><Link to="/agent/$projectName" params={{projectName:projectSlug(project, projects.data ?? [])}} className="flex items-center gap-1 text-xs font-semibold text-emerald-300 hover:text-emerald-200">Open <ExternalLink size={13}/></Link></div></div>
         </article>)}</div>:<div className="rounded-2xl border border-dashed border-white/10 px-5 py-16 text-center"><FolderCode className="mx-auto mb-3 h-9 w-9 text-slate-600"/><h3 className="font-medium">No projects found</h3><p className="mt-2 text-sm text-slate-500">Start with a prompt above or create a blank project.</p></div>}
       </section>
