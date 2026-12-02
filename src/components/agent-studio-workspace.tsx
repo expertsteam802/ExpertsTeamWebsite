@@ -324,7 +324,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       }
       const buildScript = manifest.scripts?.build;
       const projectFramework = String(projectQuery.data?.project.framework ?? "").toLowerCase();
-      if (!buildScript && (projectFramework === "node" || projectFramework.includes("node.js") || projectFramework.includes("nodejs"))) {
+      if (projectFramework === "node" || projectFramework.includes("node.js") || projectFramework.includes("nodejs")) {
         throw new Error("Node.js API projects need a server deployment target. Static publishing cannot run an API server, so this project was not published as a placeholder site.");
       }
       let outputDirectory = runtime.workdir;
