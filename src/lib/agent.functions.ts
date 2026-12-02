@@ -1334,7 +1334,7 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
       });
       if (recordError) {
         await stopDaytonaProjectPreview(data.projectId, selectedAccount).catch(() => undefined);
-        await context.supabase.from("agent_projects").update({ daytona_deployment_account: null }).eq("id", data.projectId).eq("user_id", context.userId);
+        await context.supabase.from("agent_projects").update({ daytona_deployment_account: project.daytona_deployment_account ?? null }).eq("id", data.projectId).eq("user_id", context.userId);
         throw new Error("The Node.js server is running, but its production deployment could not be recorded: " + recordError.message);
       }
     }
