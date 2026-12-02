@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Code2, Eye, FileCode2, Play, Save, SquareTerminal, TerminalSquare, Database, Github, Upload } from "lucide-react";
+import { ArrowLeft, Code2, Eye, FileCode2, Play, Save, SquareTerminal, TerminalSquare, Database, Github, Upload, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
@@ -26,7 +26,7 @@ import { baseProjectSlug } from "@/lib/agent-project-slug";
 import "@xterm/xterm/css/xterm.css";
 
 type ProjectFiles = Record<string, string>;
-type WorkbenchTab = "preview" | "code";
+type WorkbenchTab = "chat" | "preview" | "code" | "terminal";
 
 function editorLanguage(path: string) {
   const extension = path.split(".").pop()?.toLowerCase();
@@ -103,8 +103,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [runtimeOutput, setRuntimeOutput] = useState("");
   const [runtimeReady, setRuntimeReady] = useState(false);
   const [terminalConnected, setTerminalConnected] = useState(false);
-  const [terminalOpen, setTerminalOpen] = useState(false);
-  const [terminalRuntime, setTerminalRuntime] = useState<"daytona" | "browser">("daytona");
   const [selectedCli, setSelectedCli] = useState<"default" | "kilo" | "opencode" | "aider">("default");
   const [daytonaSandboxName, setDaytonaSandboxName] = useState<string | null>(null);
   const hydratedRef = useRef("");
@@ -391,30 +389,31 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     }
   };
 
-  const openTerminal = async () => {
-    if (terminalOpen) {
-      setTerminalOpen(false);
-      return;
-    }
-    if (terminalConnected) {
-      setTerminalOpen(true);
-      setTab("code");
-      return;
-    }
-    setBusy(true);
-    try {
-      await saveProjectFiles(projectId, user!.id, files);
-      persistedFilesRef.current = files;
-      if (terminalRuntime === "browser") {
-        await syncBrowserProject(projectId, withVisualInspector({ ...files, ...binaryAssets }));
-        runtimeActiveRef.current = true;
-        setRuntimeReady(true);
+  const openWorkbenchTab = async (nextTab: WorkbenchTab) => {
+    if (nextTab === tab) return;
+    if (nextTab === "chat" || nextTab === "terminal") {
+      if (!user) return;
+      setBusy(true);
+      try {
+        await saveProjectFiles(projectId, user.id, files);
+        persistedFilesRef.current = files;
+        setSaveStatus("saved");
+        if (nextTab === "terminal") {
+          // The free terminal is the browser's own WebContainer shell. It never
+          // calls the Daytona API or consumes either Daytona account.
+          await syncBrowserProject(projectId, withVisualInspector({ ...files, ...binaryAssets }));
+          runtimeActiveRef.current = true;
+          setRuntimeReady(true);
+        }
+        setTab(nextTab);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Could not open this workspace tab.");
+      } finally {
+        setBusy(false);
       }
-      setTerminalOpen(true);
-      setTab("code");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not open the project terminal.");
-    } finally { setBusy(false); }
+      return;
+    }
+    setTab(nextTab);
   };
 
   const syncDaytonaFiles = async () => {
@@ -435,7 +434,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   };
 
   useEffect(() => {
-    if (!terminalConnected || terminalRuntime !== "daytona" || !daytonaSandboxName) return;
+    if (!terminalConnected || tab !== "chat" || !daytonaSandboxName) return;
     let disposed = false;
     const refresh = () => {
       void refreshAgentTerminal({ data: { projectId, sandboxName: daytonaSandboxName } })
@@ -447,10 +446,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       disposed = true;
       window.clearInterval(interval);
     };
-  }, [terminalConnected, terminalRuntime, daytonaSandboxName, projectId]);
+  }, [terminalConnected, tab, daytonaSandboxName, projectId]);
 
   useEffect(() => {
-    if (!terminalOpen || !terminalHost.current) return;
+    if ((tab !== "chat" && tab !== "terminal") || !terminalHost.current) return;
     const terminal = new Terminal({ cursorBlink: true, convertEol: true, fontSize: 12, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", theme: { background: "#070B14", foreground: "#E2E8F0", cursor: "#3B82F6" } });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
@@ -460,8 +459,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let closeSession: (() => void) | null = null;
     terminalRef.current = terminal;
 
-    if (terminalRuntime === "browser") {
-      terminal.writeln("\x1b[90mStarting your browser terminal…\x1b[0m");
+    if (tab === "terminal") {
+      terminal.writeln("\x1b[90mStarting your free browser terminal…\x1b[0m");
       void openBrowserTerminal((chunk) => terminal.write(chunk), { cols: terminal.cols, rows: terminal.rows })
         .then((session) => {
           if (disposed) { session.close(); return; }
@@ -470,11 +469,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           terminal.onData(session.write);
           terminal.onResize(session.resize);
           setTerminalConnected(true);
-          terminal.writeln("\r\n\x1b[90mConnected to your browser project runtime.\x1b[0m");
+          terminal.writeln("\r\n\x1b[90mConnected to your free browser project terminal.\x1b[0m");
         })
         .catch((error) => terminal.writeln("\r\n\x1b[31m" + (error instanceof Error ? error.message : "Could not start terminal.") + "\x1b[0m"));
     } else {
-      terminal.writeln("\x1b[90mStarting your Daytona CLI workspace…\x1b[0m");
+      terminal.writeln("\x1b[90mStarting your ExpertAI coding agent on Daytona…\x1b[0m");
       void startAgentTerminal({
         data: {
           projectId,
@@ -513,7 +512,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         };
       }).catch((error) => {
         setTerminalConnected(false);
-        terminal.writeln("\r\n\x1b[31m" + (error instanceof Error ? error.message : "Could not start Daytona CLI.") + "\x1b[0m");
+        terminal.writeln("\r\n\x1b[31m" + (error instanceof Error ? error.message : "Could not launch the ExpertAI coding agent.") + "\x1b[0m");
       });
     }
 
@@ -528,7 +527,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       terminalRef.current = null;
       setTerminalConnected(false);
     };
-  }, [terminalOpen, terminalRuntime, selectedCli, projectId, profile?.username]);
+  }, [tab, selectedCli, projectId, profile?.username]);
 
   if (authLoading) return <main className="grid h-screen place-items-center bg-[#070B14] text-sm text-[#94A3B8]">Restoring your session…</main>;
   if (!user) return <main className="grid h-screen place-items-center bg-[#070B14] text-[#CBD5E1]"><a href="/auth" className="underline">Sign in to open this project</a></main>;
@@ -556,26 +555,24 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <WorkspaceControls projectId={projectId} userId={user.id} files={files} onRestore={async (next) => { await saveProjectFiles(projectId, user.id, next); persistedFilesRef.current = next; setFiles(next); setActivePath(Object.keys(next).sort()[0] ?? ""); if (runtimeActiveRef.current) await syncBrowserProject(projectId, withVisualInspector({ ...next, ...binaryAssets })); setSaveStatus("saved"); }} onSave={async () => { await saveProjectFiles(projectId, user.id, files); persistedFilesRef.current = files; setSaveStatus("saved"); }} onReload={async () => { const [next, assets] = await Promise.all([loadProjectFiles(projectId), loadProjectBinaryAssets(projectId, user.id)]); setFiles(next); persistedFilesRef.current = next; setBinaryAssets(assets); setActivePath(Object.keys(next).sort()[0] ?? ""); await syncBrowserProject(projectId, withVisualInspector({ ...next, ...assets })); runtimeActiveRef.current = true; setRuntimeReady(true); setSaveStatus("saved"); }} onPublish={() => void publishProject()} publishing={publishing} publishedUrl={publishedUrl} onFocusChat={() => { setTab("code"); setTerminalOpen(true); }} modal={workspaceModal} onModalChange={setWorkspaceModal}/>
+        <WorkspaceControls projectId={projectId} userId={user.id} files={files} onRestore={async (next) => { await saveProjectFiles(projectId, user.id, next); persistedFilesRef.current = next; setFiles(next); setActivePath(Object.keys(next).sort()[0] ?? ""); if (runtimeActiveRef.current) await syncBrowserProject(projectId, withVisualInspector({ ...next, ...binaryAssets })); setSaveStatus("saved"); }} onSave={async () => { await saveProjectFiles(projectId, user.id, files); persistedFilesRef.current = files; setSaveStatus("saved"); }} onReload={async () => { const [next, assets] = await Promise.all([loadProjectFiles(projectId), loadProjectBinaryAssets(projectId, user.id)]); setFiles(next); persistedFilesRef.current = next; setBinaryAssets(assets); setActivePath(Object.keys(next).sort()[0] ?? ""); await syncBrowserProject(projectId, withVisualInspector({ ...next, ...assets })); runtimeActiveRef.current = true; setRuntimeReady(true); setSaveStatus("saved"); }} onPublish={() => void publishProject()} publishing={publishing} publishedUrl={publishedUrl} onFocusChat={() => { void openWorkbenchTab("chat"); }} modal={workspaceModal} onModalChange={setWorkspaceModal}/>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
 
 
         <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#070B14]">
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] bg-[#0D1322] px-3">
             <div className="flex h-full items-stretch gap-1">
-              {([{id:"code",label:"Code",icon:Code2},{id:"preview",label:"Preview",icon:Eye}] as const).map((item) => { const Icon=item.icon; return <button key={item.id} type="button" onClick={() => setTab(item.id)} className={`inline-flex items-center gap-2 border-b-2 px-3 text-[11px] transition ${tab===item.id?"border-[#2563EB] text-[#93C5FD]":"border-transparent text-[#94A3B8] hover:text-[#E2E8F0]"}`}><Icon size={13}/>{item.label}</button>; })}
+              {([{id:"chat",label:"Chat",icon:MessageSquare},{id:"preview",label:"Preview",icon:Eye},{id:"code",label:"Code",icon:Code2},{id:"terminal",label:"Terminal",icon:TerminalSquare}] as const).map((item) => { const Icon=item.icon; return <button key={item.id} type="button" onClick={() => void openWorkbenchTab(item.id)} disabled={busy} className={`inline-flex items-center gap-2 border-b-2 px-3 text-[11px] transition disabled:opacity-50 ${tab===item.id?"border-[#2563EB] text-[#93C5FD]":"border-transparent text-[#94A3B8] hover:text-[#E2E8F0]"}`}><Icon size={13}/>{item.label}</button>; })}
             </div>
             <div className="flex items-center gap-2">
-              <span className="hidden text-[10px] text-[#94A3B8] sm:inline">{terminalRuntime === "daytona" ? "Daytona CLI runtime" : runtimeReady ? "Browser runtime ready" : "Local browser runtime"}</span>
-              <select aria-label="Terminal runtime" value={terminalRuntime} onChange={(event) => { setTerminalRuntime(event.target.value as "daytona" | "browser"); setTerminalConnected(false); }} className="h-7 rounded-md border border-white/10 bg-[#0D1322] px-2 text-[10px] text-[#CBD5E1]">
-                <option value="daytona">Daytona CLI</option>
-                <option value="browser">Browser shell</option>
-              </select>
-              {terminalRuntime === "daytona" && <select aria-label="Coding CLI" value={selectedCli} onChange={(event) => { setSelectedCli(event.target.value as "default" | "kilo" | "opencode" | "aider"); setTerminalConnected(false); }} className="h-7 rounded-md border border-white/10 bg-[#0D1322] px-2 text-[10px] text-[#CBD5E1]">
-                <option value="default">Admin default</option><option value="kilo">Kilo</option><option value="opencode">OpenCode</option><option value="aider">Aider</option>
-              </select>}
-              {terminalRuntime === "daytona" && terminalOpen && daytonaSandboxName && <Button type="button" size="sm" variant="outline" onClick={() => void syncDaytonaFiles()} disabled={busy} className="h-7 px-2 text-[10px]">Sync files</Button>}
-              <Button type="button" size="sm" variant="outline" onClick={() => void openTerminal()} disabled={busy} className="h-7 gap-1.5 rounded-md border-white/10 bg-transparent px-2.5 text-[10px] text-[#CBD5E1] hover:bg-white/[0.06] hover:text-white"><SquareTerminal size={12}/>{terminalOpen ? "Hide terminal" : terminalConnected ? "Show terminal" : "Terminal"}</Button>
+              {tab === "chat" && <>
+                <span className="hidden text-[10px] text-[#94A3B8] sm:inline">ExpertAI agent · Daytona</span>
+                <select aria-label="Coding agent" value={selectedCli} onChange={(event) => { setSelectedCli(event.target.value as "default" | "kilo" | "opencode" | "aider"); setTerminalConnected(false); }} className="h-7 rounded-md border border-white/10 bg-[#0D1322] px-2 text-[10px] text-[#CBD5E1]">
+                  <option value="default">Admin default</option><option value="kilo">Kilo</option><option value="opencode">OpenCode</option><option value="aider">Aider</option>
+                </select>
+                {daytonaSandboxName && <Button type="button" size="sm" variant="outline" onClick={() => void syncDaytonaFiles()} disabled={busy} className="h-7 px-2 text-[10px]">Sync files</Button>}
+              </>}
+              {tab === "terminal" && <span className="hidden text-[10px] text-[#94A3B8] sm:inline">Free browser terminal · no Daytona usage</span>}
             </div>
           </div>
 
@@ -613,10 +610,13 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
                 {activePath ? <div className="min-h-0 flex-1 overflow-hidden"><CodeMirror value={activeContent} height="100%" theme={oneDark} extensions={[editorLanguage(activePath), expertsEditorTheme]} onChange={(value) => setFiles(current => ({...current,[activePath]:value}))} basicSetup={{ lineNumbers:true, foldGutter:true, highlightActiveLine:true, highlightActiveLineGutter:true, bracketMatching:true, closeBrackets:true, autocompletion:true, indentOnInput:true }} /></div> : <div className="grid flex-1 place-items-center text-[11px] text-[#94A3B8]">Select a file from the explorer</div>}
               </div>
             </div>
-            {terminalOpen && <div className="flex h-[30%] min-h-[150px] shrink-0 flex-col border-t border-white/[0.09] bg-[#070B14]">
-              <div className="flex h-8 shrink-0 items-center justify-between border-b border-white/[0.07] px-3 text-[10px] text-[#94A3B8]"><span className="flex items-center gap-2"><TerminalSquare size={12}/> Terminal</span><span>{terminalRuntime === "daytona" ? "Daytona CLI workspace" : "Browser WebContainer"}</span></div>
-              <div ref={terminalHost} className="min-h-0 flex-1 overflow-hidden p-2"/>
-            </div>}
+          {(tab === "chat" || tab === "terminal") && <div className="flex min-h-0 flex-1 flex-col bg-[#070B14]">
+            <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.07] px-3 text-[10px] text-[#94A3B8]">
+              <span className="flex items-center gap-2">{tab === "chat" ? <><MessageSquare size={12}/> ExpertAI coding agent</> : <><TerminalSquare size={12}/> Free browser terminal</>}</span>
+              <span>{tab === "chat" ? (terminalConnected ? "Connected to Daytona" : "Launching agent…") : (terminalConnected ? "Browser shell connected" : "Starting browser shell…")}</span>
+            </div>
+            <div ref={terminalHost} className="min-h-0 flex-1 overflow-hidden p-3"/>
+          </div>}
           </div>}
 
         </section>
