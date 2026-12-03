@@ -132,7 +132,7 @@ function preferredProjectPath(projectFiles: Record<string, string>) {
   const visible = Object.keys(projectFiles).filter((path) => {
     const parts = path.replace(/\\/g, "/").split("/");
     const base = parts[parts.length - 1] ?? "";
-    return !parts.some((part) => part === ".config" || part === ".daytona" || part === "sessions")
+    return !parts.some((part) => [".config", ".daytona", ".local", "sessions"].includes(part))
       && !/^entrypoint/i.test(base) && base !== "cmd.sh";
   }).sort((a, b) => a.localeCompare(b));
   return visible.includes("index.html") ? "index.html"
@@ -294,7 +294,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     .filter((path) => {
       const parts = path.replace(/\\/g, "/").split("/");
       const base = parts[parts.length - 1] ?? "";
-      return !parts.some((part) => part === ".config" || part === ".daytona" || part === "sessions")
+      return !parts.some((part) => [".config", ".daytona", ".local", "sessions"].includes(part))
         && !/^entrypoint/i.test(base) && base !== "cmd.sh";
     })
     .sort((a, b) => a.localeCompare(b)), [files]);
@@ -811,7 +811,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     }
     if (nextTab === "preview") {
       const isNodeProject = ["node", "node.js", "nodejs"].includes(String(projectQuery.data?.project.framework ?? "").toLowerCase());
-      if (!previewUrl && (!isNodeProject || projectQuery.data?.project.published)) {
+      if (!previewUrl && !previewHtml && !runtimeReady && (!isNodeProject || projectQuery.data?.project.published)) {
         await openPreview();
         return;
       }
@@ -978,7 +978,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
   // The right-side Terminal tab is a separate, free WebContainer shell.
   useEffect(() => {
-    if (tab !== "terminal" || !browserTerminalHost.current) return;
+    if (!browserTerminalHost.current) return;
     const terminal = new Terminal({ cursorBlink: true, convertEol: true, fontSize: 12, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", theme: { background: "#070B14", foreground: "#E2E8F0", cursor: "#3B82F6" } });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
@@ -1012,7 +1012,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       browserTerminalRef.current = null;
       terminal.dispose();
     };
-  }, [tab, projectId]);
+  }, [projectId]);
 
   if (authLoading) return <main className="grid h-screen place-items-center bg-[#070B14] text-sm text-[#94A3B8]">Restoring your session…</main>;
   if (!user) return <main className="grid h-screen place-items-center bg-[#070B14] text-[#CBD5E1]"><a href="/auth" className="underline">Sign in to open this project</a></main>;
@@ -1087,7 +1087,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
               {tab === "code" && <span className="hidden text-[10px] text-[#94A3B8] sm:inline">{paths.length} project files</span>}
             </div>
           </div>
-          {tab === "preview" && <div className={isResizingPanels ? "pointer-events-none flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden" : "flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden"}><BoltPreviewPanel
+          <div className={`${tab === "preview" ? "flex" : "hidden"} ${isResizingPanels ? "pointer-events-none" : ""} min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden`}><BoltPreviewPanel
             previewUrl={previewUrl}
             previewHtml={previewHtml}
             previewPorts={previewPorts}
@@ -1107,7 +1107,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
                 setPreviewUrl(selected.url);
               }
             }}
-          /></div>}
+          /></div>
           {tab === "code" && <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex min-h-0 flex-1">
               <aside style={{ width: explorerPanelWidth }} className="flex min-w-[160px] max-w-[400px] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-sm:w-[150px]">
