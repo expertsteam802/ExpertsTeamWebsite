@@ -1324,7 +1324,7 @@ function AdminPage() {
                                     <input
                                       type="checkbox"
                                       checked={policy.accounts.includes(account)}
-                                      disabled={policy.accounts.length === 1 && policy.accounts.includes(account)}
+                                      disabled={!policy.browserEnabled && policy.accounts.length === 1 && policy.accounts.includes(account)}
                                       onChange={(event) => {
                                         const accounts = event.target.checked
                                           ? [...policy.accounts, account]
@@ -1354,7 +1354,7 @@ function AdminPage() {
                                 {policy.browserEnabled && <option value="browser">Prefer Browser CLI</option>}
                                 {policy.accounts.map((account) => <option key={account} value={account}>{account === "daytona1" ? "Prefer Daytona 1" : "Prefer Daytona 2"}</option>)}
                               </select>
-                              <select
+                              {policy.accounts.length > 0 && <select
                                 aria-label={title + " preferred Daytona account"}
                                 className="h-9 rounded-md border border-input bg-background px-2 text-xs"
                                 value={policy.defaultAccount}
@@ -1369,7 +1369,7 @@ function AdminPage() {
                                 {policy.accounts.map((account) => (
                                   <option key={account} value={account}>{account === "daytona1" ? "Prefer account 1" : "Prefer account 2"}</option>
                                 ))}
-                              </select>
+                              </select>}
                             </div>
                           );
                         })}
