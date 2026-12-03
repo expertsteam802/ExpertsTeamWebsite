@@ -155,9 +155,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     links: [
       { rel: "stylesheet", href: appCss },
       { rel: "manifest", href: "/manifest.webmanifest" },
-      { rel: "icon", type: "image/svg+xml", sizes: "any", href: "/favicon.svg?v=20261121-3" },
-      { rel: "shortcut icon", href: "/favicon.svg?v=20261121-3" },
-      { rel: "apple-touch-icon", href: "/favicon.svg?v=20261121-3" },
+      { rel: "icon", type: "image/png", sizes: "48x48", href: "https://expertsteam.giize.com/favicon-48x48.png" },
+      { rel: "icon", type: "image/png", sizes: "192x192", href: "https://expertsteam.giize.com/logo.png" },
+      { rel: "apple-touch-icon", sizes: "180x180", href: "https://expertsteam.giize.com/apple-touch-icon.png" },
+      { rel: "shortcut icon", href: "https://expertsteam.giize.com/favicon.ico" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
@@ -237,22 +238,20 @@ function RootShell({ children }: { children: ReactNode }) {
             crossOrigin="anonymous"
           />
         )}
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              "@context": "https://schema.org",
-              "@type": "Organization",
-              name: "ExpertsTeam",
-              alternateName: ["Experts Team", "expertsteam.giize.com"],
-              logo: "https://expertsteam.giize.com/experts-team-brand.svg?v=20261121-3",
-              sameAs: ["https://www.youtube.com/@expertchris", "https://instagram.com/m_chris_t"],
-              contactPoint: [{ "@type": "ContactPoint", contactType: "customer support", email: "mucyochristhecla@gmail.com" }],
-              url: "https://expertsteam.giize.com/",
-              description: "ExpertsTeam is a software and technology company building AI systems, custom software, websites, mobile applications and digital solutions.",
-            }),
-          }}
-        />
+        {pathname === "/" && (
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{
+              __html: JSON.stringify({
+                "@context": "https://schema.org",
+                "@type": "Organization",
+                name: "ExpertsTeam",
+                url: "https://expertsteam.giize.com",
+                logo: "https://expertsteam.giize.com/logo.png",
+              }),
+            }}
+          />
+        )}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
@@ -307,9 +306,6 @@ function RootContent() {
   useEffect(() => {
     const logo = siteSettings.logo_url || "/logo.svg?v=20261121-3";
     const background = siteSettings.background_image_url || "/experts-team-background.svg?v=20261121-3";
-    document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"], link[rel="apple-touch-icon"], link[rel="shortcut icon"]').forEach((link) => {
-      link.href = logo;
-    });
     document.querySelectorAll<HTMLMetaElement>('meta[property="og:image"], meta[name="twitter:image"]').forEach((meta) => {
       meta.content = logo;
     });
