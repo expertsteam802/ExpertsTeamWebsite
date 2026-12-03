@@ -33,7 +33,7 @@ export function AddVideoDialog({ category, triggerLabel = "Add a YouTube video" 
   const [description, setDescription] = useState("");
   const [link, setLink] = useState("");
   const [thumbnailUrl, setThumbnailUrl] = useState("");
-  const [rightsConfirmed, setRightsConfirmed] = useState(false);
+  const [rightsConfirmed, setRightsConfirmed] = useState(false);\n  const [enableCodeWorkspace, setEnableCodeWorkspace] = useState(false);
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -135,6 +135,12 @@ export function AddVideoDialog({ category, triggerLabel = "Add a YouTube video" 
               onChange={(event) => setDescription(event.target.value)}
             />
           </div>
+          {category === "lesson" && (
+            <label className="flex items-start gap-3 rounded-xl border border-primary/25 bg-primary/[0.04] p-3 text-sm leading-6">
+              <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-primary" checked={enableCodeWorkspace} onChange={(event) => setEnableCodeWorkspace(event.target.checked)} disabled={mutation.isPending} />
+              <span><span className="block font-semibold">Enable interactive coding workspace</span><span className="block text-xs text-muted-foreground">Adds a floating HTML/CSS/JavaScript editor, live preview and browser terminal to this video’s player page.</span></span>
+            </label>
+          )}
           <label className="flex items-start gap-3 rounded-xl border border-border bg-muted/30 p-3 text-sm leading-6">
             <input
               type="checkbox"
