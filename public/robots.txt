@@ -7,4 +7,22 @@ Disallow: /vault
 Disallow: /auth
 Disallow: /api/
 
+User-agent: Googlebot
+Allow: /
+Allow: /favicon.ico
+Allow: /favicon-48x48.png
+Allow: /logo.png
+Allow: /apple-touch-icon.png
+Allow: /*.png$
+Allow: /*.svg$
+
+User-agent: Googlebot-Image
+Allow: /
+Allow: /favicon.ico
+Allow: /favicon-48x48.png
+Allow: /logo.png
+Allow: /apple-touch-icon.png
+Allow: /*.png$
+Allow: /*.svg$
+
 Sitemap: https://expertsteam.giize.com/sitemap.xml
