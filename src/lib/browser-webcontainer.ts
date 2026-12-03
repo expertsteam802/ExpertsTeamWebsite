@@ -663,6 +663,74 @@ export async function openBrowserTerminal(
   };
 }
 
+export async function openIndependentBrowserTerminal(
+  onOutput: (chunk: string) => void,
+  dimensions: { cols: number; rows: number },
+) {
+  const runtime = await getBrowserRuntime();
+  const process = await runtime.spawn("/bin/jsh", ["--osc"], {
+    terminal: { cols: dimensions.cols || 80, rows: dimensions.rows || 15 },
+  });
+  const writer = process.input.getWriter();
+  const reader = process.output.getReader();
+  let interactive = false;
+  let handshakeBuffer = "";
+  let closed = false;
+  let resolveInteractive!: () => void;
+  const interactiveReady = new Promise<void>((resolve) => { resolveInteractive = resolve; });
+
+  void (async () => {
+    try {
+      while (!closed) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        if (!interactive) {
+          handshakeBuffer = (handshakeBuffer + value).slice(-128);
+          if (/\\x1b\\]654;interactive\\x07/.test(handshakeBuffer)) {
+            interactive = true;
+            resolveInteractive();
+            handshakeBuffer = "";
+          }
+        }
+        onOutput(value);
+      }
+    } catch {
+      // The independent shell was closed.
+    }
+  })();
+
+  let handshakeTimer: number | undefined;
+  try {
+    await Promise.race([
+      interactiveReady,
+      new Promise<never>((_, reject) => {
+        handshakeTimer = window.setTimeout(() => reject(new Error("The browser shell did not become interactive. Check the WebContainer security headers and browser support.")), 15000);
+      }),
+    ]);
+  } catch (error) {
+    closed = true;
+    process.kill();
+    await reader.cancel().catch(() => undefined);
+    writer.releaseLock();
+    throw error;
+  } finally {
+    if (handshakeTimer !== undefined) window.clearTimeout(handshakeTimer);
+  }
+
+  return {
+    write: (value: string) => { if (interactive && !closed) void writer.write(value); },
+    resize: (next: { cols: number; rows: number }) => { if (!closed) process.resize(next); },
+    close: () => {
+      if (closed) return;
+      closed = true;
+      process.kill();
+      void reader.cancel().catch(() => undefined);
+      writer.releaseLock();
+    },
+  };
+}
+
 export function stopBrowserPreview() {
   runtimeState.previewPortUnsubscribe?.();
   runtimeState.previewPortUnsubscribe = null;
