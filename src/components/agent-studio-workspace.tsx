@@ -90,7 +90,8 @@ function buildStaticPreviewDocument(projectFiles: ProjectFiles) {
   let document = projectFiles["index.html"] ?? Object.entries(projectFiles).find(([path]) => /\.html?$/i.test(path))?.[1] ?? "<!doctype html><html><head></head><body></body></html>";
   const resolveProjectAsset = (reference: string) => {
     const clean = reference.split(/[?#]/, 1)[0].replace(/^\.\//, "").replace(/^\//, "");
-    return projectFiles[clean] ?? projectFiles[decodeURIComponent(clean)] ?? null;
+    try { return projectFiles[clean] ?? projectFiles[decodeURIComponent(clean)] ?? null; }
+    catch { return projectFiles[clean] ?? null; }
   };
   document = document.replace(/<link\b([^>]*?)href=["']([^"']+\.css(?:[?#][^"']*)?)["']([^>]*)>/gi, (tag, before, href, after) => {
     if (/^(?:https?:|\/\/|data:|#)/i.test(href)) return tag;
@@ -997,7 +998,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           <span className="hidden rounded-md border border-[#1E293B] bg-[#070B14] px-2 py-1 text-[10px] text-[#CBD5E1] sm:inline">Agent</span>
         </div>
         <div className="flex items-center gap-1.5">
-          {filesReady ? <span className="hidden rounded-md border border-[#10B981]/30 bg-[#10B981]/10 px-2 py-1 text-[10px] font-medium text-[#6EE7B7] sm:inline">✓ Saved</span> : <span className="hidden rounded-md border border-[#1E293B] bg-[#070B14] px-2 py-1 text-[10px] font-medium text-[#CBD5E1] sm:inline">Loading files…</span>}
+          {!filesReady ? <span className="hidden rounded-md border border-[#1E293B] bg-[#070B14] px-2 py-1 text-[10px] font-medium text-[#CBD5E1] sm:inline">Loading files…</span> : saveStatus === "error" ? <span className="hidden rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[10px] font-medium text-rose-300 sm:inline">Save failed</span> : saveStatus === "saving" ? <span className="hidden rounded-md border border-[#1E293B] bg-[#070B14] px-2 py-1 text-[10px] font-medium text-[#CBD5E1] sm:inline">Saving changes…</span> : <span className="hidden rounded-md border border-[#10B981]/30 bg-[#10B981]/10 px-2 py-1 text-[10px] font-medium text-[#6EE7B7] sm:inline">✓ Saved</span>}
           <button type="button" onClick={()=>setWorkspaceModal("credits")} aria-label={`⚡ ${profile?.ai_credits ?? 0} Credits • +Earn Free`} className="rounded-full border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-2.5 py-1.5 text-[10px] font-semibold text-[#F59E0B] hover:bg-[#F59E0B]/20 sm:px-3"><span className="hidden sm:inline">⚡ {profile?.ai_credits ?? 0} Credits • +Earn Free</span><span className="sm:hidden">⚡ {profile?.ai_credits ?? 0}</span></button>
           <button type="button" onClick={()=>setWorkspaceModal("db")} className="flex h-8 items-center gap-1.5 rounded-md border border-[#1E293B] bg-[#0D1322] px-2 text-[10px] text-[#CBD5E1] hover:border-[#2563EB]/50 sm:px-2.5"><Database size={12}/><span className="hidden md:inline">DB &amp; Auth</span></button>
           <button type="button" onClick={()=>setWorkspaceModal("github")} className="flex h-8 items-center gap-1.5 rounded-md border border-[#1E293B] bg-[#0D1322] px-2 text-[10px] text-[#CBD5E1] hover:border-[#2563EB]/50 sm:px-2.5"><Github size={12}/><span className="hidden md:inline">GitHub</span></button>
