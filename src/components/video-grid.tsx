@@ -45,7 +45,7 @@ export function VideoGrid({ videos }: { videos: VideoItem[] }) {
   const [thumbnailUrl, setThumbnailUrl] = useState("");
   const [alignment, setAlignment] = useState<"left" | "center" | "right">("center");
   function handleWatchClick(video: VideoItem) {
-    void navigate({ to: "/learn/video/$videoId", params: { videoId: video.id } });
+    void navigate({ to: "/videoplayer/$videoId", params: { videoId: video.id } });
   }
 
   const saveEdit = useMutation({
