@@ -1,5 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 
+const CACHED_SITE_LOGO_KEY = "expertsteam.site-logo-url";
+
+function getCachedSiteLogoUrl(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const value = window.localStorage.getItem(CACHED_SITE_LOGO_KEY);
+    return value && /^https?:\/\//i.test(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 
@@ -37,7 +49,17 @@ export const siteSettingsQuery = {
       .eq("id", 1)
       .maybeSingle();
     if (error) throw error;
-    return data as SiteSettings | null;
+    const settings = data as SiteSettings | null;
+    try {
+      if (settings?.logo_url && /^https?:\\/\\//i.test(settings.logo_url)) {
+        window.localStorage.setItem(CACHED_SITE_LOGO_KEY, settings.logo_url);
+      } else {
+        window.localStorage.removeItem(CACHED_SITE_LOGO_KEY);
+      }
+    } catch {
+      // The live setting still works when browser storage is unavailable.
+    }
+    return settings;
   },
 };
 
@@ -103,7 +125,7 @@ export function useSiteSettings() {
         id: 1,
         site_name: "ExpertsTeam",
         tagline: "Learn. Code. Play. Create.",
-        logo_url: null,
+        logo_url: getCachedSiteLogoUrl(),
         logo_scale: 100,
         background_image_url: null,
         banner_image_url: null,
