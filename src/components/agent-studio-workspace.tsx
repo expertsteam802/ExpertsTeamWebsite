@@ -993,6 +993,24 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           console.warn("[Agent Studio] Daytona session refresh failed:", error);
         });
         if (socket?.readyState !== WebSocket.OPEN) connectSocket();
+        return;
+      }
+      if (session?.provider === "browser" && (!browserShell || !browserShell.isAlive())) {
+        browserShell?.close();
+        browserShell = null;
+        void openIndependentBrowserTerminal((chunk) => terminal.write(chunk), { cols: terminal.cols, rows: terminal.rows })
+          .then((reattachedShell) => {
+            if (disposed) { reattachedShell.close(); return; }
+            browserShell = reattachedShell;
+            setTerminalConnected(true);
+            terminal.writeln("\\r\\n\\x1b[32mBrowser CLI session reattached.\\x1b[0m");
+          })
+          .catch((error) => {
+            if (!disposed) {
+              setTerminalConnected(false);
+              terminal.writeln("\\r\\n\\x1b[31mBrowser CLI reconnect failed: " + (error instanceof Error ? error.message : "unknown error") + "\\x1b[0m");
+            }
+          });
       }
     };
     document.addEventListener("visibilitychange", onVisible);
@@ -1002,6 +1020,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       data: { projectId, username: profile?.username || "ExpertsTeam" },
     }).then(async (startedSession) => {
       if (disposed) return;
+      session = startedSession;
       if (startedSession.provider === "browser") {
         setTerminalProvider("browser");
         setDaytonaSandboxName(null);
