@@ -1055,7 +1055,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
               {tab === "code" && <span className="hidden text-[10px] text-[#94A3B8] sm:inline">{paths.length} project files</span>}
             </div>
           </div>
-          {tab === "preview" && <div className={isResizingPanels ? "pointer-events-none min-h-0 flex-1" : "min-h-0 flex-1"}><BoltPreviewPanel
+          {tab === "preview" && <div className={isResizingPanels ? "pointer-events-none flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden" : "flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden"}><BoltPreviewPanel
             previewUrl={previewUrl}
             previewHtml={previewHtml}
             previewPorts={previewPorts}
