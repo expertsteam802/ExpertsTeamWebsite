@@ -186,6 +186,7 @@ test("temporary Kilo 429 retries and recovers without retrying a hard quota", as
 });
 
 test("ExpertAI upstream provider 429 is not mislabeled as the shared IP quota", async () => {
+  process.env.OPENAPIS_API_KEY = "test-openapis-key";
   globalThis.fetch = (async () =>
     Response.json({ error: { message: "The selected upstream model is temporarily rate limited." } }, { status: 429 })
   ) as typeof fetch;
@@ -277,6 +278,7 @@ test("Smart token estimate is conservative", () => {
 });
 
 test("ExpertAI adapter drops unsupported JSON response mode and retries", async () => {
+  process.env.OPENAPIS_API_KEY = "test-openapis-key";
   let calls = 0;
   const sawFormats: boolean[] = [];
   globalThis.fetch = (async (_url, init) => {
