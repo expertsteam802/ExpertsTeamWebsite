@@ -51,7 +51,7 @@ export const siteSettingsQuery = {
     if (error) throw error;
     const settings = data as SiteSettings | null;
     try {
-      if (settings?.logo_url && /^https?:\\/\\//i.test(settings.logo_url)) {
+      if (settings?.logo_url && /^https?:\/\//i.test(settings.logo_url)) {
         window.localStorage.setItem(CACHED_SITE_LOGO_KEY, settings.logo_url);
       } else {
         window.localStorage.removeItem(CACHED_SITE_LOGO_KEY);
