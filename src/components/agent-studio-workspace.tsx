@@ -859,19 +859,51 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   };
 
   useEffect(() => {
-    if (!terminalConnected || !daytonaSandboxName) return;
+    if (!daytonaSandboxName) return;
     let disposed = false;
+    let syncing = false;
     const refresh = () => {
       void refreshAgentTerminal({ data: { projectId, sandboxName: daytonaSandboxName } })
         .catch((error) => { if (!disposed) console.warn("[Agent Studio] Daytona heartbeat failed:", error); });
     };
+    const syncAgentChanges = async () => {
+      if (disposed || syncing || document.visibilityState === "hidden") return;
+      syncing = true;
+      try {
+        const result = await syncAgentTerminalFiles({ data: { projectId, sandboxName: daytonaSandboxName } });
+        if (disposed) return;
+        const nextFiles = result.files;
+        if (!projectFilesEqual(persistedFilesRef.current, nextFiles)) {
+          await saveProjectFiles(projectId, user!.id, nextFiles);
+          if (disposed) return;
+          persistedFilesRef.current = nextFiles;
+          setFiles(nextFiles);
+          setActivePath((current) => current && current in nextFiles ? current : preferredProjectPath(nextFiles));
+          setSaveStatus("saved");
+        }
+        if (result.binaryAssetCount > 0) {
+          const nextAssets = await loadProjectBinaryAssets(projectId, user!.id);
+          if (!disposed) setBinaryAssets(nextAssets);
+        }
+      } catch (error) {
+        if (!disposed) console.warn("[Agent Studio] Automatic Daytona workspace sync failed:", error);
+      } finally {
+        syncing = false;
+      }
+    };
     refresh();
-    const interval = window.setInterval(refresh, 5 * 60 * 1000);
+    void syncAgentChanges();
+    const heartbeat = window.setInterval(refresh, 2 * 60 * 1000);
+    const syncInterval = window.setInterval(() => { void syncAgentChanges(); }, 12 * 1000);
+    const onVisible = () => { if (document.visibilityState === "visible") { refresh(); void syncAgentChanges(); } };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       disposed = true;
-      window.clearInterval(interval);
+      window.clearInterval(heartbeat);
+      window.clearInterval(syncInterval);
+      document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [terminalConnected, daytonaSandboxName, projectId]);
+  }, [daytonaSandboxName, projectId, user?.id]);
 
   // Keep the coding agent mounted in the permanent left chat pane, independent
   // of which workbench tab is selected on the right.
