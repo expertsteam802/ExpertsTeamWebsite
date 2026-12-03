@@ -490,7 +490,7 @@ export async function startBrowserPreview(
 
 
 const ignoredRuntimeDirectories = new Set([
-  "node_modules", ".git", "dist", "build", "out", ".next", ".vercel",
+  "node_modules", ".git", ".local", ".daytona", ".config", ".kilo", ".kilocode", ".opencode", "sessions", "dist", "build", "out", ".next", ".vercel",
   "coverage", ".turbo", ".cache", ".output", "vendor", ".yarn", ".pnpm-store",
   ".venv", "venv", "__pycache__", "target", ".svelte-kit", ".angular", ".astro",
   ".vite", ".parcel-cache",
