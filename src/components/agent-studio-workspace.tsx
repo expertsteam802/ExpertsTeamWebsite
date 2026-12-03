@@ -149,7 +149,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [activePath, setActivePath] = useState("");
   const [tab, setTab] = useState<WorkbenchTab>("preview");
   const [mobilePane, setMobilePane] = useState<"chat" | "workbench">("workbench");
-  const [chatPanelWidth, setChatPanelWidth] = useState(() => Math.max(280, Math.round((1280 - 52) * 0.36)));
+  const [chatPanelWidth, setChatPanelWidth] = useState(480);
   const [explorerPanelWidth, setExplorerPanelWidth] = useState(220);
   const [isResizingPanels, setIsResizingPanels] = useState(false);
   const [panelSizesLoaded, setPanelSizesLoaded] = useState(false);
@@ -206,8 +206,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       const savedChatWidth = Number(window.localStorage.getItem("experts-studio-chat-width-manual:" + projectId));
       const legacyChatWidth = Number(window.localStorage.getItem("experts-studio-chat-width:" + projectId));
       const manualWidth = Number.isFinite(savedChatWidth) && savedChatWidth >= 280 ? savedChatWidth : (Number.isFinite(legacyChatWidth) && legacyChatWidth >= 280 && legacyChatWidth !== 360 ? legacyChatWidth : 0);
-      if (manualWidth) setChatPanelWidth(Math.min(manualWidth, Math.floor(window.innerWidth * 0.65)));
-      else setChatPanelWidth(Math.max(280, Math.round((window.innerWidth - 52) * 0.36)));
+      if (manualWidth) setChatPanelWidth(Math.max(340, Math.min(manualWidth, Math.floor(window.innerWidth * 0.55))));
+      else setChatPanelWidth(Math.max(340, Math.min(Math.round((window.innerWidth - 52) * 0.42), Math.floor(window.innerWidth * 0.55))));
       const savedExplorerWidth = Number(window.localStorage.getItem("experts-studio-explorer-width:" + projectId));
       if (Number.isFinite(savedExplorerWidth) && savedExplorerWidth >= 160) setExplorerPanelWidth(Math.max(160, Math.min(400, savedExplorerWidth)));
     } catch { /* storage may be unavailable in private browsing */ }
@@ -804,6 +804,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
   const openWorkbenchTab = async (nextTab: WorkbenchTab) => {
     if (nextTab === tab) return;
+    if (nextTab === "terminal") {
+      // Mount the terminal panel immediately; shell startup runs after its host exists.
+      setTab("terminal");
+      return;
+    }
     if (nextTab === "preview") {
       const isNodeProject = ["node", "node.js", "nodejs"].includes(String(projectQuery.data?.project.framework ?? "").toLowerCase());
       if (!previewUrl && (!isNodeProject || projectQuery.data?.project.published)) {
@@ -813,7 +818,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       setTab("preview");
       return;
     }
-    if (nextTab === "chat" || nextTab === "terminal") {
+    if (nextTab === "chat") {
       if (!user) return;
       setBusy(true);
       try {
@@ -822,13 +827,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           await saveProjectFiles(projectId, user.id, files);
           persistedFilesRef.current = files;
           setSaveStatus("saved");
-        }
-        if (nextTab === "terminal") {
-          // The free terminal is the browser's own WebContainer shell. It never
-          // calls the Daytona API or consumes either Daytona account.
-          await syncBrowserProject(projectId, withVisualInspector({ ...files, ...binaryAssets }));
-          runtimeActiveRef.current = true;
-          setRuntimeReady(true);
         }
         setTab(nextTab);
       } catch (error) {
@@ -1005,7 +1003,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         </div>
       </header>
 
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-[#1E293B] bg-[#0D1322] px-2 sm:hidden">
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-[#1E293B] bg-[#0D1322] px-2 lg:hidden">
         <button type="button" onClick={() => setMobilePane("chat")} className={`flex-1 rounded-md px-3 py-2 text-[11px] font-medium ${mobilePane === "chat" ? "bg-[#1E293B] text-[#93C5FD]" : "text-[#94A3B8]"}`}>ExpertAI Chat</button>
         <button type="button" onClick={() => setMobilePane("workbench")} className={`flex-1 rounded-md px-3 py-2 text-[11px] font-medium ${mobilePane === "workbench" ? "bg-[#1E293B] text-[#93C5FD]" : "text-[#94A3B8]"}`}>Preview · Code · Terminal</button>
       </div>
@@ -1031,7 +1029,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           }
           setSaveStatus("saved");
         }} onPublish={() => void publishProject()} publishing={publishing} publishedUrl={publishedUrl} onFocusChat={() => { setMobilePane("chat"); chatTerminalHost.current?.scrollIntoView({ block: "nearest" }); }} modal={workspaceModal} onModalChange={setWorkspaceModal}/>
-        <aside style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[65vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-sm:!w-full sm:min-w-[280px] sm:flex`}>
+        <aside style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[55vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-lg:!w-full lg:min-w-[340px] lg:flex`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
             <span className="flex items-center gap-2 text-[11px] font-semibold text-[#E2E8F0]"><MessageSquare size={13} className="text-[#60A5FA]"/> ExpertAI Chat</span>
             <span className="rounded-full border border-[#10B981]/25 bg-[#10B981]/10 px-2 py-1 text-[9px] text-[#6EE7B7]">{terminalConnected ? "Ready" : "Launching agent"}</span>
@@ -1042,11 +1040,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           </div>
           <div ref={chatTerminalHost} className="min-h-0 flex-1 overflow-hidden p-0 [&_.xterm]:p-2 [&_.xterm-screen]:overflow-hidden"/>
         </aside>
-        <div role="separator" aria-orientation="vertical" aria-label="Resize chat and workbench panels" className="hidden w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6] sm:block" onPointerDown={(event) => { setIsResizingPanels(true); chatResizeStart.current = { x: event.clientX, width: chatPanelWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!chatResizeStart.current) return; const maxWidth = Math.floor(window.innerWidth * 0.65); setChatPanelWidth(Math.max(280, Math.min(maxWidth, chatResizeStart.current.width + event.clientX - chatResizeStart.current.x))); }} onPointerUp={() => { chatResizeStart.current = null; try { window.localStorage.setItem("experts-studio-chat-width-manual:" + projectId, String(chatPanelWidth)); } catch { /* storage may be unavailable */ } setIsResizingPanels(false); }} onPointerCancel={() => { chatResizeStart.current = null; setIsResizingPanels(false); }} />
-        <section className={`${mobilePane === "workbench" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col bg-[#070B14] sm:flex`}>
+        <div role="separator" aria-orientation="vertical" aria-label="Resize chat and workbench panels" className="hidden w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6] lg:block" onPointerDown={(event) => { setIsResizingPanels(true); chatResizeStart.current = { x: event.clientX, width: chatPanelWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!chatResizeStart.current) return; const maxWidth = Math.floor(window.innerWidth * 0.55); setChatPanelWidth(Math.max(340, Math.min(maxWidth, chatResizeStart.current.width + event.clientX - chatResizeStart.current.x))); }} onPointerUp={() => { chatResizeStart.current = null; try { window.localStorage.setItem("experts-studio-chat-width-manual:" + projectId, String(chatPanelWidth)); } catch { /* storage may be unavailable */ } setIsResizingPanels(false); }} onPointerCancel={() => { chatResizeStart.current = null; setIsResizingPanels(false); }} />
+        <section className={`${mobilePane === "workbench" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col bg-[#070B14] lg:flex`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] bg-[#0D1322] px-3">
             <div className="flex h-full items-stretch gap-1">
-              {([{id:"preview",label:"Preview",icon:Eye},{id:"code",label:"Code",icon:Code2},{id:"terminal",label:"Terminal",icon:TerminalSquare}] as const).map((item) => { const Icon=item.icon; return <button key={item.id} type="button" onClick={() => void openWorkbenchTab(item.id)} disabled={busy} className={`inline-flex items-center gap-2 border-b-2 px-3 text-[11px] transition disabled:opacity-50 ${tab===item.id?"border-[#2563EB] text-[#93C5FD]":"border-transparent text-[#94A3B8] hover:text-[#E2E8F0]"}`}><Icon size={13}/>{item.label}</button>; })}
+              {([{id:"preview",label:"Preview",icon:Eye},{id:"code",label:"Code",icon:Code2},{id:"terminal",label:"Terminal",icon:TerminalSquare}] as const).map((item) => { const Icon=item.icon; return <button key={item.id} type="button" onClick={() => void openWorkbenchTab(item.id)} className={`inline-flex items-center gap-2 border-b-2 px-3 text-[11px] transition ${tab===item.id?"border-[#2563EB] text-[#93C5FD]":"border-transparent text-[#94A3B8] hover:text-[#E2E8F0]"}`}><Icon size={13}/>{item.label}</button>; })}
             </div>
             <div className="flex items-center gap-2">
               {tab === "terminal" && <span className="hidden text-[10px] text-[#94A3B8] sm:inline">Free browser terminal · no Daytona usage</span>}
