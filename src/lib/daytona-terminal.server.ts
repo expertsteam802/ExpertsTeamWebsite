@@ -178,6 +178,34 @@ async function command(
   return output;
 }
 
+async function installDaytonaDependencies(
+  sandbox: DaytonaSandbox,
+  sourceFiles: AgentProjectFiles,
+  workdir: string,
+  env?: Record<string, string>,
+) {
+  const hasBunLock = Boolean(sourceFiles["bun.lock"] || sourceFiles["bun.lockb"]);
+  const install = sourceFiles["pnpm-lock.yaml"] ? "pnpm install --no-frozen-lockfile"
+    : sourceFiles["yarn.lock"] ? "corepack yarn install --non-interactive"
+    : hasBunLock ? "bun install"
+    : "npm install --no-audit --no-fund";
+  try {
+    await command(sandbox, install, workdir, env, 300);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    // Bun's DNS resolver can fail on a registry manifest even when the same
+    // registry is reachable through Node/npm. Retry once without a new lockfile.
+    if (!hasBunLock || !/DNSResolveFailed|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ETIMEDOUT/i.test(detail)) throw error;
+    try {
+      await command(sandbox, "npm install --no-audit --no-fund --package-lock=false", workdir, env, 300);
+    } catch (fallbackError) {
+      const fallbackDetail = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
+      throw new Error("Bun registry resolution failed and npm fallback also failed. Bun: " +
+        detail.slice(-1800) + " npm: " + fallbackDetail.slice(-1800));
+    }
+  }
+}
+
 async function readText(sandbox: DaytonaSandbox, filePath: string): Promise<string | null> {
   try {
     const buffer = await sandbox.fs.downloadFile(filePath);
@@ -413,11 +441,7 @@ export async function startDaytonaProjectPreview(
     stage = "installing project dependencies";
     const nodeModules = await command(sandbox, "test -d node_modules && echo yes || echo no", workdir, undefined, 10);
     if (nodeModules.trim() !== "yes" || changed.some(([filePath]) => filePath === "package.json" || /lock/.test(filePath))) {
-      const install = sourceFiles["pnpm-lock.yaml"] ? "pnpm install --no-frozen-lockfile"
-        : sourceFiles["yarn.lock"] ? "corepack yarn install --non-interactive"
-        : sourceFiles["bun.lock"] || sourceFiles["bun.lockb"] ? "bun install"
-        : "npm install --no-audit --no-fund";
-      await command(sandbox, install, workdir, projectEnvironment, 300);
+      await installDaytonaDependencies(sandbox, sourceFiles, workdir, projectEnvironment);
     }
     if (options.preferProduction && scripts.build) {
       stage = "building the Node.js production server";
@@ -452,6 +476,7 @@ export async function startDaytonaProjectPreview(
       : isVite ? " -- --host 0.0.0.0 --port " + port + " --strictPort --config .experts-vite-preview.config.ts" : "";
     stage = "checking the live preview";
     let ready = false;
+    let localReady = false;
     let lastError = "The preview server did not respond.";
     try {
       const existing = await fetch(previewUrl, { cache: "no-store", signal: AbortSignal.timeout(1500) });
@@ -461,7 +486,26 @@ export async function startDaytonaProjectPreview(
     if (!ready) {
       const start = "nohup npm run " + scriptName + extraArgs + " > .experts-preview.log 2>&1 < /dev/null & echo $! > .experts-preview.pid";
       await command(sandbox, start, workdir,
-        { ...projectEnvironment, ...(options.preferProduction ? { NODE_ENV: "production" } : {}), HOST: "0.0.0.0", PORT: String(port), ...(isVite ? { __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: host } : {}) }, 30);
+        {
+          ...projectEnvironment,
+          ...(options.preferProduction ? { NODE_ENV: "production" } : {}),
+          HOST: "0.0.0.0",
+          HOSTNAME: "0.0.0.0",
+          BIND_ADDR: "0.0.0.0",
+          PORT: String(port),
+          ...(isVite ? { __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: host } : {}),
+        }, 30);
+      const localProbe = "node -e " + shellQuote(
+        'const target = "http://127.0.0.1:' + port + '"; (async () => { for (let i = 0; i < 40; i++) { try { const response = await fetch(target, { signal: AbortSignal.timeout(1000) }); if (response.status < 500) process.exit(0); } catch {} await new Promise(resolve => setTimeout(resolve, 500)); } process.exit(1); })();',
+      );
+      try {
+        await command(sandbox, localProbe, workdir, undefined, 30);
+        localReady = true;
+      } catch {
+        const logs = await readText(sandbox, path.join(workdir, ".experts-preview.log"));
+        throw new Error("The project server did not start listening on 127.0.0.1:" + port +
+          " inside Daytona." + (logs ? "\n" + logs.slice(-3500) : ""));
+      }
       for (let attempt = 0; attempt < 40; attempt++) {
         try {
           const response = await fetch(previewUrl, { cache: "no-store", signal: AbortSignal.timeout(2500) });
@@ -473,6 +517,12 @@ export async function startDaytonaProjectPreview(
     }
     if (!ready) {
       const logs = await readText(sandbox, path.join(workdir, ".experts-preview.log"));
+      if (localReady) {
+        throw new Error("The app responds inside Daytona on port " + port +
+          ", but the public preview proxy " + host + " refused the connection. " +
+          "This points to Daytona port forwarding rather than an app-start or dependency failure." +
+          (logs ? "\n" + logs.slice(-2500) : ""));
+      }
       throw new Error(lastError + (logs ? "\n" + logs.slice(-3500) : ""));
     }
     return { url: previewUrl, port, sandboxName: name, installOutput: "", recovered: false, provider: "daytona" as const, visualSelectSupported: isVite };
@@ -579,11 +629,7 @@ export async function publishDaytonaProject(
 
     if (buildScript) {
       stage = "installing production dependencies";
-      const install = sourceFiles["pnpm-lock.yaml"] ? "pnpm install --no-frozen-lockfile"
-        : sourceFiles["yarn.lock"] ? "corepack yarn install --non-interactive"
-        : sourceFiles["bun.lock"] || sourceFiles["bun.lockb"] ? "bun install"
-        : "npm install --no-audit --no-fund";
-      await command(sandbox, install, workdir, undefined, 300);
+      await installDaytonaDependencies(sandbox, sourceFiles, workdir);
       stage = "building the production app";
       const baseArgs = /vite/i.test(buildScript) ? " --base ./" : "";
       const buildCommand = sourceFiles["pnpm-lock.yaml"] ? "pnpm run build" + (baseArgs ? " --" + baseArgs : "")
@@ -773,6 +819,15 @@ export async function startDaytonaProjectTerminal(
       },
     };
     await command(sandbox, "mkdir -p " + shellQuote(path.join(install.home, ".config", "kilo")), workdir, undefined, 15);
+    const projectKiloConfigPath = path.join(workdir, ".kilo", "kilo.jsonc");
+    const existingProjectKiloConfig = await readText(sandbox, projectKiloConfigPath);
+    if (existingProjectKiloConfig === null) {
+      await command(sandbox, "mkdir -p " + shellQuote(path.join(workdir, ".kilo")), workdir, undefined, 15);
+      await sandbox.fs.uploadFile(
+        Buffer.from(JSON.stringify(kiloPermissions, null, 2) + "\n", "utf8"),
+        projectKiloConfigPath,
+      );
+    }
     await uploadFiles(sandbox, [
       { destination: path.join(bridgeDir, "package.json"), source: Buffer.from(JSON.stringify({ private: true, type: "commonjs", dependencies: { ws: "^8.18.3" } }), "utf8") },
       { destination: path.join(bridgeDir, "server.cjs"), source: Buffer.from(terminalBridgeSource(workdir, bridgeDir), "utf8") },
