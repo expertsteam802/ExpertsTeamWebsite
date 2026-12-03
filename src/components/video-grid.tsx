@@ -78,7 +78,12 @@ export function VideoGrid({ videos }: { videos: VideoItem[] }) {
     onSuccess: () => {
       toast.success("Video updated");
       setEditing(null);
+      // Refresh both the video cards and an already-open lesson page. The lesson
+      // player reads from ["learning-video", id], not the ["videos"] list cache.
       void queryClient.invalidateQueries({ queryKey: ["videos"] });
+      if (editing) {
+        void queryClient.invalidateQueries({ queryKey: ["learning-video", editing.id] });
+      }
     },
     onError: (error: Error) => toast.error(error.message),
   });
