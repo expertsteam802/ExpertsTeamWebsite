@@ -149,7 +149,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [activePath, setActivePath] = useState("");
   const [tab, setTab] = useState<WorkbenchTab>("preview");
   const [mobilePane, setMobilePane] = useState<"chat" | "workbench">("workbench");
-  const [chatPanelWidth, setChatPanelWidth] = useState(() => Math.max(280, Math.round((typeof window === "undefined" ? 1280 : window.innerWidth - 52) * 0.36)));
+  const [chatPanelWidth, setChatPanelWidth] = useState(() => Math.max(280, Math.round((1280 - 52) * 0.36)));
   const [explorerPanelWidth, setExplorerPanelWidth] = useState(220);
   const [isResizingPanels, setIsResizingPanels] = useState(false);
   const [panelSizesLoaded, setPanelSizesLoaded] = useState(false);
@@ -883,7 +883,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     const fit = new FitAddon();
     terminal.loadAddon(fit);
     terminal.open(chatTerminalHost.current);
-    terminal.options = { ...terminal.options, fontSize: 12, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" };
     let disposed = false;
     fit.fit();
     void document.fonts?.ready.then(() => { try { if (!disposed) fit.fit(); } catch { /* host may be hidden during mount */ } });
