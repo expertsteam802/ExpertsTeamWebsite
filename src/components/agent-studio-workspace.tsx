@@ -265,7 +265,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     const timer = window.setTimeout(() => {
       void syncBrowserProject(projectId, withVisualInspector({ ...files, ...binaryAssets })).catch((error) => {
         console.error("[Agent Studio] Browser runtime file sync failed:", error);
-        toast.error("Could not sync the latest files to the browser preview.");
+        setRuntimeOutput((current) => (current + "\nPreview file sync failed: " + (error instanceof Error ? error.message : String(error))).slice(-12000));
       });
     }, 180);
     return () => window.clearTimeout(timer);
