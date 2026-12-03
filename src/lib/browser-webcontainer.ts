@@ -768,6 +768,7 @@ export async function openIndependentBrowserTerminal(
     resize: (next: { cols: number; rows: number }) => {
       if (!activeShell.closed) activeShell.process.resize(next);
     },
+    isAlive: () => !activeShell.closed,
     // Detach this terminal renderer only. The shell and CLI remain alive for
     // a later renderer to reattach to the same in-memory WebContainer process.
     close: () => { activeShell.subscribers.delete(subscriberId); },
