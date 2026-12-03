@@ -1198,14 +1198,17 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
 
     // Save binary assets written by the CLI into the private project bucket.
     const { data: previousAssets, error: previousAssetsError } = await context.supabase
-      .from("agent_project_assets").select("file_path,storage_path")
+      .from("agent_project_assets").select("file_path,storage_path,sha256")
       .eq("project_id", data.projectId).eq("user_id", context.userId);
     if (previousAssetsError) throw new Error("Could not load existing project assets: " + previousAssetsError.message);
 
+    const previousByPath = new Map((previousAssets ?? []).map((asset) => [asset.file_path, asset]));
     const nextAssetRows = [];
     const uploadedStoragePaths: string[] = [];
     try {
       for (const asset of snapshot.binaryAssets) {
+        const previous = previousByPath.get(asset.filePath);
+        if (previous?.sha256 === asset.sha256) continue;
         const storagePath = context.userId + "/" + data.projectId + "/" + crypto.randomUUID() + "/" + asset.filePath;
         const { error: uploadError } = await context.supabase.storage.from("builder-project-assets")
           .upload(storagePath, asset.buffer, { contentType: asset.mimeType, upsert: false });
