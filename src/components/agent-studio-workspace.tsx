@@ -921,7 +921,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let retryTimer: number | null = null;
     let retryDelay = 1000;
     let session: Awaited<ReturnType<typeof startAgentTerminal>> | null = null;
-    let browserShell: Awaited<ReturnType<typeof openBrowserTerminal>> | null = null;
+    let browserShell: Awaited<ReturnType<typeof openIndependentBrowserTerminal>> | null = null;
     let connectedBefore = false;
     let connecting = false;
     let pendingInput = "";
@@ -1003,12 +1003,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             if (disposed) { reattachedShell.close(); return; }
             browserShell = reattachedShell;
             setTerminalConnected(true);
-            terminal.writeln("\\r\\n\\x1b[32mBrowser CLI session reattached.\\x1b[0m");
+            terminal.writeln("\r\n\x1b[32mBrowser CLI session reattached.\x1b[0m");
           })
           .catch((error) => {
             if (!disposed) {
               setTerminalConnected(false);
-              terminal.writeln("\\r\\n\\x1b[31mBrowser CLI reconnect failed: " + (error instanceof Error ? error.message : "unknown error") + "\\x1b[0m");
+              terminal.writeln("\r\n\x1b[31mBrowser CLI reconnect failed: " + (error instanceof Error ? error.message : "unknown error") + "\x1b[0m");
             }
           });
       }
