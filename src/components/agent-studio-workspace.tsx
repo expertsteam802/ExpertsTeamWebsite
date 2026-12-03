@@ -893,7 +893,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     };
     refresh();
     void syncAgentChanges();
-    const heartbeat = window.setInterval(refresh, 2 * 60 * 1000);
+    const heartbeat = window.setInterval(refresh, 60 * 1000);
     const syncInterval = window.setInterval(() => { void syncAgentChanges(); }, 12 * 1000);
     const onVisible = () => { if (document.visibilityState === "visible") { refresh(); void syncAgentChanges(); } };
     document.addEventListener("visibilitychange", onVisible);
@@ -905,10 +905,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     };
   }, [daytonaSandboxName, projectId, user?.id]);
 
+  const projectLoaded = Boolean(projectQuery.data);
+
   // Keep one terminal emulator mounted and automatically reattach its socket
   // when Chrome suspends a background tab or the network briefly drops.
   useEffect(() => {
-    if (!chatTerminalHost.current || !filesReady || !projectQuery.data) return;
+    if (!chatTerminalHost.current || !filesReady || !projectLoaded) return;
     const terminal = new Terminal({ cursorBlink: true, convertEol: true, fontSize: 12, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", scrollback: 10000, scrollSensitivity: 6, fastScrollSensitivity: 20, theme: { background: "#070B14", foreground: "#E2E8F0", cursor: "#3B82F6" } });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
@@ -1019,7 +1021,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       setTerminalConnected(false);
       terminal.dispose();
     };
-  }, [projectId, profile?.username, filesReady, projectQuery.data]);
+  }, [projectId, profile?.username, filesReady, projectLoaded]);
 
   // The right-side Terminal tab is a separate, free WebContainer shell.
   useEffect(() => {
