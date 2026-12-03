@@ -155,10 +155,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     links: [
       { rel: "stylesheet", href: appCss },
       { rel: "manifest", href: "/manifest.webmanifest" },
-      { rel: "icon", type: "image/png", sizes: "48x48", href: "/logo.svg?v=20261203-1" },
-      { rel: "icon", type: "image/png", sizes: "192x192", href: "/logo.svg?v=20261203-1" },
-      { rel: "apple-touch-icon", sizes: "180x180", href: "/logo.svg?v=20261203-1" },
-      { rel: "shortcut icon", href: "/logo.svg?v=20261203-1" },
+      { rel: "icon", type: "image/svg+xml", sizes: "any", href: "/logo.svg?v=20261203-1" },
+      { rel: "icon", type: "image/png", sizes: "192x192", href: "/favicon.png" },
+      { rel: "apple-touch-icon", sizes: "180x180", href: "/favicon.png" },
+      { rel: "shortcut icon", type: "image/svg+xml", href: "/logo.svg?v=20261203-1" },
+      { rel: "preload", as: "image", href: "/logo.svg?v=20261203-1" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
