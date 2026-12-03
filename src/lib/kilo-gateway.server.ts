@@ -170,9 +170,25 @@ async function callOpenApis(request: GatewayRequest): Promise<GatewayResponse> {
         (diagnostic ? " Upstream detail: " + diagnostic : " The upstream gateway returned no error details."),
       );
     }
-    // Some OpenAI-compatible gateways reject max_completion_tokens. Retry once
-    // with the widely supported max_tokens parameter before treating it as a failure.
-    if (response.status === 400 && /max_completion_tokens|unsupported parameter/i.test(detail)) {
+    // Some OpenAI-compatible gateways reject response_format or
+    // max_completion_tokens. Drop the unsupported optional field and retry once.
+    if (response.status === 400 && /response_format|json_object/i.test(detail) && "response_format" in payload) {
+      delete payload.response_format;
+      response = await fetch(OPENAPIS_GATEWAY_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + apiKey,
+          Accept: "text/event-stream",
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(90000),
+      });
+      if (!response.ok) {
+        const retryDetail = (await response.text()).slice(0, 1000);
+        throw new Error("OpenAPIs request failed (HTTP " + response.status + "): " + retryDetail);
+      }
+    } else if (response.status === 400 && /max_completion_tokens|unsupported parameter/i.test(detail)) {
       delete payload.max_completion_tokens;
       payload.max_tokens = Math.min(request.generationConfig?.maxOutputTokens ?? 4096, 16384);
       response = await fetch(OPENAPIS_GATEWAY_URL, {
