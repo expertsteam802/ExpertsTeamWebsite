@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, BookOpen, Loader2 } from "lucide-react";
 
@@ -39,6 +40,7 @@ type LessonVideo = {
 function LearningVideoPage() {
   const { videoId } = Route.useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { data: video, isLoading, error } = useQuery({
     queryKey: ["learning-video", videoId],
     queryFn: async () => {
@@ -53,18 +55,34 @@ function LearningVideoPage() {
     },
   });
 
+  useEffect(() => {
+    const channel = supabase
+      .channel("learning-video-" + videoId)
+      .on("postgres_changes", {
+        event: "UPDATE",
+        schema: "public",
+        table: "videos",
+        filter: "id=eq." + videoId,
+      }, () => {
+        void queryClient.invalidateQueries({ queryKey: ["learning-video", videoId] });
+        void queryClient.invalidateQueries({ queryKey: ["videos"] });
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [videoId, queryClient]);
+
   return (
     <PageShell>
-      <main className="mx-auto min-h-[75vh] max-w-7xl px-4 py-7 sm:py-10">
+      <main className="mx-auto min-h-[75vh] max-w-[1600px] px-4 py-6 sm:px-6 sm:py-9">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div>
             <Link to="/learn" className="mb-3 inline-flex items-center gap-2 text-sm text-muted-foreground transition hover:text-foreground">
               <ArrowLeft className="h-4 w-4" /> Back to learning
             </Link>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">ExpertsTeam learning</p>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">ExpertsTeam live lesson workspace</p>
             <h1 className="mt-1 font-display text-2xl font-bold sm:text-3xl">{video?.title ?? "Video lesson"}</h1>
           </div>
-          <div className="flex flex-wrap items-center gap-2"><LearningCodePlayground /><Button asChild variant="outline"><Link to="/learn"><BookOpen className="mr-2 h-4 w-4" /> All lessons</Link></Button></div>
+          <div className="flex flex-wrap items-center gap-2"><LearningCodePlayground workspaceId={videoId} /><Button asChild variant="outline"><Link to="/learn"><BookOpen className="mr-2 h-4 w-4" /> All lessons</Link></Button></div>
         </div>
 
         {isLoading ? (
