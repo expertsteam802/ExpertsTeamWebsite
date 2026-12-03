@@ -79,6 +79,14 @@ function extensionLanguage(path: string) {
   return "javascript";
 }
 
+function projectFilesEqual(left: ProjectFiles | null, right: ProjectFiles) {
+  if (left === right) return true;
+  if (!left) return false;
+  const leftPaths = Object.keys(left);
+  const rightPaths = Object.keys(right);
+  return leftPaths.length === rightPaths.length && rightPaths.every((path) => left[path] === right[path]);
+}
+
 function preferredProjectPath(projectFiles: Record<string, string>) {
   const visible = Object.keys(projectFiles).filter((path) => {
     const parts = path.replace(/\\/g, "/").split("/");
@@ -182,7 +190,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     shouldSave: Boolean(
       user && projectQuery.data && filesReady &&
       hydratedRef.current === `${projectId}:${projectQuery.data.project.updated_at}` &&
-      persistedFilesRef.current !== files
+      !projectFilesEqual(persistedFilesRef.current, files)
     ),
   };
 
@@ -218,20 +226,23 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   }, [projectQuery.data, projectId, projectQuery.data?.project.updated_at]);
 
   useEffect(() => {
-    if (!user || !projectQuery.data || !filesReady || hydratedRef.current !== `${projectId}:${projectQuery.data.project.updated_at}` || persistedFilesRef.current === files) return;
+    if (!user || !projectQuery.data || !filesReady || hydratedRef.current !== `${projectId}:${projectQuery.data.project.updated_at}` || projectFilesEqual(persistedFilesRef.current, files)) return;
     const timer = window.setTimeout(async () => {
       saveTimerRef.current = null;
       setSaveStatus("saving");
       try {
-        await saveProjectFiles(projectId, user.id, files);
-        persistedFilesRef.current = files;
-        setSaveStatus("saved");
+        if (!projectFilesEqual(persistedFilesRef.current, files)) {
+          setSaveStatus("saving");
+          await saveProjectFiles(projectId, user.id, files);
+          persistedFilesRef.current = files;
+          setSaveStatus("saved");
+        }
       } catch (error) {
         console.error("[Agent Studio] Autosave failed:", error);
         setSaveStatus("error");
-        toast.error("Could not save your latest code changes.");
+        // Keep autosave failures in the workspace status; never interrupt typing with popups.
       }
-    }, 900);
+    }, 2000);
     saveTimerRef.current = timer;
     return () => {
       window.clearTimeout(timer);
@@ -282,7 +293,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       else closeWatcher = close;
     }).catch((error) => {
       console.error("[Agent Studio] Browser filesystem watcher failed:", error);
-      toast.error("The browser terminal is running, but terminal file changes may not sync until you refresh.");
     });
     return () => {
       disposed = true;
@@ -296,7 +306,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     if (previewBooting) return;
     if (["node", "node.js", "nodejs"].includes(String(projectQuery.data?.project.framework ?? "").toLowerCase())) {
       if (!projectQuery.data?.project.published) {
-        toast.info("Deploy the Node.js API before opening its public server preview.");
+        setRuntimeOutput("Deploy this Node.js API before opening its public server preview.");
         return;
       }
       setPreviewBooting(true);
@@ -306,9 +316,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         const deployment = await deployNodeProject({ data: { projectId, recordDeployment: false } });
         setPreviewUrl(deployment.deploymentUrl);
         setPublishedUrl(new URL("/apps/" + deployment.slug, window.location.origin).toString());
-        toast.success("Node.js server preview refreshed.");
+        // Preview refresh is intentionally silent; the running URL is the feedback.
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not restart the Node.js server.");
+        const message = error instanceof Error ? error.message : "Could not restart the Node.js server.";
+        console.error("[Agent Studio] Node.js preview failed:", error);
+        setRuntimeOutput(message);
       } finally {
         setPreviewBooting(false);
       }
@@ -368,11 +380,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       setRuntimeReady(true);
       setPreviewUrl(result.url);
       setTab("preview");
-      toast.success("Browser preview is running.");
+      // Starting or refreshing a preview should not generate toast notifications.
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not start browser preview.";
+      console.error("[Agent Studio] Browser preview failed:", error);
       setRuntimeOutput((current) => (current + "\n" + message).slice(-12000));
-      toast.error(message);
     } finally { setPreviewBooting(false); }
   };
 
@@ -768,7 +780,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         setTab(nextTab);
       } catch (error) {
         console.error("[Agent Studio] Workspace tab switch failed:", error);
-        toast.error(error instanceof Error ? error.message : "Could not open this workspace tab.");
+        setSaveStatus("error");
       } finally {
         setBusy(false);
       }
@@ -925,7 +937,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           <span className="hidden rounded-md border border-[#1E293B] bg-[#070B14] px-2 py-1 text-[10px] text-[#CBD5E1] sm:inline">Agent</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className={`hidden rounded-md border px-2 py-1 text-[10px] font-medium sm:inline ${saveStatus==="saved"?"border-[#10B981]/30 bg-[#10B981]/10 text-[#6EE7B7]":saveStatus==="error"?"border-rose-500/30 bg-rose-500/10 text-rose-300":"border-[#1E293B] bg-[#070B14] text-[#CBD5E1]"}`}>{saveStatus==="saved"?"✓ Saved":saveStatus==="error"?"Save failed":saveStatus==="saving"?"Saving changes…":"Loading files…"}</span>
+          {saveStatus !== "saved" && <span className={`hidden rounded-md border px-2 py-1 text-[10px] font-medium sm:inline ${saveStatus==="error"?"border-rose-500/30 bg-rose-500/10 text-rose-300":"border-[#1E293B] bg-[#070B14] text-[#CBD5E1]"}`}>{saveStatus==="error"?"Save failed":saveStatus==="saving"?"Saving changes…":"Loading files…"}</span>}
           <button type="button" onClick={()=>setWorkspaceModal("credits")} aria-label={`⚡ ${profile?.ai_credits ?? 0} Credits • +Earn Free`} className="rounded-full border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-2.5 py-1.5 text-[10px] font-semibold text-[#F59E0B] hover:bg-[#F59E0B]/20 sm:px-3"><span className="hidden sm:inline">⚡ {profile?.ai_credits ?? 0} Credits • +Earn Free</span><span className="sm:hidden">⚡ {profile?.ai_credits ?? 0}</span></button>
           <button type="button" onClick={()=>setWorkspaceModal("db")} className="flex h-8 items-center gap-1.5 rounded-md border border-[#1E293B] bg-[#0D1322] px-2 text-[10px] text-[#CBD5E1] hover:border-[#2563EB]/50 sm:px-2.5"><Database size={12}/><span className="hidden md:inline">DB &amp; Auth</span></button>
           <button type="button" onClick={()=>setWorkspaceModal("github")} className="flex h-8 items-center gap-1.5 rounded-md border border-[#1E293B] bg-[#0D1322] px-2 text-[10px] text-[#CBD5E1] hover:border-[#2563EB]/50 sm:px-2.5"><Github size={12}/><span className="hidden md:inline">GitHub</span></button>
@@ -1010,7 +1022,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
               </aside>
               <div role="separator" aria-orientation="vertical" aria-label="Resize file explorer and editor" className="w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6]" onPointerDown={(event) => { setIsResizingPanels(true); explorerResizeStart.current = { x: event.clientX, width: explorerPanelWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!explorerResizeStart.current) return; setExplorerPanelWidth(Math.max(160, Math.min(400, explorerResizeStart.current.width + event.clientX - explorerResizeStart.current.x))); }} onPointerUp={() => { explorerResizeStart.current = null; setIsResizingPanels(false); }} onPointerCancel={() => { explorerResizeStart.current = null; setIsResizingPanels(false); }} />
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                <div className="flex h-10 shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#0D1322] px-3"><span className="flex min-w-0 items-center gap-2 truncate text-[11px] text-[#CBD5E1]">{activePath ? <><FileCode2 size={13} className="shrink-0 text-[#60A5FA]"/><span className="truncate">{activePath}</span></> : "Select a file"}</span><span className={`flex items-center gap-1.5 text-[10px] ${saveStatus === "saved" ? "text-[#10B981]" : saveStatus === "error" ? "text-rose-300" : "text-[#CBD5E1]"}`}><Save size={11}/>{saveStatus === "saved" ? "✓ Saved" : saveStatus === "saving" ? "Saving changes…" : saveStatus === "loading" ? "Loading files…" : "Save failed"}</span></div>
+                <div className="flex h-10 shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#0D1322] px-3"><span className="flex min-w-0 items-center gap-2 truncate text-[11px] text-[#CBD5E1]">{activePath ? <><FileCode2 size={13} className="shrink-0 text-[#60A5FA]"/><span className="truncate">{activePath}</span></> : "Select a file"}</span>{saveStatus !== "saved" && <span className={`flex items-center gap-1.5 text-[10px] ${saveStatus === "error" ? "text-rose-300" : "text-[#CBD5E1]"}`}><Save size={11}/>{saveStatus === "saving" ? "Saving changes…" : saveStatus === "loading" ? "Loading files…" : "Save failed"}</span>}</div>
                 {activePath ? <div className="min-h-0 flex-1 overflow-hidden"><CodeMirror value={activeContent} height="100%" theme={oneDark} extensions={[editorLanguage(activePath), expertsEditorTheme]} onChange={(value) => setFiles(current => ({...current,[activePath]:value}))} basicSetup={{ lineNumbers:true, foldGutter:true, highlightActiveLine:true, highlightActiveLineGutter:true, bracketMatching:true, closeBrackets:true, autocompletion:true, indentOnInput:true }} /></div> : <div className="grid flex-1 place-items-center text-[11px] text-[#94A3B8]">Select a file from the explorer</div>}
               </div>
             </div>
