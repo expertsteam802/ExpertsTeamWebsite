@@ -10,7 +10,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { loadProjectBinaryAssets, loadProjectFiles, saveProjectFiles } from "@/lib/project-files";
 import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, startAgentProjectPreview, syncAgentTerminalFiles, refreshAgentTerminal } from "@/lib/agent.functions";
-import { getBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, watchBrowserProject, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
+import { getBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, stopBrowserPreview, syncBrowserProject, watchBrowserProject, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
 import CodeMirror from "@uiw/react-codemirror";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { javascript } from "@codemirror/lang-javascript";
@@ -103,9 +103,18 @@ function buildStaticPreviewDocument(projectFiles: ProjectFiles) {
     if (jsText === null) return tag;
     const type = /type=["']module["']/i.test(before + after) ? ' type="module"' : "";
     const async = /\basync\b/i.test(before + after) ? " async" : "";
-    const defer = /\bdefer\b/i.test(before + after) ? " defer" : "";
-    return "<script" + type + async + defer + ">\n" + jsText + "\n</script>";
+    const defer = /\bdefer\b/i.test(before + after);
+    const safeJs = defer && !type
+      ? 'document.addEventListener("DOMContentLoaded", function() {\n' + jsText + '\n});'
+      : jsText;
+    return "<script" + type + async + (defer && type ? " defer" : "") + ">\n" + safeJs + "\n</script>";
   });
+  if (!document.includes("experts-visual-inspector")) {
+    const closingBody = document.toLowerCase().lastIndexOf("</body>");
+    document = closingBody >= 0
+      ? document.slice(0, closingBody) + VISUAL_INSPECTOR_SCRIPT + document.slice(closingBody)
+      : document + VISUAL_INSPECTOR_SCRIPT;
+  }
   return document;
 }
 
@@ -301,6 +310,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   }, [files, binaryAssets, projectId]);
 
   useEffect(() => {
+    if (!previewHtml) return;
+    setPreviewHtml(buildStaticPreviewDocument(files));
+  }, [files]);
+
+  useEffect(() => {
     if (!runtimeReady) return;
     let disposed = false;
     let closeWatcher: (() => void) | null = null;
@@ -388,7 +402,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         addedStarterFiles = true;
       }
       if (!sourceFiles["index.html"]) {
-        sourceFiles["index.html"] = '<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>ExpertsTeam Preview</title></head><body><h1>Project preview</h1></body></html>';
+        const existingHtml = Object.entries(sourceFiles).find(([path]) => /\.html?$/i.test(path));
+        sourceFiles["index.html"] = existingHtml?.[1] ?? '<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>ExpertsTeam Preview</title></head><body><h1>Project preview</h1></body></html>';
         addedStarterFiles = true;
       }
       if (addedStarterFiles) {
@@ -403,6 +418,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       setSelectedPreviewPort(null);
       setRuntimeOutput("Static HTML preview · index.html");
       setTab("preview");
+      void syncBrowserProject(projectId, withVisualInspector({ ...sourceFiles, ...binaryAssets }))
+        .then(() => {
+          runtimeActiveRef.current = true;
+          setRuntimeReady(true);
+        })
+        .catch((syncError) => console.warn("[Agent Studio] Background static preview sync was skipped:", syncError));
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not start browser preview.";
       console.error("[Agent Studio] Browser preview failed:", error);
@@ -439,6 +460,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       }
       if (!runtimeReady) {
         await openPreview();
+        if (!runtimeActiveRef.current && !hasPackageDevServer(files)) {
+          await syncBrowserProject(projectId, withVisualInspector({ ...files, ...binaryAssets }));
+          runtimeActiveRef.current = true;
+          setRuntimeReady(true);
+        }
         if (!runtimeActiveRef.current) throw new Error("Start the browser preview successfully before publishing.");
       }
       const runtime = await getBrowserRuntime();
@@ -884,6 +910,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         setTerminalConnected(true);
         terminal.write("\r\n\x1b[90mConnected · " + session.cli + " · Daytona account " + (session.accountId === "daytona2" ? "2" : "1") + "\x1b[0m\r\n");
         if (pendingInput) { socket?.send(pendingInput); pendingInput = ""; }
+        socket?.send("\0" + JSON.stringify({ type: "resize", cols: terminal.cols, rows: terminal.rows }));
       };
       socket.onmessage = (event) => {
         setTerminalConnected(true);
