@@ -2611,6 +2611,7 @@ export type Database = {
           category: string
           created_at: string
           description: string | null
+          enable_code_workspace: boolean
           id: string
           player_alignment: string
           thumbnail_url: string | null
@@ -2625,6 +2626,7 @@ export type Database = {
           category?: string
           created_at?: string
           description?: string | null
+          enable_code_workspace?: boolean
           id?: string
           player_alignment?: string
           thumbnail_url?: string | null
