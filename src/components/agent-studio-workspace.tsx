@@ -80,6 +80,7 @@ function extensionLanguage(path: string) {
 }
 
 function hasPackageDevServer(projectFiles: ProjectFiles) {
+  if (isGeneratedVitePreviewManifest(projectFiles["package.json"])) return false;
   try {
     const manifest = JSON.parse(projectFiles["package.json"] ?? "{}") as { scripts?: Record<string, unknown> };
     return Boolean(manifest.scripts && (typeof manifest.scripts.dev === "string" || typeof manifest.scripts.start === "string"));
