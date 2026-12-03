@@ -1012,7 +1012,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       browserTerminalRef.current = null;
       terminal.dispose();
     };
-  }, [projectId]);
+  }, [projectId, filesReady]);
 
   if (authLoading) return <main className="grid h-screen place-items-center bg-[#070B14] text-sm text-[#94A3B8]">Restoring your session…</main>;
   if (!user) return <main className="grid h-screen place-items-center bg-[#070B14] text-[#CBD5E1]"><a href="/auth" className="underline">Sign in to open this project</a></main>;
