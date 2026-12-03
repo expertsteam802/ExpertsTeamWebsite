@@ -121,9 +121,14 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
 
   if (!sandbox) {
     try {
-      const target = (persistentTerminal
+      const configuredTarget = (persistentTerminal
         ? process.env[name.startsWith("experts-terminal-2-") ? "DAYTONA_TARGET_2" : "DAYTONA_TARGET"]
-        : undefined)?.trim() || (persistentTerminal ? "eu" : undefined);
+        : undefined)?.trim();
+      // The v0 SDK accepts shared targets such as "us" and "eu"; "earth"
+      // belongs to the newer region API and is not a valid v0 target.
+      const target = persistentTerminal
+        ? (configuredTarget && configuredTarget !== "earth" ? configuredTarget : "eu")
+        : undefined;
       sandbox = await api.create({
         name,
         language: "typescript",
