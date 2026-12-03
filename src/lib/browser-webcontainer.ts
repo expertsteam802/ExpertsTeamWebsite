@@ -666,9 +666,11 @@ export async function openBrowserTerminal(
 export async function openIndependentBrowserTerminal(
   onOutput: (chunk: string) => void,
   dimensions: { cols: number; rows: number },
+  cwd?: string,
 ) {
   const runtime = await getBrowserRuntime();
   const process = await runtime.spawn("/bin/jsh", ["--osc"], {
+    ...(cwd ? { cwd } : {}),
     terminal: { cols: dimensions.cols || 80, rows: dimensions.rows || 15 },
   });
   const writer = process.input.getWriter();
