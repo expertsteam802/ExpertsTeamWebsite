@@ -30,6 +30,7 @@ export type VideoItem = {
   youtube_id: string;
   thumbnail_url?: string | null;
   player_alignment?: "left" | "center" | "right";
+  enable_code_workspace?: boolean;
   category: string;
   created_at: string;
   profiles?: { username: string; display_name: string | null } | null;
@@ -44,6 +45,7 @@ export function VideoGrid({ videos }: { videos: VideoItem[] }) {
   const [link, setLink] = useState("");
   const [thumbnailUrl, setThumbnailUrl] = useState("");
   const [alignment, setAlignment] = useState<"left" | "center" | "right">("center");
+  const [enableCodeWorkspace, setEnableCodeWorkspace] = useState(false);
   function handleWatchClick(video: VideoItem) {
     void navigate({ to: "/videoplayer/$videoId", params: { videoId: video.id } });
   }
@@ -71,6 +73,7 @@ export function VideoGrid({ videos }: { videos: VideoItem[] }) {
           youtube_id: youtubeId,
           thumbnail_url: thumbnailUrl.trim() || null,
           player_alignment: alignment,
+          enable_code_workspace: enableCodeWorkspace,
         })
         .eq("id", editing.id);
       if (error) throw error;
@@ -160,6 +163,7 @@ export function VideoGrid({ videos }: { videos: VideoItem[] }) {
                           setLink(video.youtube_url);
                           setThumbnailUrl(video.thumbnail_url ?? "");
                           setAlignment(video.player_alignment ?? "center");
+                          setEnableCodeWorkspace(Boolean(video.enable_code_workspace));
                         }}
                       >
                         <Pencil className="h-4 w-4" />
@@ -218,6 +222,10 @@ export function VideoGrid({ videos }: { videos: VideoItem[] }) {
                 <option value="right">Right</option>
               </select>
             </div>
+            <label className="flex items-start gap-3 rounded-xl border border-primary/25 bg-primary/[0.04] p-3 text-sm leading-6">
+              <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-primary" checked={enableCodeWorkspace} onChange={(event) => setEnableCodeWorkspace(event.target.checked)} />
+              <span><span className="block font-semibold">Enable interactive coding workspace</span><span className="block text-xs text-muted-foreground">Show the floating editor, live preview and browser terminal on this lesson’s player page.</span></span>
+            </label>
             <div className="space-y-2">
               <Label htmlFor="video-edit-link">YouTube link</Label>
               <Input
