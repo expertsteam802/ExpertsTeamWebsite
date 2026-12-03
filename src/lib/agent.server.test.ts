@@ -193,8 +193,7 @@ test("ExpertAI upstream provider 429 is not mislabeled as the shared IP quota", 
     generateExpertAiContent({
       systemInstruction: { parts: [{ text: "You are ExpertAI." }] },
       contents: [{ role: "user", parts: [{ text: "Help." }] }],
-    }),
-    { provider: "openapis", fallbackToKilo: false },
+    }, { provider: "openapis", fallbackToKilo: false }),
     /temporarily busy/i,
   );
 });
