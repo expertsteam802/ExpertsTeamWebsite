@@ -46,7 +46,7 @@ export function BoltPreviewPanel({ previewUrl, previewHtml = "", previewPorts, s
     setFrameUrl(address);
   };
   const widths:Record<Viewport,string>={desktop:"w-full",tablet:"w-[768px] max-w-full",mobile:"w-[390px] max-w-full"};
-  return <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#070B14]">
+  return <section className="flex h-full min-h-0 min-w-0 w-full max-w-full flex-1 flex-col overflow-hidden bg-[#070B14]">
     <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-[#1E293B] bg-[#0D1322] px-3 py-1.5">
       <button type="button" aria-label="Reload preview" onClick={()=>setReloadKey(v=>v+1)} disabled={!frameUrl&&!previewHtml} className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-[#CBD5E1] hover:bg-white/[0.07] disabled:opacity-40"><RefreshCw size={14}/></button>
       <div className="flex h-8 min-w-[120px] flex-1 items-center gap-2 rounded-md border border-[#1E293B] bg-[#070B14] px-3 text-[11px]">
@@ -60,11 +60,11 @@ export function BoltPreviewPanel({ previewUrl, previewHtml = "", previewPorts, s
       <button type="button" aria-pressed={visualEdit} onClick={()=>onToggleVisualEdit(!visualEdit)} disabled={!frameUrl&&!previewHtml} className={`flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[10px] font-medium ${visualEdit?"border-[#2563EB]/60 bg-[#2563EB]/20 text-[#93C5FD]":"border-[#1E293B] text-[#CBD5E1] hover:bg-white/[0.06]"}`}><MousePointer2 size={13}/>Visual Edit <span className={`h-2 w-2 rounded-full ${visualEdit?"bg-[#10B981]":"bg-[#64748B]"}`}/></button>
       {previewUrl&&!previewHtml&&<a href={frameUrl||previewUrl} target="_blank" rel="noreferrer" title="Open preview in new tab" className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-[#CBD5E1] hover:bg-white/[0.07]"><ExternalLink size={14}/></a>}
     </div>
-    <div className="flex min-h-0 flex-1 justify-center overflow-auto bg-[#070B14] p-0">
-      {(frameUrl||previewHtml)?<div className={`relative h-full shrink-0 bg-white shadow-2xl transition-[width] duration-200 ${widths[viewport]}`}>
-        <iframe ref={frameRef} key={(previewHtml ? "static:" + previewHtml.length : frameUrl)+":"+reloadKey} title="Project preview" src={previewHtml ? undefined : frameUrl} srcDoc={previewHtml || undefined} onLoad={()=>frameRef.current?.contentWindow?.postMessage({type:"experts:visual-edit",enabled:visualEdit},"*")} className="h-full w-full border-0 bg-white" allow="clipboard-read; clipboard-write; fullscreen"/>
+    <div className="flex min-h-0 min-w-0 w-full flex-1 justify-center overflow-auto bg-[#070B14] p-0">
+      {(frameUrl||previewHtml)?<div className={`relative h-full min-h-[320px] min-w-0 max-w-full shrink-0 bg-white shadow-2xl transition-[width] duration-200 ${widths[viewport]}`}>
+        <iframe ref={frameRef} key={(previewHtml ? "static:" + previewHtml.length : frameUrl)+":"+reloadKey} title="Project preview" src={previewHtml ? undefined : frameUrl} srcDoc={previewHtml || undefined} onLoad={()=>frameRef.current?.contentWindow?.postMessage({type:"experts:visual-edit",enabled:visualEdit},"*")} className="absolute inset-0 h-full min-h-[320px] w-full border-0 bg-white" allow="clipboard-read; clipboard-write; fullscreen"/>
         {visualEdit&&<div className="pointer-events-none absolute left-3 top-3 rounded-lg border border-[#2563EB]/50 bg-[#0D1322]/95 px-3 py-2 text-[11px] text-[#BFDBFE] shadow-lg">Visual Edit enabled · click an element in your app</div>}
-      </div>:<div className="grid h-full w-full place-items-center overflow-auto p-8 text-center">
+      </div>:<div className="grid h-full min-h-0 w-full place-items-center overflow-auto p-4 text-center sm:p-8">
         <div className="max-w-[360px]">
           <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl border border-[#1E293B] bg-[#0D1322]">{booting||busy?<span className="h-6 w-6 animate-spin rounded-full border-2 border-[#2563EB]/25 border-t-[#3B82F6]"/>:<Globe size={21} className="text-[#94A3B8]"/>}</div>
           <h2 className="text-[14px] font-medium text-[#E2E8F0]">{booting||busy?"Starting your preview…":"Preview your application"}</h2>
