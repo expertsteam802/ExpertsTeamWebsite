@@ -1121,10 +1121,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
               </div>
             </div>
           </div>}
-          {tab === "terminal" && <div className="flex min-h-0 flex-1 flex-col bg-[#070B14]">
+          <div className={`${tab === "terminal" ? "flex" : "hidden"} min-h-0 flex-1 flex-col bg-[#070B14]`}>
             <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.07] px-3 text-[10px] text-[#94A3B8]"><span className="flex items-center gap-2"><TerminalSquare size={12}/> Free browser terminal</span><span>Browser shell · no Daytona usage</span></div>
             <div ref={browserTerminalHost} className="min-h-0 flex-1 overflow-hidden p-3 [&_.xterm]:p-2"/>
-          </div>}
+          </div>
         </section>
       </div>
     </main>
