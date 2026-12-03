@@ -12,6 +12,8 @@ const BRIDGE_DIR = ".experts-terminal-bridge";
 const TOKEN_FILE = ".experts-terminal-token";
 const TERMINAL_PORT = 4175;
 const WORKSPACE_IDLE_MINUTES = 30;
+// A live CLI session must not be stopped or deleted by Daytona while its owner is away.
+// Zero disables Daytona auto-stop/auto-delete; project files remain persisted separately in ExpertsTeam.
 
 type CliName = "kilo" | "opencode" | "aider";
 type CommandResponse = { result?: string; artifacts?: { stdout?: string }; exitCode?: number };
@@ -111,7 +113,9 @@ async function findSandboxByName(api: DaytonaApi, name: string): Promise<Daytona
   return undefined;
 }
 
-async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES): Promise<DaytonaSandbox> {
+async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES, persistentTerminal = false): Promise<DaytonaSandbox> {
+  const autoStopInterval = persistentTerminal ? 0 : idleTimeoutMinutes;
+  const autoDeleteInterval = persistentTerminal ? 0 : 120;
   let sandbox = await findSandboxByName(api, name);
 
   if (!sandbox) {
@@ -120,8 +124,8 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
         name,
         language: "typescript",
         public: true,
-        autoStopInterval: idleTimeoutMinutes,
-        autoDeleteInterval: 120,
+        autoStopInterval,
+        autoDeleteInterval,
       });
     } catch (createError) {
       // Preview and Publish can race after both list() calls. Reuse the
@@ -135,8 +139,8 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
     await sandbox.start(120);
   }
 
-  if (typeof sandbox.setAutostopInterval === "function") await sandbox.setAutostopInterval(idleTimeoutMinutes);
-  if (typeof sandbox.setAutoDeleteInterval === "function") await sandbox.setAutoDeleteInterval(120);
+  if (typeof sandbox.setAutostopInterval === "function") await sandbox.setAutostopInterval(autoStopInterval);
+  if (typeof sandbox.setAutoDeleteInterval === "function") await sandbox.setAutoDeleteInterval(autoDeleteInterval);
   if (typeof sandbox.setPublic === "function") await sandbox.setPublic(true);
   if (typeof sandbox.refreshActivity === "function") await sandbox.refreshActivity();
   return sandbox;
@@ -203,6 +207,7 @@ function terminalBridgeSource(workdir: string, bridgeDir: string) {
     'sockets.on("connection", (client) => {',
     "  if (client._socket && typeof client._socket.setNoDelay === \"function\") client._socket.setNoDelay(true);",
     "  if (activeShell && activeShell.exitCode === null && !activeShell.killed) {",
+    "    if (activeClient && activeClient !== client && activeClient.readyState === 1) activeClient.close(4001, \"Terminal reattached in another tab\");",
     "    activeClient = client;",
     '    client.send("\\r\\n[ExpertsTeam] Reconnected to your existing CLI session.\\r\\n");',
     "  } else {",
@@ -697,7 +702,7 @@ export async function startDaytonaProjectTerminal(
   const { api } = client(accountId);
   let stage = "connecting to your saved Daytona workspace";
   try {
-    const sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes);
+    const sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, true);
     const workdir = await workspacePath(sandbox);
     stage = "preparing the project directory";
     await command(sandbox, "mkdir -p " + shellQuote(path.join(workdir, BRIDGE_DIR)), workdir, undefined, 30);
@@ -1033,6 +1038,10 @@ export async function refreshDaytonaProjectTerminal(name: string) {
   if (["stopped", "archived"].includes(String(sandbox.state ?? "").toLowerCase())) {
     await sandbox.start(120);
   }
+  // Reassert the no-stop/no-delete policy on every browser reattach. A stopped
+  // sandbox can preserve files, but its original in-memory CLI process is gone.
+  if (typeof sandbox.setAutostopInterval === "function") await sandbox.setAutostopInterval(0);
+  if (typeof sandbox.setAutoDeleteInterval === "function") await sandbox.setAutoDeleteInterval(0);
   if (typeof sandbox.refreshActivity === "function") await sandbox.refreshActivity();
-  return { refreshed: true };
+  return { refreshed: true, persistent: true, snapshots: false };
 }
