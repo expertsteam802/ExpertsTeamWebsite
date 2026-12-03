@@ -956,16 +956,20 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let closeSession: (() => void) | null = null;
     browserTerminalRef.current = terminal;
     terminal.writeln("\x1b[90mStarting your free browser terminal…\x1b[0m");
-    void openBrowserTerminal((chunk) => terminal.write(chunk), { cols: terminal.cols, rows: terminal.rows })
-      .then((session) => {
-        if (disposed) { session.close(); return; }
-        terminalSessionRef.current = session;
-        closeSession = session.close;
-        terminal.onData(session.write);
-        terminal.onResize(session.resize);
-        terminal.writeln("\r\n\x1b[90mConnected to your free browser project terminal.\x1b[0m");
-      })
-      .catch((error) => terminal.writeln("\r\n\x1b[31m" + (error instanceof Error ? error.message : "Could not start terminal.") + "\x1b[0m"));
+    void (async () => {
+      // Keep the terminal tab visible while the selected project is synchronized.
+      await syncBrowserProject(projectId, withVisualInspector({ ...files, ...binaryAssets }));
+      if (disposed) return;
+      const session = await openBrowserTerminal((chunk) => terminal.write(chunk), { cols: terminal.cols, rows: terminal.rows });
+      if (disposed) { session.close(); return; }
+      terminalSessionRef.current = session;
+      closeSession = session.close;
+      terminal.onData(session.write);
+      terminal.onResize(session.resize);
+      terminal.writeln("\r\n\x1b[90mConnected to your free browser project terminal.\x1b[0m");
+    })().catch((error) => {
+      if (!disposed) terminal.writeln("\r\n\x1b[31m" + (error instanceof Error ? error.message : "Could not start terminal.") + "\x1b[0m");
+    });
     const observer = new ResizeObserver(() => { try { fit.fit(); } catch (error) { console.debug("[Agent Studio] Browser terminal resize skipped.", error); } });
     observer.observe(browserTerminalHost.current);
     return () => {
