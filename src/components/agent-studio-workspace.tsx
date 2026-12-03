@@ -960,7 +960,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           }
           setSaveStatus("saved");
         }} onPublish={() => void publishProject()} publishing={publishing} publishedUrl={publishedUrl} onFocusChat={() => { setMobilePane("chat"); chatTerminalHost.current?.scrollIntoView({ block: "nearest" }); }} modal={workspaceModal} onModalChange={setWorkspaceModal}/>
-        <aside style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[620px] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-sm:!w-full sm:min-w-[260px] sm:flex`}>
+        <aside style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[65vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-sm:!w-full sm:min-w-[280px] sm:flex`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
             <span className="flex items-center gap-2 text-[11px] font-semibold text-[#E2E8F0]"><MessageSquare size={13} className="text-[#60A5FA]"/> ExpertAI Chat</span>
             <span className="rounded-full border border-[#10B981]/25 bg-[#10B981]/10 px-2 py-1 text-[9px] text-[#6EE7B7]">{terminalConnected ? "Connected" : "Launching agent"}</span>
@@ -1004,7 +1004,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           /></div>}
           {tab === "code" && <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex min-h-0 flex-1">
-              <aside style={{ width: explorerPanelWidth }} className="flex min-w-[150px] max-w-[420px] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-sm:w-[150px]">
+              <aside style={{ width: explorerPanelWidth }} className="flex min-w-[160px] max-w-[400px] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-sm:w-[150px]">
                 <div className="flex h-10 shrink-0 items-center justify-between border-b border-white/[0.06] px-3"><span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#94A3B8]">Files</span><span className="text-[10px] text-[#94A3B8]">{paths.length}</span></div>
                 <div className="min-h-0 flex-1 overflow-y-auto p-2"><BoltFileTree paths={paths} selectedPath={activePath} onSelect={setActivePath}/></div>
               </aside>
