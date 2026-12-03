@@ -194,8 +194,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     ),
   };
 
-  // Flush the last debounced editor state when the workspace is closed or
-  // navigated away from, so the 900ms autosave window cannot drop final edits.
+  // Flush only genuinely changed editor contents when the workspace closes
+  // or is navigated away from, so the debounce cannot drop final edits.
   useEffect(() => () => {
     if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
     saveTimerRef.current = null;
@@ -767,9 +767,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (!user) return;
       setBusy(true);
       try {
-        await saveProjectFiles(projectId, user.id, files);
-        persistedFilesRef.current = files;
-        setSaveStatus("saved");
+        if (!projectFilesEqual(persistedFilesRef.current, files)) {
+          setSaveStatus("saving");
+          await saveProjectFiles(projectId, user.id, files);
+          persistedFilesRef.current = files;
+          setSaveStatus("saved");
+        }
         if (nextTab === "terminal") {
           // The free terminal is the browser's own WebContainer shell. It never
           // calls the Daytona API or consumes either Daytona account.
@@ -951,7 +954,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         <button type="button" onClick={() => setMobilePane("workbench")} className={`flex-1 rounded-md px-3 py-2 text-[11px] font-medium ${mobilePane === "workbench" ? "bg-[#1E293B] text-[#93C5FD]" : "text-[#94A3B8]"}`}>Preview · Code · Terminal</button>
       </div>
       <div className="flex min-h-0 flex-1">
-        <WorkspaceControls projectId={projectId} userId={user.id} files={files} onRestore={async (next) => { await saveProjectFiles(projectId, user.id, next); persistedFilesRef.current = next; setFiles(next); setActivePath(preferredProjectPath(next)); if (runtimeActiveRef.current) await syncBrowserProject(projectId, withVisualInspector({ ...next, ...binaryAssets })); setSaveStatus("saved"); }} onSave={async () => { if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null; await saveProjectFiles(projectId, user.id, files); persistedFilesRef.current = files; setSaveStatus("saved"); }} onReload={async () => {
+        <WorkspaceControls projectId={projectId} userId={user.id} files={files} onRestore={async (next) => { await saveProjectFiles(projectId, user.id, next); persistedFilesRef.current = next; setFiles(next); setActivePath(preferredProjectPath(next)); if (runtimeActiveRef.current) await syncBrowserProject(projectId, withVisualInspector({ ...next, ...binaryAssets })); setSaveStatus("saved"); }} onSave={async () => { if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null; if (!projectFilesEqual(persistedFilesRef.current, files)) { setSaveStatus("saving"); await saveProjectFiles(projectId, user.id, files); persistedFilesRef.current = files; } setSaveStatus("saved"); }} onReload={async () => {
           const [next, assets] = await Promise.all([loadProjectFiles(projectId), loadProjectBinaryAssets(projectId, user.id)]);
           setFiles(next);
           persistedFilesRef.current = next;
