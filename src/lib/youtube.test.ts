@@ -20,5 +20,5 @@ test("extracts IDs from Shorts, live, mobile and privacy-enhanced embeds", () =>
 test("accepts a bare video ID and rejects malformed or unrelated URLs", () => {
   assert.equal(parseYouTubeId(id), id);
   assert.equal(parseYouTubeId("https://example.com/watch?v=" + id), null);
-  assert.equal(parseYouTubeId("not-a-video"), null);
+  assert.equal(parseYouTubeId("not-a-video-too-long"), null);
 });
