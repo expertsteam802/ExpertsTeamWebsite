@@ -76,12 +76,13 @@ export function daytonaTerminalSandboxName(userId: string, projectId: string, ac
   const owner = createHash("sha256").update(userId).digest("hex").slice(0, 12);
   const project = createHash("sha256").update(projectId).digest("hex").slice(0, 12);
   const prefix = accountId === "daytona2" ? "experts-terminal-2-" : "experts-terminal-";
-  return prefix + owner + "-" + project;
+  // v2 names intentionally avoid legacy ephemeral sandboxes created by earlier builds.
+  return prefix + owner + "-" + project + "-p1";
 }
 export function assertDaytonaTerminalSandboxName(userId: string, name: string, projectId?: string) {
   const owner = createHash("sha256").update(userId).digest("hex").slice(0, 12);
   const project = projectId ? createHash("sha256").update(projectId).digest("hex").slice(0, 12) : "";
-  const current = /^experts-terminal-(?:2-)?([a-f0-9]{12})-([a-f0-9]{12})$/i.exec(name);
+  const current = /^experts-terminal-(?:2-)?([a-f0-9]{12})-([a-f0-9]{12})(?:-p1)?$/i.exec(name);
   const legacyPrefix = "experts-terminal-" + owner + "-";
   const legacyId = name.startsWith(legacyPrefix) ? name.slice(legacyPrefix.length) : "";
   const legacySession = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(legacyId);
@@ -120,10 +121,14 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
 
   if (!sandbox) {
     try {
+      const target = (persistentTerminal
+        ? process.env[name.startsWith("experts-terminal-2-") ? "DAYTONA_TARGET_2" : "DAYTONA_TARGET"]
+        : undefined)?.trim() || (persistentTerminal ? "earth" : undefined);
       sandbox = await api.create({
         name,
         language: "typescript",
         public: true,
+        ...(persistentTerminal ? { ephemeral: false, target } : {}),
         autoStopInterval,
         autoDeleteInterval,
       });
