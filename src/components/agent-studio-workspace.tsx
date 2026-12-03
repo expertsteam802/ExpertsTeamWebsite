@@ -241,7 +241,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
   const paths = useMemo(() => Object.keys(files)
     .filter((path) => {
-      const parts = path.replace(/\\\\/g, "/").split("/");
+      const parts = path.replace(/\\/g, "/").split("/");
       const base = parts[parts.length - 1] ?? "";
       return !parts.some((part) => part === ".config" || part === ".daytona" || part === "sessions")
         && !/^entrypoint/i.test(base) && base !== "cmd.sh";
@@ -944,7 +944,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           setFiles(next);
           persistedFilesRef.current = next;
           setBinaryAssets(assets);
-          setActivePath(Object.keys(next).sort()[0] ?? "");
+          setActivePath(preferredProjectPath(next));
           const isNodeProject = ["node", "node.js", "nodejs"].includes(String(projectQuery.data?.project.framework ?? "").toLowerCase());
           if (!isNodeProject) {
             await syncBrowserProject(projectId, withVisualInspector({ ...next, ...assets }));
