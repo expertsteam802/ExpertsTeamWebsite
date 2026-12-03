@@ -999,7 +999,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
     void startAgentTerminal({
       data: { projectId, username: profile?.username || "ExpertsTeam" },
-    }).then((startedSession) => {
+    }).then(async (startedSession) => {
       if (disposed) return;
       if (startedSession.provider === "browser") {
         setTerminalProvider("browser");
