@@ -222,7 +222,7 @@ function terminalBridgeSource(workdir: string, bridgeDir: string) {
     '    if (value.charCodeAt(0) === 0) { try { const control = JSON.parse(value.slice(1)); if (control.type === "resize") { const cols = Math.max(2, Math.min(300, Number(control.cols) || 120)); const rows = Math.max(2, Math.min(100, Number(control.rows) || 40)); const ttyPath = activeTtyFile && fs.readFileSync(activeTtyFile, "utf8").trim(); if (ttyPath && /^\\/dev\\/pts\\/\\d+$/.test(ttyPath)) { const resize = spawn("stty", ["-F", ttyPath, "rows", String(rows), "cols", String(cols)], { stdio: "ignore" }); resize.on("close", () => { const signal = spawn("pkill", ["-WINCH", "-t", ttyPath.slice(5)], { stdio: "ignore" }); signal.on("error", () => {}); }); } } } catch {} return; }',
     "    if (activeShell.stdin.writable) activeShell.stdin.write(value);",
     "  });",
-    '  client.on("close", () => { if (activeClient === client) activeClient = null; });',
+    '  client.on("close", () => { if (activeClient === client) { activeClient = null; if (client.expertsSkipKilo && activeShell) { try { activeShell.kill("SIGHUP"); } catch {} activeShell = null; activeTtyFile = null; } } });',
     "});",
     'server.listen(Number(process.env.TERMINAL_PORT || ' + TERMINAL_PORT + '), "0.0.0.0");',
   ].join("\n");
@@ -772,8 +772,12 @@ export async function startDaytonaProjectTerminal(
     }
 
     stage = "starting the interactive terminal bridge";
-    // Replace a stale bridge process so newly uploaded bridge code and diagnostics are active.
-    await command(sandbox, "pkill -f '[n]ode server.cjs' 2>/dev/null || true", bridgeDir, undefined, 10);
+    // Upgrade once to the persistent-session bridge, then preserve the live process on page revisits.
+    const bridgeVersionFile = path.join(workdir, ".experts-terminal-bridge-version");
+    const bridgeVersion = await readText(sandbox, bridgeVersionFile);
+    if (bridgeVersion?.trim() !== "persistent-cli-session-v2") {
+      await command(sandbox, "pkill -f '[n]ode server.cjs' 2>/dev/null || true", bridgeDir, undefined, 10);
+    }
     const healthScript = "node -e " + shellQuote('fetch("http://127.0.0.1:4175/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))');
     let healthy = false;
     try { await command(sandbox, healthScript, bridgeDir, undefined, 10); healthy = true; } catch { healthy = false; }
@@ -797,6 +801,7 @@ export async function startDaytonaProjectTerminal(
       try { await command(sandbox, healthScript, bridgeDir, undefined, 10); healthy = true; break; }
       catch { healthy = false; await new Promise((resolve) => setTimeout(resolve, 400)); }
     }
+    if (healthy) await sandbox.fs.uploadFile(Buffer.from("persistent-cli-session-v2", "utf8"), bridgeVersionFile);
     if (!healthy) {
       const logs = await command(sandbox, "tail -n 80 server.log 2>/dev/null || true", bridgeDir, undefined, 10).catch(() => "");
       throw new Error("The terminal bridge did not start. " + logs.slice(-2500));
