@@ -1,12 +1,23 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { createFileRoute } from "@tanstack/react-router";
 
-// Keep old shared lesson URLs working, but move every visitor to the standalone player route.
 export const Route = createFileRoute("/learn/video/$videoId")({
-  beforeLoad: ({ params }) => {
-    throw redirect({
-      to: "/videoplayer/$videoId",
-      params: { videoId: params.videoId },
-      replace: true,
-    });
-  },
+  head: ({ params }) => ({
+    meta: [{ title: "Opening video player | ExpertsTeam" }],
+    links: [{ rel: "canonical", href: `https://expertsteam.giize.com/videoplayer/${params.videoId}` }],
+  }),
+  component: LegacyLearningVideoRedirect,
 });
+
+function LegacyLearningVideoRedirect() {
+  const { videoId } = Route.useParams();
+  useEffect(() => {
+    window.location.replace("/videoplayer/" + encodeURIComponent(videoId));
+  }, [videoId]);
+
+  return (
+    <main className="grid min-h-[60vh] place-items-center px-4 text-sm text-muted-foreground">
+      Opening the standalone video player…
+    </main>
+  );
+}
