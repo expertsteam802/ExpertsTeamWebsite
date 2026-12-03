@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { BannerUnlockAd } from "@/components/ads/banner-unlock-ad";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { parseYouTubeId, youTubeEmbed } from "@/lib/youtube";
 
 type YouTubePlayer = {
   destroy: () => void;
@@ -115,7 +116,7 @@ type Props = {
   onClose: () => void;
 };
 
-export function VideoPlayerDialog({ videoId, title, alignment = "center", onClose }: Props) {
+export function VideoPlayerDialog({ videoId, title, alignment = "center", onClose }: Props) {\n  const playableVideoId = videoId ? parseYouTubeId(videoId) : null;
   const playerContainerRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<YouTubePlayer | null>(null);
   const countedRef = useRef(false);
@@ -133,13 +134,13 @@ export function VideoPlayerDialog({ videoId, title, alignment = "center", onClos
 
   useEffect(() => {
     setPlaybackError(null);
-    setLoading(Boolean(videoId));
+    setLoading(Boolean(playableVideoId));
     setUseNativeEmbed(false);
     countedRef.current = false;
-  }, [videoId]);
+  }, [playableVideoId]);
 
   useEffect(() => {
-    if (!videoId || useNativeEmbed || !playerContainerRef.current) return;
+    if (!playableVideoId || useNativeEmbed || !playerContainerRef.current) return;
     let cancelled = false;
     let readyTimeout: number | undefined;
     let readyTimedOut = false;
@@ -180,7 +181,7 @@ export function VideoPlayerDialog({ videoId, title, alignment = "center", onClos
                 setLoading(false);
                 if (!countedRef.current) {
                   countedRef.current = true;
-                  void supabase.rpc("record_video_view", { p_video_id: videoId }).then(({ error }) => {
+                  void supabase.rpc("record_video_view", { p_video_id: playableVideoId }).then(({ error }) => {
                     if (error) console.error("[Video analytics] Could not record view:", error.message);
                   });
                 }
@@ -222,10 +223,10 @@ export function VideoPlayerDialog({ videoId, title, alignment = "center", onClos
       playerRef.current = null;
       playerContainerRef.current?.replaceChildren();
     };
-  }, [videoId, title, useNativeEmbed]);
+  }, [playableVideoId, title, useNativeEmbed]);
 
   useEffect(() => {
-    if (!useNativeEmbed || !videoId) return;
+    if (!useNativeEmbed || !playableVideoId) return;
     setLoading(true);
     setPlaybackError(null);
     nativeTimeoutRef.current = window.setTimeout(() => {
@@ -234,12 +235,12 @@ export function VideoPlayerDialog({ videoId, title, alignment = "center", onClos
       setPlaybackError("YouTube did not respond. The video may be unavailable or may block playback on other websites.");
     }, PLAYER_TIMEOUT_MS);
     return clearNativeTimeout;
-  }, [useNativeEmbed, videoId, clearNativeTimeout]);
+  }, [useNativeEmbed, playableVideoId, clearNativeTimeout]);
 
-  if (!videoId) return null;
+  if (!videoId) return null;\n  if (!playableVideoId) return <section className="mb-8 rounded-2xl border border-border bg-card p-6 text-center"><p className="text-sm text-destructive">This video link is invalid. Ask the publisher to update it with a valid YouTube URL.</p></section>;
 
   const alignmentClass = alignment === "left" ? "mr-auto" : alignment === "right" ? "ml-auto" : "mx-auto";
-  const nativeEmbedUrl = `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?playsinline=1&rel=0&origin=${encodeURIComponent(typeof window !== "undefined" ? window.location.origin : "https://expertsteam.giize.com")}`;
+  const nativeEmbedUrl = youTubeEmbed(playableVideoId) + `&playsinline=1&origin=${encodeURIComponent(window.location.origin)}`;
 
   return (
     <section id="video-watch-panel" className="mb-8 w-full scroll-mt-24 rounded-2xl border border-border/70 bg-card p-3 shadow-xl sm:p-5">
@@ -276,7 +277,7 @@ export function VideoPlayerDialog({ videoId, title, alignment = "center", onClos
           <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-background p-6 text-center">
             <p className="max-w-xl text-sm text-destructive">{playbackError}</p>
             <Button asChild>
-              <a href={`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`} target="_blank" rel="noreferrer">Open on YouTube</a>
+              <a href={`https://www.youtube.com/watch?v=${encodeURIComponent(playableVideoId)}`} target="_blank" rel="noreferrer">Open on YouTube</a>
             </Button>
           </div>
         )}
