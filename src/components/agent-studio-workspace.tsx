@@ -81,7 +81,7 @@ function extensionLanguage(path: string) {
 
 function preferredProjectPath(projectFiles: Record<string, string>) {
   const visible = Object.keys(projectFiles).filter((path) => {
-    const parts = path.replace(/\\\\/g, "/").split("/");
+    const parts = path.replace(/\\/g, "/").split("/");
     const base = parts[parts.length - 1] ?? "";
     return !parts.some((part) => part === ".config" || part === ".daytona" || part === "sessions")
       && !/^entrypoint/i.test(base) && base !== "cmd.sh";
