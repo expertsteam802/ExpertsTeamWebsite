@@ -905,8 +905,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     };
   }, [daytonaSandboxName, projectId, user?.id]);
 
-  // Keep the coding agent mounted in the permanent left chat pane, independent
-  // of which workbench tab is selected on the right.
+  // Keep one terminal emulator mounted and automatically reattach its socket
+  // when Chrome suspends a background tab or the network briefly drops.
   useEffect(() => {
     if (!chatTerminalHost.current || !filesReady || !projectQuery.data) return;
     const terminal = new Terminal({ cursorBlink: true, convertEol: true, fontSize: 12, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", scrollback: 10000, scrollSensitivity: 6, fastScrollSensitivity: 20, theme: { background: "#070B14", foreground: "#E2E8F0", cursor: "#3B82F6" } });
@@ -914,59 +914,104 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     terminal.loadAddon(fit);
     terminal.open(chatTerminalHost.current);
     let disposed = false;
-    fit.fit();
-    void document.fonts?.ready.then(() => { try { if (!disposed) fit.fit(); } catch { /* host may be hidden during mount */ } });
     let socket: WebSocket | null = null;
+    let retryTimer: number | null = null;
+    let retryDelay = 1000;
+    let session: Awaited<ReturnType<typeof startAgentTerminal>> | null = null;
+    let connectedBefore = false;
+    let connecting = false;
+    let pendingInput = "";
     chatTerminalRef.current = terminal;
-    terminal.writeln("\x1b[90mStarting the administrator-selected ExpertAI agent…\x1b[0m");
+    terminal.writeln("\x1b[90mConnecting to your saved ExpertAI agent session…\x1b[0m");
+
+    const connectSocket = () => {
+      if (disposed || !session || connecting || socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
+      connecting = true;
+      try {
+        const nextSocket = new WebSocket(session.url, session.token);
+        socket = nextSocket;
+        nextSocket.binaryType = "arraybuffer";
+        nextSocket.onopen = () => {
+          connecting = false;
+          if (disposed) { nextSocket.close(); return; }
+          retryDelay = 1000;
+          setTerminalConnected(true);
+          terminal.writeln(connectedBefore
+            ? "\r\n\x1b[90mReattached to your existing CLI session.\x1b[0m"
+            : "\r\n\x1b[90mConnected · " + session!.cli + " · Daytona account " + (session!.accountId === "daytona2" ? "2" : "1") + "\x1b[0m");
+          connectedBefore = true;
+          if (pendingInput) { nextSocket.send(pendingInput); pendingInput = ""; }
+          nextSocket.send("\0" + JSON.stringify({ type: "resize", cols: terminal.cols, rows: terminal.rows }));
+        };
+        nextSocket.onmessage = (event) => {
+          if (disposed) return;
+          setTerminalConnected(true);
+          if (typeof event.data === "string") terminal.write(event.data);
+          else if (event.data instanceof ArrayBuffer) terminal.write(new TextDecoder().decode(event.data));
+          else if (event.data instanceof Blob) void event.data.text().then((value) => { if (!disposed) terminal.write(value); });
+        };
+        nextSocket.onerror = () => {
+          if (!disposed) terminal.writeln("\r\n\x1b[90mConnection interrupted; reconnecting…\x1b[0m");
+        };
+        nextSocket.onclose = () => {
+          connecting = false;
+          if (socket === nextSocket) socket = null;
+          setTerminalConnected(false);
+          if (disposed) return;
+          if (retryTimer !== null) window.clearTimeout(retryTimer);
+          retryTimer = window.setTimeout(() => {
+            retryTimer = null;
+            connectSocket();
+          }, retryDelay);
+          retryDelay = Math.min(15000, retryDelay * 1.7);
+        };
+      } catch (error) {
+        connecting = false;
+        if (!disposed) terminal.writeln("\r\n\x1b[90mReconnect failed; retrying…\x1b[0m");
+      }
+    };
+
+    terminal.onData((value) => {
+      if (socket?.readyState === WebSocket.OPEN) socket.send(value);
+      else pendingInput += value;
+    });
+    terminal.onResize(({ cols, rows }) => {
+      if (socket?.readyState === WebSocket.OPEN) socket.send("\0" + JSON.stringify({ type: "resize", cols, rows }));
+    });
+
+    const onVisible = () => {
+      if (document.visibilityState !== "visible" || disposed) return;
+      if (session) {
+        void refreshAgentTerminal({ data: { projectId, sandboxName: session.sandboxName } }).catch((error) => {
+          console.warn("[Agent Studio] Daytona session refresh failed:", error);
+        });
+        if (socket?.readyState !== WebSocket.OPEN) connectSocket();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("pageshow", onVisible);
+
     void startAgentTerminal({
       data: { projectId, username: profile?.username || "ExpertsTeam" },
-    }).then((session) => {
+    }).then((startedSession) => {
       if (disposed) return;
-      setDaytonaSandboxName(session.sandboxName);
-      socket = new WebSocket(session.url, session.token);
-      socket.binaryType = "arraybuffer";
-      let pendingInput = "";
-      terminal.onData((value) => {
-        if (socket?.readyState === WebSocket.OPEN) socket.send(value);
-        else pendingInput += value;
-      });
-      terminal.onResize(({ cols, rows }) => {
-        if (socket?.readyState === WebSocket.OPEN) socket.send("\0" + JSON.stringify({ type: "resize", cols, rows }));
-      });
-      socket.onopen = () => {
-        if (disposed) { socket?.close(); return; }
-        setTerminalConnected(true);
-        terminal.write("\r\n\x1b[90mConnected · " + session.cli + " · Daytona account " + (session.accountId === "daytona2" ? "2" : "1") + "\x1b[0m\r\n");
-        if (pendingInput) { socket?.send(pendingInput); pendingInput = ""; }
-        socket?.send("\0" + JSON.stringify({ type: "resize", cols: terminal.cols, rows: terminal.rows }));
-      };
-      socket.onmessage = (event) => {
-        setTerminalConnected(true);
-        if (typeof event.data === "string") terminal.write(event.data);
-        else if (event.data instanceof ArrayBuffer) terminal.write(new TextDecoder().decode(event.data));
-        else if (event.data instanceof Blob) void event.data.text().then((value) => terminal.write(value));
-      };
-      socket.onerror = () => terminal.writeln("\r\n\x1b[31mAgent connection failed. Try refreshing this workspace.\x1b[0m");
-      socket.onclose = () => {
-        setTerminalConnected(false);
-        if (!disposed) terminal.writeln("\r\n\x1b[90mAgent disconnected.\x1b[0m");
-      };
-      terminalSessionRef.current = {
-        write: (value) => { if (socket?.readyState === WebSocket.OPEN) socket.send(value); },
-        resize: ({ cols, rows }) => { if (socket?.readyState === WebSocket.OPEN) socket.send("\0" + JSON.stringify({ type: "resize", cols, rows })); },
-        close: () => socket?.close(),
-      };
+      session = startedSession;
+      setDaytonaSandboxName(startedSession.sandboxName);
+      connectSocket();
     }).catch((error) => {
+      connecting = false;
       setTerminalConnected(false);
-      terminal.writeln("\r\n\x1b[31m" + (error instanceof Error ? error.message : "Could not launch the ExpertAI coding agent.") + "\x1b[0m");
+      if (!disposed) terminal.writeln("\r\n\x1b[31m" + (error instanceof Error ? error.message : "Could not launch the ExpertAI coding agent.") + "\x1b[0m");
     });
+
     const observer = new ResizeObserver(() => { try { fit.fit(); } catch (error) { console.debug("[Agent Studio] Agent terminal resize skipped.", error); } });
     observer.observe(chatTerminalHost.current);
-    const onFontsReady = () => { try { if (!disposed) fit.fit(); } catch { /* terminal may be hidden */ } };
-    void document.fonts?.ready.then(onFontsReady);
+    void document.fonts?.ready.then(() => { try { if (!disposed) fit.fit(); } catch { /* host may be hidden */ } });
     return () => {
       disposed = true;
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("pageshow", onVisible);
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
       observer.disconnect();
       socket?.close();
       terminalSessionRef.current = null;
