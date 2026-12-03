@@ -251,6 +251,70 @@ async function callOpenApis(request: GatewayRequest): Promise<GatewayResponse> {
   return { candidates: [{ finishReason, content: { parts: [{ text: answer }] } }] };
 }
 
+
+/** Stream genuine Kilo Gateway SSE deltas for conversational chat. */
+export async function* streamExpertAiText(
+  request: GatewayRequest,
+  signal?: AbortSignal,
+): AsyncGenerator<string> {
+  const activeRequest = compactSmartRequest(request);
+  const response = await fetch(KILO_GATEWAY_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    body: JSON.stringify({
+      model: DEFAULT_KILO_MODEL,
+      messages: toMessages(activeRequest),
+      max_tokens: Math.min(request.generationConfig?.maxOutputTokens ?? 4096, 16384),
+      stream: true,
+    }),
+    signal: signal ?? AbortSignal.timeout(90000),
+  });
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 1200);
+    if (response.status === 429) {
+      const hardQuota = /free.{0,30}models?.{0,40}(?:per\s+)?ip|(?:per\s+)?ip.{0,40}free.{0,30}models?|quota\s+(?:is\s+)?exhausted|daily\s+(?:request|token)\s+limit|insufficient\s+credits/i.test(detail);
+      throw new Error(hardQuota ? "Kilo free-model shared IP quota is exhausted (HTTP 429)." : "Kilo Gateway is temporarily rate-limiting requests (HTTP 429).");
+    }
+    throw new Error("Kilo Gateway request failed (HTTP " + response.status + "): " + detail);
+  }
+  if (!response.body) throw new Error("Kilo Gateway returned no streaming response body.");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const events = buffer.split(/\r?\n\r?\n/);
+      buffer = events.pop() ?? "";
+      for (const event of events) {
+        const data = event.split(/\r?\n/).find((line) => line.startsWith("data:"))?.slice(5).trim();
+        if (!data || data === "[DONE]") continue;
+        const chunk = JSON.parse(data) as {
+          choices?: { delta?: { content?: string | { text?: string }[] | null } }[];
+          error?: { message?: string };
+        };
+        if (chunk.error?.message) throw new Error("Kilo Gateway: " + chunk.error.message);
+        const delta = chunk.choices?.[0]?.delta?.content;
+        const text = typeof delta === "string" ? delta : Array.isArray(delta) ? delta.map((part) => part.text ?? "").join("") : "";
+        if (text) yield text;
+      }
+    }
+    buffer += decoder.decode();
+    if (buffer.trim()) {
+      const data = buffer.split(/\r?\n/).find((line) => line.startsWith("data:"))?.slice(5).trim();
+      if (data && data !== "[DONE]") {
+        const chunk = JSON.parse(data) as { choices?: { delta?: { content?: string } }[] };
+        const text = chunk.choices?.[0]?.delta?.content;
+        if (text) yield text;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 /** Shared server-side AI transport. Provider selection and credentials are server-only. */
 export async function generateExpertAiContent(
   request: GatewayRequest,
