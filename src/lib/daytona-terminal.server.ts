@@ -200,6 +200,7 @@ function terminalBridgeSource(workdir: string, bridgeDir: string) {
     '  sockets.handleUpgrade(request, socket, head, (client) => { client.expertsSkipKilo = protocols.includes("experts-terminal-probe") || protocols.includes("experts-terminal-plain"); sockets.emit("connection", client); });',
     "});",
     'sockets.on("connection", (client) => {',
+    "  if (client._socket && typeof client._socket.setNoDelay === \"function\") client._socket.setNoDelay(true);",
     "  const ttyFile = " + JSON.stringify(ttyFile) + ' + "-" + (++shellCounter);',
     "  const command = " + JSON.stringify("stty rows 40 cols 120 2>/dev/null || true; tty > ") + " + ttyFile + " + JSON.stringify("; /bin/bash --noprofile --rcfile " + bridgeDir + "/prompt.rc -i") + ";",
     '  const shell = spawn("script", ["-q", "-f", "-c", command, "/dev/null"], { cwd: process.env.TERMINAL_CWD || process.cwd(), env: { ...process.env, EXPERTS_SKIP_KILO: client.expertsSkipKilo ? "1" : "0", TERM: "xterm-256color", COLORTERM: "truecolor" }, stdio: ["pipe", "pipe", "pipe"] });',
