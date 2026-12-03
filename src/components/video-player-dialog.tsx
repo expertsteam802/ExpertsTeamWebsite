@@ -99,6 +99,9 @@ type Props = {
 
 export function VideoPlayerDialog({ videoId, title, alignment = "center", onClose }: Props) {
   const playableVideoId = videoId ? parseYouTubeId(videoId) : null;
+  const embedUrl = playableVideoId
+    ? youTubeEmbed(playableVideoId) + "&enablejsapi=1&playsinline=1&origin=" + encodeURIComponent(window.location.origin)
+    : "";
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const playerRef = useRef<YouTubePlayer | null>(null);
   const countedRef = useRef(false);
@@ -110,6 +113,14 @@ export function VideoPlayerDialog({ videoId, title, alignment = "center", onClos
     setLoading(Boolean(playableVideoId));
     countedRef.current = false;
   }, [playableVideoId]);
+
+  useEffect(() => {
+    const iframe = iframeRef.current;
+    if (!iframe || !embedUrl) return;
+    // Set credentialless before navigation so YouTube can load inside COEP isolation.
+    iframe.setAttribute("credentialless", "");
+    iframe.src = embedUrl;
+  }, [embedUrl]);
 
   useEffect(() => {
     const iframe = iframeRef.current;
@@ -168,8 +179,6 @@ export function VideoPlayerDialog({ videoId, title, alignment = "center", onClos
   }
 
   const alignmentClass = alignment === "left" ? "mr-auto" : alignment === "right" ? "ml-auto" : "mx-auto";
-  const embedUrl = youTubeEmbed(playableVideoId) + `&enablejsapi=1&playsinline=1&origin=${encodeURIComponent(window.location.origin)}`;
-
   return (
     <section id="video-watch-panel" className="mb-8 w-full scroll-mt-24 rounded-2xl border border-border/70 bg-card p-3 shadow-xl sm:p-5">
       <div className="mb-4 flex items-center justify-between gap-3">
@@ -183,7 +192,6 @@ export function VideoPlayerDialog({ videoId, title, alignment = "center", onClos
         <iframe
           ref={iframeRef}
           title={title}
-          src={embedUrl}
           className="absolute inset-0 h-full w-full border-0"
           loading="eager"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
