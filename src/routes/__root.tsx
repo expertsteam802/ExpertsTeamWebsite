@@ -155,10 +155,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     links: [
       { rel: "stylesheet", href: appCss },
       { rel: "manifest", href: "/manifest.webmanifest" },
-      { rel: "icon", type: "image/png", sizes: "48x48", href: "https://expertsteam.giize.com/favicon-48x48.png" },
-      { rel: "icon", type: "image/png", sizes: "192x192", href: "https://expertsteam.giize.com/logo.png" },
-      { rel: "apple-touch-icon", sizes: "180x180", href: "https://expertsteam.giize.com/apple-touch-icon.png" },
-      { rel: "shortcut icon", href: "https://expertsteam.giize.com/favicon.ico" },
+      { rel: "icon", type: "image/png", sizes: "48x48", href: "/logo.svg" },
+      { rel: "icon", type: "image/png", sizes: "192x192", href: "/logo.svg" },
+      { rel: "apple-touch-icon", sizes: "180x180", href: "/logo.svg" },
+      { rel: "shortcut icon", href: "/logo.svg" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
@@ -178,7 +178,7 @@ const ADSENSE_PUBLIC_CONTENT_PATHS = new Set(["/", "/about", "/learn"]);
 function RootShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const previousPathRef = useRef(pathname);
-  const isLearningVideoPage = pathname.startsWith("/learn/video/");
+  const isLearningVideoPage = pathname.startsWith("/videoplayer/") || pathname.startsWith("/learn/video/");
   const shouldLoadAdsense = ADSENSE_PUBLIC_CONTENT_PATHS.has(pathname) || isLearningVideoPage;
 
   // Remove legacy Monetag scripts and unregister its old service worker for
@@ -221,7 +221,7 @@ function RootShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     const previousPath = previousPathRef.current;
     previousPathRef.current = pathname;
-    const previousAllowsAds = ADSENSE_PUBLIC_CONTENT_PATHS.has(previousPath) || previousPath.startsWith("/learn/video/");
+    const previousAllowsAds = ADSENSE_PUBLIC_CONTENT_PATHS.has(previousPath) || previousPath.startsWith("/videoplayer/") || previousPath.startsWith("/learn/video/");
     if (previousPath !== pathname && previousAllowsAds !== shouldLoadAdsense) {
       window.location.reload();
     }
