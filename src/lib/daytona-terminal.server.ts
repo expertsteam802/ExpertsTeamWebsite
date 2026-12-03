@@ -13,7 +13,7 @@ const TOKEN_FILE = ".experts-terminal-token";
 const TERMINAL_PORT = 4175;
 const WORKSPACE_IDLE_MINUTES = 30;
 // A live CLI session must not be stopped or deleted by Daytona while its owner is away.
-// Zero disables Daytona auto-stop/auto-delete; project files remain persisted separately in ExpertsTeam.
+// Zero disables auto-stop. In the v0 SDK, -1 disables auto-delete; zero can delete immediately after stop.
 
 type CliName = "kilo" | "opencode" | "aider";
 type CommandResponse = { result?: string; artifacts?: { stdout?: string }; exitCode?: number };
@@ -123,7 +123,7 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
     try {
       const target = (persistentTerminal
         ? process.env[name.startsWith("experts-terminal-2-") ? "DAYTONA_TARGET_2" : "DAYTONA_TARGET"]
-        : undefined)?.trim() || (persistentTerminal ? "earth" : undefined);
+        : undefined)?.trim() || (persistentTerminal ? "eu" : undefined);
       sandbox = await api.create({
         name,
         language: "typescript",
@@ -1046,7 +1046,7 @@ export async function refreshDaytonaProjectTerminal(name: string) {
   // Reassert the no-stop/no-delete policy on every browser reattach. A stopped
   // sandbox can preserve files, but its original in-memory CLI process is gone.
   if (typeof sandbox.setAutostopInterval === "function") await sandbox.setAutostopInterval(0);
-  if (typeof sandbox.setAutoDeleteInterval === "function") await sandbox.setAutoDeleteInterval(0);
+  if (typeof sandbox.setAutoDeleteInterval === "function") await sandbox.setAutoDeleteInterval(-1);
   if (typeof sandbox.refreshActivity === "function") await sandbox.refreshActivity();
   return { refreshed: true, persistent: true, snapshots: false };
 }
