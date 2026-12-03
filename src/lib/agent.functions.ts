@@ -1167,7 +1167,10 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     const configuredAccounts = accountOrder.filter((account) =>
       account === "daytona1" ? Boolean(process.env.DAYTONA_API_KEY?.trim()) : Boolean(process.env.DAYTONA_API_KEY_2?.trim()),
     );
-    if (!configuredAccounts.length) throw new Error("No Daytona account assigned to your rank is configured on the server.");
+    if (!configuredAccounts.length) {
+      if (browserEnabled) return { provider: "browser" as const, cli, sandboxName: null, fallbackReason: "No assigned Daytona account is configured." };
+      throw new Error("No Daytona account assigned to your rank is configured on the server.");
+    }
 
     const { loadProjectEnvironment, loadProjectPublicEnvironment } = await import("./project-secrets.server");
     const [privateEnvironment, publicEnvironment] = await Promise.all([
