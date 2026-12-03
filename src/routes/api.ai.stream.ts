@@ -6,7 +6,7 @@ import {
   type SmartContent,
   type SmartPart,
 } from "@/lib/smart-processing.server";
-import { generateExpertAiContent } from "@/lib/kilo-gateway.server";
+import { streamExpertAiText } from "@/lib/kilo-gateway.server";
 
 function assistantMessageResponse(message: string): Response {
   const encoder = new TextEncoder();
@@ -263,77 +263,43 @@ export const Route = createFileRoute("/api/ai/stream")({
           const compactedContents = compactSmartContents(contents);
           const systemText =
             `You are ExpertAI, the assistant provided by ExpertsTeam. You are a practical assistant for developers and creators. The provider for this normal-chat request is Kilo Gateway and the configured model is kilo-auto/free. If asked which provider or model is powering this request, answer with those exact values. Answer the exact question first. Keep ordinary answers brief: usually 1–5 short sentences or a few bullets. Expand only when the user asks for detail, a tutorial, a plan, or code. Avoid long introductions, repeated conclusions, filler, and unnecessary jargon. For code requests, provide complete usable code and explain only the key integration steps. Ask one focused clarification only when essential. Be friendly, accurate, and honest about what you have not tested.`;
-          // Normal ExpertAI chat is restored to Kilo Gateway. Agent Builder also uses Kilo.
-          let outputBudgetPerRound = 8192;
-          let result = await generateExpertAiContent(
-            {
-              systemInstruction: { parts: [{ text: systemText }] },
-              contents: compactedContents,
-              generationConfig: { maxOutputTokens: outputBudgetPerRound },
-            },
-          );
-          let answerText =
-            result.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("") ?? "";
-          let finishReason = result.candidates?.[0]?.finishReason ?? "STOP";
-
-          // Continue a long answer in bounded pieces instead of silently accepting
-          // a provider's per-response output ceiling.
-          for (let round = 0; round < 4 && finishReason === "MAX_TOKENS" && answerText.trim(); round++) {
-            outputBudgetPerRound = Math.max(2048, Math.floor(outputBudgetPerRound / 2));
-            result = await generateExpertAiContent(
-              {
-                systemInstruction: { parts: [{ text: systemText }] },
-                contents: [
-                  ...compactedContents,
-                  { role: "model", parts: [{ text: answerText.slice(-12000) }] },
-                  {
-                    role: "user",
-                    parts: [{
-                      text:
-                        "You are the next expert in Experts Routing. Review the shared draft for gaps or contradictions, then continue from the exact point where it stopped. Do not repeat completed sections. Preserve useful detail and complete unfinished explanations, lists and code blocks. Original request: " +
-                        prompt.slice(0, 4000),
-                    }],
-                  },
-                ],
-                generationConfig: { maxOutputTokens: outputBudgetPerRound },
-              },
-            );
-            const nextText =
-              result.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("") ?? "";
-            if (!nextText.trim()) break;
-            answerText += nextText;
-            finishReason = result.candidates?.[0]?.finishReason ?? "STOP";
-          }
-          if (finishReason === "MAX_TOKENS") {
-            answerText +=
-              "\n\nI reached the current multi-round response limit. Ask me to continue and I will pick up from here.";
-          }
-
           if (isGuest) {
             const creditError = await consumeGuestCredit();
-            if (creditError) {
-              return assistantMessageResponse(creditError);
-            }
+            if (creditError) return assistantMessageResponse(creditError);
           }
+
+          const systemText =
+            `You are ExpertAI, the assistant provided by ExpertsTeam. You are a practical assistant for developers and creators. The provider for this normal-chat request is Kilo Gateway and the configured model is kilo-auto/free. If asked which provider or model is powering this request, answer with those exact values. Answer the exact question first. Keep ordinary answers brief: usually 1–5 short sentences or a few bullets. Expand only when the user asks for detail, a tutorial, a plan, or code. Avoid long introductions, repeated conclusions, filler, and unnecessary jargon. For code requests, provide complete usable code and explain only the key integration steps. Ask one focused clarification only when essential. Be friendly, accurate, and honest about what you have not tested.`;
           const encoder = new TextEncoder();
-          let cursor = 0;
-          const typedStream = new ReadableStream<Uint8Array>({
-            async pull(controller) {
-              if (cursor >= answerText.length) {
+          const stream = new ReadableStream<Uint8Array>({
+            async start(controller) {
+              try {
+                for await (const text of streamExpertAiText({
+                  systemInstruction: { parts: [{ text: systemText }] },
+                  contents: compactedContents,
+                  generationConfig: { maxOutputTokens: 8192 },
+                }, request.signal)) {
+                  const event = { candidates: [{ content: { parts: [{ text }] } }] };
+                  controller.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\n\n"));
+                }
                 controller.enqueue(encoder.encode("data: [DONE]\n\n"));
                 controller.close();
-                return;
+              } catch (error) {
+                const message = error instanceof Error ? error.message : String(error);
+                console.error("[ExpertAI stream]", message);
+                const safeMessage = /quota is exhausted|HTTP 429|rate limit/i.test(message)
+                  ? "ExpertAI is busy right now. Please wait a moment and send your message again."
+                  : "ExpertAI is temporarily unavailable. Please try again shortly.";
+                controller.enqueue(encoder.encode("data: " + JSON.stringify({ error: safeMessage }) + "\n\n"));
+                controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+                controller.close();
               }
-              // The selected gateway currently returns a completed response rather than
-              // upstream token events. Do not add an artificial per-chunk delay here:
-              // flush larger chunks immediately so the UI does not make replies slower.
-              const text = answerText.slice(cursor, cursor + 160);
-              cursor += text.length;
-              const event = { candidates: [{ content: { parts: [{ text }] } }] };
-              controller.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\n\n"));
+            },
+            cancel() {
+              // The request signal aborts the upstream fetch when the browser cancels.
             },
           });
-          return new Response(typedStream, {
+          return new Response(stream, {
             headers: {
               "Content-Type": "text/event-stream; charset=utf-8",
               "Cache-Control": "no-cache, no-transform",
