@@ -14,6 +14,7 @@ type YouTubeApi = {
     element: HTMLElement,
     options: {
       videoId: string;
+      host?: string;
       playerVars?: Record<string, string | number>;
       events?: {
         onReady?: (event: { target: YouTubePlayer }) => void;
@@ -154,7 +155,8 @@ export function VideoPlayerDialog({ videoId, title, alignment = "center", onClos
         placeholder.className = "h-full w-full";
         playerContainerRef.current.replaceChildren(placeholder);
         playerRef.current = new YT.Player(placeholder, {
-          videoId,
+          videoId: playableVideoId,
+          host: "https://www.youtube-nocookie.com",
           playerVars: {
             autoplay: 0,
             playsinline: 1,
@@ -254,7 +256,7 @@ export function VideoPlayerDialog({ videoId, title, alignment = "center", onClos
       <div className={`expertsteam-video-player relative ${alignmentClass} aspect-video max-h-[75vh] w-full max-w-[1200px] overflow-hidden rounded-xl bg-black`}>
         {useNativeEmbed ? (
           <iframe
-            key={videoId}
+            key={playableVideoId}
             title={title}
             src={nativeEmbedUrl}
             className="absolute inset-0 h-full w-full border-0"
