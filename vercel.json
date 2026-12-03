@@ -1,6 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "tanstack-start",
+  "redirects": [
+    {
+      "source": "/learn/video/:videoId",
+      "destination": "/videoplayer/:videoId",
+      "permanent": true
+    }
+  ],
   "headers": [
     {
       "source": "/ai",
