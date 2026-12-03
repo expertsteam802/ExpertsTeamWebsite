@@ -687,7 +687,7 @@ export async function openIndependentBrowserTerminal(
         if (!value) continue;
         if (!interactive) {
           handshakeBuffer = (handshakeBuffer + value).slice(-128);
-          if (/\\x1b\\]654;interactive\\x07/.test(handshakeBuffer)) {
+          if (/\x1b\]654;interactive\x07/.test(handshakeBuffer)) {
             interactive = true;
             resolveInteractive();
             handshakeBuffer = "";
