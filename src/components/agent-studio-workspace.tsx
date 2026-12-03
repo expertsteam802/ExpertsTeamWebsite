@@ -769,8 +769,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       const totalBytes = publishedFiles.reduce((total, file) => total + file.size, 0);
       if (totalBytes > 45_000_000) throw new Error("The production output exceeds the 45 MB total publish limit.");
       const slug = projectQuery.data!.project.slug || (baseProjectSlug(projectQuery.data!.project.name).slice(0, 48).replace(/-+$/,"") + "-" + projectId.slice(0, 6));
-      const releaseId = new Date().toISOString().replace(/\D/g, "").slice(0, 14) + "-" + crypto.randomUUID().slice(0, 8);
-      const root = user!.id + "/" + projectId + "/" + releaseId;
       for (let index = 0; index < publishedFiles.length; index += 4) {
         const batch = publishedFiles.slice(index, index + 4);
         const results = await Promise.allSettled(batch.map(async file => {
