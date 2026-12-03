@@ -8,5 +8,18 @@
   "orientation": "any",
   "background_color": "#07111f",
   "theme_color": "#0b1627",
-  "icons": [{"src":"/agent-mark.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
 }
