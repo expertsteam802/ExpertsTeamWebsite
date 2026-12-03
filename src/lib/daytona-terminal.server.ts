@@ -46,13 +46,20 @@ type DaytonaApi = {
 /* eslint-disable no-control-regex */
 export type DaytonaAccountId = "daytona1" | "daytona2";
 
+function daytonaTarget(accountId: DaytonaAccountId) {
+  const configured = (accountId === "daytona2" ? process.env.DAYTONA_TARGET_2 : process.env.DAYTONA_TARGET)?.trim();
+  // The v0 SDK uses "us"/"eu" targets. "earth" belongs to the newer v2 region API.
+  return configured && configured !== "earth" ? configured : "us";
+}
+
 function client(accountId: DaytonaAccountId = "daytona1") {
   const apiKey = (accountId === "daytona2" ? process.env.DAYTONA_API_KEY_2 : process.env.DAYTONA_API_KEY)?.trim();
   if (!apiKey) throw new Error(accountId === "daytona2"
     ? "The second Daytona account is not configured. Add DAYTONA_API_KEY_2 to the Vercel server environment."
     : "Daytona is not configured. Add DAYTONA_API_KEY to the Vercel server environment.");
-  // Keep the stable v0 API used by the original ExpertsTeam CLI runtime.
-  const api = new Daytona({ apiKey }) as unknown as DaytonaApi;
+  // Region must be configured on the client too: list()/get() run before create(),
+  // so setting target only on create still leaves reconnect dependent on org defaults.
+  const api = new Daytona({ apiKey, target: daytonaTarget(accountId) }) as unknown as DaytonaApi;
   return { api };
 }
 
@@ -121,13 +128,8 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
 
   if (!sandbox) {
     try {
-      const configuredTarget = (persistentTerminal
-        ? process.env[name.startsWith("experts-terminal-2-") ? "DAYTONA_TARGET_2" : "DAYTONA_TARGET"]
-        : undefined)?.trim();
-      // The v0 SDK accepts shared targets such as "us" and "eu"; "earth"
-      // belongs to the newer region API and is not a valid v0 target.
       const target = persistentTerminal
-        ? (configuredTarget && configuredTarget !== "earth" ? configuredTarget : "eu")
+        ? daytonaTarget(name.startsWith("experts-terminal-2-") ? "daytona2" : "daytona1")
         : undefined;
       sandbox = await api.create({
         name,
