@@ -1154,8 +1154,11 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     const browserEnabled = rawPolicy.browserEnabled === true;
     const allowedAccounts = requestedAccounts;
     const requestedProvider = rawPolicy.defaultProvider === "browser" || rawPolicy.defaultProvider === "daytona2"
-      ? rawPolicy.defaultProvider : "daytona1";
-    const preferred = requestedProvider === "daytona2" ? "daytona2" : rawPolicy.defaultAccount === "daytona2" ? "daytona2" : "daytona1";
+      ? rawPolicy.defaultProvider
+      : rawPolicy.defaultProvider === "daytona1"
+        ? "daytona1"
+        : rawPolicy.defaultAccount === "daytona2" ? "daytona2" : "daytona1";
+    const preferred = requestedProvider === "daytona2" ? "daytona2" : "daytona1";
     if (requestedProvider === "browser" && browserEnabled) {
       return { provider: "browser" as const, cli, sandboxName: null };
     }
