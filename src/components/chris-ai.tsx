@@ -507,12 +507,14 @@ export function ChrisAiChat({
       let buffer = "";
       let streamedText = "";
       let visibleCharacters = 0;
+      // Provider chunks arrive live; reveal the accumulated stream one
+      // character at a time so even large SSE deltas never appear as a block.
       streamUpdateTimerRef.current = window.setInterval(() => {
         if (visibleCharacters < streamedText.length) {
           visibleCharacters = Math.min(streamedText.length, visibleCharacters + 1);
           setStreamingReply(streamedText.slice(0, visibleCharacters));
         }
-      }, 38);
+      }, 12);
       const consumeEvent = async (event: string) => {
         const payload = event
           .split(/\r?\n/)
