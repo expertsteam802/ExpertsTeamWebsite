@@ -34,6 +34,7 @@ type LessonVideo = {
   user_id: string;
   created_at: string;
   player_alignment?: "left" | "center" | "right";
+  enable_code_workspace?: boolean;
 
 };
 
@@ -46,7 +47,7 @@ function LearningVideoPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("videos")
-        .select("id, title, description, youtube_id, category, user_id, created_at, player_alignment")
+        .select("id, title, description, youtube_id, category, user_id, created_at, player_alignment, enable_code_workspace")
         .eq("id", videoId)
         .eq("category", "lesson")
         .maybeSingle();
@@ -82,7 +83,7 @@ function LearningVideoPage() {
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">ExpertsTeam live lesson workspace</p>
             <h1 className="mt-1 font-display text-2xl font-bold sm:text-3xl">{video?.title ?? "Video lesson"}</h1>
           </div>
-          <div className="flex flex-wrap items-center gap-2"><LearningCodePlayground workspaceId={videoId} /><Button asChild variant="outline"><Link to="/videos"><BookOpen className="mr-2 h-4 w-4" /> All lessons</Link></Button></div>
+          <div className="flex flex-wrap items-center gap-2">{video?.enable_code_workspace && <LearningCodePlayground workspaceId={videoId} />}<Button asChild variant="outline"><Link to="/videos"><BookOpen className="mr-2 h-4 w-4" /> All lessons</Link></Button></div>
         </div>
 
         {isLoading ? (
@@ -113,8 +114,8 @@ function LearningVideoPage() {
             <aside className="rounded-2xl border border-primary/20 bg-primary/[0.04] p-5 lg:sticky lg:top-24">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><BookOpen className="h-5 w-5" /></div>
               <h2 className="mt-3 font-display text-lg font-semibold">Learn by doing</h2>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">Open the floating code workspace to write HTML, CSS and JavaScript, then see your result beside the editor without leaving this lesson.</p>
-              <p className="mt-4 text-xs text-muted-foreground">Tip: pause the video, try the example, then continue watching.</p>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">{video.enable_code_workspace ? "Open the floating code workspace to write HTML, CSS and JavaScript, preview your work and use the browser terminal without leaving this lesson." : "Watch this lesson here. The publisher has not enabled an interactive coding workspace for this video."}</p>
+              {video.enable_code_workspace && <p className="mt-4 text-xs text-muted-foreground">Tip: pause the video, try the example, then continue watching.</p>}
               <div className="mt-5"><MyLeadContentLocker /></div>
             </aside>
           </div>
