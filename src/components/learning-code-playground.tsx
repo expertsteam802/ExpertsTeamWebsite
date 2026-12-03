@@ -47,7 +47,7 @@ const STARTER_JS = `document.querySelector("#try").addEventListener("click", () 
   document.querySelector("#result").textContent = "Great work — your JavaScript runs!";
 });`;
 
-export function LearningCodePlayground({ floating = true }: { floating?: boolean }) {
+export function LearningCodePlayground({ floating = true, workspaceId = "default" }: { floating?: boolean; workspaceId?: string }) {
   const [open, setOpen] = useState(false);
   const [htmlCode, setHtmlCode] = useState(STARTER_HTML);
   const [cssCode, setCssCode] = useState(STARTER_CSS);
@@ -80,7 +80,8 @@ export function LearningCodePlayground({ floating = true }: { floating?: boolean
         setTerminalStatus("Starting browser terminal…");
         const runtime = await getBrowserRuntime();
         if (cancelled || !terminalHostRef.current) return;
-        const directory = runtime.workdir + "/learning-video-workspace";
+        const safeWorkspaceId = workspaceId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "default";
+        const directory = runtime.workdir + "/learning-video-" + safeWorkspaceId;
         terminalDirectoryRef.current = directory;
         await runtime.fs.mkdir(directory, { recursive: true });
         await Promise.all([
@@ -125,9 +126,9 @@ export function LearningCodePlayground({ floating = true }: { floating?: boolean
       terminalSessionRef.current?.dispose();
       terminalSessionRef.current = null;
       process?.kill();
-      if (!terminalSessionRef.current) terminal?.dispose();
+      if (!dataSubscription) terminal?.dispose();
     };
-  }, [open, terminalOpen]);
+  }, [open, terminalOpen, workspaceId]);
 
   useEffect(() => {
     const directory = terminalDirectoryRef.current;
