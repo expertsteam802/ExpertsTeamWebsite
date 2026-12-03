@@ -1,3 +1,5 @@
+import { ExternalLink } from "lucide-react";
+
 import { useAuth } from "@/hooks/use-auth";
 
 const OFFERWALL_ID = "797d75b8-e77d-11f1-a69c-8a5fb7be40ea";
@@ -28,11 +30,19 @@ export function MyLeadOfferwall() {
           title="ExpertsTeam Credits offerwall"
           src={iframeUrl.toString()}
           className="block min-h-[780px] w-full border-0"
-          loading="lazy"
+          loading="eager"
           referrerPolicy="strict-origin-when-cross-origin"
           allow="clipboard-write"
         />
       </div>
+      <a
+        href={iframeUrl.toString()}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
+      >
+        Open MyLead offerwall in a separate tab <ExternalLink className="h-4 w-4" />
+      </a>
       <p className="text-xs text-muted-foreground">
         Rewards may remain pending until the advertiser approves them. Never refresh or repeat an offer to try to force a reward.
       </p>
