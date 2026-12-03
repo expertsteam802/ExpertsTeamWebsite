@@ -1,10 +1,15 @@
-import { useMemo, useState } from "react";
-import { Code2, Eye, Play, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Code2, Eye, Play, SquareTerminal, X } from "lucide-react";
 import CodeMirror from "@uiw/react-codemirror";
 import { html } from "@codemirror/lang-html";
 import { css } from "@codemirror/lang-css";
 import { javascript } from "@codemirror/lang-javascript";
 import { oneDark } from "@codemirror/theme-one-dark";
+import { Terminal } from "@xterm/xterm";
+import { FitAddon } from "@xterm/addon-fit";
+import type { WebContainerProcess } from "@webcontainer/api";
+import "@xterm/xterm/css/xterm.css";
+import { getBrowserRuntime } from "@/lib/browser-webcontainer";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -49,11 +54,92 @@ export function LearningCodePlayground({ floating = true }: { floating?: boolean
   const [jsCode, setJsCode] = useState(STARTER_JS);
   const [activeTab, setActiveTab] = useState<"html" | "css" | "js">("html");
   const [previewVersion, setPreviewVersion] = useState(0);
+  const [terminalOpen, setTerminalOpen] = useState(false);
+  const [terminalStatus, setTerminalStatus] = useState("Terminal is stopped");
+  const terminalHostRef = useRef<HTMLDivElement>(null);
+  const terminalSessionRef = useRef<{ kill: () => void; dispose: () => void } | null>(null);
+  const terminalDirectoryRef = useRef<string | null>(null);
 
   const previewDocument = useMemo(() => {
     const safeJs = jsCode.replace(/<\/script/gi, "<\\/script");
     return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${cssCode.replace(/<\/style/gi, "")}</style></head><body>${htmlCode}<script>try { ${safeJs} } catch (error) { document.body.insertAdjacentHTML("beforeend", '<pre style="color:#b91c1c"></pre>'); document.querySelector('body > pre:last-child').textContent = error.message; }</script></body></html>`;
   }, [htmlCode, cssCode, jsCode, previewVersion]);
+
+  useEffect(() => {
+    if (!open || !terminalOpen || !terminalHostRef.current || terminalSessionRef.current) return;
+    let cancelled = false;
+    let terminal: Terminal | null = null;
+    let process: WebContainerProcess | null = null;
+    let writer: WritableStreamDefaultWriter<string> | null = null;
+    let reader: ReadableStreamDefaultReader<string> | null = null;
+    let dataSubscription: { dispose: () => void } | null = null;
+    let resizeObserver: ResizeObserver | null = null;
+
+    void (async () => {
+      try {
+        setTerminalStatus("Starting browser terminal…");
+        const runtime = await getBrowserRuntime();
+        if (cancelled || !terminalHostRef.current) return;
+        const directory = runtime.workdir + "/learning-video-workspace";
+        terminalDirectoryRef.current = directory;
+        await runtime.fs.mkdir(directory, { recursive: true });
+        await Promise.all([
+          runtime.fs.writeFile(directory + "/index.html", htmlCode),
+          runtime.fs.writeFile(directory + "/style.css", cssCode),
+          runtime.fs.writeFile(directory + "/script.js", jsCode),
+        ]);
+        terminal = new Terminal({ cursorBlink: true, convertEol: true, fontSize: 12, fontFamily: "JetBrains Mono, monospace", theme: { background: "#070B14", foreground: "#E2E8F0", cursor: "#3B82F6" } });
+        const fit = new FitAddon();
+        terminal.loadAddon(fit);
+        terminal.open(terminalHostRef.current);
+        fit.fit();
+        process = await runtime.spawn("/bin/jsh", ["--osc"], { cwd: directory, terminal: { cols: terminal.cols || 80, rows: terminal.rows || 18 } });
+        if (cancelled) { process.kill(); terminal.dispose(); return; }
+        writer = process.input.getWriter();
+        reader = process.output.getReader();
+        dataSubscription = terminal.onData((data) => { if (writer) void writer.write(data); });
+        terminalSessionRef.current = {
+          kill: () => process?.kill(),
+          dispose: () => { dataSubscription?.dispose(); void reader?.cancel().catch(() => undefined); writer?.releaseLock(); terminal?.dispose(); },
+        };
+        setTerminalStatus("Browser terminal ready");
+        terminal.writeln("\x1b[1;34mExpertsTeam learning workspace\x1b[0m");
+        terminal.writeln("Files: index.html, style.css, script.js");
+        terminal.writeln("Run commands here. This shell runs in your browser.");
+        void (async () => {
+          if (!reader) return;
+          try { while (true) { const result = await reader.read(); if (result.done) break; if (result.value) terminal?.write(result.value); } }
+          catch { /* terminal was closed */ }
+        })();
+        resizeObserver = new ResizeObserver(() => { if (!cancelled) { fit.fit(); process?.resize({ cols: terminal?.cols || 80, rows: terminal?.rows || 18 }); } });
+        resizeObserver.observe(terminalHostRef.current);
+      } catch (error) {
+        if (!cancelled) setTerminalStatus(error instanceof Error ? error.message : "Could not start browser terminal");
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      resizeObserver?.disconnect();
+      terminalSessionRef.current?.kill();
+      terminalSessionRef.current?.dispose();
+      terminalSessionRef.current = null;
+      process?.kill();
+      if (!terminalSessionRef.current) terminal?.dispose();
+    };
+  }, [open, terminalOpen]);
+
+  useEffect(() => {
+    const directory = terminalDirectoryRef.current;
+    if (!directory || !terminalOpen) return;
+    void getBrowserRuntime().then(async (runtime) => {
+      await Promise.all([
+        runtime.fs.writeFile(directory + "/index.html", htmlCode),
+        runtime.fs.writeFile(directory + "/style.css", cssCode),
+        runtime.fs.writeFile(directory + "/script.js", jsCode),
+      ]);
+    }).catch((error) => console.warn("[Learning workspace] Could not sync editor files to terminal:", error));
+  }, [htmlCode, cssCode, jsCode, terminalOpen]);
 
   const currentCode = activeTab === "html" ? htmlCode : activeTab === "css" ? cssCode : jsCode;
   const setCurrentCode = activeTab === "html" ? setHtmlCode : activeTab === "css" ? setCssCode : setJsCode;
@@ -99,6 +185,13 @@ export function LearningCodePlayground({ floating = true }: { floating?: boolean
               </div>
               <iframe key={previewVersion} title="Learning code live preview" srcDoc={previewDocument} sandbox="allow-scripts" className="min-h-[260px] flex-1 bg-white" />
             </section>
+          </div>
+          <div className="shrink-0 overflow-hidden rounded-xl border border-border">
+            <div className="flex items-center justify-between gap-3 bg-[#0b1220] px-3 py-2">
+              <div className="flex items-center gap-2 text-xs"><SquareTerminal className="h-4 w-4 text-primary" /><span className="font-semibold">Terminal</span><span className="text-muted-foreground">{terminalStatus}</span></div>
+              <Button size="sm" variant={terminalOpen ? "secondary" : "outline"} onClick={() => setTerminalOpen((value) => !value)}>{terminalOpen ? "Hide terminal" : "Open terminal"}</Button>
+            </div>
+            {terminalOpen && <div ref={terminalHostRef} className="h-44 min-h-36 bg-[#070B14] p-2" />}
           </div>
           <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border pt-2">
             <p className="text-[11px] text-muted-foreground">Your code runs locally in this preview. It is not published or saved.</p>
