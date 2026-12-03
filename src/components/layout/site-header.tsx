@@ -77,7 +77,7 @@ export function SiteHeader() {
       <div className="mx-auto flex min-h-[68px] max-w-[1680px] items-center gap-3 px-3 sm:px-5 lg:px-7">
         <Link to="/" aria-label="ExpertsTeam home" className="group flex shrink-0 items-center">
           <img
-            src={settings.logo_url || "/logo.svg"}
+            src={settings.logo_url || "/logo.svg?v=20261203-1"}
             loading="eager"
             fetchPriority="high"
             onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = "/logo.svg"; }}
