@@ -135,6 +135,48 @@ export const getProjectPublicEnvironment = createServerFn({ method: "POST" })
     );
   });
 
+export const startAgentProjectPreview = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ projectId: z.string().uuid(), sandboxName: z.string().min(20).max(80) }).parse(input))
+  .handler(async ({ data, context }) => {
+    await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    const { assertDaytonaTerminalSandboxName, startDaytonaProjectPreview } = await import("./daytona-terminal.server");
+    const sandboxName = assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId);
+    const accountId = sandboxName.startsWith("experts-terminal-2-") ? "daytona2" : "daytona1";
+    const files = await loadProjectSourceFiles(context.supabase, data.projectId, context.userId);
+    if (!files["package.json"]) throw new Error("This project does not contain a package.json dev server.");
+    let manifest: { scripts?: Record<string, unknown> };
+    try { manifest = JSON.parse(files["package.json"]) as { scripts?: Record<string, unknown> }; }
+    catch { throw new Error("package.json contains invalid JSON."); }
+    if (typeof manifest.scripts?.dev !== "string" && typeof manifest.scripts?.start !== "string") {
+      throw new Error("No package.json dev or start script was found. This project should use Static HTML preview.");
+    }
+    const { data: assets, error: assetsError } = await context.supabase.from("agent_project_assets")
+      .select("file_path,storage_path,mime_type,sha256").eq("project_id", data.projectId).eq("user_id", context.userId);
+    if (assetsError) throw new Error("Could not load project preview assets: " + assetsError.message);
+    const binaryAssets: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }> = [];
+    for (const asset of assets ?? []) {
+      const { data: blob, error } = await context.supabase.storage.from("builder-project-assets").download(asset.storage_path);
+      if (error || !blob) throw new Error("Could not restore preview asset " + asset.file_path + ": " + (error?.message ?? "asset missing"));
+      binaryAssets.push({ filePath: asset.file_path, buffer: Buffer.from(await blob.arrayBuffer()), mimeType: asset.mime_type, sha256: asset.sha256 });
+    }
+    const { loadProjectEnvironment, loadProjectPublicEnvironment } = await import("./project-secrets.server");
+    const [privateEnvironment, publicEnvironment, settingsResult] = await Promise.all([
+      loadProjectEnvironment(context.supabase as any, context.userId, data.projectId),
+      loadProjectPublicEnvironment(context.supabase as any, context.userId, data.projectId),
+      context.supabase.from("site_settings").select("site_branding_settings").eq("id", 1).single(),
+    ]);
+    if (settingsResult.error) throw new Error("Could not load the administrator's preview timeout policy.");
+    const root = settingsResult.data?.site_branding_settings && typeof settingsResult.data.site_branding_settings === "object"
+      ? settingsResult.data.site_branding_settings as Record<string, unknown> : {};
+    const terminal = root.terminalSettings && typeof root.terminalSettings === "object"
+      ? root.terminalSettings as Record<string, unknown> : {};
+    const rawTimeout = Number(terminal.idleTimeoutMinutes ?? 30);
+    const idleTimeoutMinutes = Number.isInteger(rawTimeout) && rawTimeout >= 0 && rawTimeout <= 1440 ? rawTimeout : 30;
+    const server = await startDaytonaProjectPreview(data.projectId, files, { ...publicEnvironment, ...privateEnvironment }, binaryAssets, { idleTimeoutMinutes, accountId });
+    return { url: server.url, port: server.port, provider: "daytona" as const };
+  });
+
 export const runAgentSelfHeal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) =>
