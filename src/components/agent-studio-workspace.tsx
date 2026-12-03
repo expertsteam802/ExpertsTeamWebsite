@@ -10,7 +10,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { loadProjectBinaryAssets, loadProjectFiles, saveProjectFiles } from "@/lib/project-files";
 import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, startAgentProjectPreview, syncAgentTerminalFiles, refreshAgentTerminal } from "@/lib/agent.functions";
-import { getBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, stopBrowserPreview, syncBrowserProject, watchBrowserProject, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
+import { getBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, openIndependentBrowserTerminal, stopBrowserPreview, syncBrowserProject, watchBrowserProject, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
 import CodeMirror from "@uiw/react-codemirror";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { javascript } from "@codemirror/lang-javascript";
@@ -1007,7 +1007,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         terminal.writeln("\r\n\x1b[90mStarting administrator-assigned Browser CLI…\x1b[0m");
         await syncBrowserProject(projectId, withVisualInspector({ ...files, ...binaryAssets }));
         if (disposed) return;
-        browserShell = await openBrowserTerminal((chunk) => terminal.write(chunk), { cols: terminal.cols, rows: terminal.rows });
+        browserShell = await openIndependentBrowserTerminal((chunk) => terminal.write(chunk), { cols: terminal.cols, rows: terminal.rows });
         if (disposed) { browserShell.close(); browserShell = null; return; }
         setTerminalConnected(true);
         terminal.writeln("\r\n\x1b[32mBrowser CLI connected · project files mounted in this browser.\x1b[0m");
