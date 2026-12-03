@@ -1336,6 +1336,7 @@ function AdminPage() {
                                             [rank]: {
                                               accounts,
                                               defaultAccount: accounts.includes(policy.defaultAccount) ? policy.defaultAccount : (accounts[0] ?? "daytona1"),
+                                              defaultProvider: [...accounts, ...(policy.browserEnabled ? ["browser"] : [])].includes(policy.defaultProvider) ? policy.defaultProvider : ([...accounts, ...(policy.browserEnabled ? ["browser"] : [])][0] ?? "browser"),
                                             },
                                           },
                                         });
