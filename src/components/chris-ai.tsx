@@ -545,6 +545,11 @@ export function ChrisAiChat({
       }
       buffer += decoder.decode();
       if (buffer.trim()) await consumeEvent(buffer);
+      // Let the character renderer catch up with the live provider stream
+      // before finalizing; never replace the in-progress bubble with a full block.
+      while (visibleCharacters < streamedText.length) {
+        await new Promise((resolve) => window.setTimeout(resolve, 12));
+      }
       if (streamUpdateTimerRef.current !== null) {
         window.clearInterval(streamUpdateTimerRef.current);
         streamUpdateTimerRef.current = null;
