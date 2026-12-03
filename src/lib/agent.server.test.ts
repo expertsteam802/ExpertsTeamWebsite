@@ -194,6 +194,7 @@ test("ExpertAI upstream provider 429 is not mislabeled as the shared IP quota", 
       systemInstruction: { parts: [{ text: "You are ExpertAI." }] },
       contents: [{ role: "user", parts: [{ text: "Help." }] }],
     }),
+    { provider: "openapis", fallbackToKilo: false },
     /temporarily busy/i,
   );
 });
@@ -290,7 +291,7 @@ test("ExpertAI adapter drops unsupported JSON response mode and retries", async 
     systemInstruction: { parts: [{ text: "Return JSON." }] },
     contents: [{ role: "user", parts: [{ text: "Return ok true." }] }],
     generationConfig: { responseMimeType: "application/json", maxOutputTokens: 1024 },
-  });
+   }, { provider: "openapis", fallbackToKilo: false });
   assert.equal(calls, 2);
   assert.deepEqual(sawFormats, [true, false]);
   assert.equal(response.candidates?.[0]?.content?.parts?.[0]?.text, "{\"ok\":true}");
