@@ -286,7 +286,7 @@ test("ExpertAI adapter drops unsupported JSON response mode and retries", async 
     const body = JSON.parse(String(init?.body ?? "{}")) as { response_format?: unknown };
     sawFormats.push(Boolean(body.response_format));
     if (calls === 1) return new Response("unsupported parameter response_format", { status: 400 });
-    return Response.json({ choices: [{ finish_reason: "stop", message: { content: "{\"ok\":true}" } }] });
+    return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: "{\\\"ok\\\":true}" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
   }) as typeof fetch;
   const response = await generateExpertAiContent({
     systemInstruction: { parts: [{ text: "Return JSON." }] },
