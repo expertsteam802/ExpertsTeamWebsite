@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Play, Trash2 } from "lucide-react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -38,7 +38,6 @@ export type VideoItem = {
 
 export function VideoGrid({ videos }: { videos: VideoItem[] }) {
   const { user, isAdmin } = useAuth();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<VideoItem | null>(null);
   const [title, setTitle] = useState("");
@@ -47,7 +46,9 @@ export function VideoGrid({ videos }: { videos: VideoItem[] }) {
   const [alignment, setAlignment] = useState<"left" | "center" | "right">("center");
   const [enableCodeWorkspace, setEnableCodeWorkspace] = useState(false);
   function handleWatchClick(video: VideoItem) {
-    void navigate({ to: "/videoplayer/$videoId", params: { videoId: video.id } });
+    // Force a document navigation so Vercel applies the player route's
+    // COOP/COEP headers before the WebContainer runtime boots.
+    window.location.assign("/videoplayer/" + encodeURIComponent(video.id));
   }
 
   const saveEdit = useMutation({
