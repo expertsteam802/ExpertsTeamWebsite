@@ -115,7 +115,7 @@ async function findSandboxByName(api: DaytonaApi, name: string): Promise<Daytona
 
 async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES, persistentTerminal = false): Promise<DaytonaSandbox> {
   const autoStopInterval = persistentTerminal ? 0 : idleTimeoutMinutes;
-  const autoDeleteInterval = persistentTerminal ? 0 : 120;
+  const autoDeleteInterval = persistentTerminal ? -1 : 120;
   let sandbox = await findSandboxByName(api, name);
 
   if (!sandbox) {
