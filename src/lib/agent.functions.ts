@@ -1151,8 +1151,17 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     const requestedAccounts = Array.isArray(rawPolicy.accounts)
       ? rawPolicy.accounts.filter((value): value is string => value === "daytona1" || value === "daytona2")
       : ["daytona1", "daytona2"];
-    const allowedAccounts = requestedAccounts.length ? requestedAccounts : ["daytona1", "daytona2"];
+    const browserEnabled = rawPolicy.browserEnabled === true;
+    const allowedAccounts = requestedAccounts;
     const preferred = rawPolicy.defaultAccount === "daytona2" ? "daytona2" : "daytona1";
+    const requestedProvider = rawPolicy.defaultProvider === "browser" || rawPolicy.defaultProvider === "daytona2"
+      ? rawPolicy.defaultProvider : "daytona1";
+    if (requestedProvider === "browser" && browserEnabled) {
+      return { provider: "browser" as const, cli, sandboxName: null };
+    }
+    if (!allowedAccounts.length && !browserEnabled) {
+      throw new Error("Your rank has no terminal provider assigned. Ask an administrator to enable Browser CLI or a Daytona account.");
+    }
     const accountOrder = [preferred, ...allowedAccounts.filter((account) => account !== preferred)]
       .filter((account, index, all) => allowedAccounts.includes(account) && all.indexOf(account) === index);
     const configuredAccounts = accountOrder.filter((account) =>
@@ -1170,7 +1179,7 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     const failures: string[] = [];
     for (const accountId of configuredAccounts as ("daytona1" | "daytona2")[]) {
       try {
-        return await startDaytonaProjectTerminal(
+        const started = await startDaytonaProjectTerminal(
           daytonaTerminalSandboxName(context.userId, data.projectId, accountId),
           files,
           data.username ?? "ExpertsTeam",
@@ -1180,10 +1189,12 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
           accountId,
           idleTimeoutMinutes,
         );
+        return { ...started, provider: "daytona" as const };
       } catch (error) {
         failures.push(accountId + ": " + (error instanceof Error ? error.message : String(error)));
       }
     }
+    if (browserEnabled) return { provider: "browser" as const, cli, sandboxName: null, fallbackReason: failures.join(" | ") };
     throw new Error("All Daytona accounts assigned to your rank failed. " + failures.join(" | "));
   });
 
