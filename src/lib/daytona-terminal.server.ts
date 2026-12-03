@@ -222,7 +222,7 @@ function terminalBridgeSource(workdir: string, bridgeDir: string) {
     '    if (value.charCodeAt(0) === 0) { try { const control = JSON.parse(value.slice(1)); if (control.type === "resize") { const cols = Math.max(2, Math.min(300, Number(control.cols) || 120)); const rows = Math.max(2, Math.min(100, Number(control.rows) || 40)); const ttyPath = activeTtyFile && fs.readFileSync(activeTtyFile, "utf8").trim(); if (ttyPath && /^\\/dev\\/pts\\/\\d+$/.test(ttyPath)) { const resize = spawn("stty", ["-F", ttyPath, "rows", String(rows), "cols", String(cols)], { stdio: "ignore" }); resize.on("close", () => { const signal = spawn("pkill", ["-WINCH", "-t", ttyPath.slice(5)], { stdio: "ignore" }); signal.on("error", () => {}); }); } } } catch {} return; }',
     "    if (activeShell.stdin.writable) activeShell.stdin.write(value);",
     "  });",
-    '  client.on("close", () => { if (activeClient === client) { activeClient = null; if (client.expertsSkipKilo && activeShell) { try { activeShell.kill("SIGHUP"); } catch {} activeShell = null; activeTtyFile = null; } } });',
+    '  client.on("close", () => { if (activeClient === client) activeClient = null; });',
     "});",
     'server.listen(Number(process.env.TERMINAL_PORT || ' + TERMINAL_PORT + '), "0.0.0.0");',
   ].join("\n");
@@ -807,23 +807,12 @@ export async function startDaytonaProjectTerminal(
       throw new Error("The terminal bridge did not start. " + logs.slice(-2500));
     }
 
-    stage = "verifying the interactive terminal";
-    const selfTest = [
-      'const WebSocket = require("ws");',
-      'let output = "";',
-      "let passed = false;",
-      'const socket = new WebSocket("ws://127.0.0.1:4175/terminal", ["experts-terminal-probe", process.env.TERMINAL_TOKEN]);',
-      "const timeout = setTimeout(() => { socket.terminate(); process.exit(1); }, 12000);",
-      'socket.on("open", () => socket.send("echo EXPERTS_TERMINAL_OK\\r"));',
-      'socket.on("message", (data) => { output += data.toString(); if (output.includes("EXPERTS_TERMINAL_OK")) { passed = true; clearTimeout(timeout); socket.close(); } });',
-      'socket.on("close", () => { clearTimeout(timeout); process.exit(passed ? 0 : 1); });',
-      'socket.on("error", () => { clearTimeout(timeout); process.exit(1); });',
-    ].join("\n");
-    await sandbox.fs.uploadFile(Buffer.from(selfTest, "utf8"), path.join(bridgeDir, "healthcheck.cjs"));
-    await command(sandbox, "node healthcheck.cjs", bridgeDir, {
-      TERMINAL_TOKEN: token,
+    stage = "verifying the terminal bridge";
+    // Check the bridge over HTTP only. A WebSocket probe creates an interactive shell
+    // and can steal or terminate the real user's persistent CLI session.
+    await command(sandbox, "node -e " + shellQuote('fetch("http://127.0.0.1:4175/health").then(async r=>{if(!r.ok)process.exit(1);const t=await r.text();if(t.trim()!=="ok")process.exit(1)}).catch(()=>process.exit(1))'), bridgeDir, {
       PATH: install.pathValue,
-    }, 20);
+    }, 15);
 
     const preview = await sandbox.getPreviewLink(TERMINAL_PORT);
     const url = new URL(preview.url);
