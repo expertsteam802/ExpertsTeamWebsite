@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { BannerUnlockAd } from "@/components/ads/banner-unlock-ad";
 import { Button } from "@/components/ui/button";
@@ -13,8 +13,7 @@ type YouTubeApi = {
   Player: new (
     element: HTMLElement,
     options: {
-      videoId: string;
-      host?: string;
+      videoId?: string;
       playerVars?: Record<string, string | number>;
       events?: {
         onReady?: (event: { target: YouTubePlayer }) => void;
@@ -33,7 +32,6 @@ declare global {
 }
 
 let youtubeApiPromise: Promise<YouTubeApi> | null = null;
-const PLAYER_TIMEOUT_MS = 12000;
 
 function loadYouTubeApi(): Promise<YouTubeApi> {
   if (window.YT?.Player) return Promise.resolve(window.YT);
@@ -43,61 +41,43 @@ function loadYouTubeApi(): Promise<YouTubeApi> {
     const scriptUrl = "https://www.youtube.com/iframe_api";
     let settled = false;
     const previousCallback = window.onYouTubeIframeAPIReady;
-    const cleanup = () => {
-      if (pollId !== undefined) window.clearInterval(pollId);
-      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
-    };
     const finish = (error?: Error) => {
       if (settled) return;
-      const api = window.YT;
-      if (!error && api?.Player) {
+      if (!error && window.YT?.Player) {
         settled = true;
-        cleanup();
-        resolve(api);
+        window.clearInterval(pollId);
+        window.clearTimeout(timeoutId);
+        resolve(window.YT);
       } else if (error) {
         settled = true;
-        cleanup();
-        if (window.onYouTubeIframeAPIReady === handleApiReady) {
-          window.onYouTubeIframeAPIReady = previousCallback;
-        }
+        window.clearInterval(pollId);
+        window.clearTimeout(timeoutId);
+        if (window.onYouTubeIframeAPIReady === handleReady) window.onYouTubeIframeAPIReady = previousCallback;
         reject(error);
       }
     };
-    const checkReady = () => {
-      if (window.YT?.Player) finish();
+    const check = () => { if (window.YT?.Player) finish(); };
+    const handleReady = () => {
+      try { previousCallback?.(); } finally { check(); }
     };
-    const handleApiReady = () => {
-      try {
-        previousCallback?.();
-      } finally {
-        checkReady();
-      }
-    };
-
-    const pollId = window.setInterval(checkReady, 100);
-    const timeoutId = window.setTimeout(
-      () => finish(new Error("YouTube's player API took too long to load.")),
-      PLAYER_TIMEOUT_MS,
-    );
-
-    window.onYouTubeIframeAPIReady = handleApiReady;
+    const pollId = window.setInterval(check, 100);
+    const timeoutId = window.setTimeout(() => finish(new Error("YouTube player controls did not load.")), 10000);
+    window.onYouTubeIframeAPIReady = handleReady;
     let script = document.querySelector<HTMLScriptElement>(`script[src="${scriptUrl}"]`);
     if (!script) {
       script = document.createElement("script");
       script.src = scriptUrl;
       script.async = true;
-      script.onerror = () => finish(new Error("Could not load YouTube's player API."));
+      script.onerror = () => finish(new Error("YouTube player controls are unavailable."));
       document.head.appendChild(script);
     } else {
-      script.addEventListener("error", () => finish(new Error("Could not load YouTube's player API.")), { once: true });
+      script.addEventListener("error", () => finish(new Error("YouTube player controls are unavailable.")), { once: true });
     }
-
-    checkReady();
+    check();
   }).catch((error: unknown) => {
     youtubeApiPromise = null;
     throw error;
   });
-
   return youtubeApiPromise;
 }
 
@@ -106,7 +86,7 @@ function playerErrorMessage(code: number) {
   if (code === 5) return "YouTube could not play this video in the embedded player.";
   if (code === 100) return "This video was removed, deleted or made private.";
   if (code === 101 || code === 150) return "The video owner does not allow playback on other websites.";
-  if (code === 153) return "YouTube did not receive the required referrer information. Try the direct YouTube player.";
+  if (code === 153) return "YouTube did not receive the required referrer information. Open the video on YouTube instead.";
   return `YouTube player error (${code}). Try opening the video on YouTube.`;
 }
 
@@ -119,132 +99,76 @@ type Props = {
 
 export function VideoPlayerDialog({ videoId, title, alignment = "center", onClose }: Props) {
   const playableVideoId = videoId ? parseYouTubeId(videoId) : null;
-  const playerContainerRef = useRef<HTMLDivElement>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
   const playerRef = useRef<YouTubePlayer | null>(null);
   const countedRef = useRef(false);
-  const nativeTimeoutRef = useRef<number | null>(null);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [useNativeEmbed, setUseNativeEmbed] = useState(false);
-
-  const clearNativeTimeout = useCallback(() => {
-    if (nativeTimeoutRef.current !== null) {
-      window.clearTimeout(nativeTimeoutRef.current);
-      nativeTimeoutRef.current = null;
-    }
-  }, []);
+  const [loading, setLoading] = useState(Boolean(playableVideoId));
 
   useEffect(() => {
     setPlaybackError(null);
     setLoading(Boolean(playableVideoId));
-    setUseNativeEmbed(false);
     countedRef.current = false;
   }, [playableVideoId]);
 
   useEffect(() => {
-    if (!playableVideoId || useNativeEmbed || !playerContainerRef.current) return;
+    const iframe = iframeRef.current;
+    if (!playableVideoId || !iframe) return;
     let cancelled = false;
-    let readyTimeout: number | undefined;
-    let readyTimedOut = false;
-
-    setLoading(true);
-    setPlaybackError(null);
-    void loadYouTubeApi()
-      .then((YT) => {
-        if (cancelled || !playerContainerRef.current) return;
-        const placeholder = document.createElement("div");
-        placeholder.className = "h-full w-full";
-        playerContainerRef.current.replaceChildren(placeholder);
-        playerRef.current = new YT.Player(placeholder, {
-          videoId: playableVideoId,
-          host: "https://www.youtube-nocookie.com",
-          playerVars: {
-            autoplay: 0,
-            playsinline: 1,
-            rel: 0,
-            enablejsapi: 1,
-            origin: window.location.origin,
+    void loadYouTubeApi().then((YT) => {
+      if (cancelled || !iframeRef.current) return;
+      playerRef.current = new YT.Player(iframe, {
+        events: {
+          onReady: (event) => {
+            if (cancelled) return;
+            setLoading(false);
+            const frame = event.target.getIframe();
+            frame.title = title;
+            frame.referrerPolicy = "strict-origin-when-cross-origin";
+            frame.allow = "accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen";
+            frame.allowFullscreen = true;
           },
-          events: {
-            onReady: (event) => {
-              if (readyTimedOut || cancelled) return;
-              if (readyTimeout !== undefined) window.clearTimeout(readyTimeout);
+          onStateChange: (event) => {
+            if (event.data === YT.PlayerState.BUFFERING) setLoading(true);
+            if (event.data === YT.PlayerState.PAUSED || event.data === YT.PlayerState.ENDED) setLoading(false);
+            if (event.data === YT.PlayerState.PLAYING) {
               setLoading(false);
-              const iframe = event.target.getIframe();
-              iframe.title = title;
-              iframe.referrerPolicy = "strict-origin-when-cross-origin";
-              iframe.allow = "accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen";
-              iframe.allowFullscreen = true;
-              iframe.className = "h-full w-full border-0";
-            },
-            onStateChange: (event) => {
-              if (event.data === YT.PlayerState.BUFFERING) setLoading(true);
-              if (event.data === YT.PlayerState.PAUSED || event.data === YT.PlayerState.ENDED) setLoading(false);
-              if (event.data === YT.PlayerState.PLAYING) {
-                setLoading(false);
-                if (!countedRef.current) {
-                  countedRef.current = true;
-                  void supabase.rpc("record_video_view", { p_video_id: playableVideoId }).then(({ error }) => {
-                    if (error) console.error("[Video analytics] Could not record view:", error.message);
-                  });
-                }
+              if (!countedRef.current) {
+                countedRef.current = true;
+                void supabase.rpc("record_video_view", { p_video_id: playableVideoId }).then(({ error }) => {
+                  if (error) console.error("[Video analytics] Could not record view:", error.message);
+                });
               }
-            },
-            onError: (event) => {
-              if (readyTimeout !== undefined) window.clearTimeout(readyTimeout);
-              setLoading(false);
-              if (event.data === 153) {
-                setUseNativeEmbed(true);
-              } else {
-                setPlaybackError(playerErrorMessage(event.data));
-              }
-            },
+            }
           },
-        });
-        readyTimeout = window.setTimeout(() => {
-          readyTimedOut = true;
-          if (cancelled) return;
-          playerRef.current?.destroy();
-          playerRef.current = null;
-          setUseNativeEmbed(true);
-          setLoading(true);
-        }, PLAYER_TIMEOUT_MS);
-      })
-      .catch((error: unknown) => {
-        if (readyTimeout !== undefined) window.clearTimeout(readyTimeout);
-        if (!cancelled) {
-          console.warn("[Video player] IFrame API unavailable; using standard embed:", error);
-          setUseNativeEmbed(true);
-          setLoading(true);
-        }
+          onError: (event) => {
+            setLoading(false);
+            setPlaybackError(playerErrorMessage(event.data));
+          },
+        },
       });
+    }).catch((error: unknown) => {
+      // The privacy-enhanced iframe still plays even if the optional API
+      // script is blocked; only in-player analytics/control events are lost.
+      console.info("[Video player] Optional YouTube controls API unavailable:", error);
+    });
 
     return () => {
       cancelled = true;
-      if (readyTimeout !== undefined) window.clearTimeout(readyTimeout);
       playerRef.current?.destroy();
       playerRef.current = null;
-      playerContainerRef.current?.replaceChildren();
     };
-  }, [playableVideoId, title, useNativeEmbed]);
-
-  useEffect(() => {
-    if (!useNativeEmbed || !playableVideoId) return;
-    setLoading(true);
-    setPlaybackError(null);
-    nativeTimeoutRef.current = window.setTimeout(() => {
-      nativeTimeoutRef.current = null;
-      setLoading(false);
-      setPlaybackError("YouTube did not respond. The video may be unavailable or may block playback on other websites.");
-    }, PLAYER_TIMEOUT_MS);
-    return clearNativeTimeout;
-  }, [useNativeEmbed, playableVideoId, clearNativeTimeout]);
+  }, [playableVideoId, title]);
 
   if (!videoId) return null;
-  if (!playableVideoId) return <section className="mb-8 rounded-2xl border border-border bg-card p-6 text-center"><p className="text-sm text-destructive">This video link is invalid. Ask the publisher to update it with a valid YouTube URL.</p></section>;
+  if (!playableVideoId) {
+    return <section className="mb-8 rounded-2xl border border-border bg-card p-6 text-center">
+      <p className="text-sm text-destructive">This video link is invalid. Ask the publisher to update it with a valid YouTube URL.</p>
+    </section>;
+  }
 
   const alignmentClass = alignment === "left" ? "mr-auto" : alignment === "right" ? "ml-auto" : "mx-auto";
-  const nativeEmbedUrl = youTubeEmbed(playableVideoId) + `&playsinline=1&origin=${encodeURIComponent(window.location.origin)}`;
+  const embedUrl = youTubeEmbed(playableVideoId) + `&enablejsapi=1&playsinline=1&origin=${encodeURIComponent(window.location.origin)}`;
 
   return (
     <section id="video-watch-panel" className="mb-8 w-full scroll-mt-24 rounded-2xl border border-border/70 bg-card p-3 shadow-xl sm:p-5">
@@ -256,26 +180,19 @@ export function VideoPlayerDialog({ videoId, title, alignment = "center", onClos
         <Button variant="outline" size="sm" onClick={onClose} className="shrink-0">Close player</Button>
       </div>
       <div className={`expertsteam-video-player relative ${alignmentClass} aspect-video max-h-[75vh] w-full max-w-[1200px] overflow-hidden rounded-xl bg-black`}>
-        {useNativeEmbed ? (
-          <iframe
-            key={playableVideoId}
-            title={title}
-            src={nativeEmbedUrl}
-            className="absolute inset-0 h-full w-full border-0"
-            loading="eager"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-            allowFullScreen
-            referrerPolicy="strict-origin-when-cross-origin"
-            onLoad={() => { clearNativeTimeout(); setLoading(false); }}
-            onError={() => { clearNativeTimeout(); setLoading(false); setPlaybackError("The video could not be loaded. Check the video link or open it on YouTube."); }}
-          />
-        ) : (
-          <div ref={playerContainerRef} className="absolute inset-0 h-full w-full" />
-        )}
+        <iframe
+          ref={iframeRef}
+          title={title}
+          src={embedUrl}
+          className="absolute inset-0 h-full w-full border-0"
+          loading="eager"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowFullScreen
+          referrerPolicy="strict-origin-when-cross-origin"
+          onLoad={() => setLoading(false)}
+        />
         {loading && !playbackError && (
-          <div className="absolute inset-0 z-20 grid place-items-center bg-background/80 text-sm text-muted-foreground">
-            Loading video…
-          </div>
+          <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center bg-background/80 text-sm text-muted-foreground">Loading video…</div>
         )}
         {playbackError && (
           <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-background p-6 text-center">
