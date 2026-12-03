@@ -33,7 +33,8 @@ export function AddVideoDialog({ category, triggerLabel = "Add a YouTube video" 
   const [description, setDescription] = useState("");
   const [link, setLink] = useState("");
   const [thumbnailUrl, setThumbnailUrl] = useState("");
-  const [rightsConfirmed, setRightsConfirmed] = useState(false);\n  const [enableCodeWorkspace, setEnableCodeWorkspace] = useState(false);
+  const [rightsConfirmed, setRightsConfirmed] = useState(false);
+  const [enableCodeWorkspace, setEnableCodeWorkspace] = useState(false);
 
   const mutation = useMutation({
     mutationFn: async () => {
