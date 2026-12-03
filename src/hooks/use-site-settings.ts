@@ -1,4 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
 
 const CACHED_SITE_LOGO_KEY = "expertsteam.site-logo-url";
 
@@ -11,9 +13,6 @@ function getCachedSiteLogoUrl(): string | null {
     return null;
   }
 }
-
-import { supabase } from "@/integrations/supabase/client";
-import type { Json } from "@/integrations/supabase/types";
 
 export type SiteSettings = {
   id: number;
