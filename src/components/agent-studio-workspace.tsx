@@ -929,10 +929,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     terminal.writeln("\x1b[90mConnecting to your saved ExpertAI agent session…\x1b[0m");
 
     const connectSocket = () => {
-      if (disposed || !session || session.provider !== "daytona" || connecting || socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
+      const activeSession = session;
+      if (disposed || !activeSession || activeSession.provider !== "daytona" || connecting || socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
       connecting = true;
       try {
-        const nextSocket = new WebSocket(session.url, session.token);
+        const nextSocket = new WebSocket(activeSession.url, activeSession.token);
         socket = nextSocket;
         nextSocket.binaryType = "arraybuffer";
         nextSocket.onopen = () => {
@@ -942,7 +943,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           setTerminalConnected(true);
           terminal.writeln(connectedBefore
             ? "\r\n\x1b[90mReattached to your existing CLI session.\x1b[0m"
-            : "\r\n\x1b[90mConnected · " + session!.cli + " · Daytona account " + (session!.accountId === "daytona2" ? "2" : "1") + "\x1b[0m");
+            : "\r\n\x1b[90mConnected · " + activeSession.cli + " · Daytona account " + (activeSession.accountId === "daytona2" ? "2" : "1") + "\x1b[0m");
           connectedBefore = true;
           if (pendingInput) { nextSocket.send(pendingInput); pendingInput = ""; }
           nextSocket.send("\0" + JSON.stringify({ type: "resize", cols: terminal.cols, rows: terminal.rows }));
