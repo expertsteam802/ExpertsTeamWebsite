@@ -90,6 +90,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [mobilePane, setMobilePane] = useState<"chat" | "workbench">("workbench");
   const [chatPanelWidth, setChatPanelWidth] = useState(360);
   const [explorerPanelWidth, setExplorerPanelWidth] = useState(220);
+  const [isResizingPanels, setIsResizingPanels] = useState(false);
   const chatResizeStart = useRef<{ x: number; width: number } | null>(null);
   const explorerResizeStart = useRef<{ x: number; width: number } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -137,6 +138,23 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     },
   });
 
+  useEffect(() => {
+    try {
+      const savedChatWidth = Number(window.localStorage.getItem("experts-studio-chat-width:" + projectId));
+      const savedExplorerWidth = Number(window.localStorage.getItem("experts-studio-explorer-width:" + projectId));
+      if (Number.isFinite(savedChatWidth) && savedChatWidth >= 280) setChatPanelWidth(Math.min(savedChatWidth, Math.floor(window.innerWidth * 0.65)));
+      if (Number.isFinite(savedExplorerWidth) && savedExplorerWidth >= 160) setExplorerPanelWidth(Math.max(160, Math.min(400, savedExplorerWidth)));
+    } catch { /* storage may be unavailable in private browsing */ }
+  }, [projectId]);
+
+  useEffect(() => {
+    try { window.localStorage.setItem("experts-studio-chat-width:" + projectId, String(chatPanelWidth)); } catch { /* storage may be unavailable */ }
+  }, [chatPanelWidth, projectId]);
+
+  useEffect(() => {
+    try { window.localStorage.setItem("experts-studio-explorer-width:" + projectId, String(explorerPanelWidth)); } catch { /* storage may be unavailable */ }
+  }, [explorerPanelWidth, projectId]);
+
   const saveTimerRef = useRef<number | null>(null);
   const latestSaveRef = useRef<{ projectId: string; userId: string | null; files: ProjectFiles; shouldSave: boolean }>({
     projectId, userId: user?.id ?? null, files, shouldSave: false,
@@ -174,11 +192,15 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     persistedFilesRef.current = projectQuery.data.files;
     setBinaryAssets(projectQuery.data.binaryAssets);
     if (projectQuery.data.project.published && projectQuery.data.project.slug) setPublishedUrl(window.location.origin + "/apps/" + projectQuery.data.project.slug);
-    else setPublishedUrl(null);
+    else setPublishedUrl("");
     if (["node", "node.js", "nodejs"].includes(String(projectQuery.data.project.framework).toLowerCase())) {
       setPreviewUrl(projectQuery.data.project.published ? projectQuery.data.project.deployment_url ?? "" : "");
     }
-    setActivePath(Object.keys(projectQuery.data.files).sort()[0] ?? "");
+    const loadedPaths = Object.keys(projectQuery.data.files).sort((a, b) => a.localeCompare(b));
+    const preferredPath = loadedPaths.includes("index.html") ? "index.html"
+      : loadedPaths.includes("js/main.js") ? "js/main.js"
+      : loadedPaths.includes("main.js") ? "main.js" : loadedPaths[0] ?? "";
+    setActivePath(preferredPath);
     setFilesReady(true);
     setSaveStatus("saved");
   }, [projectQuery.data, projectId, projectQuery.data?.project.updated_at]);
@@ -205,7 +227,14 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     };
   }, [files, filesReady, projectId, projectQuery.data, user]);
 
-  const paths = useMemo(() => Object.keys(files).sort((a, b) => a.localeCompare(b)), [files]);
+  const paths = useMemo(() => Object.keys(files)
+    .filter((path) => {
+      const parts = path.replace(/\\\\/g, "/").split("/");
+      const base = parts[parts.length - 1] ?? "";
+      return !parts.some((part) => part === ".config" || part === ".daytona" || part === "sessions")
+        && !/^entrypoint/i.test(base) && base !== "cmd.sh";
+    })
+    .sort((a, b) => a.localeCompare(b)), [files]);
   const activeContent = files[activePath] ?? "";
 
   useEffect(() => {
@@ -767,7 +796,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     const fit = new FitAddon();
     terminal.loadAddon(fit);
     terminal.open(chatTerminalHost.current);
+    terminal.options = { ...terminal.options, fontSize: 12, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" };
     fit.fit();
+    void document.fonts?.ready.then(() => { try { if (!disposed) fit.fit(); } catch { /* host may be hidden during mount */ } });
     let disposed = false;
     let socket: WebSocket | null = null;
     chatTerminalRef.current = terminal;
@@ -809,6 +840,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     });
     const observer = new ResizeObserver(() => { try { fit.fit(); } catch (error) { console.debug("[Agent Studio] Agent terminal resize skipped.", error); } });
     observer.observe(chatTerminalHost.current);
+    const onFontsReady = () => { try { if (!disposed) fit.fit(); } catch { /* terminal may be hidden */ } };
+    void document.fonts?.ready.then(onFontsReady);
     return () => {
       disposed = true;
       observer.disconnect();
@@ -908,15 +941,15 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         <aside style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[620px] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-sm:!w-full sm:min-w-[260px] sm:flex`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
             <span className="flex items-center gap-2 text-[11px] font-semibold text-[#E2E8F0]"><MessageSquare size={13} className="text-[#60A5FA]"/> ExpertAI Chat</span>
-            <span className="rounded-full border border-[#10B981]/25 bg-[#10B981]/10 px-2 py-1 text-[9px] text-[#6EE7B7]">{terminalConnected ? "Agent online" : "Launching agent"}</span>
+            <span className="rounded-full border border-[#10B981]/25 bg-[#10B981]/10 px-2 py-1 text-[9px] text-[#6EE7B7]">{terminalConnected ? "Connected" : "Launching agent"}</span>
           </div>
           <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 text-[10px] text-[#94A3B8]">
             <span>Administrator-selected agent</span>
             {daytonaSandboxName && <button type="button" onClick={() => void syncDaytonaFiles()} disabled={busy} className="rounded border border-white/10 px-2 py-1 text-[10px] text-[#CBD5E1] hover:border-blue-400/40 disabled:opacity-50">Sync files</button>}
           </div>
-          <div ref={chatTerminalHost} className="min-h-0 flex-1 overflow-hidden p-2"/>
+          <div ref={chatTerminalHost} className="min-h-0 flex-1 overflow-hidden p-2 [&_.xterm]:p-2 [&_.xterm-screen]:overflow-hidden"/>
         </aside>
-        <div role="separator" aria-orientation="vertical" aria-label="Resize chat and workbench panels" className="hidden w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6] sm:block" onPointerDown={(event) => { chatResizeStart.current = { x: event.clientX, width: chatPanelWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!chatResizeStart.current) return; setChatPanelWidth(Math.max(260, Math.min(620, chatResizeStart.current.width + event.clientX - chatResizeStart.current.x))); }} onPointerUp={() => { chatResizeStart.current = null; }} onPointerCancel={() => { chatResizeStart.current = null; }} />
+        <div role="separator" aria-orientation="vertical" aria-label="Resize chat and workbench panels" className="hidden w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6] sm:block" onPointerDown={(event) => { setIsResizingPanels(true); chatResizeStart.current = { x: event.clientX, width: chatPanelWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!chatResizeStart.current) return; const maxWidth = Math.floor(window.innerWidth * 0.65); setChatPanelWidth(Math.max(280, Math.min(maxWidth, chatResizeStart.current.width + event.clientX - chatResizeStart.current.x))); }} onPointerUp={() => { chatResizeStart.current = null; setIsResizingPanels(false); }} onPointerCancel={() => { chatResizeStart.current = null; setIsResizingPanels(false); }} />
         <section className={`${mobilePane === "workbench" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col bg-[#070B14] sm:flex`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] bg-[#0D1322] px-3">
             <div className="flex h-full items-stretch gap-1">
@@ -927,7 +960,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
               {tab === "code" && <span className="hidden text-[10px] text-[#94A3B8] sm:inline">{paths.length} project files</span>}
             </div>
           </div>
-          {tab === "preview" && <BoltPreviewPanel
+          {tab === "preview" && <div className={isResizingPanels ? "pointer-events-none min-h-0 flex-1" : "min-h-0 flex-1"}><BoltPreviewPanel
             previewUrl={previewUrl}
             previewPorts={previewPorts}
             selectedPreviewPort={selectedPreviewPort}
@@ -946,23 +979,23 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
                 setPreviewUrl(selected.url);
               }
             }}
-          />}
+          /></div>}
           {tab === "code" && <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex min-h-0 flex-1">
               <aside style={{ width: explorerPanelWidth }} className="flex min-w-[150px] max-w-[420px] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-sm:w-[150px]">
                 <div className="flex h-10 shrink-0 items-center justify-between border-b border-white/[0.06] px-3"><span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#94A3B8]">Files</span><span className="text-[10px] text-[#94A3B8]">{paths.length}</span></div>
                 <div className="min-h-0 flex-1 overflow-y-auto p-2"><BoltFileTree paths={paths} selectedPath={activePath} onSelect={setActivePath}/></div>
               </aside>
-              <div role="separator" aria-orientation="vertical" aria-label="Resize file explorer and editor" className="w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6]" onPointerDown={(event) => { explorerResizeStart.current = { x: event.clientX, width: explorerPanelWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!explorerResizeStart.current) return; setExplorerPanelWidth(Math.max(150, Math.min(420, explorerResizeStart.current.width + event.clientX - explorerResizeStart.current.x))); }} onPointerUp={() => { explorerResizeStart.current = null; }} onPointerCancel={() => { explorerResizeStart.current = null; }} />
+              <div role="separator" aria-orientation="vertical" aria-label="Resize file explorer and editor" className="w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6]" onPointerDown={(event) => { setIsResizingPanels(true); explorerResizeStart.current = { x: event.clientX, width: explorerPanelWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!explorerResizeStart.current) return; setExplorerPanelWidth(Math.max(160, Math.min(400, explorerResizeStart.current.width + event.clientX - explorerResizeStart.current.x))); }} onPointerUp={() => { explorerResizeStart.current = null; setIsResizingPanels(false); }} onPointerCancel={() => { explorerResizeStart.current = null; setIsResizingPanels(false); }} />
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                <div className="flex h-10 shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#0D1322] px-3"><span className="flex min-w-0 items-center gap-2 truncate text-[11px] text-[#CBD5E1]">{activePath ? <><FileCode2 size={13} className="shrink-0 text-[#60A5FA]"/><span className="truncate">{activePath}</span></> : "Select a file"}</span><span className={`flex items-center gap-1.5 text-[10px] ${saveStatus === "saved" ? "text-[#10B981]" : saveStatus === "error" ? "text-rose-300" : "text-[#CBD5E1]"}`}><Save size={11}/>{saveStatus === "saved" ? "✓ Saved" : saveStatus === "saving" ? "Saving changes…" : "Save failed"}</span></div>
+                <div className="flex h-10 shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#0D1322] px-3"><span className="flex min-w-0 items-center gap-2 truncate text-[11px] text-[#CBD5E1]">{activePath ? <><FileCode2 size={13} className="shrink-0 text-[#60A5FA]"/><span className="truncate">{activePath}</span></> : "Select a file"}</span><span className={`flex items-center gap-1.5 text-[10px] ${saveStatus === "saved" ? "text-[#10B981]" : saveStatus === "error" ? "text-rose-300" : "text-[#CBD5E1]"}`}><Save size={11}/>{saveStatus === "saved" ? "✓ Saved" : saveStatus === "saving" ? "Saving changes…" : saveStatus === "loading" ? "Loading files…" : "Save failed"}</span></div>
                 {activePath ? <div className="min-h-0 flex-1 overflow-hidden"><CodeMirror value={activeContent} height="100%" theme={oneDark} extensions={[editorLanguage(activePath), expertsEditorTheme]} onChange={(value) => setFiles(current => ({...current,[activePath]:value}))} basicSetup={{ lineNumbers:true, foldGutter:true, highlightActiveLine:true, highlightActiveLineGutter:true, bracketMatching:true, closeBrackets:true, autocompletion:true, indentOnInput:true }} /></div> : <div className="grid flex-1 place-items-center text-[11px] text-[#94A3B8]">Select a file from the explorer</div>}
               </div>
             </div>
           </div>}
           {tab === "terminal" && <div className="flex min-h-0 flex-1 flex-col bg-[#070B14]">
             <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.07] px-3 text-[10px] text-[#94A3B8]"><span className="flex items-center gap-2"><TerminalSquare size={12}/> Free browser terminal</span><span>Browser shell · no Daytona usage</span></div>
-            <div ref={browserTerminalHost} className="min-h-0 flex-1 overflow-hidden p-3"/>
+            <div ref={browserTerminalHost} className="min-h-0 flex-1 overflow-hidden p-3 [&_.xterm]:p-2"/>
           </div>}
         </section>
       </div>
