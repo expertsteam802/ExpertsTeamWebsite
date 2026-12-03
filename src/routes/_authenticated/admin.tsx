@@ -429,7 +429,7 @@ function AdminPage() {
             const accounts = Array.isArray(value.accounts)
               ? value.accounts.filter((account): account is string => account === "daytona1" || account === "daytona2")
               : fallback.accounts;
-            const allowed = accounts.length ? accounts : fallback.accounts;
+            const allowed = Array.isArray(value.accounts) ? accounts : fallback.accounts;
             const preferred = value.defaultAccount === "daytona2" ? "daytona2" : "daytona1";
             const browserEnabled = value.browserEnabled === true;
             const candidates = [...allowed, ...(browserEnabled ? ["browser"] : [])];
