@@ -176,6 +176,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [runtimeOutput, setRuntimeOutput] = useState("");
   const [runtimeReady, setRuntimeReady] = useState(false);
   const [terminalConnected, setTerminalConnected] = useState(false);
+  const [terminalProvider, setTerminalProvider] = useState<"browser" | "daytona" | "">("");
   const [daytonaSandboxName, setDaytonaSandboxName] = useState<string | null>(null);
   const hydratedRef = useRef("");
   const persistedFilesRef = useRef<ProjectFiles | null>(null);
@@ -920,6 +921,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let retryTimer: number | null = null;
     let retryDelay = 1000;
     let session: Awaited<ReturnType<typeof startAgentTerminal>> | null = null;
+    let browserShell: Awaited<ReturnType<typeof openBrowserTerminal>> | null = null;
     let connectedBefore = false;
     let connecting = false;
     let pendingInput = "";
@@ -927,7 +929,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     terminal.writeln("\x1b[90mConnecting to your saved ExpertAI agent session…\x1b[0m");
 
     const connectSocket = () => {
-      if (disposed || !session || connecting || socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
+      if (disposed || !session || session.provider !== "daytona" || connecting || socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
       connecting = true;
       try {
         const nextSocket = new WebSocket(session.url, session.token);
@@ -974,16 +976,18 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     };
 
     terminal.onData((value) => {
-      if (socket?.readyState === WebSocket.OPEN) socket.send(value);
+      if (browserShell) browserShell.write(value);
+      else if (socket?.readyState === WebSocket.OPEN) socket.send(value);
       else pendingInput += value;
     });
     terminal.onResize(({ cols, rows }) => {
-      if (socket?.readyState === WebSocket.OPEN) socket.send("\0" + JSON.stringify({ type: "resize", cols, rows }));
+      if (browserShell) browserShell.resize({ cols, rows });
+      else if (socket?.readyState === WebSocket.OPEN) socket.send("\0" + JSON.stringify({ type: "resize", cols, rows }));
     });
 
     const onVisible = () => {
       if (document.visibilityState !== "visible" || disposed) return;
-      if (session) {
+      if (session?.provider === "daytona") {
         void refreshAgentTerminal({ data: { projectId, sandboxName: session.sandboxName } }).catch((error) => {
           console.warn("[Agent Studio] Daytona session refresh failed:", error);
         });
@@ -997,9 +1001,22 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       data: { projectId, username: profile?.username || "ExpertsTeam" },
     }).then((startedSession) => {
       if (disposed) return;
-      session = startedSession;
-      setDaytonaSandboxName(startedSession.sandboxName);
-      connectSocket();
+      if (startedSession.provider === "browser") {
+        setTerminalProvider("browser");
+        setDaytonaSandboxName(null);
+        terminal.writeln("\r\n\x1b[90mStarting administrator-assigned Browser CLI…\x1b[0m");
+        await syncBrowserProject(projectId, withVisualInspector({ ...files, ...binaryAssets }));
+        if (disposed) return;
+        browserShell = await openBrowserTerminal((chunk) => terminal.write(chunk), { cols: terminal.cols, rows: terminal.rows });
+        if (disposed) { browserShell.close(); browserShell = null; return; }
+        setTerminalConnected(true);
+        terminal.writeln("\r\n\x1b[32mBrowser CLI connected · project files mounted in this browser.\x1b[0m");
+      } else {
+        session = startedSession;
+        setTerminalProvider("daytona");
+        setDaytonaSandboxName(startedSession.sandboxName);
+        connectSocket();
+      }
     }).catch((error) => {
       connecting = false;
       setTerminalConnected(false);
@@ -1016,6 +1033,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (retryTimer !== null) window.clearTimeout(retryTimer);
       observer.disconnect();
       socket?.close();
+      browserShell?.close();
       terminalSessionRef.current = null;
       chatTerminalRef.current = null;
       setTerminalConnected(false);
@@ -1114,7 +1132,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         }} onPublish={() => void publishProject()} publishing={publishing} publishedUrl={publishedUrl} onFocusChat={() => { setMobilePane("chat"); chatTerminalHost.current?.scrollIntoView({ block: "nearest" }); }} modal={workspaceModal} onModalChange={setWorkspaceModal}/>
         <aside style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[55vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-lg:!w-full lg:min-w-[340px] lg:flex`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
-            <span className="flex items-center gap-2 text-[11px] font-semibold text-[#E2E8F0]"><MessageSquare size={13} className="text-[#60A5FA]"/> ExpertAI Chat</span>
+            <span className="flex items-center gap-2 text-[11px] font-semibold text-[#E2E8F0]"><MessageSquare size={13} className="text-[#60A5FA]"/> {terminalProvider === "browser" ? "Browser CLI" : "ExpertAI Chat"}</span>
             <span className="rounded-full border border-[#10B981]/25 bg-[#10B981]/10 px-2 py-1 text-[9px] text-[#6EE7B7]">{terminalConnected ? "Ready" : "Launching agent"}</span>
           </div>
           <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 text-[10px] text-[#94A3B8]">
