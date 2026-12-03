@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { loadProjectBinaryAssets, loadProjectFiles, saveProjectFiles } from "@/lib/project-files";
-import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles, refreshAgentTerminal } from "@/lib/agent.functions";
+import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, startAgentProjectPreview, syncAgentTerminalFiles, refreshAgentTerminal } from "@/lib/agent.functions";
 import { getBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, watchBrowserProject, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
 import CodeMirror from "@uiw/react-codemirror";
 import { oneDark } from "@codemirror/theme-one-dark";
@@ -79,6 +79,36 @@ function extensionLanguage(path: string) {
   return "javascript";
 }
 
+function hasPackageDevServer(projectFiles: ProjectFiles) {
+  try {
+    const manifest = JSON.parse(projectFiles["package.json"] ?? "{}") as { scripts?: Record<string, unknown> };
+    return Boolean(manifest.scripts && (typeof manifest.scripts.dev === "string" || typeof manifest.scripts.start === "string"));
+  } catch { return false; }
+}
+
+function buildStaticPreviewDocument(projectFiles: ProjectFiles) {
+  let document = projectFiles["index.html"] ?? Object.entries(projectFiles).find(([path]) => /\.html?$/i.test(path))?.[1] ?? "<!doctype html><html><head></head><body></body></html>";
+  const resolveProjectAsset = (reference: string) => {
+    const clean = reference.split(/[?#]/, 1)[0].replace(/^\.\//, "").replace(/^\//, "");
+    return projectFiles[clean] ?? projectFiles[decodeURIComponent(clean)] ?? null;
+  };
+  document = document.replace(/<link\b([^>]*?)href=["']([^"']+\.css(?:[?#][^"']*)?)["']([^>]*)>/gi, (tag, before, href, after) => {
+    if (/^(?:https?:|\/\/|data:|#)/i.test(href)) return tag;
+    const cssText = resolveProjectAsset(href);
+    return cssText === null ? tag : "<style>\n" + cssText + "\n</style>";
+  });
+  document = document.replace(/<script\b([^>]*?)src=["']([^"']+\.m?js(?:[?#][^"']*)?)["']([^>]*)>\s*<\/script>/gi, (tag, before, src, after) => {
+    if (/^(?:https?:|\/\/|data:|#)/i.test(src)) return tag;
+    const jsText = resolveProjectAsset(src);
+    if (jsText === null) return tag;
+    const type = /type=["']module["']/i.test(before + after) ? ' type="module"' : "";
+    const async = /\basync\b/i.test(before + after) ? " async" : "";
+    const defer = /\bdefer\b/i.test(before + after) ? " defer" : "";
+    return "<script" + type + async + defer + ">\n" + jsText + "\n</script>";
+  });
+  return document;
+}
+
 function projectFilesEqual(left: ProjectFiles | null, right: ProjectFiles) {
   if (left === right) return true;
   if (!left) return false;
@@ -108,7 +138,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [activePath, setActivePath] = useState("");
   const [tab, setTab] = useState<WorkbenchTab>("preview");
   const [mobilePane, setMobilePane] = useState<"chat" | "workbench">("workbench");
-  const [chatPanelWidth, setChatPanelWidth] = useState(360);
+  const [chatPanelWidth, setChatPanelWidth] = useState(() => Math.max(280, Math.round((typeof window === "undefined" ? 1280 : window.innerWidth - 52) * 0.36)));
   const [explorerPanelWidth, setExplorerPanelWidth] = useState(220);
   const [isResizingPanels, setIsResizingPanels] = useState(false);
   const [panelSizesLoaded, setPanelSizesLoaded] = useState(false);
@@ -121,6 +151,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [previewVisualEdit, setPreviewVisualEdit] = useState(false);
   const [workspaceModal, setWorkspaceModal] = useState<WorkspaceModal>(null);
   const [previewUrl, setPreviewUrl] = useState("");
+  const [previewHtml, setPreviewHtml] = useState("");
   const [publishing, setPublishing] = useState(false);
   const [publishedUrl, setPublishedUrl] = useState("");
   const [previewPorts, setPreviewPorts] = useState<BrowserPreviewPort[]>([]);
@@ -161,18 +192,16 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
   useEffect(() => {
     try {
-      const savedChatWidth = Number(window.localStorage.getItem("experts-studio-chat-width:" + projectId));
+      const savedChatWidth = Number(window.localStorage.getItem("experts-studio-chat-width-manual:" + projectId));
+      const legacyChatWidth = Number(window.localStorage.getItem("experts-studio-chat-width:" + projectId));
+      const manualWidth = Number.isFinite(savedChatWidth) && savedChatWidth >= 280 ? savedChatWidth : (Number.isFinite(legacyChatWidth) && legacyChatWidth >= 280 && legacyChatWidth !== 360 ? legacyChatWidth : 0);
+      if (manualWidth) setChatPanelWidth(Math.min(manualWidth, Math.floor(window.innerWidth * 0.65)));
+      else setChatPanelWidth(Math.max(280, Math.round((window.innerWidth - 52) * 0.36)));
       const savedExplorerWidth = Number(window.localStorage.getItem("experts-studio-explorer-width:" + projectId));
-      if (Number.isFinite(savedChatWidth) && savedChatWidth >= 280) setChatPanelWidth(Math.min(savedChatWidth, Math.floor(window.innerWidth * 0.65)));
       if (Number.isFinite(savedExplorerWidth) && savedExplorerWidth >= 160) setExplorerPanelWidth(Math.max(160, Math.min(400, savedExplorerWidth)));
     } catch { /* storage may be unavailable in private browsing */ }
     setPanelSizesLoaded(true);
   }, [projectId]);
-
-  useEffect(() => {
-    if (!panelSizesLoaded) return;
-    try { window.localStorage.setItem("experts-studio-chat-width:" + projectId, String(chatPanelWidth)); } catch { /* storage may be unavailable */ }
-  }, [chatPanelWidth, panelSizesLoaded, projectId]);
 
   useEffect(() => {
     if (!panelSizesLoaded) return;
@@ -330,9 +359,27 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setTab("preview");
     setRuntimeOutput("");
     setPreviewUrl("");
+    setPreviewHtml("");
     setPreviewPorts([]);
     setSelectedPreviewPort(null);
     try {
+      if (hasPackageDevServer(files)) {
+        if (!daytonaSandboxName) {
+          setRuntimeOutput("Preparing the administrator-selected Daytona workspace…");
+          return;
+        }
+        if (!projectFilesEqual(persistedFilesRef.current, files)) {
+          await saveProjectFiles(projectId, user!.id, files);
+          persistedFilesRef.current = files;
+        }
+        const server = await startAgentProjectPreview({ data: { projectId, sandboxName: daytonaSandboxName } });
+        setPreviewUrl(server.url);
+        setPreviewPorts([{ port: server.port, url: server.url, ready: true }]);
+        setSelectedPreviewPort(server.port);
+        setRuntimeOutput("Dev server ready on Daytona · port " + server.port);
+        setTab("preview");
+        return;
+      }
       const sourceFiles = { ...files };
       let addedStarterFiles = false;
       if (sourceFiles["index.html"] && isGeneratedVitePreviewManifest(sourceFiles["package.json"])) {
@@ -349,38 +396,13 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         await saveProjectFiles(projectId, user!.id, sourceFiles);
         persistedFilesRef.current = sourceFiles;
       }
-      const previewFiles = withVisualInspector(sourceFiles);
-      const publicEnvironment = await getProjectPublicEnvironment({ data: { projectId } });
-      const result = await startBrowserPreview(
-        projectId,
-        { ...previewFiles, ...binaryAssets },
-        publicEnvironment,
-        (chunk) => {
-          // This output is rendered in a plain <pre>, not an ANSI terminal.
-          // Strip terminal control sequences so logs show readable words.
-          const readable = chunk
-            .replace(/\x1B\][^\x07]*(?:\x07|\x1B\\)/g, "")
-            .replace(/\x1B\[[0-?]*[ -/]*[@-~]/g, "")
-            .replace(/\x1B[P^_].*?\x1B\\/gs, "")
-            .replace(/\x1B[@-_]/g, "")
-            .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "");
-          setRuntimeOutput((current) => (current + readable).slice(-12000));
-        },
-        (url) => setPreviewUrl(url ?? ""),
-        (ports) => {
-          setPreviewPorts(ports);
-          setSelectedPreviewPort((current) => {
-            const selected = ports.find((item) => item.port === current) ?? ports.find((item) => item.ready);
-            if (selected && selected.port !== current) setPreviewUrl(selected.url);
-            return selected?.port ?? null;
-          });
-        },
-      );
-      runtimeActiveRef.current = true;
-      setRuntimeReady(true);
-      setPreviewUrl(result.url);
+      const staticDocument = buildStaticPreviewDocument(sourceFiles);
+      setPreviewHtml(staticDocument);
+      setPreviewUrl("");
+      setPreviewPorts([]);
+      setSelectedPreviewPort(null);
+      setRuntimeOutput("Static HTML preview · index.html");
       setTab("preview");
-      // Starting or refreshing a preview should not generate toast notifications.
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not start browser preview.";
       console.error("[Agent Studio] Browser preview failed:", error);
@@ -390,10 +412,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
   useEffect(() => {
     if (!filesReady || !projectQuery.data || autoBootStarted.current) return;
+    const isNodeProject = ["node", "node.js", "nodejs"].includes(String(projectQuery.data.project.framework).toLowerCase());
+    if (isNodeProject) { autoBootStarted.current = true; return; }
+    if (hasPackageDevServer(files) && !daytonaSandboxName) return;
     autoBootStarted.current = true;
-    if (["node", "node.js", "nodejs"].includes(String(projectQuery.data.project.framework).toLowerCase())) return;
     void openPreview();
-  }, [filesReady, projectQuery.data]);
+  }, [filesReady, projectQuery.data, daytonaSandboxName, files]);
 
   const publishProject = async () => {
     if (publishing) return;
@@ -829,7 +853,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   // of which workbench tab is selected on the right.
   useEffect(() => {
     if (!chatTerminalHost.current || !filesReady || !projectQuery.data) return;
-    const terminal = new Terminal({ cursorBlink: true, convertEol: true, fontSize: 12, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", theme: { background: "#070B14", foreground: "#E2E8F0", cursor: "#3B82F6" } });
+    const terminal = new Terminal({ cursorBlink: true, convertEol: true, fontSize: 12, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", scrollback: 10000, scrollSensitivity: 6, fastScrollSensitivity: 20, theme: { background: "#070B14", foreground: "#E2E8F0", cursor: "#3B82F6" } });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
     terminal.open(chatTerminalHost.current);
@@ -847,16 +871,22 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       setDaytonaSandboxName(session.sandboxName);
       socket = new WebSocket(session.url, session.token);
       socket.binaryType = "arraybuffer";
+      let pendingInput = "";
+      terminal.onData((value) => {
+        if (socket?.readyState === WebSocket.OPEN) socket.send(value);
+        else pendingInput += value;
+      });
+      terminal.onResize(({ cols, rows }) => {
+        if (socket?.readyState === WebSocket.OPEN) socket.send("\0" + JSON.stringify({ type: "resize", cols, rows }));
+      });
       socket.onopen = () => {
         if (disposed) { socket?.close(); return; }
         setTerminalConnected(true);
         terminal.write("\r\n\x1b[90mConnected · " + session.cli + " · Daytona account " + (session.accountId === "daytona2" ? "2" : "1") + "\x1b[0m\r\n");
-        terminal.onData((value) => { if (socket?.readyState === WebSocket.OPEN) socket.send(value); });
-        terminal.onResize(({ cols, rows }) => {
-          if (socket?.readyState === WebSocket.OPEN) socket.send("\0" + JSON.stringify({ type: "resize", cols, rows }));
-        });
+        if (pendingInput) { socket?.send(pendingInput); pendingInput = ""; }
       };
       socket.onmessage = (event) => {
+        setTerminalConnected(true);
         if (typeof event.data === "string") terminal.write(event.data);
         else if (event.data instanceof ArrayBuffer) terminal.write(new TextDecoder().decode(event.data));
         else if (event.data instanceof Blob) void event.data.text().then((value) => terminal.write(value));
@@ -940,7 +970,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           <span className="hidden rounded-md border border-[#1E293B] bg-[#070B14] px-2 py-1 text-[10px] text-[#CBD5E1] sm:inline">Agent</span>
         </div>
         <div className="flex items-center gap-1.5">
-          {saveStatus !== "saved" && <span className={`hidden rounded-md border px-2 py-1 text-[10px] font-medium sm:inline ${saveStatus==="error"?"border-rose-500/30 bg-rose-500/10 text-rose-300":"border-[#1E293B] bg-[#070B14] text-[#CBD5E1]"}`}>{saveStatus==="error"?"Save failed":saveStatus==="saving"?"Saving changes…":"Loading files…"}</span>}
+          {filesReady ? <span className="hidden rounded-md border border-[#10B981]/30 bg-[#10B981]/10 px-2 py-1 text-[10px] font-medium text-[#6EE7B7] sm:inline">✓ Saved</span> : <span className="hidden rounded-md border border-[#1E293B] bg-[#070B14] px-2 py-1 text-[10px] font-medium text-[#CBD5E1] sm:inline">Loading files…</span>}
           <button type="button" onClick={()=>setWorkspaceModal("credits")} aria-label={`⚡ ${profile?.ai_credits ?? 0} Credits • +Earn Free`} className="rounded-full border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-2.5 py-1.5 text-[10px] font-semibold text-[#F59E0B] hover:bg-[#F59E0B]/20 sm:px-3"><span className="hidden sm:inline">⚡ {profile?.ai_credits ?? 0} Credits • +Earn Free</span><span className="sm:hidden">⚡ {profile?.ai_credits ?? 0}</span></button>
           <button type="button" onClick={()=>setWorkspaceModal("db")} className="flex h-8 items-center gap-1.5 rounded-md border border-[#1E293B] bg-[#0D1322] px-2 text-[10px] text-[#CBD5E1] hover:border-[#2563EB]/50 sm:px-2.5"><Database size={12}/><span className="hidden md:inline">DB &amp; Auth</span></button>
           <button type="button" onClick={()=>setWorkspaceModal("github")} className="flex h-8 items-center gap-1.5 rounded-md border border-[#1E293B] bg-[#0D1322] px-2 text-[10px] text-[#CBD5E1] hover:border-[#2563EB]/50 sm:px-2.5"><Github size={12}/><span className="hidden md:inline">GitHub</span></button>
@@ -978,7 +1008,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         <aside style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[65vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-sm:!w-full sm:min-w-[280px] sm:flex`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
             <span className="flex items-center gap-2 text-[11px] font-semibold text-[#E2E8F0]"><MessageSquare size={13} className="text-[#60A5FA]"/> ExpertAI Chat</span>
-            <span className="rounded-full border border-[#10B981]/25 bg-[#10B981]/10 px-2 py-1 text-[9px] text-[#6EE7B7]">{terminalConnected ? "Connected" : "Launching agent"}</span>
+            <span className="rounded-full border border-[#10B981]/25 bg-[#10B981]/10 px-2 py-1 text-[9px] text-[#6EE7B7]">{terminalConnected ? "Ready" : "Launching agent"}</span>
           </div>
           <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 text-[10px] text-[#94A3B8]">
             <span>Administrator-selected agent</span>
@@ -986,7 +1016,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           </div>
           <div ref={chatTerminalHost} className="min-h-0 flex-1 overflow-hidden p-0 [&_.xterm]:p-2 [&_.xterm-screen]:overflow-hidden"/>
         </aside>
-        <div role="separator" aria-orientation="vertical" aria-label="Resize chat and workbench panels" className="hidden w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6] sm:block" onPointerDown={(event) => { setIsResizingPanels(true); chatResizeStart.current = { x: event.clientX, width: chatPanelWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!chatResizeStart.current) return; const maxWidth = Math.floor(window.innerWidth * 0.65); setChatPanelWidth(Math.max(280, Math.min(maxWidth, chatResizeStart.current.width + event.clientX - chatResizeStart.current.x))); }} onPointerUp={() => { chatResizeStart.current = null; setIsResizingPanels(false); }} onPointerCancel={() => { chatResizeStart.current = null; setIsResizingPanels(false); }} />
+        <div role="separator" aria-orientation="vertical" aria-label="Resize chat and workbench panels" className="hidden w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6] sm:block" onPointerDown={(event) => { setIsResizingPanels(true); chatResizeStart.current = { x: event.clientX, width: chatPanelWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!chatResizeStart.current) return; const maxWidth = Math.floor(window.innerWidth * 0.65); setChatPanelWidth(Math.max(280, Math.min(maxWidth, chatResizeStart.current.width + event.clientX - chatResizeStart.current.x))); }} onPointerUp={() => { chatResizeStart.current = null; try { window.localStorage.setItem("experts-studio-chat-width-manual:" + projectId, String(chatPanelWidth)); } catch { /* storage may be unavailable */ } setIsResizingPanels(false); }} onPointerCancel={() => { chatResizeStart.current = null; setIsResizingPanels(false); }} />
         <section className={`${mobilePane === "workbench" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col bg-[#070B14] sm:flex`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] bg-[#0D1322] px-3">
             <div className="flex h-full items-stretch gap-1">
@@ -999,6 +1029,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           </div>
           {tab === "preview" && <div className={isResizingPanels ? "pointer-events-none min-h-0 flex-1" : "min-h-0 flex-1"}><BoltPreviewPanel
             previewUrl={previewUrl}
+            previewHtml={previewHtml}
             previewPorts={previewPorts}
             selectedPreviewPort={selectedPreviewPort}
             runtimeOutput={runtimeOutput}
