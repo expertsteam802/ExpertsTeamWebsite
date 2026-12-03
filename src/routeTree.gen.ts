@@ -23,6 +23,7 @@ import { Route as EntertainmentRouteImport } from './routes/entertainment'
 import { Route as ExploreRouteImport } from './routes/explore'
 import { Route as LearnRouteImport } from './routes/learn'
 import { Route as LearnVideoVideoIdRouteImport } from './routes/learn.video.$videoId'
+import { Route as VideoplayerVideoIdRouteImport } from './routes/videoplayer.$videoId'
 import { Route as SoftwareRouteImport } from './routes/software'
 import { Route as MessagesRouteImport } from './routes/messages'
 import { Route as PricingRouteImport } from './routes/pricing'
@@ -113,6 +114,11 @@ const LearnRoute = LearnRouteImport.update({
 const LearnVideoVideoIdRoute = LearnVideoVideoIdRouteImport.update({
   id: '/learn/video/$videoId',
   path: '/learn/video/$videoId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VideoplayerVideoIdRoute = VideoplayerVideoIdRouteImport.update({
+  id: '/videoplayer/$videoId',
+  path: '/videoplayer/$videoId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SoftwareRoute = SoftwareRouteImport.update({
@@ -242,6 +248,7 @@ export interface FileRoutesByFullPath {
   '/explore': typeof ExploreRoute
   '/learn': typeof LearnRoute
   '/learn/video/$videoId': typeof LearnVideoVideoIdRoute
+  '/videoplayer/$videoId': typeof VideoplayerVideoIdRoute
   '/software': typeof SoftwareRoute
   '/creator': typeof AuthenticatedCreatorRoute
   '/messages': typeof MessagesRoute
@@ -278,6 +285,7 @@ export interface FileRoutesByTo {
   '/explore': typeof ExploreRoute
   '/learn': typeof LearnRoute
   '/learn/video/$videoId': typeof LearnVideoVideoIdRoute
+  '/videoplayer/$videoId': typeof VideoplayerVideoIdRoute
   '/software': typeof SoftwareRoute
   '/creator': typeof AuthenticatedCreatorRoute
   '/messages': typeof MessagesRoute
@@ -309,6 +317,7 @@ export interface FileRoutesById {
   '/explore': typeof ExploreRoute
   '/learn': typeof LearnRoute
   '/learn/video/$videoId': typeof LearnVideoVideoIdRoute
+  '/videoplayer/$videoId': typeof VideoplayerVideoIdRoute
   '/software': typeof SoftwareRoute
   '/messages': typeof MessagesRoute
   '/pricing': typeof PricingRoute
@@ -347,6 +356,7 @@ export interface FileRouteTypes {
     | '/explore'
     | '/learn'
     | '/learn/video/$videoId'
+    | '/videoplayer/$videoId'
     | '/software'
     | '/creator'
     | '/messages'
@@ -457,6 +467,7 @@ export interface RootRouteChildren {
   ExploreRoute: typeof ExploreRoute
   LearnRoute: typeof LearnRoute
   LearnVideoVideoIdRoute: typeof LearnVideoVideoIdRoute
+  VideoplayerVideoIdRoute: typeof VideoplayerVideoIdRoute
   MessagesRoute: typeof MessagesRoute
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
@@ -574,6 +585,13 @@ declare module '@tanstack/react-router' {
       path: '/learn/video/$videoId'
       fullPath: '/learn/video/$videoId'
       preLoaderRoute: typeof LearnVideoVideoIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/videoplayer/$videoId': {
+      id: '/videoplayer/$videoId'
+      path: '/videoplayer/$videoId'
+      fullPath: '/videoplayer/$videoId'
+      preLoaderRoute: typeof VideoplayerVideoIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/software': {
@@ -765,6 +783,7 @@ const rootRouteChildren: RootRouteChildren = {
   ExploreRoute: ExploreRoute,
   LearnRoute: LearnRoute,
   LearnVideoVideoIdRoute: LearnVideoVideoIdRoute,
+  VideoplayerVideoIdRoute: VideoplayerVideoIdRoute,
   SoftwareRoute: SoftwareRoute,
   MessagesRoute: MessagesRoute,
   PricingRoute: PricingRoute,
