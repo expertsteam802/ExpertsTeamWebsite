@@ -117,7 +117,8 @@ type Props = {
   onClose: () => void;
 };
 
-export function VideoPlayerDialog({ videoId, title, alignment = "center", onClose }: Props) {\n  const playableVideoId = videoId ? parseYouTubeId(videoId) : null;
+export function VideoPlayerDialog({ videoId, title, alignment = "center", onClose }: Props) {
+  const playableVideoId = videoId ? parseYouTubeId(videoId) : null;
   const playerContainerRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<YouTubePlayer | null>(null);
   const countedRef = useRef(false);
@@ -239,7 +240,8 @@ export function VideoPlayerDialog({ videoId, title, alignment = "center", onClos
     return clearNativeTimeout;
   }, [useNativeEmbed, playableVideoId, clearNativeTimeout]);
 
-  if (!videoId) return null;\n  if (!playableVideoId) return <section className="mb-8 rounded-2xl border border-border bg-card p-6 text-center"><p className="text-sm text-destructive">This video link is invalid. Ask the publisher to update it with a valid YouTube URL.</p></section>;
+  if (!videoId) return null;
+  if (!playableVideoId) return <section className="mb-8 rounded-2xl border border-border bg-card p-6 text-center"><p className="text-sm text-destructive">This video link is invalid. Ask the publisher to update it with a valid YouTube URL.</p></section>;
 
   const alignmentClass = alignment === "left" ? "mr-auto" : alignment === "right" ? "ml-auto" : "mx-auto";
   const nativeEmbedUrl = youTubeEmbed(playableVideoId) + `&playsinline=1&origin=${encodeURIComponent(window.location.origin)}`;
