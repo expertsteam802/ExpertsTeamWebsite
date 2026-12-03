@@ -7,9 +7,8 @@ import { javascript } from "@codemirror/lang-javascript";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
-import type { WebContainerProcess } from "@webcontainer/api";
 import "@xterm/xterm/css/xterm.css";
-import { getBrowserRuntime } from "@/lib/browser-webcontainer";
+import { getBrowserRuntime, openIndependentBrowserTerminal } from "@/lib/browser-webcontainer";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -69,15 +68,13 @@ export function LearningCodePlayground({ floating = true, workspaceId = "default
     if (!open || !terminalOpen || !terminalHostRef.current || terminalSessionRef.current) return;
     let cancelled = false;
     let terminal: Terminal | null = null;
-    let process: WebContainerProcess | null = null;
-    let writer: WritableStreamDefaultWriter<string> | null = null;
-    let reader: ReadableStreamDefaultReader<string> | null = null;
+    let shell: Awaited<ReturnType<typeof openIndependentBrowserTerminal>> | null = null;
     let dataSubscription: { dispose: () => void } | null = null;
     let resizeObserver: ResizeObserver | null = null;
 
     void (async () => {
       try {
-        setTerminalStatus("Starting browser terminal…");
+        setTerminalStatus("Preparing browser workspace…");
         const runtime = await getBrowserRuntime();
         if (cancelled || !terminalHostRef.current) return;
         const safeWorkspaceId = workspaceId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "default";
@@ -94,25 +91,32 @@ export function LearningCodePlayground({ floating = true, workspaceId = "default
         terminal.loadAddon(fit);
         terminal.open(terminalHostRef.current);
         fit.fit();
-        process = await runtime.spawn("/bin/jsh", ["--osc"], { cwd: directory, terminal: { cols: terminal.cols || 80, rows: terminal.rows || 18 } });
-        if (cancelled) { process.kill(); terminal.dispose(); return; }
-        writer = process.input.getWriter();
-        reader = process.output.getReader();
-        dataSubscription = terminal.onData((data) => { if (writer) void writer.write(data); });
+        setTerminalStatus("Waiting for browser shell…");
+        shell = await openIndependentBrowserTerminal((chunk) => terminal?.write(chunk), {
+          cols: terminal.cols || 80,
+          rows: terminal.rows || 18,
+        }, directory);
+        if (cancelled) { shell.close(); terminal.dispose(); return; }
+        dataSubscription = terminal.onData(shell.write);
+        terminal.onResize(({ cols, rows }) => shell?.resize({ cols, rows }));
         terminalSessionRef.current = {
-          kill: () => process?.kill(),
-          dispose: () => { dataSubscription?.dispose(); void reader?.cancel().catch(() => undefined); writer?.releaseLock(); terminal?.dispose(); },
+          kill: () => shell?.close(),
+          dispose: () => {
+            dataSubscription?.dispose();
+            shell?.close();
+            terminal?.dispose();
+          },
         };
         setTerminalStatus("Browser terminal ready");
         terminal.writeln("\x1b[1;34mExpertsTeam learning workspace\x1b[0m");
         terminal.writeln("Files: index.html, style.css, script.js");
         terminal.writeln("Run commands here. This shell runs in your browser.");
-        void (async () => {
-          if (!reader) return;
-          try { while (true) { const result = await reader.read(); if (result.done) break; if (result.value) terminal?.write(result.value); } }
-          catch { /* terminal was closed */ }
-        })();
-        resizeObserver = new ResizeObserver(() => { if (!cancelled) { fit.fit(); process?.resize({ cols: terminal?.cols || 80, rows: terminal?.rows || 18 }); } });
+        resizeObserver = new ResizeObserver(() => {
+          if (!cancelled) {
+            fit.fit();
+            shell?.resize({ cols: terminal?.cols || 80, rows: terminal?.rows || 18 });
+          }
+        });
         resizeObserver.observe(terminalHostRef.current);
       } catch (error) {
         if (!cancelled) setTerminalStatus(error instanceof Error ? error.message : "Could not start browser terminal");
@@ -122,14 +126,12 @@ export function LearningCodePlayground({ floating = true, workspaceId = "default
     return () => {
       cancelled = true;
       resizeObserver?.disconnect();
-      terminalSessionRef.current?.kill();
       terminalSessionRef.current?.dispose();
       terminalSessionRef.current = null;
-      process?.kill();
+      shell?.close();
       if (!dataSubscription) terminal?.dispose();
     };
   }, [open, terminalOpen, workspaceId]);
-
   useEffect(() => {
     const directory = terminalDirectoryRef.current;
     if (!directory || !terminalOpen) return;
