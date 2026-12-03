@@ -161,9 +161,10 @@ export const startAgentProjectPreview = createServerFn({ method: "POST" })
       binaryAssets.push({ filePath: asset.file_path, buffer: Buffer.from(await blob.arrayBuffer()), mimeType: asset.mime_type, sha256: asset.sha256 });
     }
     const { loadProjectEnvironment, loadProjectPublicEnvironment } = await import("./project-secrets.server");
+    const secretsClient = context.supabase as unknown as Parameters<typeof loadProjectEnvironment>[0];
     const [privateEnvironment, publicEnvironment, settingsResult] = await Promise.all([
-      loadProjectEnvironment(context.supabase as any, context.userId, data.projectId),
-      loadProjectPublicEnvironment(context.supabase as any, context.userId, data.projectId),
+      loadProjectEnvironment(secretsClient, context.userId, data.projectId),
+      loadProjectPublicEnvironment(secretsClient, context.userId, data.projectId),
       context.supabase.from("site_settings").select("site_branding_settings").eq("id", 1).single(),
     ]);
     if (settingsResult.error) throw new Error("Could not load the administrator's preview timeout policy.");
@@ -1176,9 +1177,10 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     }
 
     const { loadProjectEnvironment, loadProjectPublicEnvironment } = await import("./project-secrets.server");
+    const secretsClient = context.supabase as unknown as Parameters<typeof loadProjectEnvironment>[0];
     const [privateEnvironment, publicEnvironment] = await Promise.all([
-      loadProjectEnvironment(context.supabase as any, context.userId, data.projectId),
-      loadProjectPublicEnvironment(context.supabase as any, context.userId, data.projectId),
+      loadProjectEnvironment(secretsClient, context.userId, data.projectId),
+      loadProjectPublicEnvironment(secretsClient, context.userId, data.projectId),
     ]);
     const projectEnvironment = { ...publicEnvironment, ...privateEnvironment };
     const { daytonaTerminalSandboxName, startDaytonaProjectTerminal } = await import("./daytona-terminal.server");
