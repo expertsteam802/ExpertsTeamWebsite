@@ -186,8 +186,9 @@ function terminalBridgeSource(workdir: string, bridgeDir: string) {
     'const { spawn } = require("node:child_process");',
     'const fs = require("node:fs");',
     'const { WebSocketServer } = require("ws");',
-    "const activeShells = new Set();",
-    "let shellCounter = 0;",
+    "let activeShell = null;",
+    "let activeClient = null;",
+    "let activeTtyFile = null;",
     'const server = http.createServer((request, response) => {',
     '  if (request.url === "/health") { response.writeHead(200, { "content-type": "text/plain", "cache-control": "no-store" }); response.end("ok"); return; }',
     "  response.writeHead(404); response.end();",
@@ -201,20 +202,27 @@ function terminalBridgeSource(workdir: string, bridgeDir: string) {
     "});",
     'sockets.on("connection", (client) => {',
     "  if (client._socket && typeof client._socket.setNoDelay === \"function\") client._socket.setNoDelay(true);",
-    "  const ttyFile = " + JSON.stringify(ttyFile) + ' + "-" + (++shellCounter);',
-    "  const command = " + JSON.stringify("stty rows 40 cols 120 2>/dev/null || true; tty > ") + " + ttyFile + " + JSON.stringify("; /bin/bash --noprofile --rcfile " + bridgeDir + "/prompt.rc -i") + ";",
-    '  const shell = spawn("script", ["-q", "-f", "-c", command, "/dev/null"], { cwd: process.env.TERMINAL_CWD || process.cwd(), env: { ...process.env, EXPERTS_SKIP_KILO: client.expertsSkipKilo ? "1" : "0", TERM: "xterm-256color", COLORTERM: "truecolor" }, stdio: ["pipe", "pipe", "pipe"] });',
-    "  activeShells.add(shell);",
-    '  shell.stdout.on("data", (data) => { if (client.readyState === 1) client.send(data); });',
-    '  shell.stderr.on("data", (data) => { if (client.readyState === 1) client.send(data); });',
-    '  shell.on("error", (error) => { if (client.readyState === 1) client.send(String.fromCharCode(13, 10) + "Terminal startup error: " + error.message + String.fromCharCode(13, 10)); });',
-    '  shell.on("close", (code, signal) => { activeShells.delete(shell); const detail = "Terminal process exited (code=" + code + ", signal=" + signal + ")\\n"; try { fs.appendFileSync(".experts-terminal-bridge/terminal.log", new Date().toISOString() + " " + detail); } catch {} if (client.readyState === 1) { client.send("\\r\\n[ExpertsTeam diagnostic] " + detail); client.close(); } try { fs.unlinkSync(ttyFile); } catch {} });',
+    "  if (activeShell && activeShell.exitCode === null && !activeShell.killed) {",
+    "    activeClient = client;",
+    '    client.send("\\r\\n[ExpertsTeam] Reconnected to your existing CLI session.\\r\\n");',
+    "  } else {",
+    "    const ttyPath = " + JSON.stringify(ttyFile) + ' + "-" + Date.now();',
+    "    activeTtyFile = ttyPath;",
+    "    const command = " + JSON.stringify("stty rows 40 cols 120 2>/dev/null || true; tty > ") + " + ttyPath + " + JSON.stringify("; /bin/bash --noprofile --rcfile " + bridgeDir + "/prompt.rc -i") + ";",
+    '    activeShell = spawn("script", ["-q", "-f", "-c", command, "/dev/null"], { cwd: process.env.TERMINAL_CWD || process.cwd(), env: { ...process.env, EXPERTS_SKIP_KILO: client.expertsSkipKilo ? "1" : "0", TERM: "xterm-256color", COLORTERM: "truecolor" }, stdio: ["pipe", "pipe", "pipe"] });',
+    "    activeClient = client;",
+    '    activeShell.stdout.on("data", (data) => { if (activeClient && activeClient.readyState === 1) activeClient.send(data); });',
+    '    activeShell.stderr.on("data", (data) => { if (activeClient && activeClient.readyState === 1) activeClient.send(data); });',
+    '    activeShell.on("error", (error) => { if (activeClient && activeClient.readyState === 1) activeClient.send(String.fromCharCode(13, 10) + "Terminal startup error: " + error.message + String.fromCharCode(13, 10)); });',
+    '    activeShell.on("close", (code, signal) => { const detail = "Terminal process exited (code=" + code + ", signal=" + signal + ")\\n"; try { fs.appendFileSync(".experts-terminal-bridge/terminal.log", new Date().toISOString() + " " + detail); } catch {} if (activeClient && activeClient.readyState === 1) { activeClient.send("\\r\\n[ExpertsTeam diagnostic] " + detail); activeClient.close(); } activeShell = null; activeClient = null; if (activeTtyFile) { try { fs.unlinkSync(activeTtyFile); } catch {} activeTtyFile = null; } });',
+    "  }",
     '  client.on("message", (buffer) => {',
+    "    if (client !== activeClient || !activeShell) return;",
     "    const value = buffer.toString();",
-    "    if (value.charCodeAt(0) === 0) { try { const control = JSON.parse(value.slice(1)); if (control.type === \"resize\") { const cols = Math.max(2, Math.min(300, Number(control.cols) || 120)); const rows = Math.max(2, Math.min(100, Number(control.rows) || 40)); const ttyPath = fs.readFileSync(ttyFile, \"utf8\").trim(); if (/^\\/dev\\/pts\\/\\d+$/.test(ttyPath)) { const resize = spawn(\"stty\", [\"-F\", ttyPath, \"rows\", String(rows), \"cols\", String(cols)], { stdio: \"ignore\" }); resize.on(\"close\", () => { const signal = spawn(\"pkill\", [\"-WINCH\", \"-t\", ttyPath.slice(5)], { stdio: \"ignore\" }); signal.on(\"error\", () => {}); }); } } } catch {} return; }",
-    "    if (shell.stdin.writable) shell.stdin.write(value);",
+    '    if (value.charCodeAt(0) === 0) { try { const control = JSON.parse(value.slice(1)); if (control.type === "resize") { const cols = Math.max(2, Math.min(300, Number(control.cols) || 120)); const rows = Math.max(2, Math.min(100, Number(control.rows) || 40)); const ttyPath = activeTtyFile && fs.readFileSync(activeTtyFile, "utf8").trim(); if (ttyPath && /^\\/dev\\/pts\\/\\d+$/.test(ttyPath)) { const resize = spawn("stty", ["-F", ttyPath, "rows", String(rows), "cols", String(cols)], { stdio: "ignore" }); resize.on("close", () => { const signal = spawn("pkill", ["-WINCH", "-t", ttyPath.slice(5)], { stdio: "ignore" }); signal.on("error", () => {}); }); } } } catch {} return; }',
+    "    if (activeShell.stdin.writable) activeShell.stdin.write(value);",
     "  });",
-    '  client.on("close", () => { try { shell.kill("SIGHUP"); } catch {} activeShells.delete(shell); });',
+    '  client.on("close", () => { if (activeClient === client) activeClient = null; });',
     "});",
     'server.listen(Number(process.env.TERMINAL_PORT || ' + TERMINAL_PORT + '), "0.0.0.0");',
   ].join("\n");
@@ -902,14 +910,14 @@ export async function readDaytonaProjectFiles(name: string, maxFileBytes = 0) {
   const workdir = await workspacePath(sandbox);
   const listing = await command(
     sandbox,
-    "find . -type d \\( -name node_modules -o -name .git -o -name .kilo -o -name .kilocode -o -name .opencode -o -name .npm -o -name .cache -o -name .turbo -o -name .vite -o -name .parcel-cache -o -name .svelte-kit -o -name .next -o -name .nuxt -o -name .astro -o -name .angular -o -name .output -o -name .vercel -o -name .wrangler -o -name .firebase -o -name .expo -o -name .gradle -o -name .pytest_cache -o -name __pycache__ -o -name .venv -o -name venv -o -name dist -o -name build -o -name out -o -name coverage -o -name test-results -o -name playwright-report -o -name storybook-static -o -name target -o -name vendor -o -name .experts-terminal-bridge \\) -prune -o -type f -print",
+    "find . -type d \\( -name node_modules -o -name .git -o -name .local -o -name .daytona -o -name .config -o -name .kilo -o -name .kilocode -o -name .opencode -o -name .npm -o -name .cache -o -name .turbo -o -name .vite -o -name .parcel-cache -o -name .svelte-kit -o -name .next -o -name .nuxt -o -name .astro -o -name .angular -o -name .output -o -name .vercel -o -name .wrangler -o -name .firebase -o -name .expo -o -name .gradle -o -name .pytest_cache -o -name __pycache__ -o -name .venv -o -name venv -o -name dist -o -name build -o -name out -o -name coverage -o -name test-results -o -name playwright-report -o -name storybook-static -o -name target -o -name vendor -o -name .experts-terminal-bridge \\) -prune -o -type f -print",
     workdir, undefined, 30,
   );
   const paths = listing.split("\n").map((item) => item.trim().replace(/^\.\//, "")).filter((filePath) => {
     const filename = filePath.split("/").at(-1) ?? "";
     return filePath && !filePath.startsWith("/") &&
       !filePath.split("/").some((part) => !part || part === "." || part === "..") &&
-      !filePath.split("/").some((part) => part.startsWith(".experts-") || [".kilo", ".kilocode", ".opencode"].includes(part)) &&
+      !filePath.split("/").some((part) => part.startsWith(".experts-") || [".local", ".daytona", ".config", ".kilo", ".kilocode", ".opencode"].includes(part)) &&
       ![META_FILE, TOKEN_FILE, ".experts-terminal-cwd", ".experts-terminal-env", ".experts-terminal-command.sh",
         ".experts-terminal-tty", ".config/kilo/kilo.jsonc"].includes(filePath) &&
       ![".npmrc", ".netrc", ".pypirc", ".DS_Store", "Thumbs.db"].includes(filename) &&
