@@ -49,7 +49,6 @@ function LearningVideoPage() {
         .from("videos")
         .select("id, title, description, youtube_id, category, user_id, created_at, player_alignment, enable_code_workspace")
         .eq("id", videoId)
-        .eq("category", "lesson")
         .maybeSingle();
       if (error) throw error;
       return data as unknown as LessonVideo | null;
