@@ -48,7 +48,7 @@ export const Route = createFileRoute("/community")({
 
 
 async function deletePlatformMediaUrl(mediaUrl: string | null | undefined) {
-  const match = mediaUrl?.match(/\\/api\\/platform-media\\/([0-9a-f-]{36})$/i);
+  const match = mediaUrl?.match(/\/api\/platform-media\/([0-9a-f-]{36})$/i);
   if (!match) return;
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
