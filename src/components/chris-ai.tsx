@@ -759,7 +759,6 @@ export function ChrisAiChat({
     },
     onSuccess: () => {
       toast.success("Chat cleared");
-      setGeneratedImage(null);
       void queryClient.invalidateQueries({ queryKey: ["ai-chats", user?.id] });
       void queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", user?.id] });
     },
@@ -1087,7 +1086,6 @@ export function ChrisAiChat({
                   onClick={() => {
                     setThreadId(thread.threadId);
                     setAttachments([]);
-                    setGeneratedImage(null);
                   }}
                   className="min-w-0 flex-1 px-3 py-2.5 text-left"
                   title={thread.title}
