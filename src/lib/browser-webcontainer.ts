@@ -16,7 +16,7 @@ interface RuntimeState {
   installedDependencySignature: string | null;
 }
 
-const runtimeState: RuntimeState = import.meta.hot?.data.expertsTeamRuntime ?? {
+const createRuntimeState = (): RuntimeState => ({
   bootPromise: null,
   activeProjectId: null,
   activePaths: new Set<string>(),
@@ -27,11 +27,20 @@ const runtimeState: RuntimeState = import.meta.hot?.data.expertsTeamRuntime ?? {
   apiKeyConfigured: false,
   previewPortUnsubscribe: null,
   installedDependencySignature: null,
+});
+
+type RuntimeWindow = Window & {
+  __expertsTeamWebContainerRuntime?: RuntimeState;
 };
 
-if (import.meta.hot) {
-  import.meta.hot.data.expertsTeamRuntime = runtimeState;
-}
+const runtimeWindow = typeof window === "undefined" ? null : (window as RuntimeWindow);
+const runtimeState: RuntimeState =
+  runtimeWindow?.__expertsTeamWebContainerRuntime ??
+  import.meta.hot?.data.expertsTeamRuntime ??
+  createRuntimeState();
+
+if (runtimeWindow) runtimeWindow.__expertsTeamWebContainerRuntime = runtimeState;
+if (import.meta.hot) import.meta.hot.data.expertsTeamRuntime = runtimeState;
 
 function explainBootFailure(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
