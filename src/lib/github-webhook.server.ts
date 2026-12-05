@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { verifyGitHubWebhookSignature } from "@/lib/github-webhook-signature";
 import { decryptProjectSecret } from "@/lib/project-secrets.server";
