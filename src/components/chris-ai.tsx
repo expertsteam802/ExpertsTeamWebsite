@@ -353,12 +353,14 @@ export function ChrisAiChat({
   const voiceModeRef = useRef(false);
   const voiceTranscriptRef = useRef("");
   const sendRef = useRef<(variables: SendVariables) => void>(() => {});
+  const voicePauseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => {
     voiceModeRef.current = false;
     recognitionRef.current?.stop();
     abortControllerRef.current?.abort();
     if (streamUpdateTimerRef.current !== null) window.clearInterval(streamUpdateTimerRef.current);
+    if (voicePauseTimerRef.current !== null) window.clearTimeout(voicePauseTimerRef.current);
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   }, []);
 
@@ -801,6 +803,12 @@ export function ChrisAiChat({
         if (result?.[0]?.isFinal && transcript) {
           voiceTranscriptRef.current = (voiceTranscriptRef.current + " " + transcript).trim();
           setInput(voiceTranscriptRef.current);
+          if (voicePauseTimerRef.current !== null) window.clearTimeout(voicePauseTimerRef.current);
+          // Treat a short pause as the end of the spoken turn while keeping
+          // continuous listening available for the next turn after the reply.
+          voicePauseTimerRef.current = window.setTimeout(() => {
+            recognitionRef.current?.stop();
+          }, 1100);
         }
       }
     };
@@ -813,6 +821,10 @@ export function ChrisAiChat({
       recognitionRef.current = null;
       setIsListening(false);
       if (!voiceModeRef.current) return;
+      if (voicePauseTimerRef.current !== null) {
+        window.clearTimeout(voicePauseTimerRef.current);
+        voicePauseTimerRef.current = null;
+      }
       const transcript = voiceTranscriptRef.current.trim();
       if (transcript) {
         voiceTranscriptRef.current = "";
