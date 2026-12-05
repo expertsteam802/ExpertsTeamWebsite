@@ -85,11 +85,53 @@ export function getBrowserRuntime() {
   // Store the boot lock directly on window as well as the HMR state. This
   // prevents duplicate boots if Vite loads this module through separate chunks
   // or replaces the module while the asynchronous boot is still in flight.
-  const bootPromise = WebContainer.boot({
+  const bootOptions = {
     workdirName: "experts-project",
-    coep: "credentialless",
-    forwardPreviewErrors: "exceptions-only",
-  }).then((instance) => {
+    coep: "credentialless" as const,
+    forwardPreviewErrors: "exceptions-only" as const,
+  };
+
+  // WebContainer instances are exclusive across tabs for the same origin.
+  // Hold a Web Lock for the lifetime of this tab's runtime so another
+  // ExpertsTeam tab fails with a clear message instead of attempting a second boot.
+  const bootWithBrowserLock = (): Promise<WebContainer> => {
+    if (!navigator.locks?.request) return WebContainer.boot(bootOptions);
+
+    return new Promise<WebContainer>((resolve, reject) => {
+      let settled = false;
+      let releaseLock: (() => void) | null = null;
+      const lockLifetime = new Promise<void>((release) => {
+        releaseLock = release;
+      });
+
+      navigator.locks
+        .request("expertsteam-webcontainer-runtime", { mode: "exclusive", ifAvailable: true }, async (lock) => {
+          if (!lock) {
+            settled = true;
+            reject(new Error(
+              "A WebContainer is already active in another ExpertsTeam tab. Return to that tab or close it before starting a preview here. Your saved project files are safe.",
+            ));
+            return;
+          }
+
+          try {
+            const instance = await WebContainer.boot(bootOptions);
+            settled = true;
+            resolve(instance);
+            // Keep the exclusive lock until this browser tab is closed.
+            await lockLifetime;
+          } catch (error) {
+            settled = true;
+            reject(error);
+          }
+        })
+        .catch((error) => {
+          if (!settled) reject(error);
+        });
+    });
+  };
+
+  const bootPromise = bootWithBrowserLock().then((instance) => {
     if (runtimeWindow) runtimeWindow.__expertsTeamWebContainerInstance = instance;
     return instance;
   }).catch((error) => {
