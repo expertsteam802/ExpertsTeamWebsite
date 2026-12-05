@@ -5,7 +5,8 @@ export type GatewayRequest = {
   contents: { role: "user" | "model"; parts: { text?: string; inlineData?: { mimeType?: string; data?: string } }[] }[];
   generationConfig?: { responseMimeType?: "application/json"; maxOutputTokens?: number };
 };
-export type GatewayResponse = {\n  providerUsed?: "user" | "experts";
+export type GatewayResponse = {
+  providerUsed?: "user" | "experts";
   candidates?: { finishReason?: string; content?: { parts?: { text?: string; thought?: boolean }[] } }[];
   promptFeedback?: { blockReason?: string };
 };
