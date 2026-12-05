@@ -516,11 +516,11 @@ async function runDuckDuckGoInstantSearch(query: string): Promise<string> {
 function searchTerms(value: string): string[] {
   const normalized = value.toLowerCase()
     .replace(/grand theft auto/gi, " gta ")
-    .replace(/\\bvi\\b/gi, " 6 ")
+    .replace(/\bvi\b/gi, " 6 ")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
   const stopWords = new Set(["what", "when", "where", "which", "who", "why", "how", "is", "are", "was", "were", "the", "a", "an", "of", "for", "to", "in", "on", "about", "latest", "current", "news", "information", "date", "tell", "me", "please", "search", "find", "look", "up"]);
-  return [...new Set(normalized.split(/\\s+/).filter((word) => word.length > 1 && !stopWords.has(word)))];
+  return [...new Set(normalized.split(/\s+/).filter((word) => word.length > 1 && !stopWords.has(word)))];
 }
 
 function isRelevantSearchResult(query: string, result: FreeSearchResult): boolean {
