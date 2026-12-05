@@ -101,6 +101,11 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
   }).parse(input))
   .handler(async ({ data, context }) => {
     const token = await getGitHubToken(context.userId);
+    const branchRef = await githubRequest<{ object: { sha: string } }>(
+      "/repos/" + encodeURIComponent(data.owner) + "/" + encodeURIComponent(data.repo) +
+      "/git/ref/heads/" + encodeURIComponent(data.branch),
+      token,
+    );
     const tree = await githubRequest<{
       truncated?: boolean;
       tree: Array<{ path: string; type: string; sha: string; size?: number; mode?: string }>;
@@ -241,8 +246,8 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
       }
       const { error: linkError } = await context.supabase.from("project_repos").upsert({
         project_id: project.id, user_id: context.userId, repo_owner: data.owner, repo_name: data.repo,
-        default_branch: data.branch, active_branch: data.branch, auto_sync_enabled: false,
-        last_synced_sha: ref.object.sha, updated_at: new Date().toISOString(),
+        default_branch: data.branch, active_branch: data.branch, auto_sync_enabled: true,
+        last_synced_sha: branchRef.object.sha, updated_at: new Date().toISOString(),
       }, { onConflict: "project_id" });
       if (linkError) throw new Error("Project imported, but GitHub could not be linked: " + linkError.message);
 
