@@ -77,7 +77,7 @@ export const saveNormalUserProjectBinaryAssetsToDrive = createServerFn({ method:
   .handler(async ({ data, context }) => {
     await ownedProject(data.projectId, context.userId);
     if (await isPrivileged(context.userId)) return { handled: false as const };
-    const safe = data.assets.filter((asset) => !asset.filePath.startsWith("/") && !asset.filePath.split("/").some((part) => !part || part === "." || part === ".." || part.includes("\\\\")));
+    const safe = data.assets.filter((asset) => !asset.filePath.startsWith("/") && !asset.filePath.split("/").some((part) => !part || part === "." || part === ".." || part.includes("\\")));
     const { data: previous, error } = await supabaseAdmin.from("agent_project_assets").select("file_path,storage_path").eq("project_id", data.projectId).eq("user_id", context.userId);
     if (error) throw new Error("Could not read existing project assets.");
     const keep = new Set(safe.map((asset) => asset.filePath));
