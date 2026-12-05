@@ -46,6 +46,14 @@ export const saveNormalUserProjectFilesToDrive = createServerFn({ method: "POST"
       projectId: data.projectId,
       visibility: "private",
     });
+    // The complete Drive snapshot is safely indexed; now remove duplicate
+    // legacy text copies for normal users while preserving admin/dev storage.
+    const { error: legacyRowsError } = await supabaseAdmin.from("agent_project_files")
+      .delete().eq("project_id", data.projectId).eq("user_id", context.userId);
+    if (legacyRowsError) throw new Error("Drive save succeeded, but legacy project rows could not be retired: " + legacyRowsError.message);
+    const { error: legacySnapshotError } = await supabaseAdmin.from("agent_projects")
+      .update({ files: {} }).eq("id", data.projectId).eq("user_id", context.userId);
+    if (legacySnapshotError) throw new Error("Drive save succeeded, but the legacy snapshot could not be retired: " + legacySnapshotError.message);
     return { handled: true as const, fileCount: Object.keys(safeFiles).length };
   });
 
