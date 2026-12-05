@@ -69,6 +69,11 @@ function LiveApp() {
     void supabase.rpc("record_public_project_event", { p_slug: slug, p_event_type: "error", p_route_path: "/" });
   }, [error, slug]);
 
+  useEffect(() => {
+    if (!data?.directUrl) return;
+    window.location.replace(data.directUrl);
+  }, [data?.directUrl]);
+
   return (
     <main className="min-h-screen w-screen overflow-hidden bg-white text-slate-900">
       {isLoading ? (
@@ -84,24 +89,9 @@ function LiveApp() {
           <Link to="/" className="text-sm font-semibold text-blue-700 underline">Back to ExpertsTeam</Link>
         </div>
       ) : data?.directUrl ? (
-        <>
-          <iframe
-            title={data.name}
-            allow="clipboard-read; clipboard-write; fullscreen"
-            src={data.directUrl}
-            referrerPolicy="strict-origin-when-cross-origin"
-            className="fixed inset-0 h-screen w-screen border-0 bg-white"
-          />
-          <a
-            href="/ai"
-            className="fixed bottom-4 right-4 z-50 inline-flex items-center gap-2 rounded-full border border-cyan-300/25 bg-slate-950/90 px-3.5 py-2.5 text-xs font-semibold text-white shadow-xl shadow-slate-950/20 backdrop-blur transition hover:border-cyan-200/60 hover:bg-slate-900"
-            aria-label="Built with ExpertsTeam. Start building your own app."
-          >
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-cyan-400/15 text-cyan-200">⚡</span>
-            <span>Built with ExpertsTeam</span>
-            <span className="text-cyan-200">· Build yours</span>
-          </a>
-        </>
+        <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">
+          Opening published app…
+        </div>
       ) : (
         <div className="flex min-h-screen flex-col items-center justify-center gap-3 px-6 text-center">
           <h1 className="text-2xl font-semibold">This app is not published</h1>
