@@ -613,6 +613,7 @@ function explicitResearchRequest(userText: string): boolean {
 export async function* streamExpertAiWithWebSearch(
   request: GatewayRequest,
   signal?: AbortSignal,
+  userProvider?: UserAiProviderConfig,
 ): AsyncGenerator<string> {
   const activeRequest = compactSmartRequest(request);
   const lastUserIndex = activeRequest.contents.findLastIndex((item) => item.role === "user");
@@ -628,7 +629,7 @@ export async function* streamExpertAiWithWebSearch(
 
   if (!shouldSkipResearchPlanner(userText)) {
     try {
-      const plannerResponse = await callKilo({
+      const plannerRequest: GatewayRequest = {
         systemInstruction: {
           parts: [{
             text: [
@@ -648,7 +649,18 @@ export async function* streamExpertAiWithWebSearch(
           parts: item.parts.filter((part) => Boolean(part.text)).map((part) => ({ text: part.text!.slice(0, 2200) })),
         })),
         generationConfig: { responseMimeType: "application/json", maxOutputTokens: 120 },
-      });
+      };
+      let plannerResponse: GatewayResponse;
+      if (userProvider) {
+        try {
+          plannerResponse = await generateWithUserAiProvider(plannerRequest, userProvider);
+        } catch (providerError) {
+          console.warn("[ExpertAI] Personal provider failed during research planning; using the default gateway:", providerError);
+          plannerResponse = await callKilo(plannerRequest);
+        }
+      } else {
+        plannerResponse = await callKilo(plannerRequest);
+      }
       const plannerText = plannerResponse.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("") ?? "";
       const parsedPlan = parseResearchPlan(plannerText);
       if (parsedPlan) plan = parsedPlan;
@@ -660,11 +672,20 @@ export async function* streamExpertAiWithWebSearch(
 
   if (directSearch && plan.action !== "search") plan = { action: "search" };
   if (plan.action !== "search") {
-    yield* streamExpertAiText(activeRequest, signal);
+    yield* streamExpertAiText(activeRequest, signal, userProvider);
     return;
   }
 
-  const query = (plan.query || userText).trim().slice(0, 300);
+  const previousTopic = activeRequest.contents
+    .slice(0, lastUserIndex)
+    .filter((item) => item.role === "user")
+    .map((item) => item.parts.map((part) => part.text ?? "").join(" ").trim())
+    .reverse()
+    .find((value) => value.length > 2 && !/^(ok|okay|yes|yeah|yep|no|nope|bro|broo|thanks|thank you|continue|next|done)$/i.test(value));
+  const contextualFallbackQuery = userText.length < 70 && previousTopic
+    ? (previousTopic + " " + userText).trim()
+    : userText;
+  const query = (plan.query || contextualFallbackQuery).trim().slice(0, 300);
   if (!query) {
     yield* streamExpertAiText(activeRequest, signal);
     return;
@@ -688,7 +709,7 @@ export async function* streamExpertAiWithWebSearch(
         ],
       },
     };
-    yield* streamExpertAiText(fallbackRequest, signal);
+    yield* streamExpertAiText(fallbackRequest, signal, userProvider);
     return;
   }
 
@@ -718,15 +739,27 @@ export async function* streamExpertAiWithWebSearch(
       ],
     },
     contents: enrichedContents,
-  }, signal);
+  }, signal, userProvider);
 }
 
-/** Stream genuine Kilo Gateway SSE deltas for conversational chat. */
+/** Stream Kilo deltas by default; use the connected personal provider when configured. */
 export async function* streamExpertAiText(
   request: GatewayRequest,
   signal?: AbortSignal,
+  userProvider?: UserAiProviderConfig,
 ): AsyncGenerator<string> {
   const activeRequest = compactSmartRequest(request);
+  if (userProvider) {
+    try {
+      const response = await generateWithUserAiProvider(activeRequest, userProvider);
+      const answer = response.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("").trim() ?? "";
+      if (!answer) throw new Error("Your connected AI provider returned an empty response.");
+      yield answer;
+      return;
+    } catch (error) {
+      console.warn("[ExpertAI] Connected personal provider failed; falling back to the default gateway:", error);
+    }
+  }
   const response = await fetch(KILO_GATEWAY_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
