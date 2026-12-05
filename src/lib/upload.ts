@@ -101,7 +101,7 @@ export async function uploadWithProgress({
 }
 
 export async function signedUrlFor(path: string) {
-  if (path.startsWith("/api/platform-media/") || /^https:\\/\\//i.test(path)) return path;
+  if (path.startsWith("/api/platform-media/") || /^https:\/\//i.test(path)) return path;
   const { data, error } = await supabase.storage.from("uploads").createSignedUrl(path, 60 * 60);
   if (error) throw error;
   return data.signedUrl;
