@@ -685,7 +685,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         }
       }
       if (projectFramework === "sveltekit") {
-        const rootIndex = await runtime.fs.stat(outputDirectory + "/index.html").catch(() => null);
+        const rootIndex = await runtime.fs.readFile(outputDirectory + "/index.html", "utf-8").then(() => true).catch(() => false);
         if (!rootIndex) {
           const fallbackHtml = await runtime.fs.readFile(outputDirectory + "/200.html", "utf-8").catch(() => "");
           if (fallbackHtml) await runtime.fs.writeFile(outputDirectory + "/index.html", fallbackHtml);
