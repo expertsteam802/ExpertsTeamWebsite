@@ -99,7 +99,7 @@ function readAiProviderRow(value: unknown): {
   };
 }
 
-async function loadUserAiProvider(userId: string) {
+export async function loadUserAiProvider(userId: string) {
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as unknown as AiProviderRpcClient;
