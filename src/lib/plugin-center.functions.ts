@@ -141,6 +141,15 @@ export const executePluginAction = createServerFn({ method: "POST" })
         .select("id").eq("id", data.projectId).eq("user_id", context.userId).maybeSingle();
       if (projectError) throw new Error("Could not verify the selected project permission scope.");
       if (!project) throw new Error("The selected project is unavailable.");
+      if (connection.provider === "vercel" && (data.action === "domains.read" || data.action === "domains.manage")) {
+        const linkedVercelProject = typeof payload.projectId === "string" ? payload.projectId : "";
+        const { data: vercelLink, error: vercelLinkError } = await supabaseAdmin.from("project_vercel_links")
+          .select("vercel_project_id").eq("project_id", data.projectId).eq("user_id", context.userId)
+          .eq("connection_id", data.connectionId).maybeSingle();
+        if (vercelLinkError || !vercelLink || vercelLink.vercel_project_id !== linkedVercelProject) {
+          throw new Error("Vercel domain actions are limited to the Vercel project linked to this Studio project.");
+        }
+      }
     }
     const permission = data.projectId
       ? (permissionRows ?? []).find((row: any) => row.project_id === data.projectId)
@@ -296,11 +305,7 @@ export const executePluginAction = createServerFn({ method: "POST" })
           result = await checkedJson("https://api.vercel.com/v9/projects/" + encodeURIComponent(projectId) + "/domains" + teamQuery, token);
           resource = projectId;
         } else {
-          let validDomain = false;
-          try {
-            const parsed = new URL("https://" + domain);
-            validDomain = domain.length <= 253 && parsed.hostname === domain && domain.includes(".") && parsed.pathname === "/";
-          } catch { validDomain = false; }
+          const validDomain = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/.test(domain);
           if (!validDomain) throw new Error("Enter a valid fully qualified domain name.");
           const method = payload.operation === "remove" ? "DELETE" : "POST";
           if (method === "DELETE") {
