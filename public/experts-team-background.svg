@@ -1,48 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" fill="none">
   <defs>
-    <linearGradient id="base" x1="0" y1="0" x2="1920" y2="1080" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#07172B"/><stop offset=".52" stop-color="#061020"/><stop offset="1" stop-color="#090F20"/>
-    </linearGradient>
-    <radialGradient id="cyan" cx="0" cy="0" r="1" gradientTransform="matrix(900 160 -260 780 260 180)" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#13BFEF" stop-opacity=".26"/><stop offset="1" stop-color="#13BFEF" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="blue" cx="0" cy="0" r="1" gradientTransform="matrix(-820 300 -300 -820 1740 300)" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#346BFF" stop-opacity=".24"/><stop offset="1" stop-color="#346BFF" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="gold" cx="0" cy="0" r="1" gradientTransform="matrix(520 180 -180 520 1450 920)" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#FFC247" stop-opacity=".13"/><stop offset="1" stop-color="#FFC247" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="line" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#38D9FF" stop-opacity="0"/><stop offset=".5" stop-color="#38D9FF" stop-opacity=".34"/><stop offset="1" stop-color="#FFC247" stop-opacity="0"/>
-    </linearGradient>
-    <filter id="blur"><feGaussianBlur stdDeviation="52"/></filter>
-    <pattern id="grid" width="96" height="96" patternUnits="userSpaceOnUse">
-      <path d="M96 0H0V96" stroke="#8BDFFF" stroke-opacity=".035"/>
-    </pattern>
+    <linearGradient id="base" x1="0" y1="0" x2="1920" y2="1080" gradientUnits="userSpaceOnUse"><stop stop-color="#07172B"/><stop offset=".52" stop-color="#061020"/><stop offset="1" stop-color="#090F20"/></linearGradient>
+    <radialGradient id="auroraBlue" cx="0" cy="0" r="1" gradientTransform="matrix(980 260 -320 900 240 160)" gradientUnits="userSpaceOnUse"><stop stop-color="#13BFEF" stop-opacity=".25"/><stop offset="1" stop-color="#13BFEF" stop-opacity="0"/></radialGradient>
+    <radialGradient id="auroraViolet" cx="0" cy="0" r="1" gradientTransform="matrix(-900 300 -320 -850 1720 240)" gradientUnits="userSpaceOnUse"><stop stop-color="#346BFF" stop-opacity=".23"/><stop offset="1" stop-color="#346BFF" stop-opacity="0"/></radialGradient>
+    <radialGradient id="auroraGold" cx="0" cy="0" r="1" gradientTransform="matrix(640 220 -220 640 1460 940)" gradientUnits="userSpaceOnUse"><stop stop-color="#FFC247" stop-opacity=".12"/><stop offset="1" stop-color="#FFC247" stop-opacity="0"/></radialGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="95"/></filter>
   </defs>
-  <path fill="url(#base)" d="M0 0h1920v1080H0z"/>
-  <path fill="url(#cyan)" d="M0 0h1920v1080H0z"/>
-  <path fill="url(#blue)" d="M0 0h1920v1080H0z"/>
-  <path fill="url(#gold)" d="M0 0h1920v1080H0z"/>
-  <path fill="url(#grid)" d="M0 0h1920v1080H0z"/>
-  <g filter="url(#blur)" opacity=".55">
-    <path d="M-160 780C180 500 470 580 720 760s450 180 680-30 410-210 700-60" stroke="#168EDB" stroke-width="54"/>
-    <path d="M1040-160c220 260 390 340 560 210s300-20 480 150" stroke="#2C66E8" stroke-width="44"/>
-    <path d="M650 1120c250-220 470-230 690-90s390 100 660-100" stroke="#E9A93D" stroke-width="26"/>
-  </g>
-  <g stroke="url(#line)" stroke-width="2">
-    <path d="M-60 230h330l180-180h360l100-100h360"/>
-    <path d="M-30 285h330l180-180h350l100-100h360"/>
-    <path d="M0 850h280l160-160h270l120-120h300"/>
-    <path d="M1180 1080l170-170h220l170-170h250"/>
-    <path d="M1320 0l140 140h230l140 140h210"/>
-    <path d="M1510 1080l-140-140h-210l-110-110h-230"/>
-  </g>
-  <g stroke="#76DFFF" stroke-opacity=".09">
-    <circle cx="960" cy="540" r="290"/><circle cx="960" cy="540" r="430"/><circle cx="960" cy="540" r="570"/>
-  </g>
-  <g fill="#48DFFF">
-    <circle cx="270" cy="230" r="5"/><circle cx="720" cy="80" r="4"/><circle cx="1280" cy="920" r="5"/>
-  </g>
-  <g fill="#FFC247"><circle cx="1450" cy="440" r="5"/><circle cx="1780" cy="130" r="5"/></g>
+  <path fill="url(#base)" d="M0 0h1920v1080H0z"/><path fill="url(#auroraBlue)" d="M0 0h1920v1080H0z"/><path fill="url(#auroraViolet)" d="M0 0h1920v1080H0z"/><path fill="url(#auroraGold)" d="M0 0h1920v1080H0z"/>
+  <g filter="url(#soft)" opacity=".62"><ellipse cx="340" cy="280" rx="500" ry="190" fill="#087EBD" fill-opacity=".22"/><ellipse cx="1540" cy="310" rx="480" ry="180" fill="#315CE0" fill-opacity=".2"/><ellipse cx="1320" cy="930" rx="520" ry="150" fill="#D18B2E" fill-opacity=".12"/></g>
+  <path d="M-120 770C210 570 470 610 730 760s480 150 710-20 410-190 720-70" stroke="#168EDB" stroke-opacity=".12" stroke-width="2"/><path d="M1050-80c210 220 390 300 560 190s320-10 470 120" stroke="#2C66E8" stroke-opacity=".1" stroke-width="2"/><path d="M680 1120c260-190 470-210 690-90s400 80 650-80" stroke="#E9A93D" stroke-opacity=".08" stroke-width="2"/>
 </svg>
