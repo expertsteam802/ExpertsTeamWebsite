@@ -302,16 +302,20 @@ function loadFileForAi(file: File): Promise<UploadedFile> {
     /\.(txt|md|json|csv|js|ts|tsx|jsx|html|css|sql|yaml|yml|xml)$/i.test(file.name);
   const extension = file.name.toLowerCase().split(".").pop() ?? "";
   const documentLike = ["pdf", "docx", "pptx", "xlsx"].includes(extension);
+  const audioLike = file.type.startsWith("audio/") || ["mp3", "wav", "m4a", "aac", "ogg", "webm", "mp4"].includes(extension);
   if (textLike && file.size > 200_000) {
     return Promise.reject(new Error(file.name + " is too large. Text files must be under 200 KB."));
   }
-  if (documentLike && file.size > 3_000_000) {
-    return Promise.reject(new Error(file.name + " is too large. Documents must be under 3 MB."));
+  if ((documentLike || audioLike) && file.size > 3_000_000) {
+    return Promise.reject(new Error(file.name + " is too large. Documents and audio must be under 3 MB."));
   }
-  if (!textLike && !documentLike && !file.type.startsWith("image/")) {
-    return Promise.reject(new Error(file.name + " is not supported. Upload text, PDF, DOCX, PPTX, XLSX or image files."));
+  if (file.type.startsWith("image/") && file.size > 12_000_000) {
+    return Promise.reject(new Error(file.name + " is too large. Images must be under 12 MB before compression."));
   }
-  if (documentLike) {
+  if (!textLike && !documentLike && !audioLike && !file.type.startsWith("image/")) {
+    return Promise.reject(new Error(file.name + " is not supported. Upload text, PDF, DOCX, PPTX, XLSX, audio or image files."));
+  }
+  if (documentLike || audioLike) {
     const documentMimeTypes: Record<string, string> = {
       pdf: "application/pdf",
       docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -1051,7 +1055,7 @@ export function ChrisAiChat({
           <div>
             <Paperclip className="mx-auto mb-2 h-8 w-8 text-primary" />
             <p className="font-semibold">Drop files to attach</p>
-            <p className="mt-1 text-xs text-muted-foreground">Images, text, PDF, DOCX, PPTX and XLSX</p>
+            <p className="mt-1 text-xs text-muted-foreground">Images, audio, text, PDF, DOCX, PPTX and XLSX</p>
           </div>
         </div>
       )}
@@ -1442,7 +1446,7 @@ export function ChrisAiChat({
               ref={fileInputRef}
               type="file"
               multiple
-              accept="image/*,.txt,.md,.json,.csv,.js,.ts,.tsx,.jsx,.html,.css,.sql,.yaml,.yml,.xml,.pdf,.docx,.pptx,.xlsx"
+              accept="image/*,audio/*,.txt,.md,.json,.csv,.js,.ts,.tsx,.jsx,.html,.css,.sql,.yaml,.yml,.xml,.pdf,.docx,.pptx,.xlsx,.mp3,.wav,.m4a,.aac,.ogg,.webm"
               className="hidden"
               onChange={(event) => {
                 void handleFiles(event.target.files);
