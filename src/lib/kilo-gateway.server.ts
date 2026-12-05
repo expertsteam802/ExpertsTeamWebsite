@@ -512,6 +512,32 @@ async function runDuckDuckGoInstantSearch(query: string): Promise<string> {
   }, null, 2);
 }
 
+
+function searchTerms(value: string): string[] {
+  const normalized = value.toLowerCase()
+    .replace(/grand theft auto/gi, " gta ")
+    .replace(/\\bvi\\b/gi, " 6 ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  const stopWords = new Set(["what", "when", "where", "which", "who", "why", "how", "is", "are", "was", "were", "the", "a", "an", "of", "for", "to", "in", "on", "about", "latest", "current", "news", "information", "date", "tell", "me", "please", "search", "find", "look", "up"]);
+  return [...new Set(normalized.split(/\\s+/).filter((word) => word.length > 1 && !stopWords.has(word)))];
+}
+
+function isRelevantSearchResult(query: string, result: FreeSearchResult): boolean {
+  const terms = searchTerms(query);
+  if (!terms.length) return true;
+  const title = searchTerms(result.title);
+  const body = searchTerms(result.snippet);
+  const matchedTitle = terms.filter((term) => title.includes(term));
+  const matchedBody = terms.filter((term) => body.includes(term));
+  const matched = new Set([...matchedTitle, ...matchedBody]);
+  if (terms.length === 2 && terms.includes("gta") && terms.includes("6")) {
+    return matched.has("gta") && matched.has("6");
+  }
+  const requiredMatches = terms.length === 1 ? 1 : Math.min(2, terms.length);
+  return matchedTitle.length > 0 && matched.size >= requiredMatches;
+}
+
 async function runExpertAiWebSearch(query: string): Promise<string> {
   const failures: string[] = [];
   const providers = [
@@ -522,11 +548,17 @@ async function runExpertAiWebSearch(query: string): Promise<string> {
   ];
   for (const provider of providers) {
     try {
-      return await provider.run(query);
+      const raw = await provider.run(query);
+      const payload = JSON.parse(raw) as { results?: FreeSearchResult[]; [key: string]: unknown };
+      const relevant = (payload.results ?? []).filter((result) => isRelevantSearchResult(query, result));
+      if (!relevant.length) throw new Error("No results matched the requested topic; unrelated results were rejected.");
+      payload.results = relevant;
+      console.info("[ExpertAI web search] Kept", relevant.length, "relevant results from", provider.name);
+      return JSON.stringify(payload, null, 2);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       failures.push(provider.name + ": " + reason);
-      console.warn("[ExpertAI web search] " + provider.name + " failed; trying the next free source:", reason);
+      console.warn("[ExpertAI web search] " + provider.name + " failed relevance/availability checks; trying the next free source:", reason);
     }
   }
   throw new Error("All free search sources failed. " + failures.join(" | "));
@@ -572,7 +604,7 @@ export async function* streamExpertAiWithWebSearch(
     /\b(want to|would you like|shall we|ready to|next)\b/i.test(lastAssistantText);
   const isEducationalRequest =
     /\b(teach|tech)\s+me\b|\b(learn|lesson|show me how to|explain how to learn)\b/i.test(userText);
-  const isSimpleConversation = /^(hi|hello|hey|yo|thanks|thank you|good morning|good afternoon|good evening|how are you|what's up)[.!?\s]*$/i.test(userText);
+  const isSimpleConversation = /^(hi|hello|hey|yo|sup|thanks|thank you|good morning|good afternoon|good evening|how are you|what's up)(?:\s+(?:bro|dude|man|mate|there|everyone|guys))?[.!?\s]*$/i.test(userText.trim());
   const isCreativeOrTransformTask = /^(write|draft|compose|rewrite|edit|polish|translate|summarize|make up|invent|brainstorm|generate|create a story|tell me a joke|give me a joke|code|write code|debug|fix this code|build|make a website|calculate|compute|teach|teach me|learn|help me learn)\b/i.test(userText) || isEducationalRequest;
   const isPureArithmetic = /^[\d\s()+*/%.,-]+[=?]?$/.test(userText);
   const isShortAcknowledgement = isRepeatFollowUp || isAffirmativeFollowUp || isNegativeFollowUp ||
