@@ -7,12 +7,15 @@ import {
   Loader2,
   Minimize2,
   MessageSquare,
+  Mic,
+  MicOff,
   Plus,
   Paperclip,
   Pencil,
   Send,
   Square,
   Trash2,
+  Volume2,
   User,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -42,6 +45,22 @@ type UploadedFile = {
   text?: string;
   size?: number;
 };
+
+type SpeechRecognitionResultEventLike = {
+  resultIndex: number;
+  results: ArrayLike<ArrayLike<{ transcript: string }>>;
+};
+type BrowserSpeechRecognition = {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((event: SpeechRecognitionResultEventLike) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+type BrowserSpeechRecognitionConstructor = new () => BrowserSpeechRecognition;
 
 function renderInline(text: string, animateCharacters = false) {
   const characterText = (value: string, prefix: string) => animateCharacters
@@ -270,6 +289,7 @@ export function ChrisAiChat({
     null,
   );
   const [streamingReply, setStreamingReply] = useState("");
+  const [isListening, setIsListening] = useState(false);
   const [chatNotice, setChatNotice] = useState("");
   const [chatLimitUnlocked, setChatLimitUnlocked] = useState(false);
   const [optimisticMessages, setOptimisticMessages] = useState<ChatRow[]>([]);
@@ -299,6 +319,7 @@ export function ChrisAiChat({
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const streamUpdateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -708,6 +729,65 @@ export function ChrisAiChat({
   const chatIsFull = !user && messages.length >= 50 && !chatLimitUnlocked;
   const guestCreditsExhausted = !user && guestCredits <= 0;
 
+  function startVoiceInput() {
+    if (recognitionRef.current) {
+      recognitionRef.current.stop();
+      recognitionRef.current = null;
+      setIsListening(false);
+      return;
+    }
+    const speechWindow = window as Window & {
+      SpeechRecognition?: BrowserSpeechRecognitionConstructor;
+      webkitSpeechRecognition?: BrowserSpeechRecognitionConstructor;
+    };
+    const SpeechRecognitionApi = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+    if (!SpeechRecognitionApi) {
+      toast.error("Voice input is not supported in this browser. Try a Chromium-based browser.");
+      return;
+    }
+    const recognition = new SpeechRecognitionApi();
+    recognition.lang = navigator.language || "en-US";
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.onresult = (event) => {
+      const transcript = Array.from({ length: event.results.length - event.resultIndex }, (_, index) =>
+        event.results[event.resultIndex + index]?.[0]?.transcript ?? "",
+      ).join(" ").trim();
+      if (transcript) setInput((current) => (current ? current.replace(/\\s+$/, "") + " " : "") + transcript);
+    };
+    recognition.onerror = (event) => {
+      setIsListening(false);
+      recognitionRef.current = null;
+      if (event.error !== "no-speech" && event.error !== "aborted") {
+        toast.error("Voice input stopped: " + event.error);
+      }
+    };
+    recognition.onend = () => {
+      setIsListening(false);
+      recognitionRef.current = null;
+    };
+    recognitionRef.current = recognition;
+    setIsListening(true);
+    try {
+      recognition.start();
+    } catch {
+      recognitionRef.current = null;
+      setIsListening(false);
+      toast.error("Could not start voice input. Please try again.");
+    }
+  }
+
+  function speakResponse(content: string) {
+    if (!("speechSynthesis" in window)) {
+      toast.error("Read aloud is not supported in this browser.");
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(content);
+    utterance.lang = navigator.language || "en-US";
+    window.speechSynthesis.speak(utterance);
+  }
+
   function submit() {
     if (guestCreditsExhausted) {
       setChatNotice("You've reached the guest message limit. Sign in to use unlimited ExpertAI chat.");
@@ -938,6 +1018,17 @@ export function ChrisAiChat({
                     >
                       <Copy className="h-3.5 w-3.5" />
                     </Button>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="h-7 w-7 text-muted-foreground"
+                      title="Read response aloud"
+                      aria-label="Read response aloud"
+                      onClick={() => speakResponse(message.content)}
+                    >
+                      <Volume2 className="h-3.5 w-3.5" />
+                    </Button>
                   ) : (
                     <Button
                       type="button"
@@ -1001,6 +1092,20 @@ export function ChrisAiChat({
               alt="Generated by ExpertAI"
               className="max-h-64 w-full rounded-lg border border-border object-contain"
             />
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="mt-2"
+              onClick={() => {
+                const link = document.createElement("a");
+                link.href = `data:${generatedImage.mimeType};base64,${generatedImage.data}`;
+                link.download = "expertai-generated-image.png";
+                link.click();
+              }}
+            >
+              Download image
+            </Button>
           </div>
         )}
 
@@ -1073,6 +1178,16 @@ export function ChrisAiChat({
               aria-label="Upload files"
             >
               <Paperclip className="h-4 w-4" />
+            </Button>
+            <Button
+              type="button"
+              variant={isListening ? "destructive" : "secondary"}
+              size="icon"
+              onClick={startVoiceInput}
+              aria-label={isListening ? "Stop voice input" : "Start voice input"}
+              title={isListening ? "Stop voice input" : "Speak your message"}
+            >
+              {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
             </Button>
             <Textarea
               value={input}
