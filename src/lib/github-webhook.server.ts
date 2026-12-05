@@ -113,9 +113,9 @@ export async function handleGitHubPushWebhook(input: {
     const candidates = tree.tree.filter((item) => item.type === "blob" &&
       !isInternalRuntimeProjectPath(item.path) && !item.path.startsWith(".git/") &&
       !item.path.split("/").some((part) => ["node_modules", "dist", "build", ".next", ".turbo", ".venv", "venv"].includes(part)) &&
-      !/(^|\\/)\\.env(?:\\.|$)/i.test(item.path) &&
-      !/(^|\\/)(?:id_rsa|id_ed25519|credentials\\.json|secrets\\.json|service-account(?:-key)?\\.json|firebase-adminsdk[^/]*\\.json|\\.npmrc|\\.pypirc|\\.netrc)$/i.test(item.path) &&
-      !/\\.(pem|key|p12|pfx)$/i.test(item.path) && (item.size ?? 0) <= 2_000_000
+      !/(^|\/)\.env(?:\.|$)/i.test(item.path) &&
+      !/(^|\/)(?:id_rsa|id_ed25519|credentials\.json|secrets\.json|service-account(?:-key)?\.json|firebase-adminsdk[^/]*\.json|\.npmrc|\.pypirc|\.netrc)$/i.test(item.path) &&
+      !/\.(pem|key|p12|pfx)$/i.test(item.path) && (item.size ?? 0) <= 2_000_000
     ).slice(0, 400);
     const files: Array<{ import_id: string; project_id: string; user_id: string; file_path: string; content: string }> = [];
     const binaryAssets: Array<{ path: string; buffer: Buffer; mimeType: string; sha256: string }> = [];
@@ -134,11 +134,11 @@ export async function handleGitHubPushWebhook(input: {
       const batch = await Promise.all(candidates.slice(i, i + 8).map(async (item) => {
         const blob = await githubJson<{ encoding: string; content: string }>(prefix + "/git/blobs/" + item.sha, token);
         if (blob.encoding !== "base64" || typeof blob.content !== "string") return null;
-        const bytes = Buffer.from(blob.content.replace(/\\s/g, ""), "base64");
+        const bytes = Buffer.from(blob.content.replace(/\s/g, ""), "base64");
         const content = bytes.toString("utf8");
         const isBinary = bytes.includes(0) || !Buffer.from(content, "utf8").equals(bytes);
         if (!isBinary) {
-          if (content.includes("\\uFFFD")) return null;
+          if (content.includes("\uFFFD")) return null;
           return { kind: "text" as const, path: item.path, content, size: bytes.byteLength };
         }
         const extension = item.path.split(".").at(-1)?.toLowerCase() ?? "";
@@ -205,9 +205,9 @@ export async function handleGitHubPushWebhook(input: {
         if (error) throw new Error("Could not save synchronized GitHub asset records: " + error.message);
       }
       const sensitiveRemotePaths = new Set(tree.tree.filter((item) => item.type === "blob" && (
-        /(^|\\/)\\.env(?:\\.|$)/i.test(item.path) ||
-        /(^|\\/)(?:id_rsa|id_ed25519|credentials\\.json|secrets\\.json|service-account(?:-key)?\\.json|firebase-adminsdk[^/]*\\.json|\\.npmrc|\\.pypirc|\\.netrc)$/i.test(item.path) ||
-        /\\.(pem|key|p12|pfx)$/i.test(item.path)
+        /(^|\/)\.env(?:\.|$)/i.test(item.path) ||
+        /(^|\/)(?:id_rsa|id_ed25519|credentials\.json|secrets\.json|service-account(?:-key)?\.json|firebase-adminsdk[^/]*\.json|\.npmrc|\.pypirc|\.netrc)$/i.test(item.path) ||
+        /\.(pem|key|p12|pfx)$/i.test(item.path)
       )).map((item) => item.path));
       const binaryPaths = new Set(binaryAssets.map((asset) => asset.path));
       const obsolete = (previousAssets ?? []).filter((asset) =>
