@@ -162,3 +162,14 @@ export async function deletePlatformDriveFile(objectPath: string) {
     .eq("storage_class", "drive").eq("object_path", objectPath);
   if (deleteError) throw deleteError;
 }
+
+
+export async function downloadPlatformDriveObjectById(id: string) {
+  const { data, error } = await (supabaseAdmin as any).from("platform_storage_objects")
+    .select("id,drive_file_id,mime_type,sha256,visibility").eq("id", id).eq("storage_class", "drive").maybeSingle();
+  if (error || !data?.drive_file_id) throw new Error("Media file not found.");
+  const response = await drive("/files/" + encodeURIComponent(data.drive_file_id) + "?alt=media");
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (data.sha256 && createHash("sha256").update(bytes).digest("hex") !== data.sha256) throw new Error("Media checksum verification failed.");
+  return { bytes, mimeType: data.mime_type || "application/octet-stream", visibility: data.visibility, sizeBytes: bytes.byteLength };
+}
