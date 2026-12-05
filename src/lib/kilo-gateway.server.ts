@@ -352,10 +352,13 @@ export async function* streamExpertAiWithWebSearch(
   const isCreativeOrTransformTask = /^(write|draft|compose|rewrite|edit|polish|translate|summarize|make up|invent|brainstorm|generate|create a story|tell me a joke|give me a joke|code|write code|debug|fix this code|build|make a website|calculate|compute)\b/i.test(userText.trim());
   const isPureArithmetic = /^[\d\s()+*/%.,-]+[=?]?$/.test(userText.trim());
   const hasKnowledgeQuestion = /\b(what|who|when|where|why|how|which|whose|whom|is|are|was|were|does|do|did|can|could|will|would|should|has|have|explain|define|meaning|tell me about|information about|facts about)\b/i.test(userText);
+  const isShortAcknowledgement = /^(ok|okay|yes|no|sure|please|continue|next|done|thanks|thank you|hi|hello|hey|yo|help|test)[.!?\s]*$/i.test(userText.trim());
   const looksLikeTopicLookup = userText.trim().split(/\s+/).length >= 2 && !isSimpleConversation && !isCreativeOrTransformTask;
+  const looksLikeSingleTopic = /^[\p{L}\p{N}][\p{L}\p{N} .'-]{0,49}$/u.test(userText.trim()) &&
+    !isShortAcknowledgement && !isCreativeOrTransformTask;
   const shouldSearch = explicitSearchIntent || currentInformationIntent ||
     (!isSimpleConversation && !isCreativeOrTransformTask && !isPureArithmetic &&
-      (hasKnowledgeQuestion || looksLikeTopicLookup));
+      (hasKnowledgeQuestion || looksLikeTopicLookup || looksLikeSingleTopic));
   if (!shouldSearch) {
     yield* streamExpertAiText(activeRequest, signal);
     return;
