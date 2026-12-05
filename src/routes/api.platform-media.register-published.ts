@@ -4,7 +4,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 export const Route = createFileRoute("/api/platform-media/register-published")({
   server: { handlers: { POST: async ({ request }) => {
-    const bearer = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "");
+    const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
     if (!bearer) return Response.json({ error: "Sign in to finish publishing." }, { status: 401 });
     const { data: auth, error: authError } = await supabaseAdmin.auth.getUser(bearer);
     if (authError || !auth.user) return Response.json({ error: "Your session expired. Sign in again." }, { status: 401 });
@@ -18,12 +18,12 @@ export const Route = createFileRoute("/api/platform-media/register-published")({
     catch { return Response.json({ error: "Invalid published file metadata." }, { status: 400 }); }
     const projectId = String(body.projectId || "");
     const releaseId = String(body.releaseId || "");
-    const relativePath = String(body.relativePath || "").replace(/\\\\/g, "/");
+    const relativePath = String(body.relativePath || "").replace(/\\/g, "/");
     const mimeType = String(body.mimeType || "application/octet-stream");
     const sizeBytes = Number(body.sizeBytes);
     const parts = relativePath.split("/");
     if (!/^[0-9a-f-]{36}$/i.test(projectId) || !/^[a-zA-Z0-9-]{8,80}$/.test(releaseId)
-      || !relativePath || relativePath.startsWith("/") || parts.some((part) => !part || part === "." || part === ".." || part.includes("\\\\"))) {
+      || !relativePath || relativePath.startsWith("/") || parts.some((part) => !part || part === "." || part === ".." || part.includes("\\"))) {
       return Response.json({ error: "Invalid published file path." }, { status: 400 });
     }
     if (!Number.isSafeInteger(sizeBytes) || sizeBytes <= 0 || sizeBytes > 50 * 1024 * 1024) {
