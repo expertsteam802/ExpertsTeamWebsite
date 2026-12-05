@@ -21,6 +21,9 @@ export const Route = createFileRoute("/api/platform-media/upload")({
     const form = await request.formData();
     const file = form.get("file");
     const category = String(form.get("category") || "resource");
+    if (!Object.prototype.hasOwnProperty.call(MIME_BY_CATEGORY, category)) {
+      return Response.json({ error: "Choose a supported upload category." }, { status: 400 });
+    }
     if (!(file instanceof File)) return Response.json({ error: "Choose a file to upload." }, { status: 400 });
     if (file.size > MAX_BYTES) return Response.json({ error: "Files must be 200MB or smaller." }, { status: 413 });
     const allowed = MIME_BY_CATEGORY[category] ?? MIME_BY_CATEGORY.resource;
