@@ -87,7 +87,6 @@ function LiveApp() {
         <>
           <iframe
             title={data.name}
-            sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads allow-same-origin"
             allow="clipboard-read; clipboard-write; fullscreen"
             src={data.directUrl}
             referrerPolicy="strict-origin-when-cross-origin"
