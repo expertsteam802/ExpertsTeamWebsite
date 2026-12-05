@@ -103,9 +103,15 @@ export const loadNormalUserProjectBinaryAssetsFromDrive = createServerFn({ metho
     if (await isPrivileged(context.userId)) return { handled: false as const, assets: [] };
     const { data: rows, error } = await supabaseAdmin.from("agent_project_assets").select("file_path,storage_path,mime_type,sha256").eq("project_id", data.projectId).eq("user_id", context.userId);
     if (error) throw new Error("Could not load project asset index.");
-    const assets = await Promise.all((rows ?? []).filter((row) => row.storage_path.startsWith("Users/" + context.userId + "/Projects/" + data.projectId + "/Assets/")).map(async (row) => {
-      const result = await downloadPlatformDriveFile(row.storage_path);
-      return { filePath: row.file_path, base64: Buffer.from(result.bytes).toString("base64") };
+    const assets = await Promise.all((rows ?? []).map(async (row) => {
+      if (row.storage_path.startsWith("Users/" + context.userId + "/Projects/" + data.projectId + "/Assets/")) {
+        const result = await downloadPlatformDriveFile(row.storage_path);
+        return { filePath: row.file_path, base64: Buffer.from(result.bytes).toString("base64") };
+      }
+      // Existing assets remain readable from their original Supabase location.
+      const { data: blob, error: downloadError } = await supabaseAdmin.storage.from("builder-project-assets").download(row.storage_path);
+      if (downloadError || !blob) throw new Error("Could not restore legacy project asset " + row.file_path + ".");
+      return { filePath: row.file_path, base64: Buffer.from(await blob.arrayBuffer()).toString("base64") };
     }));
     return { handled: true as const, assets };
   });
