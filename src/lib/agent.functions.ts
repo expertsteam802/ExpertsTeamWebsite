@@ -118,19 +118,11 @@ export const runCodingAgent = createServerFn({ method: "POST" })
           "### " + (metadata.name ?? packageName) + " · " + (metadata["dist-tags"]?.latest ?? "latest"),
           metadata.description ?? "",
           (metadata.readme ?? "No README was published in the npm registry.").slice(0, 12000),
-        ].filter(Boolean).join("
-");
+        ].filter(Boolean).join("\n");
       }));
-      groundedPrompt += "
-
-VERIFIED NPM PACKAGE DOCUMENTATION (retrieved from registry.npmjs.org; use version and API details from this source):
-" + docs.join("
-
-");
+      groundedPrompt += "\n\nVERIFIED NPM PACKAGE DOCUMENTATION (retrieved from registry.npmjs.org; use version and API details from this source):\n" + docs.join("\n\n");
     }
-    const frameworkPrompt = data.framework ? "
-
-TARGET FRAMEWORK (must follow exactly): " + data.framework + ". Generate a complete idiomatic multi-file project for this framework; do not substitute another stack." : "";
+    const frameworkPrompt = data.framework ? "\n\nTARGET FRAMEWORK (must follow exactly): " + data.framework + ". Generate a complete idiomatic multi-file project for this framework; do not substitute another stack." : "";
     const userProvider = await loadUserAiProvider(context.userId);
     const agentData = { ...data, prompt: groundedPrompt + frameworkPrompt, userProvider };
     const { runAgent, runAgentPlan, runAgentChat } = await import("./agent.server");
