@@ -31,6 +31,8 @@ const createRuntimeState = (): RuntimeState => ({
 
 type RuntimeWindow = Window & {
   __expertsTeamWebContainerRuntime?: RuntimeState;
+  __expertsTeamWebContainerInstance?: WebContainer;
+  __expertsTeamWebContainerBootPromise?: Promise<WebContainer>;
 };
 
 const runtimeWindow = typeof window === "undefined" ? null : (window as RuntimeWindow);
@@ -46,7 +48,7 @@ function explainBootFailure(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   if (/unable to create more instances|only one webcontainer|already.*booted/i.test(message)) {
     return new Error(
-      "A WebContainer is already active in another ExpertsTeam tab or browser session. Close other ExpertsTeam Studio tabs, then reload this tab and publish again. Your saved project files are safe.",
+      "The browser has already booted a WebContainer, but this page could not recover its existing runtime reference. Reload this ExpertsTeam tab once to reset the browser runtime, then retry. Your saved project files are safe.",
     );
   }
   if (/service.?worker|storage|cookie|partition|securityerror|not allowed/i.test(message)) {
@@ -68,18 +70,39 @@ export function getBrowserRuntime() {
   if (!("SharedArrayBuffer" in window) || !window.crossOriginIsolated) {
     return Promise.reject(new Error("This page is not cross-origin isolated. Reload Agent Studio after the WebContainer security headers have been deployed."));
   }
-  if (!runtimeState.bootPromise) {
-    if (!runtimeState.apiKeyConfigured) {
-      const apiKey = import.meta.env.VITE_WEBCONTAINER_API_KEY;
-      if (apiKey) configureAPIKey(apiKey);
-      runtimeState.apiKeyConfigured = true;
-    }
-    runtimeState.bootPromise = WebContainer.boot({ workdirName: "experts-project", coep: "credentialless", forwardPreviewErrors: "exceptions-only" }).catch((error) => {
-      runtimeState.bootPromise = null;
-      throw explainBootFailure(error);
-    });
+  if (runtimeWindow?.__expertsTeamWebContainerInstance) {
+    return Promise.resolve(runtimeWindow.__expertsTeamWebContainerInstance);
   }
-  return runtimeState.bootPromise;
+  const sharedBootPromise = runtimeWindow?.__expertsTeamWebContainerBootPromise ?? runtimeState.bootPromise;
+  if (sharedBootPromise) return sharedBootPromise;
+
+  if (!runtimeState.apiKeyConfigured) {
+    const apiKey = import.meta.env.VITE_WEBCONTAINER_API_KEY;
+    if (apiKey) configureAPIKey(apiKey);
+    runtimeState.apiKeyConfigured = true;
+  }
+
+  // Store the boot lock directly on window as well as the HMR state. This
+  // prevents duplicate boots if Vite loads this module through separate chunks
+  // or replaces the module while the asynchronous boot is still in flight.
+  const bootPromise = WebContainer.boot({
+    workdirName: "experts-project",
+    coep: "credentialless",
+    forwardPreviewErrors: "exceptions-only",
+  }).then((instance) => {
+    if (runtimeWindow) runtimeWindow.__expertsTeamWebContainerInstance = instance;
+    return instance;
+  }).catch((error) => {
+    if (runtimeWindow?.__expertsTeamWebContainerBootPromise === bootPromise) {
+      runtimeWindow.__expertsTeamWebContainerBootPromise = undefined;
+    }
+    if (runtimeState.bootPromise === bootPromise) runtimeState.bootPromise = null;
+    throw explainBootFailure(error);
+  });
+
+  runtimeState.bootPromise = bootPromise;
+  if (runtimeWindow) runtimeWindow.__expertsTeamWebContainerBootPromise = bootPromise;
+  return bootPromise;
 }
 
 function normalizePath(path: string) {
