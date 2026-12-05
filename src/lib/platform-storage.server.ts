@@ -138,7 +138,7 @@ export async function uploadPlatformDriveFile(input: {
       console.error("[Platform Drive] Previous version cleanup failed:", cleanupError);
     }
   }
-  return { driveFileId: result.id, sizeBytes: bytes.byteLength, sha256 };
+  return { driveFileId: result.id, objectId: (await (supabaseAdmin as any).from("platform_storage_objects").select("id").eq("storage_class", "drive").eq("object_path", input.objectPath).single()).data?.id as string, sizeBytes: bytes.byteLength, sha256 };
 }
 
 export async function downloadPlatformDriveFile(objectPath: string) {
