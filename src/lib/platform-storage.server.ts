@@ -198,9 +198,11 @@ export async function uploadPlatformDriveChunk(input: {
     .select("upload_session_url,mime_type,size_bytes,sync_status")
     .eq("id", input.objectId).eq("storage_class", "drive")
     .eq("owner_user_id", input.ownerUserId).maybeSingle();
-  if (error || !data?.upload_session_url || data.sync_status !== "pending" || Number(data.size_bytes) !== total) {
-    throw new Error("Upload session not found, expired, or does not match this file.");
+  if (error || !data || Number(data.size_bytes) !== total) {
+    throw new Error("Upload session not found or does not match this file.");
   }
+  if (data.sync_status === "ready") return { complete: true, range: "bytes=0-" + (total - 1) };
+  if (!data.upload_session_url || data.sync_status !== "pending") throw new Error("Upload session expired. Start the upload again.");
   const response = await fetch(data.upload_session_url, {
     method: "PUT",
     headers: {
