@@ -148,11 +148,11 @@ export const Route = createFileRoute("/api/ai/stream")({
               { status: 400 },
             );
           }
-          if (isGuest && parsed.data.attachments?.some((file) => Boolean(file.dataUrl && file.mimeType?.startsWith("image/")))) {
+          if (isGuest && parsed.data.attachments?.some((file) => Boolean(file.dataUrl && (file.mimeType?.startsWith("image/") || file.mimeType?.startsWith("audio/"))))) {
             return Response.json(
               {
                 error:
-                  "Sign in to use image analysis. Guest chat supports text and document questions.",
+                  "Sign in to use image and audio analysis. Guest chat supports text and document questions.",
               },
               { status: 403 },
             );
