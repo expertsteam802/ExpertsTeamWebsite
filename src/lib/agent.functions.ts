@@ -964,10 +964,19 @@ export const setProjectGithubAutoSync = createServerFn({ method: "POST" })
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const db = context.supabase as any;
     const { data: link, error: linkError } = await db.from("project_repos")
-      .select("repo_owner,repo_name,active_branch,auto_sync_enabled")
+      .select("repo_owner,repo_name,active_branch,auto_sync_enabled,last_synced_sha,last_synced_file_revision")
       .eq("project_id", data.projectId).eq("user_id", context.userId).maybeSingle();
     if (linkError) throw new Error("Could not load the linked GitHub repository.");
     if (!link) throw new Error("Link a GitHub repository to this project first.");
+    if (data.enabled) {
+      const { data: projectRevision, error: revisionError } = await db.from("agent_projects")
+        .select("file_revision").eq("id", data.projectId).eq("user_id", context.userId).single();
+      if (revisionError || !projectRevision) throw new Error("Could not verify the Studio project revision.");
+      if (!link.last_synced_sha || link.last_synced_file_revision === null ||
+          Number(link.last_synced_file_revision) !== Number(projectRevision.file_revision)) {
+        throw new Error("Sync this project with GitHub first (Push or Pull). Auto-sync can only start from a confirmed matching revision.");
+      }
+    }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: existingHook, error: hookReadError } = await supabaseAdmin
       .from("project_github_webhooks").select("*").eq("project_id", data.projectId).maybeSingle();
