@@ -15,7 +15,7 @@ export const Route = createFileRoute("/api/platform-media/chunk")({
     if (!bytes.byteLength || bytes.byteLength > 4 * 1024 * 1024) return Response.json({ error: "Upload chunks must be 1 byte to 4 MiB." }, { status: 413 });
     try {
       const result = await uploadPlatformDriveChunk({ objectId, ownerUserId: auth.user.id, contentRange, bytes });
-      return Response.json(result, { status: result.complete ? 200 : 308 });
+      return Response.json(result);
     } catch (error) {
       return Response.json({ error: error instanceof Error ? error.message : "Chunk upload failed." }, { status: 502 });
     }
