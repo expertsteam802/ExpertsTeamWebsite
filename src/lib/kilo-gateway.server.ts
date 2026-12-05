@@ -281,110 +281,97 @@ function stripWebHtml(html: string): string {
     .replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).trim().slice(0, 14000);
 }
 
-async function parseDuckDuckGoResponse(response: Response, query: string): Promise<string> {
-  if (!response.ok) throw new Error("DuckDuckGo returned HTTP " + response.status + ".");
-  const html = await response.text();
-  if (/anomaly|unusual traffic|captcha/i.test(html) && !/class=["'][^"']*\\bresult__a\\b/i.test(html)) {
-    throw new Error("DuckDuckGo returned an anti-bot page.");
+async function runTavilySearch(query: string): Promise<string> {
+  const apiKey = process.env["TAVILY_API_KEY"]?.trim();
+  const response = await fetch("https://api.tavily.com/search", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(apiKey
+        ? { Authorization: "Bearer " + apiKey }
+        : { "X-Tavily-Access-Mode": "keyless" }),
+    },
+    body: JSON.stringify({
+      query: query.slice(0, 300),
+      search_depth: "basic",
+      topic: "general",
+      max_results: 8,
+      include_answer: false,
+      include_raw_content: false,
+    }),
+    signal: AbortSignal.timeout(18000),
+  });
+  const payload = await response.json().catch(() => ({})) as {
+    results?: { title?: string; url?: string; content?: string; score?: number }[];
+    detail?: string;
+    error?: string | { message?: string };
+  };
+  if (!response.ok) {
+    const detail = typeof payload.error === "string" ? payload.error
+      : payload.error?.message ?? payload.detail ?? "No provider details.";
+    throw new Error("Tavily returned HTTP " + response.status + ": " + detail);
   }
-  const blocks = html.split(/<div\\b[^>]*class=["'][^"']*\\bresult\\b[^"']*["'][^>]*>/i).slice(1);
-  const results: { title: string; url: string; snippet: string }[] = [];
-  const seen = new Set<string>();
-  for (const block of blocks) {
-    const anchor = /<a\\b([^>]*\\bresult__a\\b[^>]*)>([\\s\\S]*?)<\\/a\\s*>/i.exec(block);
-    if (!anchor) continue;
-    const href = /\\bhref\\s*=\\s*["']([^"']+)["']/i.exec(anchor[1] ?? "")?.[1];
-    if (!href) continue;
-    let resultUrl = decodeSearchHtml(href);
-    try {
-      const parsed = new URL(resultUrl, "https://duckduckgo.com/");
-      if (parsed.hostname === "duckduckgo.com" && parsed.pathname.startsWith("/l/")) {
-        resultUrl = parsed.searchParams.get("uddg") ?? resultUrl;
-      }
-    } catch { /* Validate the original result below. */ }
-    if (!/^https?:\\/\\//i.test(resultUrl) || seen.has(resultUrl)) continue;
-    const title = stripWebHtml(anchor[2] ?? "").slice(0, 240);
-    const snippetMatch = /<(?:a|div|td)\\b[^>]*\\bresult__snippet\\b[^>]*>([\\s\\S]*?)<\\/(?:a|div|td)\\s*>/i.exec(block);
-    const snippet = stripWebHtml(snippetMatch?.[1] ?? "").slice(0, 600);
-    if (!title) continue;
-    seen.add(resultUrl);
-    results.push({ title, url: resultUrl, snippet });
-    if (results.length >= 8) break;
-  }
-  if (!results.length) throw new Error("DuckDuckGo returned no parseable results.");
-  return JSON.stringify({ searchedAt: new Date().toISOString(), query, provider: "DuckDuckGo", results }, null, 2);
+  const results = (payload.results ?? [])
+    .filter((item) => item.title && item.url && /^https?:\/\//i.test(item.url))
+    .slice(0, 8)
+    .map((item) => ({
+      title: item.title!.slice(0, 240),
+      url: item.url!,
+      snippet: (item.content ?? "").slice(0, 1200),
+      score: item.score,
+    }));
+  if (!results.length) throw new Error("Tavily returned no usable web results.");
+  console.info("[ExpertAI web search] Retrieved", results.length, "results from Tavily", apiKey ? "(configured key)" : "(keyless mode)");
+  return JSON.stringify({ searchedAt: new Date().toISOString(), query, provider: "Tavily", results }, null, 2);
 }
 
-async function runBingRssSearch(query: string): Promise<string> {
-  const url = "https://www.bing.com/search?format=rss&q=" + encodeURIComponent(query.slice(0, 300));
-  const response = await fetch(url, {
-    headers: {
-      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
-      Accept: "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
-    },
-    signal: AbortSignal.timeout(15000),
+async function runDuckDuckGoInstantSearch(query: string): Promise<string> {
+  const params = new URLSearchParams({ q: query.slice(0, 300), format: "json", no_html: "1", skip_disambig: "1" });
+  const response = await fetch("https://api.duckduckgo.com/?" + params.toString(), {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(12000),
   });
-  if (!response.ok) throw new Error("Backup search returned HTTP " + response.status + ".");
-  const xml = await response.text();
+  if (!response.ok) throw new Error("DuckDuckGo Instant Answer returned HTTP " + response.status + ".");
+  const data = await response.json() as {
+    Heading?: string; AbstractText?: string; AbstractURL?: string;
+    RelatedTopics?: ({ Text?: string; FirstURL?: string; Topics?: { Text?: string; FirstURL?: string }[] })[];
+  };
   const results: { title: string; url: string; snippet: string }[] = [];
-  for (const item of xml.match(/<item\b[\s\S]*?<\/item>/gi) ?? []) {
-    const readTag = (tag: string) => {
-      const match = new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)<\\/" + tag + ">", "i").exec(item);
-      return match?.[1]?.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").trim() ?? "";
-    };
-    const title = stripWebHtml(readTag("title")).slice(0, 240);
-    const resultUrl = decodeSearchHtml(readTag("link"));
-    const snippet = stripWebHtml(readTag("description")).slice(0, 600);
-    if (!title || !/^https?:\/\//i.test(resultUrl)) continue;
-    results.push({ title, url: resultUrl, snippet });
+  if (data.Heading && data.AbstractURL) {
+    results.push({ title: data.Heading, url: data.AbstractURL, snippet: data.AbstractText ?? "" });
+  }
+  for (const topic of data.RelatedTopics ?? []) {
+    const entries = "Topics" in topic && Array.isArray(topic.Topics) ? topic.Topics : [topic];
+    for (const entry of entries) {
+      if (entry.Text && entry.FirstURL && /^https?:\/\//i.test(entry.FirstURL)) {
+        results.push({ title: entry.Text.split(" - ")[0].slice(0, 240), url: entry.FirstURL, snippet: entry.Text.slice(0, 600) });
+      }
+      if (results.length >= 8) break;
+    }
     if (results.length >= 8) break;
   }
-  if (!results.length) throw new Error("Backup search returned no parseable results.");
-  console.info("[ExpertAI web search] Retrieved", results.length, "results from backup provider.");
-  return JSON.stringify({ searchedAt: new Date().toISOString(), query, provider: "Bing", results }, null, 2);
+  if (!results.length) throw new Error("DuckDuckGo Instant Answer returned no relevant results; it is not a full web index.");
+  console.info("[ExpertAI web search] Retrieved", results.length, "instant results from DuckDuckGo.");
+  return JSON.stringify({ searchedAt: new Date().toISOString(), query, provider: "DuckDuckGo Instant Answer", results }, null, 2);
 }
 
 async function runExpertAiWebSearch(query: string): Promise<string> {
-  const encodedQuery = query.slice(0, 300);
-  const attempts: string[] = [];
-  // Try DuckDuckGo's POST endpoint, then its GET endpoint. Some hosting
-  // networks reject the POST route with non-standard HTTP statuses.
-  for (const request of [
-    () => fetch("https://html.duckduckgo.com/html/", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        Accept: "text/html,application/xhtml+xml",
-        "Accept-Language": "en-US,en;q=0.9",
-      },
-      body: new URLSearchParams({ q: encodedQuery }).toString(),
-      signal: AbortSignal.timeout(15000),
-    }),
-    () => fetch("https://html.duckduckgo.com/html/?q=" + encodeURIComponent(encodedQuery), {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        Accept: "text/html,application/xhtml+xml",
-      },
-      signal: AbortSignal.timeout(15000),
-    }),
-  ]) {
-    try {
-      const result = await parseDuckDuckGoResponse(await request(), encodedQuery);
-      console.info("[ExpertAI web search] Retrieved DuckDuckGo results.");
-      return result;
-    } catch (error) {
-      attempts.push(error instanceof Error ? error.message : String(error));
-      console.warn("[ExpertAI web search] DuckDuckGo attempt failed:", attempts[attempts.length - 1]);
-    }
+  const failures: string[] = [];
+  try {
+    return await runTavilySearch(query);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    failures.push(reason);
+    console.warn("[ExpertAI web search] Tavily failed; trying keyless fallback:", reason);
   }
   try {
-    return await runBingRssSearch(encodedQuery);
+    return await runDuckDuckGoInstantSearch(query);
   } catch (error) {
-    const backupError = error instanceof Error ? error.message : String(error);
-    console.error("[ExpertAI web search] All providers failed:", [...attempts, backupError]);
-    throw new Error("Primary search failed (" + attempts[0] + "); backup search failed (" + backupError + ").");
+    const reason = error instanceof Error ? error.message : String(error);
+    failures.push(reason);
+    console.warn("[ExpertAI web search] DuckDuckGo fallback failed:", reason);
   }
+  throw new Error("All configured search sources failed. " + failures.join(" | "));
 }
 /**
  * Performs live search in the server before calling the existing Kilo chat stream.
