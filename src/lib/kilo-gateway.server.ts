@@ -272,95 +272,186 @@ async function callOpenApis(request: GatewayRequest): Promise<GatewayResponse> {
 
 
 function decodeSearchHtml(value: string): string {
-  return value.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'")
-    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)));
+  return value
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)));
 }
 
 function stripWebHtml(html: string): string {
-  return decodeSearchHtml(html.replace(/<(script|style|noscript|svg|nav|footer|header|form)[^>]*>[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).trim().slice(0, 14000);
+  return decodeSearchHtml(
+    html
+      .replace(/<(script|style|noscript|svg|nav|footer|header|form)[^>]*>[\s\S]*?<\/\1>/gi, " ")
+      .replace(/<!--[\s\S]*?-->/g, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " "),
+  ).trim().slice(0, 14000);
 }
 
-async function runTavilySearch(query: string): Promise<string> {
-  const apiKey = process.env["TAVILY_API_KEY"]?.trim();
-  const response = await fetch("https://api.tavily.com/search", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(apiKey
-        ? { Authorization: "Bearer " + apiKey }
-        : { "X-Tavily-Access-Mode": "keyless" }),
-    },
-    body: JSON.stringify({
-      query: query.slice(0, 300),
-      search_depth: "basic",
-      topic: "general",
-      max_results: 8,
-      include_answer: false,
-      include_raw_content: false,
-    }),
-    signal: AbortSignal.timeout(18000),
-  });
-  const payload = await response.json().catch(() => ({})) as {
-    results?: { title?: string; url?: string; content?: string; score?: number }[];
-    detail?: string;
-    error?: string | { message?: string };
-  };
-  if (!response.ok) {
-    const detail = typeof payload.error === "string" ? payload.error
-      : payload.error?.message ?? payload.detail ?? "No provider details.";
-    throw new Error("Tavily returned HTTP " + response.status + ": " + detail);
+type FreeSearchResult = { title: string; url: string; snippet: string; published?: string };
+
+let cachedSearxInstances: string[] = [];
+let cachedSearxInstancesAt = 0;
+let searxRotation = 0;
+
+const KNOWN_PUBLIC_SEARXNG_INSTANCES = [
+  "https://searx.ononoki.org",
+  "https://searx.tiekoetter.com",
+  "https://libresearch.space",
+  "https://searxng.jaydenha.uk",
+  "https://search.mizuki.st",
+];
+
+async function getPublicSearxInstances(): Promise<string[]> {
+  const now = Date.now();
+  if (cachedSearxInstances.length && now - cachedSearxInstancesAt < 15 * 60 * 1000) {
+    return cachedSearxInstances;
   }
-  const results = (payload.results ?? [])
-    .filter((item) => item.title && item.url && /^https?:\/\//i.test(item.url))
+
+  let discovered: string[] = [];
+  try {
+    const response = await fetch("https://searx.space/data/instances.json", {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (response.ok) {
+      const data = await response.json() as {
+        instances?: Record<string, unknown>;
+      } | Record<string, unknown>;
+      const instances = "instances" in data && data.instances && typeof data.instances === "object"
+        ? data.instances
+        : data;
+      discovered = Object.keys(instances)
+        .filter((url) => /^https:\/\/[a-z0-9.-]+(?::\d+)?\/?$/i.test(url))
+        .map((url) => url.replace(/\/+$/, ""));
+    }
+  } catch (error) {
+    console.warn("[ExpertAI web search] Could not refresh the public SearXNG instance list:", error);
+  }
+
+  const combined = [...new Set([...discovered, ...KNOWN_PUBLIC_SEARXNG_INSTANCES])];
+  if (!combined.length) throw new Error("No public SearXNG instances are currently available.");
+  cachedSearxInstances = combined;
+  cachedSearxInstancesAt = now;
+  return combined;
+}
+
+async function runSearxngSearch(query: string): Promise<string> {
+  const instances = await getPublicSearxInstances();
+  const offset = searxRotation++ % instances.length;
+  const ordered = [...instances.slice(offset), ...instances.slice(0, offset)];
+  const candidates = ordered.slice(0, 8);
+  const failures: string[] = [];
+
+  // Public instances are independently operated. Try a small rotating group;
+  // some disable JSON output or temporarily block automated requests.
+  const attempts = await Promise.allSettled(candidates.map(async (baseUrl) => {
+    const params = new URLSearchParams({
+      q: query.slice(0, 300),
+      format: "json",
+      language: "all",
+      safesearch: "1",
+    });
+    const response = await fetch(baseUrl + "/search?" + params.toString(), {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "ExpertsTeam-ExpertAI/1.0 (+https://expertsteam.giize.com)",
+      },
+      signal: AbortSignal.timeout(9000),
+    });
+    if (!response.ok) throw new Error(baseUrl + " returned HTTP " + response.status);
+    const payload = await response.json() as {
+      results?: { title?: string; url?: string; content?: string; publishedDate?: string }[];
+    };
+    const results = (payload.results ?? [])
+      .filter((item) => item.title && item.url && /^https?:\/\//i.test(item.url))
+      .slice(0, 8)
+      .map((item): FreeSearchResult => ({
+        title: item.title!.slice(0, 240),
+        url: item.url!,
+        snippet: (item.content ?? "").slice(0, 1200),
+        published: item.publishedDate,
+      }));
+    if (!results.length) throw new Error(baseUrl + " returned no usable results");
+    return { baseUrl, results };
+  }));
+
+  for (const attempt of attempts) {
+    if (attempt.status === "fulfilled") {
+      const { baseUrl, results } = attempt.value;
+      console.info("[ExpertAI web search] Retrieved", results.length, "results from community SearXNG:", baseUrl);
+      return JSON.stringify({
+        searchedAt: new Date().toISOString(),
+        query,
+        provider: "Community SearXNG",
+        providerInstance: baseUrl,
+        results,
+      }, null, 2);
+    }
+    failures.push(attempt.reason instanceof Error ? attempt.reason.message : String(attempt.reason));
+  }
+  throw new Error("All tested community SearXNG instances failed: " + failures.slice(0, 4).join("; "));
+}
+
+async function runWikipediaSearch(query: string): Promise<string> {
+  const params = new URLSearchParams({
+    action: "query",
+    list: "search",
+    srsearch: query.slice(0, 300),
+    srlimit: "8",
+    srprop: "snippet|timestamp",
+    format: "json",
+    formatversion: "2",
+    utf8: "1",
+  });
+  const response = await fetch("https://en.wikipedia.org/w/api.php?" + params.toString(), {
+    headers: {
+      Accept: "application/json",
+      "User-Agent": "ExpertsTeam-ExpertAI/1.0 (+https://expertsteam.giize.com)",
+    },
+    signal: AbortSignal.timeout(9000),
+  });
+  if (!response.ok) throw new Error("Wikipedia search returned HTTP " + response.status);
+  const payload = await response.json() as {
+    query?: { search?: { title?: string; snippet?: string; timestamp?: string }[] };
+  };
+  const results: FreeSearchResult[] = (payload.query?.search ?? [])
+    .filter((item) => item.title)
     .slice(0, 8)
     .map((item) => ({
-      title: item.title!.slice(0, 240),
-      url: item.url!,
-      snippet: (item.content ?? "").slice(0, 1200),
-      score: item.score,
+      title: item.title!,
+      url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(item.title!.replace(/ /g, "_")),
+      snippet: stripWebHtml(item.snippet ?? ""),
+      published: item.timestamp,
     }));
-  if (!results.length) throw new Error("Tavily returned no usable web results.");
-  console.info("[ExpertAI web search] Retrieved", results.length, "results from Tavily", apiKey ? "(configured key)" : "(keyless mode)");
-  return JSON.stringify({ searchedAt: new Date().toISOString(), query, provider: "Tavily", results }, null, 2);
-}
-
-async function runSerperSearch(query: string): Promise<string> {
-  const apiKey = process.env["SERPER_API_KEY"]?.trim();
-  if (!apiKey) throw new Error("SERPER_API_KEY is not configured.");
-  const response = await fetch("https://google.serper.dev/search", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-API-KEY": apiKey },
-    body: JSON.stringify({ q: query.slice(0, 300), num: 8 }),
-    signal: AbortSignal.timeout(15000),
-  });
-  const payload = await response.json().catch(() => ({})) as {
-    organic?: { title?: string; link?: string; snippet?: string; date?: string }[];
-    message?: string;
-  };
-  if (!response.ok) throw new Error("Serper returned HTTP " + response.status + ": " + (payload.message ?? "No provider details."));
-  const results = (payload.organic ?? [])
-    .filter((item) => item.title && item.link && /^https?:\/\//i.test(item.link))
-    .slice(0, 8)
-    .map((item) => ({ title: item.title!, url: item.link!, snippet: item.snippet ?? "", published: item.date }));
-  if (!results.length) throw new Error("Serper returned no usable web results.");
-  console.info("[ExpertAI web search] Retrieved", results.length, "results from Serper.");
-  return JSON.stringify({ searchedAt: new Date().toISOString(), query, provider: "Google Search via Serper", results }, null, 2);
+  if (!results.length) throw new Error("Wikipedia did not return matching articles.");
+  console.info("[ExpertAI web search] Retrieved", results.length, "results from Wikipedia.");
+  return JSON.stringify({
+    searchedAt: new Date().toISOString(),
+    query,
+    provider: "Wikipedia",
+    results,
+    limitation: "Wikipedia-only fallback; it is not a general web search index.",
+  }, null, 2);
 }
 
 async function runDuckDuckGoInstantSearch(query: string): Promise<string> {
   const params = new URLSearchParams({ q: query.slice(0, 300), format: "json", no_html: "1", skip_disambig: "1" });
   const response = await fetch("https://api.duckduckgo.com/?" + params.toString(), {
     headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(12000),
+    signal: AbortSignal.timeout(9000),
   });
   if (!response.ok) throw new Error("DuckDuckGo Instant Answer returned HTTP " + response.status + ".");
   const data = await response.json() as {
     Heading?: string; AbstractText?: string; AbstractURL?: string;
     RelatedTopics?: ({ Text?: string; FirstURL?: string; Topics?: { Text?: string; FirstURL?: string }[] })[];
   };
-  const results: { title: string; url: string; snippet: string }[] = [];
-  if (data.Heading && data.AbstractURL) {
+  const results: FreeSearchResult[] = [];
+  if (data.Heading && data.AbstractURL && /^https?:\/\//i.test(data.AbstractURL)) {
     results.push({ title: data.Heading, url: data.AbstractURL, snippet: data.AbstractText ?? "" });
   }
   for (const topic of data.RelatedTopics ?? []) {
@@ -375,33 +466,32 @@ async function runDuckDuckGoInstantSearch(query: string): Promise<string> {
   }
   if (!results.length) throw new Error("DuckDuckGo Instant Answer returned no relevant results; it is not a full web index.");
   console.info("[ExpertAI web search] Retrieved", results.length, "instant results from DuckDuckGo.");
-  return JSON.stringify({ searchedAt: new Date().toISOString(), query, provider: "DuckDuckGo Instant Answer", results }, null, 2);
+  return JSON.stringify({
+    searchedAt: new Date().toISOString(),
+    query,
+    provider: "DuckDuckGo Instant Answer",
+    results,
+    limitation: "Instant answers only; not a general web search index.",
+  }, null, 2);
 }
 
 async function runExpertAiWebSearch(query: string): Promise<string> {
   const failures: string[] = [];
-  try {
-    return await runTavilySearch(query);
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    failures.push(reason);
-    console.warn("[ExpertAI web search] Tavily failed; trying keyless fallback:", reason);
+  const providers = [
+    { name: "Community SearXNG", run: runSearxngSearch },
+    { name: "Wikipedia", run: runWikipediaSearch },
+    { name: "DuckDuckGo Instant Answer", run: runDuckDuckGoInstantSearch },
+  ];
+  for (const provider of providers) {
+    try {
+      return await provider.run(query);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      failures.push(provider.name + ": " + reason);
+      console.warn("[ExpertAI web search] " + provider.name + " failed; trying the next free source:", reason);
+    }
   }
-  try {
-    return await runSerperSearch(query);
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    failures.push(reason);
-    console.warn("[ExpertAI web search] Serper fallback unavailable:", reason);
-  }
-  try {
-    return await runDuckDuckGoInstantSearch(query);
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    failures.push(reason);
-    console.warn("[ExpertAI web search] DuckDuckGo instant-answer fallback failed:", reason);
-  }
-  throw new Error("All configured search sources failed. " + failures.join(" | "));
+  throw new Error("All free search sources failed. " + failures.join(" | "));
 }
 /**
  * Performs live search in the server before calling the existing Kilo chat stream.
