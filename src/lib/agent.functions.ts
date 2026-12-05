@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
@@ -963,12 +963,81 @@ export const setProjectGithubAutoSync = createServerFn({ method: "POST" })
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const db = context.supabase as any;
-    const { data: updated, error } = await db.from("project_repos")
-      .update({ auto_sync_enabled: data.enabled, updated_at: new Date().toISOString() })
-      .eq("project_id", data.projectId).eq("user_id", context.userId).select("auto_sync_enabled").maybeSingle();
-    if (error) throw new Error("Could not update GitHub auto-sync settings.");
-    if (!updated) throw new Error("Link a GitHub repository to this project first.");
-    return updated;
+    const { data: link, error: linkError } = await db.from("project_repos")
+      .select("repo_owner,repo_name,active_branch,auto_sync_enabled")
+      .eq("project_id", data.projectId).eq("user_id", context.userId).maybeSingle();
+    if (linkError) throw new Error("Could not load the linked GitHub repository.");
+    if (!link) throw new Error("Link a GitHub repository to this project first.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: existingHook, error: hookReadError } = await supabaseAdmin
+      .from("project_github_webhooks").select("*").eq("project_id", data.projectId).maybeSingle();
+    if (hookReadError) throw new Error("Could not read the GitHub webhook configuration.");
+
+    if (!data.enabled) {
+      if (existingHook) {
+        const token = await resolveGitHubAccessToken(context.supabase, context.userId, "");
+        try {
+          await githubApiRequest(token, "/repos/" + encodeURIComponent(link.repo_owner) + "/" +
+            encodeURIComponent(link.repo_name) + "/hooks/" + existingHook.webhook_id, { method: "DELETE" });
+        } catch (error) {
+          if (!(error instanceof Error) || !/GitHub 404:/.test(error.message)) throw error;
+        }
+        const { error: deleteError } = await supabaseAdmin.from("project_github_webhooks")
+          .delete().eq("project_id", data.projectId);
+        if (deleteError) throw new Error("GitHub webhook was removed remotely, but its local secret could not be deleted.");
+      }
+      const { error } = await db.from("project_repos")
+        .update({ auto_sync_enabled: false, updated_at: new Date().toISOString() })
+        .eq("project_id", data.projectId).eq("user_id", context.userId);
+      if (error) throw new Error("Could not pause GitHub auto-sync.");
+      return { auto_sync_enabled: false, webhookConfigured: false };
+    }
+
+    if (existingHook && link.auto_sync_enabled) return { auto_sync_enabled: true, webhookConfigured: true };
+    const token = await resolveGitHubAccessToken(context.supabase, context.userId, "");
+    const secretValue = randomBytes(32).toString("base64url");
+    const appUrl = (process.env["APP_URL"] || "https://expertsteam.giize.com").replace(/\\/$/, "");
+    const webhookUrl = appUrl + "/api/plugins/github/webhook";
+    let hookId: number | null = null;
+    try {
+      if (existingHook) {
+        hookId = Number(existingHook.webhook_id);
+        await githubApiRequest(token, "/repos/" + encodeURIComponent(link.repo_owner) + "/" +
+          encodeURIComponent(link.repo_name) + "/hooks/" + hookId, {
+            method: "PATCH",
+            body: JSON.stringify({ active: true, events: ["push"], config: { url: webhookUrl, content_type: "json", secret: secretValue, insecure_ssl: "0" } }),
+          });
+      } else {
+        const created = await githubApiRequest<{ id: number }>(token,
+          "/repos/" + encodeURIComponent(link.repo_owner) + "/" + encodeURIComponent(link.repo_name) + "/hooks", {
+            method: "POST",
+            body: JSON.stringify({ name: "web", active: true, events: ["push"], config: { url: webhookUrl, content_type: "json", secret: secretValue, insecure_ssl: "0" } }),
+          });
+        hookId = created.id;
+      }
+      if (!hookId) throw new Error("GitHub did not return a webhook ID.");
+      const { encryptProjectSecret } = await import("@/lib/project-secrets.server");
+      const encrypted = encryptProjectSecret(secretValue);
+      const { error: saveSecretError } = await supabaseAdmin.from("project_github_webhooks").upsert({
+        project_id: data.projectId, user_id: context.userId, repo_owner: link.repo_owner,
+        repo_name: link.repo_name, webhook_id: hookId, ...encrypted, updated_at: new Date().toISOString(),
+      }, { onConflict: "project_id" });
+      if (saveSecretError) throw new Error("GitHub webhook was created, but its signing secret could not be stored.");
+      const { error: enableError } = await db.from("project_repos")
+        .update({ auto_sync_enabled: true, updated_at: new Date().toISOString() })
+        .eq("project_id", data.projectId).eq("user_id", context.userId);
+      if (enableError) throw new Error("GitHub webhook was created, but auto-sync could not be enabled.");
+      return { auto_sync_enabled: true, webhookConfigured: true };
+    } catch (error) {
+      if (hookId) {
+        try {
+          await githubApiRequest(token, "/repos/" + encodeURIComponent(link.repo_owner) + "/" +
+            encodeURIComponent(link.repo_name) + "/hooks/" + hookId, { method: "DELETE" });
+        } catch { /* Keep the original setup error; GitHub hook cleanup can be retried. */ }
+      }
+      await supabaseAdmin.from("project_github_webhooks").delete().eq("project_id", data.projectId);
+      throw error;
+    }
   });
 
 export const pushProjectToGithub = createServerFn({ method: "POST" })
