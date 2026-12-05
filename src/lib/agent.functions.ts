@@ -24,6 +24,7 @@ const referenceImageSchema = z.object({
 
 const codingRequest = z
   .object({
+    projectId: z.string().uuid().optional(),
     prompt: z.string().trim().min(1).max(100_000),
     mode: z.enum(["build", "plan", "chat"]).optional().default("build"),
     framework: z.enum(["nextjs", "tanstack", "vite", "vue", "sveltekit", "node", "html"]).optional(),
@@ -145,19 +146,22 @@ export const runCodingAgent = createServerFn({ method: "POST" })
     });
     if (roleError) throw new Error(roleError.message);
     const userProvider = await loadUserAiProvider(context.userId);
+    if (data.projectId) await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     const [{ data: pluginConnections, error: pluginConnectionError }, { data: pluginPermissions, error: pluginPermissionError }] = await Promise.all([
       context.supabase.from("user_plugin_connections")
         .select("id,provider,display_name,status")
         .eq("user_id", context.userId).eq("status", "connected"),
       context.supabase.from("user_plugin_permissions")
         .select("connection_id,actions")
-        .eq("user_id", context.userId).is("project_id", null),
+        .eq("user_id", context.userId)
+        .or(data.projectId ? "project_id.is.null,project_id.eq." + data.projectId : "project_id.is.null"),
     ]);
     if (pluginConnectionError || pluginPermissionError) {
       throw new Error("Could not load your Agent plugin permissions.");
     }
     const pluginTools = (pluginConnections ?? []).flatMap((connection) => {
-      const permission = (pluginPermissions ?? []).find((row) => row.connection_id === connection.id);
+      const permission = (pluginPermissions ?? []).find((row) => row.connection_id === connection.id && row.project_id === data.projectId)
+        ?? (pluginPermissions ?? []).find((row) => row.connection_id === connection.id && row.project_id === null);
       const actions = Array.isArray(permission?.actions) ? permission.actions.filter((action): action is string => typeof action === "string") : [];
       return actions.length ? [{ connectionId: connection.id, provider: connection.provider, displayName: connection.display_name, actions }] : [];
     });
@@ -195,12 +199,13 @@ export const runCodingAgent = createServerFn({ method: "POST" })
     const frameworkPrompt = data.framework ? "\n\nTARGET FRAMEWORK (must follow exactly): " + data.framework + ". Generate a complete idiomatic multi-file project for this framework; do not substitute another stack." : "";
     const agentData = {
       ...data,
+      projectId: data.projectId,
       prompt: groundedPrompt + frameworkPrompt,
       userProvider,
       allowProviderFallback: isAdmin || profile.ai_credits >= creditCost,
       pluginTools,
       executePluginAction: async (input: { connectionId: string; action: string; payload: Record<string, unknown> }) =>
-        executePluginAction({ data: { ...input, approved: false } }),
+        executePluginAction({ data: { ...input, projectId: data.projectId, approved: false } }),
     };
     const { runAgent, runAgentPlan, runAgentChat } = await import("./agent.server");
     const result = data.mode === "plan"
