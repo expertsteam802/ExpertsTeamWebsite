@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bot,
   Copy,
+  Download,
   Home,
   ImagePlus,
   Loader2,
@@ -13,6 +14,7 @@ import {
   Paperclip,
   Pencil,
   RefreshCw,
+  Search,
   Send,
   Square,
   Trash2,
@@ -54,7 +56,7 @@ type UploadedFile = {
 
 type SpeechRecognitionResultEventLike = {
   resultIndex: number;
-  results: ArrayLike<ArrayLike<{ transcript: string }>>;
+  results: ArrayLike<ArrayLike<{ transcript: string; isFinal?: boolean }>>;
 };
 type BrowserSpeechRecognition = {
   lang: string;
@@ -316,6 +318,8 @@ export function ChrisAiChat({
   );
   const [streamingReply, setStreamingReply] = useState("");
   const [isListening, setIsListening] = useState(false);
+  const [isVoiceMode, setIsVoiceMode] = useState(false);
+  const [threadSearch, setThreadSearch] = useState("");
   const [chatNotice, setChatNotice] = useState("");
   const [chatLimitUnlocked, setChatLimitUnlocked] = useState(false);
   const [optimisticMessages, setOptimisticMessages] = useState<ChatRow[]>([]);
@@ -346,8 +350,12 @@ export function ChrisAiChat({
   const streamUpdateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const voiceModeRef = useRef(false);
+  const voiceTranscriptRef = useRef("");
+  const sendRef = useRef<(variables: SendVariables) => void>(() => {});
 
   useEffect(() => () => {
+    voiceModeRef.current = false;
     recognitionRef.current?.stop();
     abortControllerRef.current?.abort();
     if (streamUpdateTimerRef.current !== null) window.clearInterval(streamUpdateTimerRef.current);
@@ -455,7 +463,10 @@ export function ChrisAiChat({
       return [...grouped.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     },
   });
-  const visibleThreads = useMemo(() => chatThreads, [chatThreads]);
+  const visibleThreads = useMemo(
+    () => chatThreads.filter((thread) => thread.title.toLowerCase().includes(threadSearch.trim().toLowerCase())),
+    [chatThreads, threadSearch],
+  );
   const messages = user ? [...savedMessages, ...optimisticMessages] : guestMessages;
 
   useEffect(() => {
@@ -666,8 +677,10 @@ export function ChrisAiChat({
       setAttachments([]);
       setStreamingReply("");
       abortControllerRef.current = null;
+      return reply;
     },
-    onSuccess: () => {
+    onSuccess: (reply) => {
+      if (voiceModeRef.current && reply) speakResponse(reply);
       if (user) void queryClient.invalidateQueries({ queryKey: ["ai-chats", user.id] });
       if (user) void queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", user.id] });
       void queryClient.invalidateQueries({ queryKey: ["profile"] });
@@ -683,6 +696,8 @@ export function ChrisAiChat({
       void queryClient.invalidateQueries({ queryKey: ["ai-chats", user?.id] });
     },
   });
+
+  sendRef.current = (variables) => send.mutate(variables);
 
   const clear = useMutation({
     mutationFn: async () => {
@@ -762,6 +777,81 @@ export function ChrisAiChat({
   const chatIsFull = !user && messages.length >= 50 && !chatLimitUnlocked;
   const guestCreditsExhausted = !user && guestCredits <= 0;
 
+  function beginVoiceCapture() {
+    if (!voiceModeRef.current || recognitionRef.current) return;
+    const speechWindow = window as Window & {
+      SpeechRecognition?: BrowserSpeechRecognitionConstructor;
+      webkitSpeechRecognition?: BrowserSpeechRecognitionConstructor;
+    };
+    const SpeechRecognitionApi = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+    if (!SpeechRecognitionApi) {
+      voiceModeRef.current = false;
+      setIsVoiceMode(false);
+      toast.error("Voice input is not supported in this browser. Try a Chromium-based browser.");
+      return;
+    }
+    const recognition = new SpeechRecognitionApi();
+    recognition.lang = navigator.language || "en-US";
+    recognition.interimResults = false;
+    recognition.continuous = true;
+    recognition.onresult = (event) => {
+      for (let index = event.resultIndex; index < event.results.length; index += 1) {
+        const result = event.results[index];
+        const transcript = result?.[0]?.transcript?.trim();
+        if (result?.[0]?.isFinal && transcript) {
+          voiceTranscriptRef.current = (voiceTranscriptRef.current + " " + transcript).trim();
+          setInput(voiceTranscriptRef.current);
+        }
+      }
+    };
+    recognition.onerror = (event) => {
+      if (event.error !== "no-speech" && event.error !== "aborted") {
+        toast.error("Voice input stopped: " + event.error);
+      }
+    };
+    recognition.onend = () => {
+      recognitionRef.current = null;
+      setIsListening(false);
+      if (!voiceModeRef.current) return;
+      const transcript = voiceTranscriptRef.current.trim();
+      if (transcript) {
+        voiceTranscriptRef.current = "";
+        setInput("");
+        sendRef.current({ prompt: transcript });
+      } else {
+        window.setTimeout(() => beginVoiceCapture(), 350);
+      }
+    };
+    recognitionRef.current = recognition;
+    setIsListening(true);
+    try {
+      recognition.start();
+    } catch {
+      recognitionRef.current = null;
+      setIsListening(false);
+      window.setTimeout(() => beginVoiceCapture(), 500);
+    }
+  }
+
+  function toggleVoiceMode() {
+    if (voiceModeRef.current) {
+      voiceModeRef.current = false;
+      setIsVoiceMode(false);
+      recognitionRef.current?.stop();
+      recognitionRef.current = null;
+      voiceTranscriptRef.current = "";
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      setIsListening(false);
+      toast.message("Voice conversation stopped.");
+      return;
+    }
+    voiceModeRef.current = true;
+    setIsVoiceMode(true);
+    voiceTranscriptRef.current = "";
+    beginVoiceCapture();
+    toast.success("Voice conversation on. Speak naturally; ExpertAI will reply aloud.");
+  }
+
   function startVoiceInput() {
     if (recognitionRef.current) {
       recognitionRef.current.stop();
@@ -812,13 +902,39 @@ export function ChrisAiChat({
 
   function speakResponse(content: string) {
     if (!("speechSynthesis" in window)) {
-      toast.error("Read aloud is not supported in this browser.");
+      if (voiceModeRef.current) beginVoiceCapture();
+      else toast.error("Read aloud is not supported in this browser.");
       return;
     }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(content);
     utterance.lang = navigator.language || "en-US";
+    utterance.onend = () => {
+      if (voiceModeRef.current) beginVoiceCapture();
+    };
+    utterance.onerror = () => {
+      if (voiceModeRef.current) beginVoiceCapture();
+    };
     window.speechSynthesis.speak(utterance);
+  }
+
+  function exportConversation() {
+    if (!messages.length) {
+      toast.message("There are no messages to export yet.");
+      return;
+    }
+    const markdown = [
+      "# ExpertAI conversation",
+      "",
+      ...messages.map((message) => (message.role === "user" ? "## You" : "## ExpertAI") + "\n\n" + message.content),
+    ].join("\n\n---\n\n");
+    const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "expertai-conversation-" + new Date().toISOString().slice(0, 10) + ".md";
+    link.click();
+    URL.revokeObjectURL(url);
   }
 
   function submit() {
@@ -875,6 +991,18 @@ export function ChrisAiChat({
             >
               <Plus className="h-4 w-4" />
             </Button>
+          </div>
+          <div className="border-b border-border/70 p-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={threadSearch}
+                onChange={(event) => setThreadSearch(event.target.value)}
+                placeholder="Search conversations"
+                aria-label="Search conversations"
+                className="h-8 pl-8 text-xs"
+              />
+            </div>
           </div>
           <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
             {visibleThreads.length === 0 && (
@@ -937,6 +1065,17 @@ export function ChrisAiChat({
           </div>
 
           <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Export conversation"
+              title="Export conversation as Markdown"
+              onClick={exportConversation}
+              disabled={messages.length === 0}
+            >
+              <Download className="h-4 w-4" />
+            </Button>
             {onMinimize && (
               <Button
                 variant="ghost"
@@ -1239,14 +1378,26 @@ export function ChrisAiChat({
             </Button>
             <Button
               type="button"
-              variant={isListening ? "destructive" : "secondary"}
+              variant={isVoiceMode ? "destructive" : "secondary"}
               size="icon"
-              onClick={startVoiceInput}
-              aria-label={isListening ? "Stop voice input" : "Start voice input"}
-              title={isListening ? "Stop voice input" : "Speak your message"}
+              onClick={toggleVoiceMode}
+              aria-label={isVoiceMode ? "Stop voice conversation" : "Start voice conversation"}
+              title={isVoiceMode ? "Stop hands-free voice conversation" : "Start hands-free voice conversation"}
             >
-              {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+              {isVoiceMode ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
             </Button>
+            {!isVoiceMode && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="icon"
+                onClick={startVoiceInput}
+                aria-label="Dictate message"
+                title="Dictate a message"
+              >
+                <Mic className="h-4 w-4" />
+              </Button>
+            )}
             <Textarea
               value={input}
               rows={1}
