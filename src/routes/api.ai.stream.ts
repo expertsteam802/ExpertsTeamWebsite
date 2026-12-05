@@ -226,7 +226,7 @@ export const Route = createFileRoute("/api/ai/stream")({
             : undefined;
           const perAttachmentTextBudget = Math.max(
             1200,
-            Math.floor(12000 / Math.max(1, attachments.length)),
+            Math.floor(48000 / Math.max(1, attachments.length)),
           );
           const persistedAttachmentContext: string[] = [];
           const attachmentParts = (await Promise.all(attachments.map(async (file): Promise<SmartPart[]> => {
