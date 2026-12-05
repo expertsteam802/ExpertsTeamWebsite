@@ -25,6 +25,19 @@ export function BoltPreviewPanel({ previewUrl, previewHtml = "", previewPorts, s
 
   const frameRef=useRef<HTMLIFrameElement>(null);
   const baseUrl=useMemo(()=>{try{return new URL(previewUrl).origin;}catch{return "";}},[previewUrl]);
+  const frameSandbox = useMemo(() => {
+    if (previewHtml) {
+      return "allow-scripts allow-forms allow-popups allow-downloads";
+    }
+    try {
+      const previewOrigin = new URL(frameUrl).origin;
+      const appOrigin = typeof window === "undefined" ? "" : window.location.origin;
+      const originPermission = previewOrigin && previewOrigin !== appOrigin ? " allow-same-origin" : "";
+      return "allow-scripts" + originPermission + " allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads";
+    } catch {
+      return "allow-scripts allow-forms allow-popups allow-downloads";
+    }
+  }, [frameUrl, previewHtml]);
   useEffect(()=>{setAddress(previewHtml ? "index.html · Static HTML" : previewUrl);setFrameUrl(previewUrl);},[previewUrl,previewHtml]);
   useEffect(()=>{
     frameRef.current?.contentWindow?.postMessage({type:"experts:visual-edit",enabled:visualEdit},"*");
@@ -62,7 +75,7 @@ export function BoltPreviewPanel({ previewUrl, previewHtml = "", previewPorts, s
     </div>
     <div className="flex min-h-0 min-w-0 w-full flex-1 justify-center overflow-auto bg-[#070B14] p-0">
       {(frameUrl||previewHtml)?<div className={`relative h-full min-h-[320px] min-w-0 max-w-full shrink-0 bg-white shadow-2xl transition-[width] duration-200 ${widths[viewport]}`}>
-        <iframe ref={frameRef} key={(previewHtml ? "static:" + previewHtml.length : frameUrl)+":"+reloadKey} title="Project preview" src={previewHtml ? undefined : frameUrl} srcDoc={previewHtml || undefined} onLoad={()=>frameRef.current?.contentWindow?.postMessage({type:"experts:visual-edit",enabled:visualEdit},"*")} className="absolute inset-0 h-full min-h-[320px] w-full border-0 bg-white" allow="clipboard-read; clipboard-write; fullscreen"/>
+        <iframe ref={frameRef} key={(previewHtml ? "static:" + previewHtml.length : frameUrl)+":"+reloadKey} title="Project preview" src={previewHtml ? undefined : frameUrl} srcDoc={previewHtml || undefined} onLoad={()=>frameRef.current?.contentWindow?.postMessage({type:"experts:visual-edit",enabled:visualEdit},"*")} className="absolute inset-0 h-full min-h-[320px] w-full border-0 bg-white" sandbox={frameSandbox} allow="clipboard-read; clipboard-write; fullscreen"/>
         {visualEdit&&<div className="pointer-events-none absolute left-3 top-3 rounded-lg border border-[#2563EB]/50 bg-[#0D1322]/95 px-3 py-2 text-[11px] text-[#BFDBFE] shadow-lg">Visual Edit enabled · click an element in your app</div>}
       </div>:<div className="grid h-full min-h-0 w-full place-items-center overflow-auto p-4 text-center sm:p-8">
         <div className="max-w-[360px]">
