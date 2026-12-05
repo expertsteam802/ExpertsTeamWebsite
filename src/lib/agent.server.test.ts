@@ -3,6 +3,7 @@ import { afterEach, test } from "node:test";
 
 import { executeAgentCommands, repairMissingStylesheetImports, runAgent, runAgentChat } from "./agent.server";
 import { generateExpertAiContent } from "./kilo-gateway.server";
+import { EXPERTS_AGENT_BEHAVIOR_CONFIG, EXPERTS_AGENT_BEHAVIOR_GUIDE } from "./agent-behavior.config";
 import { compactSmartContents, estimateSmartTokens } from "./smart-processing.server";
 
 const originalFetch = globalThis.fetch;
@@ -296,4 +297,12 @@ test("ExpertAI adapter drops unsupported JSON response mode and retries", async 
   assert.equal(calls, 2);
   assert.deepEqual(sawFormats, [true, false]);
   assert.equal(response.candidates?.[0]?.content?.parts?.[0]?.text, "{\"ok\":true}");
+});
+
+test("ExpertAI platform guidance directs users to embedded preview controls, never localhost", () => {
+  assert.match(EXPERTS_AGENT_BEHAVIOR_GUIDE, /Preview tab/);
+  assert.match(EXPERTS_AGENT_BEHAVIOR_GUIDE, /Reload preview button/);
+  assert.match(EXPERTS_AGENT_BEHAVIOR_GUIDE, /Start preview/);
+  assert.match(EXPERTS_AGENT_BEHAVIOR_GUIDE, /Never tell the user to open localhost/i);
+  assert.match(EXPERTS_AGENT_BEHAVIOR_CONFIG.runtime.daytona, /separate persistent agent terminal/i);
 });
