@@ -75,7 +75,7 @@ export const connectPluginAccessToken = createServerFn({ method: "POST" })
     let providerAccountId = "personal-access-token";
     let displayName = "";
     let username: string | null = null;
-    let teamId = data.teamId ?? null;
+    const teamId = data.teamId ?? null;
 
     if (data.provider === "github") {
       const response = await fetch("https://api.github.com/user", {
