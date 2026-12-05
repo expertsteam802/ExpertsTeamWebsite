@@ -40,10 +40,20 @@ function LiveApp() {
         .maybeSingle();
       if (error) throw error;
       if (!data?.deployment_url) return data ? { ...data, directUrl: null as string | null } : null;
-      // Load the release from its real origin rather than srcDoc. This keeps
-      // storage-relative assets, framework base paths, and client-side routing
-      // anchored to the actual published release URL.
-      return { ...data, directUrl: data.deployment_url };
+      // Supabase Storage serves HTML as a download/plain-text response on hosted
+      // projects. Route every published asset through the isolated static-file
+      // delivery function, which restores the correct MIME type and SPA fallback.
+      const deployment = new URL(data.deployment_url);
+      const storagePrefix = "/storage/v1/object/public/published-apps/";
+      const storagePathIndex = deployment.pathname.indexOf(storagePrefix);
+      if (storagePathIndex < 0) {
+        return { ...data, directUrl: data.deployment_url };
+      }
+      const objectPath = deployment.pathname.slice(storagePathIndex + storagePrefix.length);
+      deployment.pathname = "/functions/v1/published-app/" + objectPath;
+      deployment.search = "";
+      deployment.hash = "";
+      return { ...data, directUrl: deployment.toString() };
     },
   });
 
