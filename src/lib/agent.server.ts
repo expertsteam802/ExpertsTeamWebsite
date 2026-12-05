@@ -1,9 +1,11 @@
 import { posix as path } from "node:path";
 
 import { generateExpertAiContent } from "./kilo-gateway.server";
+import type { UserAiProviderConfig } from "./user-ai-provider.server";
 
 type AgentInput = {
   prompt: string;
+  userProvider?: UserAiProviderConfig;
   modelTier?: "fast" | "balanced" | "architect";
   files: Record<string, string>;
   history: { role: "user" | "assistant"; content: string }[];
@@ -303,7 +305,7 @@ export function executeAgentCommands(
 }
 
 export async function runAgent(
-  { prompt, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast" }: AgentInput,
+  { prompt, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider }: AgentInput,
   apiKey?: string,
 ) {
   const cleanPrompt = prompt.trim();
@@ -829,6 +831,7 @@ jobs:
 
 /** Low-cost, no-user-credit runtime repair. Returns only changed existing files. */
 export async function runAgentSelfHeal(input: {
+  userProvider?: UserAiProviderConfig;
   error: { message: string; stack?: string; file?: string; line?: number };
   files: Record<string, string>;
 }) {
@@ -872,7 +875,7 @@ export async function runAgentSelfHeal(input: {
     systemInstruction: { parts: [{ text: systemPrompt }] },
     contents: [{ role: "user", parts: [{ text: errorText + "\n\nPROJECT FILES:\n" + context }] }],
     generationConfig: { maxOutputTokens: 3600, responseMimeType: "application/json" },
-  });
+  }, { userProvider: input.userProvider });
   const raw = response.candidates?.[0]?.content?.parts?.filter((part) => !part.thought).map((part) => part.text ?? "").join("").trim();
   if (!raw) throw new Error("The repair model did not return a patch.");
   let parsed: { message?: string; files?: Record<string, unknown> };
@@ -898,7 +901,7 @@ export async function runAgentSelfHeal(input: {
 
 /** Conversational Agent response. This path is read-only: it never returns file patches or invokes a terminal. */
 export async function runAgentChat(
-  { prompt, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast" }: AgentInput,
+  { prompt, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider }: AgentInput,
 ) {
   const visualReferences = suppliedReferenceImages?.length
     ? suppliedReferenceImages
@@ -994,7 +997,7 @@ export async function runAgentPlan(
     systemInstruction: { parts: [{ text: systemPrompt }] },
     contents,
     generationConfig: { maxOutputTokens: 3000 },
-  });
+  }, { userProvider });
   const message = response.candidates?.[0]?.content?.parts
     ?.filter((part) => !part.thought)
     .map((part) => part.text ?? "")
