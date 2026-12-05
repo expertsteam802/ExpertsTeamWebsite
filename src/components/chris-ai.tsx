@@ -4,6 +4,7 @@ import {
   Copy,
   Download,
   Home,
+  Headphones,
   Loader2,
   Minimize2,
   MessageSquare,
@@ -51,9 +52,11 @@ type UploadedFile = {
   size?: number;
 };
 
+type SpeechRecognitionAlternativeLike = { transcript: string };
+type SpeechRecognitionResultLike = ArrayLike<SpeechRecognitionAlternativeLike> & { isFinal: boolean };
 type SpeechRecognitionResultEventLike = {
   resultIndex: number;
-  results: ArrayLike<ArrayLike<{ transcript: string; isFinal?: boolean }>>;
+  results: ArrayLike<SpeechRecognitionResultLike>;
 };
 type BrowserSpeechRecognition = {
   lang: string;
@@ -61,6 +64,7 @@ type BrowserSpeechRecognition = {
   continuous: boolean;
   onresult: ((event: SpeechRecognitionResultEventLike) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
+  onstart?: (() => void) | null;
   onend: (() => void) | null;
   start: () => void;
   stop: () => void;
@@ -924,7 +928,7 @@ export function ChrisAiChat({
       for (let index = event.resultIndex; index < event.results.length; index += 1) {
         const result = event.results[index];
         const transcript = result?.[0]?.transcript?.trim();
-        if (result?.[0]?.isFinal && transcript) {
+        if (result.isFinal && transcript) {
           voiceTranscriptRef.current = (voiceTranscriptRef.current + " " + transcript).trim();
           setInput(voiceTranscriptRef.current);
           if (voicePauseTimerRef.current !== null) window.clearTimeout(voicePauseTimerRef.current);
@@ -1009,10 +1013,19 @@ export function ChrisAiChat({
     recognition.interimResults = true;
     recognition.continuous = false;
     recognition.onresult = (event) => {
-      const transcript = Array.from({ length: event.results.length - event.resultIndex }, (_, index) =>
-        event.results[event.resultIndex + index]?.[0]?.transcript ?? "",
-      ).join(" ").trim();
-      if (transcript) setInput((current) => (current ? current.replace(/\s+$/, "") + " " : "") + transcript);
+      const finalParts: string[] = [];
+      const interimParts: string[] = [];
+      for (let index = event.resultIndex; index < event.results.length; index += 1) {
+        const result = event.results[index];
+        const transcript = result?.[0]?.transcript?.trim();
+        if (!transcript) continue;
+        (result.isFinal ? finalParts : interimParts).push(transcript);
+      }
+      const transcript = finalParts.join(" ") || interimParts.join(" ");
+      if (transcript) setInput((current) => {
+        const base = current.replace(/\s+$/, "");
+        return (base ? base + " " : "") + transcript;
+      });
     };
     recognition.onerror = (event) => {
       setIsListening(false);
@@ -1510,9 +1523,9 @@ export function ChrisAiChat({
               size="icon"
               onClick={toggleVoiceMode}
               aria-label={isVoiceMode ? "Stop voice conversation" : "Start voice conversation"}
-              title={isVoiceMode ? "Stop hands-free voice conversation" : "Start hands-free voice conversation"}
+              title={isVoiceMode ? "Stop voice chat" : "Start spoken voice chat"}
             >
-              {isVoiceMode ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+              {isVoiceMode ? <MicOff className="h-4 w-4" /> : <Headphones className="h-4 w-4" />}
             </Button>
             {!isVoiceMode && (
               <Button
@@ -1520,8 +1533,8 @@ export function ChrisAiChat({
                 variant="secondary"
                 size="icon"
                 onClick={startVoiceInput}
-                aria-label="Dictate message"
-                title="Dictate a message"
+                aria-label="Voice typing — convert speech to text"
+                title="Voice typing: speak to fill the message box"
               >
                 <Mic className="h-4 w-4" />
               </Button>
