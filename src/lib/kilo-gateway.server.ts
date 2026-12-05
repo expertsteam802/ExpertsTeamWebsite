@@ -687,7 +687,7 @@ export async function* streamExpertAiWithWebSearch(
     : userText;
   const query = (plan.query || contextualFallbackQuery).trim().slice(0, 300);
   if (!query) {
-    yield* streamExpertAiText(activeRequest, signal);
+    yield* streamExpertAiText(activeRequest, signal, userProvider);
     return;
   }
 
