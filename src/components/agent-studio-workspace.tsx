@@ -27,6 +27,39 @@ import { baseProjectSlug } from "@/lib/agent-project-slug";
 import "@xterm/xterm/css/xterm.css";
 
 type ProjectFiles = Record<string, string>;
+async function uploadPublishedAppFile(
+  file: { path: string; body: Blob },
+  token: string,
+  projectId: string,
+  releaseId: string,
+): Promise<{ objectId: string; storage: string }> {
+  const apiKey = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
+  return await new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/platform-media/upload");
+    xhr.setRequestHeader("authorization", "Bearer " + token);
+    xhr.setRequestHeader("apikey", apiKey);
+    xhr.onload = () => {
+      let result: { objectId?: string; storage?: string; error?: string } = {};
+      try { result = JSON.parse(xhr.responseText) as typeof result; } catch { /* use status below */ }
+      if (xhr.status >= 200 && xhr.status < 300 && result.objectId && result.storage) {
+        resolve({ objectId: result.objectId, storage: result.storage });
+      } else {
+        reject(new Error(result.error || "Could not upload published file " + file.path + " (HTTP " + xhr.status + ")."));
+      }
+    };
+    xhr.onerror = () => reject(new Error("Network error while uploading " + file.path + "."));
+    const form = new FormData();
+    form.append("file", file.body, file.path.split("/").pop() || "published-file");
+    form.append("category", "app");
+    form.append("scope", "published");
+    form.append("projectId", projectId);
+    form.append("releaseId", releaseId);
+    form.append("relativePath", file.path);
+    xhr.send(form);
+  });
+}
+
 type WorkbenchTab = "chat" | "preview" | "code" | "terminal";
 
 function editorLanguage(path: string) {
@@ -446,7 +479,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const publishProject = async () => {
     if (publishing) return;
     setPublishing(true);
-    const uploadedPaths: string[] = [];
+    const uploadedObjectIds: string[] = [];
+    let uploadBearer = "";
     try {
       const projectFramework = String(projectQuery.data?.project.framework ?? "").toLowerCase();
       if (["node", "node.js", "nodejs"].includes(projectFramework)) {
@@ -486,20 +520,14 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       const declaredManager = manifest.packageManager?.split("@")[0];
       const manager = declaredManager === "pnpm" || declaredManager === "yarn" || declaredManager === "npm" ? declaredManager : (files["pnpm-lock.yaml"] ? "pnpm" : files["yarn.lock"] ? "yarn" : "npm");
       const releaseId = new Date().toISOString().replace(/\D/g, "").slice(0, 14) + "-" + crypto.randomUUID().slice(0, 8);
-      const root = user!.id + "/" + projectId + "/" + releaseId;
-      const publicIndexUrl = supabase.storage.from("published-apps").getPublicUrl(root + "/index.html").data.publicUrl;
-      const storageIndexUrl = new URL(publicIndexUrl);
-      const storagePrefix = "/storage/v1/object/public/published-apps/";
-      const storageIndex = storageIndexUrl.pathname.indexOf(storagePrefix);
-      if (storageIndex < 0) throw new Error("Could not create the published app delivery URL.");
-      const objectPath = storageIndexUrl.pathname.slice(storageIndex + storagePrefix.length);
-      const publicReleaseUrl = new URL(publicIndexUrl);
-      publicReleaseUrl.pathname = "/functions/v1/published-app/" + objectPath;
-      publicReleaseUrl.search = "";
-      publicReleaseUrl.hash = "";
-      const publicReleaseBase = publicReleaseUrl.toString().replace(/\/index\.html$/, "");
-      const publicReleasePath = new URL(publicReleaseBase).pathname.replace(/\/$/, "");
-      const publicAppBasePath = storageIndexUrl.pathname;
+      if (!user) throw new Error("Sign in to publish this project.");
+      const root = "Published_Apps/" + user.id + "/" + projectId + "/" + releaseId;
+      const publicReleasePath = "/api/published-app/" + user.id + "/" + projectId + "/" + releaseId;
+      const publicReleaseBase = window.location.origin + publicReleasePath;
+      const publicAppBasePath = publicReleasePath;
+      const { data: sessionData } = await supabase.auth.getSession();
+      uploadBearer = sessionData.session?.access_token || "";
+      if (!uploadBearer) throw new Error("Your session expired. Sign in again before publishing.");
       const readConfig = async (candidates: string[]) => {
         for (const path of candidates) {
           const source = await runtime.fs.readFile(runtime.workdir + "/" + path, "utf-8").catch(() => "");
@@ -784,21 +812,19 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       const totalBytes = publishedFiles.reduce((total, file) => total + file.size, 0);
       if (totalBytes > 45_000_000) throw new Error("The production output exceeds the 45 MB total publish limit.");
       const slug = projectQuery.data!.project.slug || (baseProjectSlug(projectQuery.data!.project.name).slice(0, 48).replace(/-+$/,"") + "-" + projectId.slice(0, 6));
-      for (let index = 0; index < publishedFiles.length; index += 4) {
-        const batch = publishedFiles.slice(index, index + 4);
+      let releaseStorage = "";
+      for (let index = 0; index < publishedFiles.length; index += 3) {
+        const batch = publishedFiles.slice(index, index + 3);
         const results = await Promise.allSettled(batch.map(async file => {
-          const path = root + "/" + file.path;
-          const { error } = await supabase.storage.from("published-apps").upload(path, file.body, { contentType: file.contentType, cacheControl: "31536000", upsert: false });
-          if (error) throw new Error("Could not upload " + file.path + ": " + error.message);
-          uploadedPaths.push(path);
+          const uploaded = await uploadPublishedAppFile(file, uploadBearer, projectId, releaseId);
+          uploadedObjectIds.push(uploaded.objectId);
+          if (releaseStorage && releaseStorage !== uploaded.storage) throw new Error("A release cannot mix storage providers.");
+          releaseStorage = uploaded.storage;
         }));
         const failedUpload = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
         if (failedUpload) throw failedUpload.reason;
       }
-      const indexPath = root + "/index.html";
-      const servedDeploymentUrl = publicIndexUrl
-        .replace("/storage/v1/object/public/published-apps/", "/functions/v1/published-app/")
-        .replace(/\/index\.html(?:\?.*)?$/, "/index.html");
+      const servedDeploymentUrl = publicReleasePath + "/index.html";
       const publicUrl = window.location.origin + "/apps/" + slug;
       const { error: recordError } = await supabase.rpc("record_agent_project_deployment", {
         p_project_id: projectId, p_slug: slug, p_environment: "production", p_release_id: releaseId,
@@ -809,9 +835,13 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       await queryClient.invalidateQueries({ queryKey: ["agent-project-deployments", projectId] });
       toast.success("Your app is published: " + publicUrl);
     } catch (error) {
-      if (uploadedPaths.length) {
-        const { error: cleanupError } = await supabase.storage.from("published-apps").remove(uploadedPaths);
-        if (cleanupError) console.warn("[Agent Studio] Could not clean up an incomplete release:", cleanupError);
+      if (uploadedObjectIds.length && uploadBearer) {
+        const apiKey = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
+        const cleanup = await Promise.allSettled(uploadedObjectIds.map((id) => fetch("/api/platform-media/" + id, {
+          method: "DELETE",
+          headers: { authorization: "Bearer " + uploadBearer, apikey: apiKey },
+        })));
+        if (cleanup.some((result) => result.status === "rejected")) console.warn("[Agent Studio] Some incomplete published files could not be cleaned up.");
       }
       toast.error(error instanceof Error ? error.message : "Could not publish this project.");
     } finally {
