@@ -4,7 +4,7 @@ import { uploadPlatformDriveChunk } from "@/lib/platform-storage.server";
 
 export const Route = createFileRoute("/api/platform-media/chunk")({
   server: { handlers: { PUT: async ({ request }) => {
-    const bearer = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "");
+    const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
     if (!bearer) return Response.json({ error: "Sign in to continue uploading." }, { status: 401 });
     const { data: auth, error: authError } = await supabaseAdmin.auth.getUser(bearer);
     if (authError || !auth.user) return Response.json({ error: "Your session expired. Sign in again." }, { status: 401 });
