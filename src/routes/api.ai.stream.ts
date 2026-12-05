@@ -32,6 +32,7 @@ function assistantMessageResponse(message: string): Response {
 const requestSchema = z
   .object({
     prompt: z.string().trim().min(1).max(6000),
+    messageId: z.string().uuid().optional(),
     history: z
       .array(
         z.object({
@@ -217,7 +218,7 @@ export const Route = createFileRoute("/api/ai/stream")({
             return null;
           };
 
-          const { prompt, history = [], attachments = [] } = parsed.data;
+          const { prompt, history = [], attachments = [], messageId } = parsed.data;
           // Personal credentials are retrieved server-side only. Guests and
           // accounts without a connected provider continue using the existing Kilo default.
           const userProvider = authenticatedUserId
@@ -227,10 +228,14 @@ export const Route = createFileRoute("/api/ai/stream")({
             1200,
             Math.floor(12000 / Math.max(1, attachments.length)),
           );
+          const persistedAttachmentContext: string[] = [];
           const attachmentParts = attachments.flatMap((file): SmartPart[] => {
             const parts: SmartPart[] = [{ text: `Attachment: ${file.name}` }];
             if (file.text) {
               const sourceText = file.text;
+              if (persistedAttachmentContext.join("\n").length < 45_000) {
+                persistedAttachmentContext.push("Attachment " + file.name + ":\n" + sourceText.slice(0, 18_000));
+              }
               const text =
                 sourceText.length <= perAttachmentTextBudget
                   ? sourceText
@@ -258,6 +263,9 @@ export const Route = createFileRoute("/api/ai/stream")({
                   const clipped = extracted.length > 60_000
                     ? extracted.slice(0, 30_000) + "\n[Middle of document omitted to fit context]\n" + extracted.slice(-30_000)
                     : extracted;
+                  if (persistedAttachmentContext.join("\n").length < 45_000) {
+                    persistedAttachmentContext.push("Attachment " + file.name + ":\n" + clipped.slice(0, 18_000));
+                  }
                   parts.push({ text: "Extracted document content:\n" + clipped });
                 } catch (error) {
                   const message = error instanceof Error ? error.message : "Document extraction failed.";
@@ -279,6 +287,18 @@ export const Route = createFileRoute("/api/ai/stream")({
             })),
             { role: "user", parts: [{ text: prompt }, ...attachmentParts] },
           ];
+
+          if (authenticatedUserId && messageId && persistedAttachmentContext.length) {
+            const savedContent = prompt + "\n\n" + persistedAttachmentContext.join("\n\n").slice(0, 48_000);
+            const { error: attachmentMemoryError } = await supabase
+              .from("ai_chats")
+              .update({ content: savedContent })
+              .eq("id", messageId)
+              .eq("user_id", authenticatedUserId);
+            if (attachmentMemoryError) {
+              console.warn("[ExpertAI] Could not persist extracted attachment context:", attachmentMemoryError.message);
+            }
+          }
 
           const compactedContents = compactSmartContents(contents);
           const systemText =
