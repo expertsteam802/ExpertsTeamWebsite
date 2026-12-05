@@ -83,25 +83,8 @@ export function UploadDialog({ defaultCategory = "resource" }: { defaultCategory
       }
       if (file && file.size > MAX_UPLOAD_BYTES) throw new Error("Files must be 200MB or smaller.");
       const optimizedFile = file ? await optimizePublicImageUpload(file) : null;
-      if (optimizedFile && profile) {
-        const { data: existingFiles, error: storageUsageError } = await supabase
-          .from("files")
-          .select("size_bytes")
-          .eq("user_id", user.id);
-        if (storageUsageError) {
-          throw new Error("Could not check your remaining storage space. Please try again.");
-        }
-        const usedBytes = (existingFiles ?? []).reduce(
-          (total, existingFile) => total + Number(existingFile.size_bytes ?? 0),
-          0,
-        );
-        const remainingBytes = Math.max(0, Number(profile.storage_quota_bytes) - usedBytes);
-        if (optimizedFile.size > remainingBytes) {
-          throw new Error(
-            "This file is larger than your remaining storage space. Remove files or upgrade your storage.",
-          );
-        }
-      }
+      // Shared uploads are stored according to the platform storage policy;
+      // the old per-user Supabase quota does not apply to Drive-backed files.
       setPercent(0);
       const path = optimizedFile
         ? await uploadWithProgress({ file: optimizedFile, userId: user.id, category, onProgress: setPercent })
