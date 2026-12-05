@@ -247,7 +247,7 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
       const { error: linkError } = await context.supabase.from("project_repos").upsert({
         project_id: project.id, user_id: context.userId, repo_owner: data.owner, repo_name: data.repo,
         default_branch: data.branch, active_branch: data.branch, auto_sync_enabled: true,
-        last_synced_sha: branchRef.object.sha, updated_at: new Date().toISOString(),
+        last_synced_sha: branchRef.object.sha, last_synced_file_revision: 1, updated_at: new Date().toISOString(),
       }, { onConflict: "project_id" });
       if (linkError) throw new Error("Project imported, but GitHub could not be linked: " + linkError.message);
 
@@ -286,7 +286,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
   .validator((input: unknown) => projectSyncInput.parse(input))
   .handler(async ({ data, context }) => {
     const { data: project, error: projectError } = await context.supabase
-      .from("agent_projects").select("id,name").eq("id", data.projectId).eq("user_id", context.userId).maybeSingle();
+      .from("agent_projects").select("id,name,file_revision").eq("id", data.projectId).eq("user_id", context.userId).maybeSingle();
     if (projectError || !project) throw new Error("Project not found or access denied.");
     const { data: link, error: linkError } = await context.supabase.from("project_repos")
       .select("repo_owner,repo_name,default_branch,active_branch,last_synced_sha").eq("project_id", data.projectId)
@@ -300,7 +300,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
 
     if (data.direction === "push") {
       const { data: projectSnapshot, error: projectError } = await context.supabase.from("agent_projects")
-        .select("files,file_storage_ready_at").eq("id", data.projectId).eq("user_id", context.userId).single();
+        .select("files,file_storage_ready_at,file_revision").eq("id", data.projectId).eq("user_id", context.userId).single();
       if (projectError || !projectSnapshot) throw new Error("Could not load the saved project snapshot: " + (projectError?.message ?? "project missing"));
       let files: Record<string, string> = {};
       if (projectSnapshot.file_storage_ready_at) {
@@ -337,7 +337,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
         expectedBaseSha: link.last_synced_sha || ref.object.sha,
       });
       const { error: syncMetadataError } = await context.supabase.from("project_repos")
-        .update({ last_synced_sha: pushed.commitSha, active_branch: pushed.branch, updated_at: new Date().toISOString() })
+        .update({ last_synced_sha: pushed.commitSha, last_synced_file_revision: projectSnapshot.file_revision, active_branch: pushed.branch, updated_at: new Date().toISOString() })
         .eq("project_id", data.projectId).eq("user_id", context.userId);
       if (syncMetadataError) throw new Error("GitHub push succeeded, but sync metadata could not be saved. Refresh the repository link before pushing again.");
       return { direction: "push" as const, branch: pushed.branch, count: Object.keys(files).length + binaryAssets.length, commit: pushed.commitSha, repository: link.repo_owner + "/" + link.repo_name };
@@ -468,7 +468,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
         p_project_id: data.projectId, p_import_id: fileImportId, p_revision: fileRevision,
       });
       if (finalizeError) throw new Error("Could not finalize GitHub source files: " + finalizeError.message);
-      if (finalizedCount === -1) throw new Error("Newer project edits superseded this GitHub pull. Save or reload the latest workspace, then retry Pull.");
+      if (finalizedCount === 0) throw new Error("Newer project edits superseded this GitHub pull. Save or reload the latest workspace, then retry Pull.");
       if (nextAssetRows.length) {
         const { error: upsertError } = await supabaseAdmin.from("agent_project_assets")
           .upsert(nextAssetRows, { onConflict: "project_id,file_path" });
@@ -500,7 +500,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
       if (uploadedPaths.length) await supabaseAdmin.storage.from("builder-project-assets").remove(uploadedPaths);
       throw error;
     }
-    const { error: syncMetadataError } = await context.supabase.from("project_repos").update({ last_synced_sha: ref.object.sha, active_branch: branch, updated_at: new Date().toISOString() }).eq("project_id", data.projectId).eq("user_id", context.userId);
+    const { error: syncMetadataError } = await context.supabase.from("project_repos").update({ last_synced_sha: ref.object.sha, last_synced_file_revision: fileRevision, active_branch: branch, updated_at: new Date().toISOString() }).eq("project_id", data.projectId).eq("user_id", context.userId);
     if (syncMetadataError) throw new Error("GitHub pull completed, but sync metadata could not be saved.");
     return { direction: "pull" as const, branch, count: Object.keys(pulled).length + pulledBinary.length, textFileCount: Object.keys(pulled).length, binaryAssetCount: pulledBinary.length, repository: link.repo_owner + "/" + link.repo_name };
   });
