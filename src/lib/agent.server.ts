@@ -305,11 +305,11 @@ export function executeAgentCommands(
 }
 
 export async function runAgent(
-  { prompt, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider }: AgentInput,
+  { prompt, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider, allowProviderFallback = true }: AgentInput,
   apiKey?: string,
 ) {
   void apiKey;
-  const cleanPrompt = prompt.trim();
+  let providerUsed: "user" | "experts" = userProvider ? "user" : "experts";\n  const cleanPrompt = prompt.trim();
 
   if (!cleanPrompt) throw new Error("Tell the agent what to build.");
   const visualReferences = suppliedReferenceImages?.length
@@ -466,10 +466,10 @@ export async function runAgent(
             },
           ],
         },
-        { userProvider },
+        { userProvider, fallbackToKilo: allowProviderFallback },
       );
 
-      const candidate = response.candidates?.[0];
+      if (response.providerUsed === "experts") providerUsed = "experts";\n      const candidate = response.candidates?.[0];
       const responseText =
         candidate?.content?.parts
           ?.filter((part) => !part.thought)
@@ -506,7 +506,7 @@ export async function runAgent(
         const lockNote = blockedLockedFiles.size
           ? " AI changes were skipped for locked files: " + [...blockedLockedFiles].join(", ") + "."
           : "";
-        return { message: latestMessage + lockNote, files: repairMissingStylesheetImports(completedFiles) };
+        return { message: latestMessage + lockNote, files: repairMissingStylesheetImports(completedFiles), providerUsed };
       }
       if (candidate?.finishReason === "MAX_TOKENS") {
         maxFilesPerRound = 1;
@@ -950,7 +950,7 @@ export async function runAgentChat(
     .map((part) => part.text ?? "")
     .join("").trim();
   if (!message) throw new Error("ExpertsTeam Agent could not generate a reply. Please try again.");
-  return { message, files: {} as Record<string, string | null>, mode: "chat" as const };
+  return { message, files: {} as Record<string, string | null>, mode: "chat" as const, providerUsed: response.providerUsed ?? "experts" };
 }
 
 /** Planning pass. It reads the saved project snapshot but never returns file mutations. */
@@ -1004,5 +1004,5 @@ export async function runAgentPlan(
     .map((part) => part.text ?? "")
     .join("").trim();
   if (!message) throw new Error("ExpertAI could not produce an implementation plan. Please try again.");
-  return { message, files: {} as Record<string, string | null>, mode: "plan" as const };
+  return { message, files: {} as Record<string, string | null>, mode: "plan" as const, providerUsed: response.providerUsed ?? "experts" };
 }
