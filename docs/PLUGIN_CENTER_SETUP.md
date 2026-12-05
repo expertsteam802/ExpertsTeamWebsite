@@ -8,15 +8,13 @@ Set these as server-only environment variables on the production host. Never exp
 
 - `APP_URL=https://expertsteam.giize.com`
 - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (or the existing supported Supabase secret-key variable)
-- `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`
-- `SUPABASE_OAUTH_CLIENT_ID` and `SUPABASE_OAUTH_CLIENT_SECRET`
-- `VERCEL_INTEGRATION_SLUG`, `VERCEL_INTEGRATION_CLIENT_ID`, and `VERCEL_INTEGRATION_CLIENT_SECRET`
+- Optional OAuth credentials if you prefer OAuth over personal/access tokens: `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`, `SUPABASE_OAUTH_CLIENT_ID` and `SUPABASE_OAUTH_CLIENT_SECRET`, plus `VERCEL_INTEGRATION_SLUG`, `VERCEL_INTEGRATION_CLIENT_ID`, and `VERCEL_INTEGRATION_CLIENT_SECRET`.
 
 `PLUGIN_OAUTH_STATE_SECRET` and `PROJECT_SECRET_ENCRYPTION_KEY` are optional overrides. If omitted, the server derives their keys from the existing Supabase service-role/secret key, so no extra API credential is required.
 
 ## API token connection (simplest setup)
 
-You can connect GitHub, Supabase, and Vercel from Plugin Center using personal/access tokens instead of registering OAuth applications. The token is validated on the server, stored in Supabase Vault, and never returned to the browser. Use tokens with only the permissions needed by the features you plan to use. For Vercel team projects, provide the Team ID; leave it blank for a personal account.
+You can connect GitHub, Supabase, and Vercel from Plugin Center using personal/access tokens instead of registering OAuth applications. The token is validated on the server, stored in Supabase Vault, and never returned to the browser. Use a GitHub classic PAT with the repository/workflow/hook permissions needed by the enabled actions, a Supabase PAT with access to the intended organization/projects and database operations, and a Vercel token with project read/write and deployment permissions. For Vercel team projects, provide the Team ID; leave it blank for a personal account.
 
 ## GitHub OAuth App
 
