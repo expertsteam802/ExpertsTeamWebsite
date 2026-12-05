@@ -67,6 +67,7 @@ import { toast } from "sonner";
 import { AgentPromptLibrary } from "@/components/agent-prompt-library";
 import { DeploymentHistoryPanel } from "@/components/deployment-history-panel";
 import { CustomDomainPanel } from "@/components/custom-domain-panel";
+import { VercelCustomDomainPanel } from "@/components/vercel-custom-domain-panel";
 import { CronBuilderPanel } from "@/components/cron-builder-panel";
 import { MonacoEditor, type MonacoEditorHandle } from "@/components/monaco-editor";
 import { MyLeadOfferwall } from "@/components/mylead-offerwall";
@@ -4176,7 +4177,8 @@ export function CodeAgent() {
               <DialogHeader><DialogTitle>Deployment &amp; Custom Domains</DialogTitle></DialogHeader>
               <div className="grid gap-3 sm:grid-cols-2">
                 {projectId && <section className="rounded-xl border border-slate-700 p-3"><p className="mb-2 text-xs font-semibold text-slate-200">Deploy history</p><DeploymentHistoryPanel projectId={projectId} /></section>}
-                {projectId && <section className="rounded-xl border border-slate-700 p-3"><p className="mb-2 text-xs font-semibold text-slate-200">Custom domains</p><CustomDomainPanel projectId={projectId} /></section>}
+                {projectId && <section className="rounded-xl border border-slate-700 p-3"><p className="mb-2 text-xs font-semibold text-slate-200">Custom domains · Netlify</p><CustomDomainPanel projectId={projectId} /></section>
+                 {projectId && <section className="rounded-xl border border-slate-700 p-3"><VercelCustomDomainPanel projectId={projectId} /></section>}}
                 <section className="rounded-xl border border-slate-700 p-3"><p className="mb-2 text-xs font-semibold text-slate-200">Forward port</p><Button type="button" variant="outline" className="w-full" onClick={() => { setPortForwardUrl(""); setPortForwardOpen(true); }}>Forward port from workspace</Button></section>
                 <section className="rounded-xl border border-slate-700 p-3"><p className="mb-2 text-xs font-semibold text-slate-200">Webhook test</p><Button type="button" variant="outline" className="w-full" onClick={() => { setWebhookTestUrl((runtimeUrl || publishedUrl || "") + "/api/webhook"); setWebhookTestOutput(""); setWebhookTesterOpen(true); }}>Open webhook tester</Button></section>
                 <section className="rounded-xl border border-slate-700 p-3 sm:col-span-2"><p className="mb-2 text-xs font-semibold text-slate-200">Cron builder</p><CronBuilderPanel /></section>
