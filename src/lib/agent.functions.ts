@@ -53,6 +53,29 @@ const codingRequest = z
     );
   }, "Attach up to three visual references with a combined size under 8 MB.");
 
+
+async function loadUserAiProvider(userId: string) {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await supabaseAdmin.rpc("get_user_ai_provider_credential", { p_user_id: userId });
+    if (error) {
+      console.warn("[ExpertAI] Could not load optional user provider; keeping ExpertsTeam default:", error.message);
+      return undefined;
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || typeof row.api_key !== "string" || !row.api_key) return undefined;
+    return {
+      provider: row.provider,
+      model: row.model,
+      baseUrl: row.base_url ?? null,
+      apiKey: row.api_key,
+    } as import("./user-ai-provider.server").UserAiProviderConfig;
+  } catch (error) {
+    console.warn("[ExpertAI] Optional user provider unavailable; keeping ExpertsTeam default:", error);
+    return undefined;
+  }
+}
+
 export const runCodingAgent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => codingRequest.parse(input))
@@ -100,7 +123,7 @@ export const runCodingAgent = createServerFn({ method: "POST" })
       groundedPrompt += "\n\nVERIFIED NPM PACKAGE DOCUMENTATION (retrieved from registry.npmjs.org; use version and API details from this source):\n" + docs.join("\n\n");
     }
     const frameworkPrompt = data.framework ? "\n\nTARGET FRAMEWORK (must follow exactly): " + data.framework + ". Generate a complete idiomatic multi-file project for this framework; do not substitute another stack." : "";
-    const agentData = { ...data, prompt: groundedPrompt + frameworkPrompt };
+    const userProvider = await loadUserAiProvider(context.userId);\n    const agentData = { ...data, prompt: groundedPrompt + frameworkPrompt, userProvider };
     const { runAgent, runAgentPlan, runAgentChat } = await import("./agent.server");
     const result = data.mode === "plan"
       ? await runAgentPlan(agentData)
@@ -1474,4 +1497,67 @@ export const refreshAgentTerminal = createServerFn({ method: "POST" })
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     const { assertDaytonaTerminalSandboxName, refreshDaytonaProjectTerminal } = await import("./daytona-terminal.server");
     return refreshDaytonaProjectTerminal(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId));
+  });
+
+const aiProviderInput = z.object({
+  provider: z.enum(["openai", "anthropic", "gemini", "openrouter", "groq", "together", "deepseek", "mistral", "xai", "custom"]),
+  model: z.string().trim().min(1).max(160),
+  baseUrl: z.string().trim().max(500).optional(),
+  apiKey: z.string().trim().min(8).max(4096),
+});
+
+export const saveUserAiProvider = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => aiProviderInput.parse(input))
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase.rpc("save_user_ai_provider_credential", {
+      p_provider: data.provider,
+      p_model: data.model,
+      p_base_url: data.baseUrl ?? null,
+      p_api_key: data.apiKey,
+    });
+    if (error) throw new Error("Could not securely save your AI provider: " + error.message);
+    return { connected: true, provider: data.provider, model: data.model };
+  });
+
+export const getUserAiProviderStatus = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({}).parse(input))
+  .handler(async ({ context }) => {
+    const { data, error } = await context.supabase.from("user_ai_provider_credentials")
+      .select("provider,model,updated_at").eq("user_id", context.userId).maybeSingle();
+    if (error) throw new Error("Could not load AI provider settings: " + error.message);
+    return data ?? null;
+  });
+
+export const disconnectUserAiProvider = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({}).parse(input))
+  .handler(async ({ context }) => {
+    const { data, error } = await context.supabase.rpc("delete_user_ai_provider_credential");
+    if (error) throw new Error("Could not disconnect AI provider: " + error.message);
+    return { disconnected: Boolean(data) };
+  });
+
+export const testUserAiProvider = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => aiProviderInput.parse(input))
+  .handler(async ({ data }) => {
+    const { generateExpertAiContent } = await import("./kilo-gateway.server");
+    const response = await generateExpertAiContent({
+      systemInstruction: { parts: [{ text: "You are validating an AI provider connection. Reply with a short confirmation only." }] },
+      contents: [{ role: "user", parts: [{ text: "Reply exactly: ExpertsTeam AI connection successful." }] }],
+      generationConfig: { maxOutputTokens: 60 },
+    }, {
+      fallbackToKilo: false,
+      userProvider: {
+        provider: data.provider,
+        model: data.model,
+        baseUrl: data.baseUrl ?? null,
+        apiKey: data.apiKey,
+      },
+    });
+    const message = response.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("").trim();
+    if (!message) throw new Error("The provider returned no test response.");
+    return { ok: true, message };
   });
