@@ -110,10 +110,23 @@ function MessageBody({ content, animateCharacters = false }: { content: string; 
     <div className="space-y-2 text-sm leading-relaxed">
       {parts.map((part, index) => {
         if (index % 2 === 1) {
+          const code = part.replace(/^[a-zA-Z0-9+#-]*\n/, "");
           return (
-            <pre key={index} className="overflow-x-auto rounded-lg border border-border bg-background/80 p-3 text-xs">
-              <code>{part.replace(/^[a-zA-Z0-9+#-]*\n/, "")}</code>
-            </pre>
+            <div key={index} className="overflow-hidden rounded-lg border border-border bg-background/80">
+              <div className="flex items-center justify-between border-b border-border/70 px-3 py-1.5 text-[10px] text-muted-foreground">
+                <span>Code</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-2 text-[10px]"
+                  onClick={() => void navigator.clipboard.writeText(code).then(() => toast.success("Code copied")).catch(() => toast.error("Could not copy code"))}
+                >
+                  <Copy className="mr-1 h-3 w-3" /> Copy
+                </Button>
+              </div>
+              <pre className="overflow-x-auto p-3 text-xs"><code>{code}</code></pre>
+            </div>
           );
         }
 
@@ -138,9 +151,38 @@ function MessageBody({ content, animateCharacters = false }: { content: string; 
           listType = null;
         };
 
-        lines.forEach((rawLine) => {
+        for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
+          const rawLine = lines[lineIndex] ?? "";
           const line = rawLine.trim();
           if (!line) { flushParagraph(); flushList(); return; }
+          if (line.startsWith("|") && /^\s*\|?\s*:?-{3,}/.test(lines[lineIndex + 1] ?? "")) {
+            flushParagraph();
+            flushList();
+            const cells = (value: string) => value.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
+            const header = cells(line);
+            const rows: string[][] = [];
+            lineIndex += 2;
+            while (lineIndex < lines.length && (lines[lineIndex] ?? "").trim().startsWith("|")) {
+              rows.push(cells(lines[lineIndex] ?? ""));
+              lineIndex += 1;
+            }
+            lineIndex -= 1;
+            blocks.push(
+              <div key={\`table-\${blocks.length}\`} className="overflow-x-auto rounded-lg border border-border">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead className="bg-background/70"><tr>{header.map((cell, cellIndex) => <th key={cellIndex} className="border-b border-border px-3 py-2 font-semibold">{renderInline(cell)}</th>)}</tr></thead>
+                  <tbody>{rows.map((row, rowIndex) => <tr key={rowIndex} className="odd:bg-background/30">{header.map((_, cellIndex) => <td key={cellIndex} className="border-b border-border/60 px-3 py-2 align-top">{renderInline(row[cellIndex] ?? "")}</td>)}</tr>)}</tbody>
+                </table>
+              </div>,
+            );
+            continue;
+          }
+          if (line.startsWith("> ")) {
+            flushParagraph();
+            flushList();
+            blocks.push(<blockquote key={\`quote-\${blocks.length}\`} className="border-l-2 border-primary/60 pl-3 text-muted-foreground">{renderInline(line.slice(2))}</blockquote>);
+            continue;
+          }
           const heading = line.match(/^(#{1,4})\s+(.+)$/);
           if (heading) {
             flushParagraph(); flushList();
@@ -160,7 +202,7 @@ function MessageBody({ content, animateCharacters = false }: { content: string; 
           }
           flushList();
           paragraph.push(line);
-        });
+        }
         flushParagraph();
         flushList();
         return <div key={index} className="space-y-2">{blocks}</div>;
