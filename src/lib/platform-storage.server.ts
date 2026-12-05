@@ -87,6 +87,11 @@ export async function uploadPlatformDriveFile(input: {
 }) {
   const segments = input.objectPath.split("/");
   if (!input.objectPath || input.objectPath.startsWith("/") || segments.some((part) => !part || part === "." || part === "..")) throw new Error("Invalid Drive object path.");
+  const { data: previousObject, error: previousLookupError } = await (supabaseAdmin as any)
+    .from("platform_storage_objects").select("drive_file_id")
+    .eq("storage_class", "drive").eq("object_path", input.objectPath).maybeSingle();
+  if (previousLookupError) throw new Error("Could not check the previous Drive object.");
+  const previousDriveFileId = previousObject?.drive_file_id as string | undefined;
   const parent = await parentFolder(input.objectPath);
   const filename = segments.at(-1)!;
   const bytes = Buffer.from(input.bytes);
@@ -123,7 +128,16 @@ export async function uploadPlatformDriveFile(input: {
     mime_type: input.mimeType || "application/octet-stream", size_bytes: bytes.byteLength, sha256,
     visibility: input.visibility ?? "private", sync_status: "ready", updated_at: new Date().toISOString(),
   }, { onConflict: "storage_class,object_path" });
-  if (error) throw new Error("Drive upload completed but the storage index failed: " + error.message);
+  if (error) {
+    try { await drive("/files/" + encodeURIComponent(result.id), { method: "DELETE" }); } catch { /* preserve index error */ }
+    throw new Error("Drive upload completed but the storage index failed: " + error.message);
+  }
+  if (previousDriveFileId && previousDriveFileId !== result.id) {
+    try { await drive("/files/" + encodeURIComponent(previousDriveFileId), { method: "DELETE" }); }
+    catch (cleanupError) {
+      console.error("[Platform Drive] Previous version cleanup failed:", cleanupError);
+    }
+  }
   return { driveFileId: result.id, sizeBytes: bytes.byteLength, sha256 };
 }
 
