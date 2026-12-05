@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 export const beginGitHubPluginOAuth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -58,4 +59,89 @@ export const beginVercelPluginOAuth = createServerFn({ method: "POST" })
     const url = new URL("https://vercel.com/integrations/" + encodeURIComponent(slug) + "/new");
     url.searchParams.set("state", state);
     return { url: url.toString() };
+  });
+
+
+const pluginAccessTokenInput = z.object({
+  provider: z.enum(["github", "supabase", "vercel"]),
+  token: z.string().trim().min(20).max(5000),
+  teamId: z.string().trim().max(100).optional(),
+});
+
+export const connectPluginAccessToken = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => pluginAccessTokenInput.parse(input))
+  .handler(async ({ data, context }) => {
+    let providerAccountId = "personal-access-token";
+    let displayName = "";
+    let username: string | null = null;
+    let teamId = data.teamId ?? null;
+
+    if (data.provider === "github") {
+      const response = await fetch("https://api.github.com/user", {
+        headers: {
+          Authorization: "Bearer " + data.token,
+          Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28",
+          "User-Agent": "ExpertsTeam-Plugin-Center",
+        },
+        signal: AbortSignal.timeout(20000),
+      });
+      const profile = await response.json().catch(() => ({})) as {
+        id?: number;
+        login?: string;
+        name?: string | null;
+        message?: string;
+      };
+      if (!response.ok || !profile.id || !profile.login) {
+        throw new Error("GitHub token validation failed: " + (profile.message || "Check the token and its repository permissions."));
+      }
+      providerAccountId = String(profile.id);
+      displayName = profile.name || profile.login;
+      username = profile.login;
+    } else if (data.provider === "supabase") {
+      const response = await fetch("https://api.supabase.com/v1/projects", {
+        headers: { Authorization: "Bearer " + data.token, Accept: "application/json" },
+        signal: AbortSignal.timeout(20000),
+      });
+      const body = await response.json().catch(() => ({})) as unknown;
+      if (!response.ok || !Array.isArray(body)) {
+        const errorBody = body && typeof body === "object" ? body as Record<string, unknown> : {};
+        throw new Error("Supabase Personal Access Token validation failed: " + (typeof errorBody.message === "string" ? errorBody.message : "Check the token."));
+      }
+      displayName = "Supabase Management API";
+      username = "Personal Access Token";
+    } else {
+      const response = await fetch("https://api.vercel.com/v2/user", {
+        headers: { Authorization: "Bearer " + data.token, Accept: "application/json" },
+        signal: AbortSignal.timeout(20000),
+      });
+      const body = await response.json().catch(() => ({})) as {
+        user?: { id?: string; username?: string; name?: string };
+        error?: { message?: string };
+      };
+      if (!response.ok || !body.user?.id) {
+        throw new Error("Vercel token validation failed: " + (body.error?.message || "Check the token."));
+      }
+      providerAccountId = body.user.id;
+      displayName = body.user.name || body.user.username || "Vercel";
+      username = body.user.username ?? null;
+    }
+
+    const { error } = await supabaseAdmin.rpc("store_plugin_oauth_connection", {
+      p_user_id: context.userId,
+      p_provider: data.provider,
+      p_display_name: displayName,
+      p_provider_account_id: providerAccountId,
+      p_provider_username: username,
+      p_scopes: ["personal_access_token"],
+      p_token_payload: {
+        access_token: data.token,
+        token_type: "Bearer",
+        team_id: teamId,
+        auth_method: "personal_access_token",
+      },
+    });
+    if (error) throw new Error("Could not securely save this token in Supabase Vault: " + error.message);
+    return { provider: data.provider, displayName, teamId };
   });
