@@ -1013,9 +1013,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           if (disposed) { nextSocket.close(); return; }
           retryDelay = 1000;
           setTerminalConnected(true);
-          terminal.writeln(connectedBefore
-            ? "\r\n\x1b[90mReattached to your existing CLI session.\x1b[0m"
-            : "\r\n\x1b[90mConnected · " + activeSession.cli + " · Daytona account " + (activeSession.accountId === "daytona2" ? "2" : "1") + "\x1b[0m");
+          if (!connectedBefore) terminal.writeln("\\r\\n\\x1b[90mConnected · " + activeSession.cli + " · Daytona account " + (activeSession.accountId === "daytona2" ? "2" : "1") + "\\x1b[0m");
           connectedBefore = true;
           if (pendingInput) { nextSocket.send(pendingInput); pendingInput = ""; }
           nextSocket.send("\0" + JSON.stringify({ type: "resize", cols: terminal.cols, rows: terminal.rows }));
@@ -1026,9 +1024,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           else if (event.data instanceof ArrayBuffer) terminal.write(new TextDecoder().decode(event.data));
           else if (event.data instanceof Blob) void event.data.text().then((value) => { if (!disposed) terminal.write(value); });
         };
-        nextSocket.onerror = () => {
-          if (!disposed) terminal.writeln("\r\n\x1b[90mConnection interrupted; reconnecting…\x1b[0m");
-        };
+        nextSocket.onerror = () => { if (!disposed) setTerminalConnected(false); };
         nextSocket.onclose = () => {
           connecting = false;
           if (socket === nextSocket) socket = null;
@@ -1043,7 +1039,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         };
       } catch (error) {
         connecting = false;
-        if (!disposed) terminal.writeln("\r\n\x1b[90mReconnect failed; retrying…\x1b[0m");
+        if (!disposed) setTerminalConnected(false);
       }
     };
 
