@@ -44,6 +44,11 @@ if (import.meta.hot) import.meta.hot.data.expertsTeamRuntime = runtimeState;
 
 function explainBootFailure(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
+  if (/unable to create more instances|only one webcontainer|already.*booted/i.test(message)) {
+    return new Error(
+      "A WebContainer is already active in another ExpertsTeam tab or browser session. Close other ExpertsTeam Studio tabs, then reload this tab and publish again. Your saved project files are safe.",
+    );
+  }
   if (/service.?worker|storage|cookie|partition|securityerror|not allowed/i.test(message)) {
     return new Error("This browser blocked a Service Worker or isolated-storage request required by WebContainers. The runtime cannot override browser privacy protections. Your project files remain safely saved in Supabase; try again in a supported browser profile.");
   }
