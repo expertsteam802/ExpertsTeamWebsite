@@ -244,10 +244,21 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
         const { error } = await context.supabase.from("agent_project_assets").insert(assetRows);
         if (error) throw new Error("Could not save imported binary asset records: " + error.message);
       }
+      const { data: importedRevision, error: importedRevisionError } = await context.supabase
+        .from("agent_projects")
+        .select("file_revision")
+        .eq("id", project.id)
+        .eq("user_id", context.userId)
+        .single();
+      if (importedRevisionError || !importedRevision) {
+        throw new Error("Could not verify the imported project revision.");
+      }
       const { error: linkError } = await context.supabase.from("project_repos").upsert({
         project_id: project.id, user_id: context.userId, repo_owner: data.owner, repo_name: data.repo,
-        default_branch: data.branch, active_branch: data.branch, auto_sync_enabled: true,
-        last_synced_sha: branchRef.object.sha, last_synced_file_revision: 1, updated_at: new Date().toISOString(),
+        default_branch: data.branch, active_branch: data.branch, auto_sync_enabled: false,
+        last_synced_sha: branchRef.object.sha,
+        last_synced_file_revision: importedRevision.file_revision,
+        updated_at: new Date().toISOString(),
       }, { onConflict: "project_id" });
       if (linkError) throw new Error("Project imported, but GitHub could not be linked: " + linkError.message);
 
