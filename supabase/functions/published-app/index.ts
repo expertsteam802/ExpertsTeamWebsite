@@ -87,15 +87,7 @@ Deno.serve(async (request: Request) => {
 
   if (
     segments.length < 4 ||
-    segments.some(
-      (part) =>
-        !part ||
-        part === "." ||
-        part === ".." ||
-        part.includes("/") ||
-        part.includes(String.fromCharCode(92)) ||
-        part.includes(String.fromCharCode(0)),
-    )
+    segments.some((part) => !part || part === "." || part === ".." || part.includes("/") || part.includes(String.fromCharCode(92)) || part.includes(String.fromCharCode(0)))
   ) {
     return new Response("Invalid path", { status: 400 });
   }
@@ -104,9 +96,7 @@ Deno.serve(async (request: Request) => {
     path.split("/").pop()?.split(".").pop()?.toLowerCase() ?? "";
   let objectPath = segments.join("/");
   const makeStorageUrl = (path: string) =>
-    (SUPABASE_URL.endsWith("/")
-      ? SUPABASE_URL.slice(0, -1)
-      : SUPABASE_URL) +
+    (SUPABASE_URL.endsWith("/") ? SUPABASE_URL.slice(0, -1) : SUPABASE_URL) +
     STORAGE_PREFIX +
     path.split("/").map(encodeURIComponent).join("/");
   const requestHeaders = request.headers.get("Range")
@@ -143,11 +133,7 @@ Deno.serve(async (request: Request) => {
   }
 
   if (!upstream.ok) {
-    return new Response(
-      upstream.status === 404
-        ? "Published file not found"
-        : "Could not load published file",
-      {
+    return new Response(upstream.status === 404 ? "Published file not found" : "Could not load published file", {
         status: upstream.status === 404 ? 404 : 502,
         headers: {
           "Cache-Control": "no-store",
@@ -184,8 +170,8 @@ Deno.serve(async (request: Request) => {
       // attribution inside the published document itself.
       if (!html.includes('data-expertsteam-published-badge="true"')) {
         const badge = `<a data-expertsteam-published-badge="true" href="https://expertsteam.giize.com/ai" target="_blank" rel="noopener noreferrer" aria-label="Built with ExpertsTeam — build your own app" style="position:fixed;right:16px;bottom:16px;z-index:2147483647;display:inline-flex;align-items:center;gap:9px;padding:10px 14px;border:1px solid rgba(103,232,249,.28);border-radius:999px;background:rgba(2,6,23,.94);color:#fff;font:600 12px/1.2 system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;text-decoration:none;box-shadow:0 12px 36px rgba(2,6,23,.28);backdrop-filter:blur(12px)"><span style="display:inline-flex;width:24px;height:24px;align-items:center;justify-content:center;border-radius:50%;background:rgba(34,211,238,.16);color:#a5f3fc">⚡</span><span>Built with ExpertsTeam</span><span style="color:#a5f3fc">· Build yours</span></a>`;
-        html = /<\\/body\\s*>/i.test(html)
-          ? html.replace(/<\\/body\\s*>/i, badge + "</body>")
+        html = /<\/body\s*>/i.test(html)
+          ? html.replace(/<\/body\s*>/i, badge + "</body>")
           : html + badge;
       }
 
