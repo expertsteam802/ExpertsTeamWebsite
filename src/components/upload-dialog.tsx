@@ -104,7 +104,7 @@ export function UploadDialog({ defaultCategory = "resource" }: { defaultCategory
       }
       setPercent(0);
       const path = optimizedFile
-        ? await uploadWithProgress({ file: optimizedFile, userId: user.id, onProgress: setPercent })
+        ? await uploadWithProgress({ file: optimizedFile, userId: user.id, category, onProgress: setPercent })
         : null;
       const linkedName = cleanSourceUrl
         ? new URL(cleanSourceUrl).pathname.split("/").filter(Boolean).pop() || "external-resource"
