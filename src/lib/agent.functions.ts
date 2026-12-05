@@ -57,7 +57,7 @@ const codingRequest = z
 async function loadUserAiProvider(userId: string) {
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data, error } = await supabaseAdmin.rpc("get_user_ai_provider_credential", { p_user_id: userId });
+    const { data, error } = await (supabaseAdmin as any).rpc("get_user_ai_provider_credential", { p_user_id: userId });
     if (error) {
       console.warn("[ExpertAI] Could not load optional user provider; keeping ExpertsTeam default:", error.message);
       return undefined;
@@ -1511,7 +1511,7 @@ export const saveUserAiProvider = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => aiProviderInput.parse(input))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.rpc("save_user_ai_provider_credential", {
+    const { error } = await (context.supabase as any).rpc("save_user_ai_provider_credential", {
       p_provider: data.provider,
       p_model: data.model,
       p_base_url: data.baseUrl ?? null,
@@ -1525,7 +1525,7 @@ export const getUserAiProviderStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({}).parse(input))
   .handler(async ({ context }) => {
-    const { data, error } = await context.supabase.rpc("get_user_ai_provider_status");
+    const { data, error } = await (context.supabase as any).rpc("get_user_ai_provider_status");
     if (error) throw new Error("Could not load AI provider settings: " + error.message);
     return Array.isArray(data) ? data[0] ?? null : data ?? null;
   });
@@ -1534,7 +1534,7 @@ export const disconnectUserAiProvider = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({}).parse(input))
   .handler(async ({ context }) => {
-    const { data, error } = await context.supabase.rpc("delete_user_ai_provider_credential");
+    const { data, error } = await (context.supabase as any).rpc("delete_user_ai_provider_credential");
     if (error) throw new Error("Could not disconnect AI provider: " + error.message);
     return { disconnected: Boolean(data) };
   });
