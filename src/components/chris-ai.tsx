@@ -327,6 +327,13 @@ export function ChrisAiChat({
   const abortControllerRef = useRef<AbortController | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
 
+  useEffect(() => () => {
+    recognitionRef.current?.stop();
+    abortControllerRef.current?.abort();
+    if (streamUpdateTimerRef.current !== null) window.clearInterval(streamUpdateTimerRef.current);
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  }, []);
+
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
