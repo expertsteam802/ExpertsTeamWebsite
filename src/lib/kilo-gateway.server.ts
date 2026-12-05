@@ -587,7 +587,8 @@ export async function* streamExpertAiWithWebSearch(
   const earlierUserText = previousUserMessages.at(-2) ?? "";
   const topicContextUserText = [...previousUserMessages].reverse().find((message) => {
     const value = message.toLowerCase().replace(/[.!?\s]+$/g, "").trim();
-    if (/^(again|repeat|try again|search again|look again|once more|retry|yes|yeah|yep|sure|please|go ahead|do that|of course|ok|okay|no|nope|continue|next|done|thanks|thank you)$/i.test(value)) return false;
+    // Casual acknowledgements and social filler must not overwrite the active topic.
+    if (/^(again|repeat|try again|search again|look again|once more|retry|yes|yeah|yep|sure|please|go ahead|do that|of course|ok|okay|no|nope|continue|next|done|thanks|thank you|bro|broo|brother|dude|man|mate|yo|sup|lol|haha|hehe)$/i.test(value)) return false;
     if (/\b(it|its|they|them|that|those|this)\b/i.test(value) &&
       /\b(release|released|price|cost|available|launch|launched|date|platform|version)\b/i.test(value)) return false;
     return true;
@@ -604,16 +605,23 @@ export async function* streamExpertAiWithWebSearch(
     /\b(want to|would you like|shall we|ready to|next)\b/i.test(lastAssistantText);
   const isEducationalRequest =
     /\b(teach|tech)\s+me\b|\b(learn|lesson|show me how to|explain how to learn)\b/i.test(userText);
-  const isSimpleConversation = /^(hi|hello|hey|yo|sup|thanks|thank you|good morning|good afternoon|good evening|how are you|what's up)(?:\s+(?:bro|dude|man|mate|there|everyone|guys))?[.!?\s]*$/i.test(userText.trim());
+  const isSimpleConversation = /^(hi|hello|hey|yo|sup|bro|broo|brother|dude|man|mate|lol|haha|hehe|thanks|thank you|good morning|good afternoon|good evening|how are you|what's up)(?:\s+(?:bro|broo|brother|dude|man|mate|there|everyone|guys))?[.!?\s]*$/i.test(userText.trim());
   const isCreativeOrTransformTask = /^(write|draft|compose|rewrite|edit|polish|translate|summarize|make up|invent|brainstorm|generate|create a story|tell me a joke|give me a joke|code|write code|debug|fix this code|build|make a website|calculate|compute|teach|teach me|learn|help me learn)\b/i.test(userText) || isEducationalRequest;
   const isPureArithmetic = /^[\d\s()+*/%.,-]+[=?]?$/.test(userText);
   const isShortAcknowledgement = isRepeatFollowUp || isAffirmativeFollowUp || isNegativeFollowUp ||
-    /^(continue|next|done|help|test|thanks|thank you|hi|hello|hey|yo)[.!?\s]*$/i.test(userText);
+    /^(continue|next|done|help|test|thanks|thank you|hi|hello|hey|yo|bro|broo|brother|dude|man|mate|lol|haha|hehe)[.!?\s]*$/i.test(userText);
 
   // Resolve conversational fragments against the actual preceding topic. Never
   // send words like "again" or "yes" to a search engine as standalone queries.
   let searchQuery = userText;
   let resolvedContextFollowUp = false;
+  const isFactualTopicFragment = /^(release date|release|launch date|launch|price|cost|platforms?|system requirements|trailer|gameplay|availability|when|date|updates?|latest news)$/i.test(normalizedUserText);
+  const assistantMentionedGtaSix = /\bGTA\s*(?:VI|6)\b/i.test(lastAssistantText);
+  if (isFactualTopicFragment && topicContextUserText) {
+    const subject = assistantMentionedGtaSix ? topicContextUserText + " GTA 6" : topicContextUserText;
+    searchQuery = (subject + " " + userText).trim();
+    resolvedContextFollowUp = true;
+  }
   if (isRepeatFollowUp && previousUserText) {
     searchQuery = topicContextUserText || previousUserText;
     resolvedContextFollowUp = Boolean(searchQuery);
