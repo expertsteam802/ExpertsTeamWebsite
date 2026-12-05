@@ -21,14 +21,14 @@ export function VercelCustomDomainPanel({ projectId }: { projectId: string }) {
     queryKey: ["vercel-domain-connection", projectId],
     enabled: Boolean(user && projectId),
     queryFn: async () => {
-      const [{ data: link, error: linkError }, { data: connection, error: connectionError }] = await Promise.all([
-        supabase.from("project_vercel_links").select("vercel_project_id,vercel_project_name,team_id,production_url")
-          .eq("project_id", projectId).eq("user_id", user!.id).maybeSingle(),
-        supabase.from("user_plugin_connections").select("id")
-          .eq("user_id", user!.id).eq("provider", "vercel").eq("status", "connected")
-          .order("connected_at", { ascending: false }).limit(1).maybeSingle(),
-      ]);
+      const { data: link, error: linkError } = await supabase.from("project_vercel_links")
+        .select("connection_id,vercel_project_id,vercel_project_name,team_id,production_url")
+        .eq("project_id", projectId).eq("user_id", user!.id).maybeSingle();
       if (linkError) throw linkError;
+      if (!link?.connection_id) return { link, connection: null };
+      const { data: connection, error: connectionError } = await supabase.from("user_plugin_connections")
+        .select("id").eq("id", link.connection_id).eq("user_id", user!.id)
+        .eq("provider", "vercel").eq("status", "connected").maybeSingle();
       if (connectionError) throw connectionError;
       return { link, connection };
     },
