@@ -119,7 +119,10 @@ function extractPdfText(buffer: Buffer): string {
       pieces.push(decoded);
     }
   }
-  const text = pieces.join(" ").replace(/[^\x09\x0a\x0d\x20-\x7e\u00a0-\u00ff]/g, " ").replace(/[ \t]{2,}/g, " ").trim();
+  const text = Array.from(pieces.join(" ")).filter((character) => {
+    const code = character.charCodeAt(0);
+    return code === 9 || code === 10 || code === 13 || (code >= 32 && code <= 126) || (code >= 160 && code <= 255);
+  }).join("").replace(/[ ]{2,}/g, " ").trim();
   if (!text) throw new Error("No selectable text was found in this PDF. Scanned PDFs need OCR before they can be read.");
   return text;
 }
