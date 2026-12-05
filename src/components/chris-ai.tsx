@@ -1582,13 +1582,13 @@ export function ChrisAiChat({
             {!isVoiceMode && (
               <Button
                 type="button"
-                variant="secondary"
+                variant={isListening ? "destructive" : "secondary"}
                 size="icon"
                 onClick={startVoiceInput}
-                aria-label="Voice typing — convert speech to text"
-                title="Voice typing: speak to fill the message box"
+                aria-label={isListening ? "Stop voice typing" : "Voice typing — convert speech to text"}
+                title={isListening ? "Stop voice typing" : "Voice typing: speak to fill the message box"}
               >
-                <Mic className="h-4 w-4" />
+                {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
               </Button>
             )}
             <Textarea
