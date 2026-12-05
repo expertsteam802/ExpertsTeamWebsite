@@ -2,7 +2,9 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { downloadPlatformDriveFile, uploadPlatformDriveFile } from "@/lib/platform-storage.server";
+import { deletePlatformDriveFile, downloadPlatformDriveFile, uploadPlatformDriveFile } from "@/lib/platform-storage.server";
+import { Buffer } from "node:buffer";
+import { z } from "zod";
 
 const projectInput = z.object({
   projectId: z.string().uuid(),
@@ -64,4 +66,46 @@ export const loadNormalUserProjectFilesFromDrive = createServerFn({ method: "GET
       if (/Drive file not found/i.test(message)) return { handled: false as const, files: null };
       throw new Error("Google Drive is unavailable. Your project was not loaded from Supabase. " + message);
     }
+  });
+
+
+const binaryAssetInput = z.object({ projectId: z.string().uuid(), assets: z.array(z.object({ filePath: z.string().min(1).max(1024), mimeType: z.string().max(255).default("application/octet-stream"), base64: z.string().max(30_000_000), sha256: z.string().regex(/^[a-f0-9]{64}$/) })).max(500) });
+
+export const saveNormalUserProjectBinaryAssetsToDrive = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => binaryAssetInput.parse(input))
+  .handler(async ({ data, context }) => {
+    await ownedProject(data.projectId, context.userId);
+    if (await isPrivileged(context.userId)) return { handled: false as const };
+    const safe = data.assets.filter((asset) => !asset.filePath.startsWith("/") && !asset.filePath.split("/").some((part) => !part || part === "." || part === ".." || part.includes("\\\\")));
+    const { data: previous, error } = await supabaseAdmin.from("agent_project_assets").select("file_path,storage_path").eq("project_id", data.projectId).eq("user_id", context.userId);
+    if (error) throw new Error("Could not read existing project assets.");
+    const keep = new Set(safe.map((asset) => asset.filePath));
+    for (const asset of safe) {
+      const objectPath = "Users/" + context.userId + "/Projects/" + data.projectId + "/Assets/" + asset.filePath;
+      const bytes = Buffer.from(asset.base64, "base64");
+      await uploadPlatformDriveFile({ objectPath, bytes, mimeType: asset.mimeType || "application/octet-stream", category: "builder-project-asset", ownerUserId: context.userId, projectId: data.projectId, visibility: "private" });
+      const { error: upsertError } = await supabaseAdmin.from("agent_project_assets").upsert({ project_id: data.projectId, user_id: context.userId, file_path: asset.filePath, storage_path: objectPath, mime_type: asset.mimeType, size_bytes: bytes.byteLength, sha256: asset.sha256 }, { onConflict: "project_id,file_path" });
+      if (upsertError) throw new Error("Could not index project asset " + asset.filePath + ": " + upsertError.message);
+    }
+    for (const old of previous ?? []) if (!keep.has(old.file_path) && old.storage_path.startsWith("Users/" + context.userId + "/Projects/" + data.projectId + "/Assets/")) {
+      await deletePlatformDriveFile(old.storage_path);
+      await supabaseAdmin.from("agent_project_assets").delete().eq("project_id", data.projectId).eq("user_id", context.userId).eq("file_path", old.file_path);
+    }
+    return { handled: true as const, count: safe.length };
+  });
+
+export const loadNormalUserProjectBinaryAssetsFromDrive = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    await ownedProject(data.projectId, context.userId);
+    if (await isPrivileged(context.userId)) return { handled: false as const, assets: [] };
+    const { data: rows, error } = await supabaseAdmin.from("agent_project_assets").select("file_path,storage_path,mime_type,sha256").eq("project_id", data.projectId).eq("user_id", context.userId);
+    if (error) throw new Error("Could not load project asset index.");
+    const assets = await Promise.all((rows ?? []).filter((row) => row.storage_path.startsWith("Users/" + context.userId + "/Projects/" + data.projectId + "/Assets/")).map(async (row) => {
+      const result = await downloadPlatformDriveFile(row.storage_path);
+      return { filePath: row.file_path, base64: Buffer.from(result.bytes).toString("base64") };
+    }));
+    return { handled: true as const, assets };
   });
