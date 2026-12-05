@@ -53,9 +53,9 @@ export const beginVercelPluginOAuth = createServerFn({ method: "POST" })
     }
     const { createPluginOAuthState, pluginOAuthRedirect } = await import("@/lib/plugin-oauth.server");
     const state = createPluginOAuthState("vercel", context.userId);
-    const url = new URL("https://vercel.com/integrations/new");
-    url.searchParams.set("client_id", clientId);
-    url.searchParams.set("redirect_uri", pluginOAuthRedirect("vercel"));
+    const slug = process.env["VERCEL_INTEGRATION_SLUG"];
+    if (!slug) throw new Error("Add VERCEL_INTEGRATION_SLUG from your Vercel integration settings.");
+    const url = new URL("https://vercel.com/integrations/" + encodeURIComponent(slug) + "/new");
     url.searchParams.set("state", state);
     return { url: url.toString() };
   });
