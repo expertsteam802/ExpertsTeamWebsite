@@ -41,19 +41,13 @@ begin
 
   v_secret_name := 'plugin-' || p_provider || '-' || p_user_id::text || '-' || p_provider_account_id;
 
-  select id into v_secret_id from vault.secrets where name = v_secret_name for update;
-  if v_secret_id is null and v_old_secret_id is not null then
+  -- Update the existing Vault secret in place when reconnecting. This avoids
+  -- duplicate unique secret names and does not require direct Vault table access.
+  if v_old_secret_id is not null then
     v_secret_id := v_old_secret_id;
-  end if;
-
-  if v_secret_id is null then
-    v_secret_id := vault.create_secret(p_token_payload::text, v_secret_name, v_description);
-  else
     perform vault.update_secret(v_secret_id, p_token_payload::text, v_secret_name, v_description);
-  end if;
-
-  if v_old_secret_id is not null and v_old_secret_id <> v_secret_id then
-    delete from vault.secrets where id = v_old_secret_id;
+  else
+    v_secret_id := vault.create_secret(p_token_payload::text, v_secret_name, v_description);
   end if;
 
   insert into public.user_plugin_connections(
