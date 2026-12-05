@@ -85,7 +85,7 @@ export function compactSmartContents(
   }
 
   const latestParts: SmartPart[] = [{ text: compactedLatestText }];
-  latestParts.push(...latestImages.slice(0, 2));
+  latestParts.push(...latestImages.slice(0, 5));
   return [...kept, { role: latest.role, parts: latestParts }];
 }
 
