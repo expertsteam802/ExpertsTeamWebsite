@@ -1095,9 +1095,13 @@ export const pushProjectToGithub = createServerFn({ method: "POST" })
       const [owner, repository] = data.repo.split("/");
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const db = context.supabase as any;
+      const { data: syncedProject, error: syncedProjectError } = await db.from("agent_projects")
+        .select("file_revision").eq("id", data.projectId).eq("user_id", context.userId).single();
+      if (syncedProjectError || !syncedProject) throw new Error("GitHub push succeeded, but the current project revision could not be verified.");
       const { error: linkError } = await db.from("project_repos").upsert({
         project_id: data.projectId, user_id: context.userId, repo_owner: owner, repo_name: repository,
         default_branch: pushed.defaultBranch || pushed.branch, active_branch: pushed.branch, last_synced_sha: pushed.commitSha,
+        last_synced_file_revision: syncedProject.file_revision,
         updated_at: new Date().toISOString(),
       }, { onConflict: "project_id" });
       if (linkError) throw new Error("GitHub push succeeded, but sync metadata could not be saved. Refresh repository status before pushing again.");
