@@ -361,6 +361,7 @@ export function ChrisAiChat({
   const [streamingReply, setStreamingReply] = useState("");
   const [isListening, setIsListening] = useState(false);
   const [isVoiceMode, setIsVoiceMode] = useState(false);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [threadSearch, setThreadSearch] = useState("");
   const [chatNotice, setChatNotice] = useState("");
   const [chatLimitUnlocked, setChatLimitUnlocked] = useState(false);
@@ -1030,7 +1031,30 @@ export function ChrisAiChat({
   }
 
   return (
-    <div className="flex h-full min-h-0 w-full overflow-hidden bg-background">
+    <div
+      className="relative flex h-full min-h-0 w-full overflow-hidden bg-background"
+      onDragOver={(event) => {
+        event.preventDefault();
+        setIsDraggingFiles(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsDraggingFiles(false);
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        setIsDraggingFiles(false);
+        void handleFiles(event.dataTransfer.files);
+      }}
+    >
+      {isDraggingFiles && (
+        <div className="pointer-events-none absolute inset-3 z-50 grid place-items-center rounded-2xl border-2 border-dashed border-primary bg-background/90 text-center shadow-2xl">
+          <div>
+            <Paperclip className="mx-auto mb-2 h-8 w-8 text-primary" />
+            <p className="font-semibold">Drop files to attach</p>
+            <p className="mt-1 text-xs text-muted-foreground">Images, text, PDF, DOCX, PPTX and XLSX</p>
+          </div>
+        </div>
+      )}
       <style>{`@keyframes expertai-character-fade { from { opacity: 0; } to { opacity: 1; } } .expertai-character-reveal { animation: expertai-character-fade 360ms ease-out both; }`}</style>
       {user && !compact && (
         <aside className="hidden w-60 shrink-0 flex-col border-r border-border/70 bg-card/70 md:flex">
