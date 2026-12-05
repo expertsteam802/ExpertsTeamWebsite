@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
 export type PluginOAuthState = {
-  provider: "github" | "supabase" | "vercel" | "vercel";
+  provider: "github" | "supabase" | "vercel";
   userId: string;
   issuedAt: number;
   nonce: string;
