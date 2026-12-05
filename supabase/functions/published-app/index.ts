@@ -170,7 +170,21 @@ Deno.serve(async (request: Request) => {
   if (length) headers.set("Content-Length", length);
   if (range) headers.set("Content-Range", range);
 
-  return new Response(request.method === "HEAD" ? null : upstream.body, {
+  let responseBody: BodyInit | null = null;
+  if (request.method !== "HEAD") {
+    if (ext === "html" || ext === "htm") {
+      const html = await upstream.text();
+      responseBody = html.replaceAll(
+        "/storage/v1/object/public/published-apps/",
+        "/functions/v1/published-app/",
+      );
+      headers.delete("Content-Length");
+    } else {
+      responseBody = upstream.body;
+    }
+  }
+
+  return new Response(responseBody, {
     status: upstream.status,
     headers,
   });
