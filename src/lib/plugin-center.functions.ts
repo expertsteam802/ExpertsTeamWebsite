@@ -133,6 +133,8 @@ export const executePluginAction = createServerFn({ method: "POST" })
     if (connectionError) throw new Error(connectionError.message);
     if (!connection || connection.status !== "connected") throw new Error("Plugin is disconnected or needs reauthorization.");
 
+    const payload = data.payload as Record<string, unknown>;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: permissionRows, error: permissionError } = await db.from("user_plugin_permissions")
       .select("actions,require_approval_for,project_id").eq("connection_id", data.connectionId).eq("user_id", context.userId);
     if (permissionError) throw new Error(permissionError.message);
@@ -161,7 +163,6 @@ export const executePluginAction = createServerFn({ method: "POST" })
       throw new Error("This action requires explicit user approval before it can run.");
     }
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: secret, error: secretError } = await supabaseAdmin.rpc("get_user_plugin_connection_secret", {
       p_connection_id: data.connectionId, p_user_id: context.userId,
     });
@@ -172,8 +173,6 @@ export const executePluginAction = createServerFn({ method: "POST" })
 
     let result: unknown;
     let resource: string | null = null;
-    const payload = data.payload as Record<string, unknown>;
-
     if (connection.provider === "github") {
       const base = "https://api.github.com";
       if (data.action === "repositories.read") {
