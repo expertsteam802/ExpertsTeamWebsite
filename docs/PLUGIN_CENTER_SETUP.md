@@ -14,6 +14,10 @@ Set these as server-only environment variables on the production host. Never exp
 
 `PLUGIN_OAUTH_STATE_SECRET` and `PROJECT_SECRET_ENCRYPTION_KEY` are optional overrides. If omitted, the server derives their keys from the existing Supabase service-role/secret key, so no extra API credential is required.
 
+## API token connection (simplest setup)
+
+You can connect GitHub, Supabase, and Vercel from Plugin Center using personal/access tokens instead of registering OAuth applications. The token is validated on the server, stored in Supabase Vault, and never returned to the browser. Use tokens with only the permissions needed by the features you plan to use. For Vercel team projects, provide the Team ID; leave it blank for a personal account.
+
 ## GitHub OAuth App
 
 Register an OAuth App in GitHub Developer Settings:
@@ -63,4 +67,4 @@ Configure project read/write and deployment creation permissions. The integratio
 
 ## Remaining external setup
 
-The code foundation is in place; external OAuth registration and API credentials are still required before live connection tests. GitHub push/pull is currently user-triggered; webhook-based automatic synchronization is not enabled yet. Netlify, Stripe, Figma, and Google Drive remain catalog-only.
+The code foundation is in place; personal/access tokens can be connected directly in Plugin Center, or you can use the OAuth flows described above. GitHub push/pull is currently user-triggered; webhook-based automatic synchronization is not enabled yet. Netlify, Stripe, Figma, and Google Drive remain catalog-only.

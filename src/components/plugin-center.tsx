@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { AiProviderSettings } from "@/components/ai-provider-settings";
+import { PluginAccessTokenSettings } from "@/components/plugin-access-token-settings";
 import { Card } from "@/components/ui/card";
 import { getPluginCenterData, revokePluginConnection, updatePluginPermissions } from "@/lib/plugin-center.functions";
 import { beginGitHubPluginOAuth, beginSupabasePluginOAuth, beginVercelPluginOAuth } from "@/lib/plugin-oauth.functions";
@@ -144,6 +145,7 @@ export function PluginCenterPanel() {
       </div>
 
       <AiProviderSettings />
+      <PluginAccessTokenSettings />
 
       <div className="grid gap-3 md:grid-cols-2">
         <Card className="gap-3 p-5">
