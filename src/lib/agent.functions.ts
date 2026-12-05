@@ -1216,11 +1216,12 @@ async function loadProjectSourceFiles(
   projectId: string,
   userId: string,
 ): Promise<Record<string, string>> {
-  const [{ data: adminRole }, { data: developerRole }] = await Promise.all([
+  const [adminCheck, developerCheck] = await Promise.all([
     supabase.rpc("has_role", { _user_id: userId, _role: "admin" }),
     supabase.rpc("has_role", { _user_id: userId, _role: "developer" }),
   ]);
-  if (!adminRole && !developerRole) {
+  if (adminCheck.error || developerCheck.error) throw new Error("Could not verify project storage permissions.");
+  if (!adminCheck.data && !developerCheck.data) {
     try {
       const { downloadPlatformDriveFile } = await import("./platform-storage.server");
       const stored = await downloadPlatformDriveFile("Users/" + userId + "/Projects/" + projectId + "/project-files.json");
