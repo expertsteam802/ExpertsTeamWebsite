@@ -46,6 +46,20 @@ export const Route = createFileRoute("/community")({
   component: CommunityPage,
 });
 
+
+async function deletePlatformMediaUrl(mediaUrl: string | null | undefined) {
+  const match = mediaUrl?.match(/\\/api\\/platform-media\\/([0-9a-f-]{36})$/i);
+  if (!match) return;
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Sign in again to clean up the uploaded media.");
+  const response = await fetch("/api/platform-media/" + match[1], {
+    method: "DELETE",
+    headers: { authorization: "Bearer " + token, apikey: import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] },
+  });
+  if (!response.ok && response.status !== 404) throw new Error("The uploaded media could not be cleaned up.");
+}
+
 const FILTERS = [
   { id: "all", label: "For you", icon: Compass },
   { id: "post", label: "Posts", icon: Users },
@@ -252,7 +266,10 @@ function CommunityPage() {
         media_url,
         caption: storyCaption.trim() || null,
       });
-      if (error) throw error;
+      if (error) {
+        await deletePlatformMediaUrl(media_url).catch(() => undefined);
+        throw error;
+      }
     },
     onSuccess: () => {
       setStoryImage(null);
@@ -307,7 +324,10 @@ function CommunityPage() {
         link_url: linkUrl.trim() || null,
         media_url,
       });
-      if (error) throw error;
+      if (error) {
+        await deletePlatformMediaUrl(media_url).catch(() => undefined);
+        throw error;
+      }
     },
     onSuccess: () => {
       setBody("");
@@ -953,6 +973,7 @@ function PostCard({
   });
   const remove = useMutation({
     mutationFn: async () => {
+      await deletePlatformMediaUrl(post.media_url);
       const { error } = await supabase.from("community_posts").delete().eq("id", post.id);
       if (error) throw error;
     },
