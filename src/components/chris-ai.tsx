@@ -1187,6 +1187,7 @@ export function ChrisAiChat({
                 </div>
                 <div className={`mt-1 flex items-center gap-1 px-1 ${message.role === "user" ? "justify-end" : "justify-start"}`}>
                   {message.role === "ai" ? (
+                    <>
                     <Button
                       type="button"
                       size="icon"
@@ -1237,6 +1238,7 @@ export function ChrisAiChat({
                         <RefreshCw className="h-3.5 w-3.5" />
                       </Button>
                     )}
+                    </>
                   ) : (
                     <Button
                       type="button"
