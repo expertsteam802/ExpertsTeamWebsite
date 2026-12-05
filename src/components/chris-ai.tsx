@@ -4,7 +4,6 @@ import {
   Copy,
   Download,
   Home,
-  ImagePlus,
   Loader2,
   Minimize2,
   MessageSquare,
@@ -23,7 +22,6 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { useServerFn } from "@tanstack/react-start";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -31,7 +29,6 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
-import { generateExpertImage } from "@/lib/ai.functions";
 import { formatDateOnly } from "@/lib/format";
 
 type ChatRow = {
@@ -302,27 +299,20 @@ function loadFileForAi(file: File): Promise<UploadedFile> {
     /\.(txt|md|json|csv|js|ts|tsx|jsx|html|css|sql|yaml|yml|xml)$/i.test(file.name);
   const extension = file.name.toLowerCase().split(".").pop() ?? "";
   const documentLike = ["pdf", "docx", "pptx", "xlsx"].includes(extension);
-  const audioLike = file.type.startsWith("audio/") || ["mp3", "wav", "m4a", "aac", "ogg", "webm"].includes(extension);
   if (textLike && file.size > 200_000) {
     return Promise.reject(new Error(file.name + " is too large. Text files must be under 200 KB."));
   }
-  if ((documentLike || audioLike) && file.size > 3_000_000) {
-    return Promise.reject(new Error(file.name + " is too large. Documents and audio must be under 3 MB."));
+  if (documentLike && file.size > 3_000_000) {
+    return Promise.reject(new Error(file.name + " is too large. Documents must be under 3 MB."));
   }
   if (file.type.startsWith("image/") && file.size > 12_000_000) {
     return Promise.reject(new Error(file.name + " is too large. Images must be under 12 MB before compression."));
   }
-  if (!textLike && !documentLike && !audioLike && !file.type.startsWith("image/")) {
-    return Promise.reject(new Error(file.name + " is not supported. Upload text, PDF, DOCX, PPTX, XLSX, audio or image files."));
+  if (!textLike && !documentLike && !file.type.startsWith("image/")) {
+    return Promise.reject(new Error(file.name + " is not supported. Upload text, PDF, DOCX, PPTX, XLSX or image files. Use the microphone button for voice input."));
   }
-  if (documentLike || audioLike) {
+  if (documentLike) {
     const documentMimeTypes: Record<string, string> = {
-      mp3: "audio/mpeg",
-      wav: "audio/wav",
-      m4a: "audio/mp4",
-      aac: "audio/aac",
-      ogg: "audio/ogg",
-      webm: "audio/webm",
       pdf: "application/pdf",
       docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -361,13 +351,9 @@ export function ChrisAiChat({
 } = {}) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const generateImage = useServerFn(generateExpertImage);
   const [input, setInput] = useState("");
   const [threadId, setThreadId] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<UploadedFile[]>([]);
-  const [generatedImage, setGeneratedImage] = useState<{ mimeType: string; data: string } | null>(
-    null,
-  );
   const [streamingReply, setStreamingReply] = useState("");
   const [isListening, setIsListening] = useState(false);
   const [isVoiceMode, setIsVoiceMode] = useState(false);
@@ -822,15 +808,6 @@ export function ChrisAiChat({
     }
   };
 
-  const generateImageMutation = useMutation({
-    mutationFn: async () => {
-      const promptText = input.trim() || "Create a clean premium hero image for an AI startup";
-      const result = await generateImage({ data: { prompt: promptText } });
-      setGeneratedImage(result);
-    },
-    onError: (error: Error) => toast.error(error.message),
-  });
-
   const chatIsFull = !user && messages.length >= 50 && !chatLimitUnlocked;
   const guestCreditsExhausted = !user && guestCredits <= 0;
 
@@ -1061,7 +1038,7 @@ export function ChrisAiChat({
           <div>
             <Paperclip className="mx-auto mb-2 h-8 w-8 text-primary" />
             <p className="font-semibold">Drop files to attach</p>
-            <p className="mt-1 text-xs text-muted-foreground">Images, audio, text, PDF, DOCX, PPTX and XLSX</p>
+            <p className="mt-1 text-xs text-muted-foreground">Images, text, PDF, DOCX, PPTX and XLSX</p>
           </div>
         </div>
       )}
@@ -1360,43 +1337,6 @@ export function ChrisAiChat({
           )}
         </div>
 
-        {generatedImage && (
-          <div className="border-t border-border/70 bg-secondary/40 p-3">
-            <div className="mb-2 flex items-center justify-between">
-              <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
-                Generated image
-              </p>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setGeneratedImage(null)}
-                className="h-7 px-2"
-              >
-                Clear
-              </Button>
-            </div>
-            <img
-              src={`data:${generatedImage.mimeType};base64,${generatedImage.data}`}
-              alt="Generated by ExpertAI"
-              className="max-h-64 w-full rounded-lg border border-border object-contain"
-            />
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="mt-2"
-              onClick={() => {
-                const link = document.createElement("a");
-                link.href = `data:${generatedImage.mimeType};base64,${generatedImage.data}`;
-                link.download = "expertai-generated-image.png";
-                link.click();
-              }}
-            >
-              Download image
-            </Button>
-          </div>
-        )}
-
         <div className="border-t border-border/70 p-3">
           {guestCreditsExhausted && (
             <div
@@ -1457,7 +1397,7 @@ export function ChrisAiChat({
               ref={fileInputRef}
               type="file"
               multiple
-              accept="image/*,audio/*,.txt,.md,.json,.csv,.js,.ts,.tsx,.jsx,.html,.css,.sql,.yaml,.yml,.xml,.pdf,.docx,.pptx,.xlsx,.mp3,.wav,.m4a,.aac,.ogg,.webm"
+              accept="image/*,.txt,.md,.json,.csv,.js,.ts,.tsx,.jsx,.html,.css,.sql,.yaml,.yml,.xml,.pdf,.docx,.pptx,.xlsx"
               className="hidden"
               onChange={(event) => {
                 void handleFiles(event.target.files);
@@ -1509,21 +1449,6 @@ export function ChrisAiChat({
               }}
               className="min-h-10 resize-none"
             />
-            {user && (
-              <Button
-                variant="secondary"
-                size="icon"
-                aria-label="Generate image"
-                onClick={() => void generateImageMutation.mutateAsync()}
-                disabled={generateImageMutation.isPending}
-              >
-                {generateImageMutation.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <ImagePlus className="h-4 w-4" />
-                )}
-              </Button>
-            )}
             {send.isPending ? (
               <Button
                 type="button"
