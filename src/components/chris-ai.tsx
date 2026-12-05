@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bot,
+  Copy,
   Home,
   ImagePlus,
   Loader2,
@@ -8,7 +9,9 @@ import {
   MessageSquare,
   Plus,
   Paperclip,
+  Pencil,
   Send,
+  Square,
   Trash2,
   User,
 } from "lucide-react";
@@ -295,6 +298,7 @@ export function ChrisAiChat({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const streamUpdateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -485,10 +489,13 @@ export function ChrisAiChat({
         headers["X-Guest-Session"] = guestSessionId;
       }
 
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
       const response = await fetch("/api/ai/stream", {
         method: "POST",
         headers,
         body: JSON.stringify({ prompt, history, attachments }),
+        signal: controller.signal,
       });
       if (!response.ok) {
         const errorBody = (await response.json().catch(() => ({}))) as { error?: string };
@@ -604,6 +611,7 @@ export function ChrisAiChat({
 
       setAttachments([]);
       setStreamingReply("");
+      abortControllerRef.current = null;
     },
     onSuccess: () => {
       if (user) void queryClient.invalidateQueries({ queryKey: ["ai-chats", user.id] });
@@ -611,12 +619,13 @@ export function ChrisAiChat({
       void queryClient.invalidateQueries({ queryKey: ["profile"] });
     },
     onError: (error: Error) => {
+      abortControllerRef.current = null;
       if (streamUpdateTimerRef.current !== null) {
         window.clearInterval(streamUpdateTimerRef.current);
         streamUpdateTimerRef.current = null;
       }
       setStreamingReply("");
-      setChatNotice(error.message);
+      if (error.name !== "AbortError") setChatNotice(error.message);
       void queryClient.invalidateQueries({ queryKey: ["ai-chats", user?.id] });
     },
   });
@@ -902,14 +911,50 @@ export function ChrisAiChat({
                   <Bot className="h-3.5 w-3.5 text-primary" />
                 </span>
               )}
-              <div
-                className={`max-w-[80%] rounded-2xl px-4 py-2 ${
-                  message.role === "user"
-                    ? "bg-primary text-primary-foreground"
-                    : "border border-border bg-secondary"
-                }`}
-              >
-                <MessageBody content={message.content} />
+              <div className="max-w-[80%] min-w-0">
+                <div
+                  className={`rounded-2xl px-4 py-2 ${
+                    message.role === "user"
+                      ? "bg-primary text-primary-foreground"
+                      : "border border-border bg-secondary"
+                  }`}
+                >
+                  <MessageBody content={message.content} />
+                </div>
+                <div className={`mt-1 flex items-center gap-1 px-1 ${message.role === "user" ? "justify-end" : "justify-start"}`}>
+                  {message.role === "ai" ? (
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="h-7 w-7 text-muted-foreground"
+                      title="Copy response"
+                      aria-label="Copy response"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(message.content)
+                          .then(() => toast.success("Response copied"))
+                          .catch(() => toast.error("Could not copy this response"));
+                      }}
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="h-7 w-7 text-muted-foreground"
+                      title="Edit message"
+                      aria-label="Edit message"
+                      onClick={() => {
+                        setInput(message.content);
+                        toast.message("Message loaded into the composer. Edit it and send again.");
+                      }}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                </div>
               </div>
               {message.role === "user" && (
                 <span className="mt-1 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-secondary">
@@ -1058,13 +1103,28 @@ export function ChrisAiChat({
                 )}
               </Button>
             )}
-            <Button
-              onClick={submit}
-              disabled={send.isPending || chatIsFull || guestCreditsExhausted}
-              aria-label="Send message"
-            >
-              <Send className="h-4 w-4" />
-            </Button>
+            {send.isPending ? (
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={() => {
+                  abortControllerRef.current?.abort();
+                  toast.message("Response generation stopped.");
+                }}
+                aria-label="Stop generating"
+                title="Stop generating"
+              >
+                <Square className="h-4 w-4 fill-current" />
+              </Button>
+            ) : (
+              <Button
+                onClick={submit}
+                disabled={chatIsFull || guestCreditsExhausted}
+                aria-label="Send message"
+              >
+                <Send className="h-4 w-4" />
+              </Button>
+            )}
           </div>
         </div>
       </Card>
