@@ -41,3 +41,21 @@ export const beginSupabasePluginOAuth = createServerFn({ method: "POST" })
     if (data.organizationSlug) url.searchParams.set("organization_slug", data.organizationSlug);
     return { url: url.toString() };
   });
+
+
+export const beginVercelPluginOAuth = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({}).parse(input))
+  .handler(async ({ context }) => {
+    const clientId = process.env["VERCEL_INTEGRATION_CLIENT_ID"];
+    if (!clientId || !process.env["VERCEL_INTEGRATION_CLIENT_SECRET"]) {
+      throw new Error("Vercel integration is not configured. Add VERCEL_INTEGRATION_CLIENT_ID and VERCEL_INTEGRATION_CLIENT_SECRET.");
+    }
+    const { createPluginOAuthState, pluginOAuthRedirect } = await import("@/lib/plugin-oauth.server");
+    const state = createPluginOAuthState("vercel", context.userId);
+    const url = new URL("https://vercel.com/integrations/new");
+    url.searchParams.set("client_id", clientId);
+    url.searchParams.set("redirect_uri", pluginOAuthRedirect("vercel"));
+    url.searchParams.set("state", state);
+    return { url: url.toString() };
+  });
