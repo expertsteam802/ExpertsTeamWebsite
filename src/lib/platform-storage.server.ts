@@ -141,6 +141,100 @@ export async function uploadPlatformDriveFile(input: {
   return { driveFileId: result.id, objectId: (await (supabaseAdmin as any).from("platform_storage_objects").select("id").eq("storage_class", "drive").eq("object_path", input.objectPath).single()).data?.id as string, sizeBytes: bytes.byteLength, sha256 };
 }
 
+
+export async function startPlatformDriveResumableUpload(input: {
+  objectPath: string; mimeType: string; category: string; sizeBytes: number;
+  ownerUserId: string; projectId?: string | null;
+  visibility?: "private" | "shared" | "public";
+}) {
+  const segments = input.objectPath.split("/");
+  if (!input.objectPath || input.objectPath.startsWith("/") || segments.some((part) => !part || part === "." || part === "..")) {
+    throw new Error("Invalid Drive object path.");
+  }
+  if (!Number.isSafeInteger(input.sizeBytes) || input.sizeBytes <= 0 || input.sizeBytes > 200 * 1024 * 1024) {
+    throw new Error("Upload size must be between 1 byte and 200 MB.");
+  }
+  const parent = await parentFolder(input.objectPath);
+  const token = await accessToken();
+  const started = await fetch(UPLOAD + "?uploadType=resumable&fields=id", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + token,
+      "Content-Type": "application/json; charset=UTF-8",
+      "X-Upload-Content-Type": input.mimeType,
+      "X-Upload-Content-Length": String(input.sizeBytes),
+    },
+    body: JSON.stringify({ name: segments.at(-1), parents: [parent] }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!started.ok) throw new Error("Could not start the Drive resumable upload (" + started.status + ").");
+  const uploadUrl = started.headers.get("location");
+  if (!uploadUrl || !uploadUrl.startsWith("https://www.googleapis.com/upload/")) {
+    throw new Error("Google Drive returned an invalid resumable upload URL.");
+  }
+  const { data, error } = await (supabaseAdmin as any).from("platform_storage_objects").insert({
+    storage_class: "drive", owner_user_id: input.ownerUserId, project_id: input.projectId ?? null,
+    category: input.category, object_path: input.objectPath, drive_file_id: null,
+    mime_type: input.mimeType || "application/octet-stream", size_bytes: input.sizeBytes,
+    visibility: input.visibility ?? "private", sync_status: "pending",
+    upload_session_url: uploadUrl, updated_at: new Date().toISOString(),
+  }).select("id").single();
+  if (error || !data?.id) throw new Error("Could not register the Drive upload session.");
+  return { objectId: data.id as string };
+}
+
+export async function uploadPlatformDriveChunk(input: {
+  objectId: string; ownerUserId: string; contentRange: string; bytes: Uint8Array;
+}) {
+  const match = /^bytes (\\d+)-(\\d+)\\/(\\d+)$/.exec(input.contentRange);
+  if (!match) throw new Error("Invalid upload chunk range.");
+  const start = Number(match[1]), end = Number(match[2]), total = Number(match[3]);
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || !Number.isSafeInteger(total)
+    || start < 0 || end < start || end - start + 1 !== input.bytes.byteLength
+    || input.bytes.byteLength > 4 * 1024 * 1024) {
+    throw new Error("Upload chunks must be valid and no larger than 4 MiB.");
+  }
+  const { data, error } = await (supabaseAdmin as any).from("platform_storage_objects")
+    .select("upload_session_url,mime_type,size_bytes,sync_status")
+    .eq("id", input.objectId).eq("storage_class", "drive")
+    .eq("owner_user_id", input.ownerUserId).maybeSingle();
+  if (error || !data?.upload_session_url || data.sync_status !== "pending" || Number(data.size_bytes) !== total) {
+    throw new Error("Upload session not found, expired, or does not match this file.");
+  }
+  const response = await fetch(data.upload_session_url, {
+    method: "PUT",
+    headers: {
+      "Content-Type": data.mime_type || "application/octet-stream",
+      "Content-Length": String(input.bytes.byteLength),
+      "Content-Range": input.contentRange,
+    },
+    body: input.bytes,
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (response.status === 308) {
+    return { complete: false, range: response.headers.get("range") || null };
+  }
+  if (response.status !== 200 && response.status !== 201) {
+    throw new Error("Google Drive rejected an upload chunk (" + response.status + "): " + (await response.text()).slice(0, 300));
+  }
+  const result = await response.json() as { id?: string };
+  if (!result.id) throw new Error("Google Drive did not confirm the completed file.");
+  const verified = await drive("/files/" + encodeURIComponent(result.id) + "?fields=id,size,mimeType");
+  const metadata = await verified.json() as { id?: string; size?: string; mimeType?: string };
+  if (metadata.id !== result.id || Number(metadata.size) !== total || metadata.mimeType !== data.mime_type) {
+    try { await drive("/files/" + encodeURIComponent(result.id), { method: "DELETE" }); } catch { /* preserve verification failure */ }
+    throw new Error("The completed Drive file failed size or MIME verification.");
+  }
+  const { error: updateError } = await (supabaseAdmin as any).from("platform_storage_objects").update({
+    drive_file_id: result.id, upload_session_url: null, sync_status: "ready", updated_at: new Date().toISOString(),
+  }).eq("id", input.objectId).eq("owner_user_id", input.ownerUserId).eq("sync_status", "pending");
+  if (updateError) {
+    try { await drive("/files/" + encodeURIComponent(result.id), { method: "DELETE" }); } catch { /* preserve index error */ }
+    throw new Error("Drive upload finished but its storage index could not be finalized.");
+  }
+  return { complete: true, range: response.headers.get("range") || null };
+}
+
 export async function downloadPlatformDriveFile(objectPath: string) {
   const { data, error } = await (supabaseAdmin as any).from("platform_storage_objects").select("drive_file_id,mime_type,sha256")
     .eq("storage_class", "drive").eq("object_path", objectPath).maybeSingle();
