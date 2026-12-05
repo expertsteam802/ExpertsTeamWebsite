@@ -541,36 +541,83 @@ export async function* streamExpertAiWithWebSearch(
 ): AsyncGenerator<string> {
   const activeRequest = compactSmartRequest(request);
   const lastUserMessage = [...activeRequest.contents].reverse().find((item) => item.role === "user");
-  const userText = lastUserMessage?.parts.map((part) => part.text ?? "").join("\n") ?? "";
-  const recentConversationText = activeRequest.contents.slice(-8)
+  const userText = lastUserMessage?.parts.map((part) => part.text ?? "").join("\n").trim() ?? "";
+  const previousUserMessages = activeRequest.contents
     .filter((item) => item.role === "user")
-    .map((item) => item.parts.map((part) => part.text ?? "").join("\n"))
-    .join("\n");
-  const explicitSearchIntent = /\b(search|look up|browse|find online|on the internet|web search|live search)\b/i.test(recentConversationText);
+    .slice(0, -1)
+    .map((item) => item.parts.map((part) => part.text ?? "").join("\n").trim())
+    .filter(Boolean);
+  const lastAssistantText = [...activeRequest.contents]
+    .reverse()
+    .find((item) => item.role === "model")
+    ?.parts.map((part) => part.text ?? "").join("\n").trim() ?? "";
+  const previousUserText = previousUserMessages.at(-1) ?? "";
+  const earlierUserText = previousUserMessages.at(-2) ?? "";
+  const normalizedUserText = userText.toLowerCase().replace(/[.!?\s]+$/g, "").trim();
+  const isRepeatFollowUp = /^(again|repeat|try again|search again|look again|once more|retry)$/i.test(normalizedUserText);
+  const isAffirmativeFollowUp = /^(yes|yeah|yep|sure|please|go ahead|do that|of course|ok|okay)$/i.test(normalizedUserText);
+  const isNegativeFollowUp = /^(no|nope|not really|never mind|cancel)$/i.test(normalizedUserText);
+  const assistantOffersFactualDetails =
+    /\b(details|pre-orders|preorders|gameplay|platform availability|release date|price|latest information|more information|search specifically|look that up|find that out)\b/i.test(lastAssistantText) &&
+    /\b(would you like|want me to|shall i|should i|can i|do you want)\b/i.test(lastAssistantText);
+  const assistantOffersLearning =
+    /\b(learn|lesson|loops|objects|dom manipulation|next|go deeper|continue)\b/i.test(lastAssistantText) &&
+    /\b(want to|would you like|shall we|ready to|next)\b/i.test(lastAssistantText);
+  const isEducationalRequest =
+    /^(teach|teach me|learn|help me learn|show me how to|lesson|explain how to learn)\b/i.test(userText);
+  const isSimpleConversation = /^(hi|hello|hey|yo|thanks|thank you|good morning|good afternoon|good evening|how are you|what's up)[.!?\s]*$/i.test(userText);
+  const isCreativeOrTransformTask = /^(write|draft|compose|rewrite|edit|polish|translate|summarize|make up|invent|brainstorm|generate|create a story|tell me a joke|give me a joke|code|write code|debug|fix this code|build|make a website|calculate|compute|teach|teach me|learn|help me learn)\b/i.test(userText);
+  const isPureArithmetic = /^[\d\s()+*/%.,-]+[=?]?$/.test(userText);
+  const isShortAcknowledgement = isRepeatFollowUp || isAffirmativeFollowUp || isNegativeFollowUp ||
+    /^(continue|next|done|help|test|thanks|thank you|hi|hello|hey|yo)[.!?\s]*$/i.test(userText);
+
+  // Resolve conversational fragments against the actual preceding topic. Never
+  // send words like "again" or "yes" to a search engine as standalone queries.
+  let searchQuery = userText;
+  let resolvedContextFollowUp = false;
+  if (isRepeatFollowUp && previousUserText) {
+    searchQuery = previousUserText;
+    resolvedContextFollowUp = true;
+  } else if (isAffirmativeFollowUp && assistantOffersFactualDetails) {
+    const subject = previousUserText || earlierUserText;
+    const offeredDetails = lastAssistantText.match(/such as ([^.?!]+)/i)?.[1] ?? "latest details";
+    searchQuery = (subject + " " + offeredDetails).trim();
+    resolvedContextFollowUp = Boolean(subject);
+  } else if (!isShortAcknowledgement && previousUserText &&
+    /^(what|who|when|where|why|how|which|is|are|was|were|does|do|did|can|could|will|would|should|has|have)\b/i.test(userText) &&
+    /\b(it|its|they|them|that|those|this|he|she|their|there)\b/i.test(userText)) {
+    searchQuery = (previousUserText + " " + userText).trim();
+    resolvedContextFollowUp = true;
+  } else if (!isShortAcknowledgement && previousUserText &&
+    /\b(it|its|they|them|that|those|this)\b/i.test(userText) &&
+    /\b(released|release|price|cost|available|launch|launched|date|platform|version)\b/i.test(userText)) {
+    searchQuery = (previousUserText + " " + userText).trim();
+    resolvedContextFollowUp = true;
+  }
+
+  const explicitSearchIntent = /\b(search|look up|browse|find online|on the internet|web search|live search)\b/i.test(userText) ||
+    (resolvedContextFollowUp && assistantOffersFactualDetails && isAffirmativeFollowUp);
   const currentInformationIntent = /\b(latest|current|currently|today|tonight|this week|this month|recent|breaking|2026|2027|price now|version now|release date|when is .* coming out)\b/i.test(userText);
-  // Search factual questions and unfamiliar topics by default, including short
-  // entity-only prompts such as "GTA 6". Keep greetings, creative-writing,
-  // translation, arithmetic, and code-generation requests on the fast path.
-  const isSimpleConversation = /^(hi|hello|hey|yo|thanks|thank you|good morning|good afternoon|good evening|how are you|what's up)[.!?\s]*$/i.test(userText.trim());
-  const isCreativeOrTransformTask = /^(write|draft|compose|rewrite|edit|polish|translate|summarize|make up|invent|brainstorm|generate|create a story|tell me a joke|give me a joke|code|write code|debug|fix this code|build|make a website|calculate|compute)\b/i.test(userText.trim());
-  const isPureArithmetic = /^[\d\s()+*/%.,-]+[=?]?$/.test(userText.trim());
   const hasKnowledgeQuestion = /\b(what|who|when|where|why|how|which|whose|whom|is|are|was|were|does|do|did|can|could|will|would|should|has|have|explain|define|meaning|tell me about|information about|facts about)\b/i.test(userText);
-  const isShortAcknowledgement = /^(ok|okay|yes|no|sure|please|continue|next|done|thanks|thank you|hi|hello|hey|yo|help|test)[.!?\s]*$/i.test(userText.trim());
-  const looksLikeTopicLookup = userText.trim().split(/\s+/).length >= 2 && !isSimpleConversation && !isCreativeOrTransformTask;
-  const looksLikeSingleTopic = /^[\p{L}\p{N}][\p{L}\p{N} .'-]{0,49}$/u.test(userText.trim()) &&
-    !isShortAcknowledgement && !isCreativeOrTransformTask;
-  const shouldSearch = explicitSearchIntent || currentInformationIntent ||
-    (!isSimpleConversation && !isCreativeOrTransformTask && !isPureArithmetic &&
-      (hasKnowledgeQuestion || looksLikeTopicLookup || looksLikeSingleTopic));
+  const looksLikeTopicLookup = userText.split(/\s+/).length >= 2 && !isSimpleConversation &&
+    !isCreativeOrTransformTask && !isEducationalRequest;
+  const looksLikeSingleTopic = /^[\p{L}\p{N}][\p{L}\p{N} .'-]{0,49}$/u.test(userText) &&
+    !isShortAcknowledgement && !isCreativeOrTransformTask && !isEducationalRequest;
+  const shouldSearch = !isNegativeFollowUp && (
+    explicitSearchIntent || currentInformationIntent ||
+    (!isSimpleConversation && !isCreativeOrTransformTask && !isEducationalRequest && !isPureArithmetic &&
+      !isShortAcknowledgement && (hasKnowledgeQuestion || looksLikeTopicLookup || looksLikeSingleTopic)) ||
+    (resolvedContextFollowUp && (isRepeatFollowUp || /\b(release|released|price|cost|available|launch|date|platform|version)\b/i.test(userText)))
+  );
   if (!shouldSearch) {
     yield* streamExpertAiText(activeRequest, signal);
     return;
   }
 
   let searchContext: string;
-  console.info("[ExpertAI web search] Starting search for:", userText.slice(0, 240));
+  console.info("[ExpertAI web search] Starting search for:", searchQuery.slice(0, 240));
   try {
-    searchContext = await runExpertAiWebSearch(userText);
+    searchContext = await runExpertAiWebSearch(searchQuery);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     console.error("[ExpertAI web search] Failed:", reason);
