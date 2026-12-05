@@ -2,6 +2,42 @@ import { supabase } from "@/integrations/supabase/client";
 
 export const MAX_UPLOAD_BYTES = 200 * 1024 * 1024; // 200MB hard limit
 
+/**
+ * Public image files are downloaded by other members, so store web-sized
+ * derivatives instead of sending multi-megabyte originals to every viewer.
+ * Non-raster formats and small images are preserved unchanged.
+ */
+export async function optimizePublicImageUpload(file: File): Promise<File> {
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size <= 300 * 1024) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    try {
+      let scale = Math.min(1, 1920 / bitmap.width, 1920 / bitmap.height);
+      let best: Blob | null = null;
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const context = canvas.getContext("2d");
+        if (!context) return file;
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", Math.max(0.5, 0.82 - attempt * 0.08)));
+        if (blob && (!best || blob.size < best.size)) best = blob;
+        if (blob && blob.size <= 650 * 1024) break;
+        scale *= 0.84;
+      }
+      if (!best || best.type !== "image/webp" || best.size >= file.size) return file;
+      const name = file.name.replace(/\.(jpe?g|png|webp)$/i, "") + ".webp";
+      return new File([best], name, { type: "image/webp", lastModified: Date.now() });
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    return file;
+  }
+}
+
+
 type UploadArgs = {
   file: File;
   userId: string;
