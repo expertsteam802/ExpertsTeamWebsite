@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -61,6 +62,8 @@ function getPublicStorageUrl(deploymentUrl: string): string | null {
 
 function LiveApp() {
   const { slug } = Route.useParams();
+  const [htmlDocument, setHtmlDocument] = useState<string | null>(null);
+  const [htmlError, setHtmlError] = useState<string | null>(null);
   const { data, isLoading, error } = useQuery({
     queryKey: ["public-live-app", slug],
     enabled: Boolean(slug),
@@ -81,6 +84,32 @@ function LiveApp() {
     },
   });
 
+  useEffect(() => {
+    let cancelled = false;
+    setHtmlDocument(null);
+    setHtmlError(null);
+    if (!data?.directUrl) return;
+
+    // Fetch the published HTML and place it in srcDoc. This avoids browsers
+    // treating a mislabelled Storage response as downloadable/plain source.
+    void fetch(data.directUrl, { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Published HTML returned HTTP ${response.status}`);
+        const html = await response.text();
+        const baseUrl = new URL(".", data.directUrl).href;
+        const baseTag = `<base href="${baseUrl.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}">`;
+        const withBase = /<head\\b[^>]*>/i.test(html)
+          ? html.replace(/<head\\b[^>]*>/i, (head) => head + baseTag)
+          : baseTag + html;
+        if (!cancelled) setHtmlDocument(withBase);
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) setHtmlError(cause instanceof Error ? cause.message : "Could not fetch published HTML");
+      });
+
+    return () => { cancelled = true; };
+  }, [data?.directUrl]);
+
   return (
     <main className="relative min-h-screen w-screen overflow-hidden bg-white text-slate-900">
       {isLoading ? (
@@ -99,14 +128,22 @@ function LiveApp() {
         </div>
       ) : data?.directUrl ? (
         <>
+          {htmlError ? (
+            <div className="flex min-h-screen items-center justify-center px-6 text-center text-sm text-red-700">
+              Published app could not be loaded: {htmlError}
+            </div>
+          ) : htmlDocument === null ? (
+            <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">Loading published app…</div>
+          ) : (
           <iframe
             title={data.name || "Published app"}
-            src={data.directUrl}
+            srcDoc={htmlDocument}
             className="block h-screen min-h-screen w-full border-0"
-            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"
+            sandbox="allow-scripts allow-forms allow-popups allow-downloads"
             allow="clipboard-read; clipboard-write; fullscreen"
             referrerPolicy="strict-origin-when-cross-origin"
           />
+          )}
           <a
             href="https://expertsteam.giize.com/ai"
             target="_blank"
