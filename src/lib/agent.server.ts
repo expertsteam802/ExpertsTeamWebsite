@@ -488,11 +488,27 @@ export async function runAgent(
         }
       }
       if (parsed.commands.length) {
-        const commandResult = executeAgentCommands(workingFiles, parsed.commands, lockedFilePaths);
+        const pluginCommands = parsed.commands.filter((command) => command.tool === "plugin_action");
+        const localCommands = parsed.commands.filter((command) => command.tool !== "plugin_action") as Exclude<AgentCommand, { tool: "plugin_action" }>[];
+        const commandResult = executeAgentCommands(workingFiles, localCommands, lockedFilePaths);
         for (const [path, content] of Object.entries(commandResult.changedFiles)) {
           completedFiles[path] = content;
           if (content === null) delete workingFiles[path];
           else workingFiles[path] = content;
+        }
+        for (const command of pluginCommands) {
+          if (command.tool !== "plugin_action") continue;
+          const tool = pluginTools.find((item) => item.connectionId === command.connectionId && item.actions.includes(command.action));
+          if (!tool || !executePluginAction) {
+            commandResult.results.push("plugin_action blocked: this connection or action is not enabled in Plugin Center.");
+            continue;
+          }
+          try {
+            const output = await executePluginAction({ connectionId: command.connectionId, action: command.action, payload: command.payload });
+            commandResult.results.push("plugin_action " + tool.provider + "." + command.action + " succeeded: " + JSON.stringify(output).slice(0, 7000));
+          } catch (error) {
+            commandResult.results.push("plugin_action " + tool.provider + "." + command.action + " failed: " + (error instanceof Error ? error.message : String(error)));
+          }
         }
         handoffNotes.push("Tool execution results:\n" + commandResult.results.join("\n").slice(0, 10000));
       }
