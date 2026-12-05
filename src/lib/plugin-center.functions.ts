@@ -6,7 +6,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const PROVIDER_ACTIONS: Record<string, string[]> = {
   github: ["repositories.read", "files.read", "files.write", "branches.create", "pull_requests.read", "pull_requests.create", "issues.read", "issues.create", "repositories.delete"],
-  vercel: ["projects.read", "projects.create", "deployments.create", "deployments.read"],
+  vercel: ["projects.read", "projects.create", "deployments.create", "deployments.read", "domains.read", "domains.manage"],
   supabase: ["organizations.read", "projects.read", "schemas.read", "sql.read", "sql.write", "tables.create", "tables.alter", "tables.drop", "projects.delete"],
 };
 
@@ -279,6 +279,43 @@ export const executePluginAction = createServerFn({ method: "POST" })
         resource = ref;
       } else {
         throw new Error("This Supabase Management action is not implemented yet.");
+      }
+    } else if (connection.provider === "vercel") {
+      const teamId = typeof tokenPayload.team_id === "string" ? tokenPayload.team_id : null;
+      const teamQuery = teamId ? "?teamId=" + encodeURIComponent(teamId) : "";
+      if (data.action === "projects.read") {
+        result = await checkedJson("https://api.vercel.com/v9/projects" + teamQuery, token);
+      } else if (data.action === "deployments.read") {
+        const projectId = readString(payload, "projectId", 200);
+        result = await checkedJson("https://api.vercel.com/v6/deployments?projectId=" + encodeURIComponent(projectId) + (teamId ? "&teamId=" + encodeURIComponent(teamId) : ""), token);
+        resource = projectId;
+      } else if (data.action === "domains.read" || data.action === "domains.manage") {
+        const projectId = readString(payload, "projectId", 200);
+        const domain = typeof payload.domain === "string" ? payload.domain.trim().toLowerCase() : "";
+        if (data.action === "domains.read") {
+          result = await checkedJson("https://api.vercel.com/v9/projects/" + encodeURIComponent(projectId) + "/domains" + teamQuery, token);
+          resource = projectId;
+        } else {
+          let validDomain = false;
+          try {
+            const parsed = new URL("https://" + domain);
+            validDomain = domain.length <= 253 && parsed.hostname === domain && domain.includes(".") && parsed.pathname === "/";
+          } catch { validDomain = false; }
+          if (!validDomain) throw new Error("Enter a valid fully qualified domain name.");
+          const method = payload.operation === "remove" ? "DELETE" : "POST";
+          if (method === "DELETE") {
+            result = await checkedJson("https://api.vercel.com/v9/projects/" + encodeURIComponent(projectId) + "/domains/" + encodeURIComponent(domain) + teamQuery, token, { method });
+          } else {
+            result = await checkedJson("https://api.vercel.com/v10/projects/" + encodeURIComponent(projectId) + "/domains" + teamQuery, token, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ name: domain }),
+            });
+          }
+          resource = projectId + "/" + domain;
+        }
+      } else {
+        throw new Error("This Vercel action is not implemented yet.");
       }
     } else {
       throw new Error("This plugin provider does not have an action executor yet.");
