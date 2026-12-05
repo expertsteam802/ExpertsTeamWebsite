@@ -54,6 +54,7 @@ Deno.serve(async (request: Request) => {
       headers: headersFor("text/plain", "public, max-age=86400"),
     });
   }
+
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Method not allowed", {
       status: 405,
@@ -64,17 +65,26 @@ Deno.serve(async (request: Request) => {
   const url = new URL(request.url);
   const markers = ["/functions/v1/published-app/", "/published-app/"];
   let encodedPath = "";
+
   for (const marker of markers) {
     const markerIndex = url.pathname.indexOf(marker);
-    if (markerIndex >= 0) { encodedPath = url.pathname.slice(markerIndex + marker.length); break; }
+    if (markerIndex >= 0) {
+      encodedPath = url.pathname.slice(markerIndex + marker.length);
+      break;
+    }
   }
-  if (!encodedPath) return new Response("Not found", { status: 404 });
+
+  if (!encodedPath) {
+    return new Response("Not found", { status: 404 });
+  }
+
   let segments: string[];
   try {
     segments = encodedPath.split("/").map((part) => decodeURIComponent(part));
   } catch {
     return new Response("Invalid path", { status: 400 });
   }
+
   if (
     segments.length < 4 ||
     segments.some(
@@ -90,9 +100,15 @@ Deno.serve(async (request: Request) => {
     return new Response("Invalid path", { status: 400 });
   }
 
-  const extension = (path: string) => path.split("/").pop()?.split(".").pop()?.toLowerCase() ?? "";
+  const extension = (path: string) =>
+    path.split("/").pop()?.split(".").pop()?.toLowerCase() ?? "";
   let objectPath = segments.join("/");
-  const makeStorageUrl = (path: string) => (SUPABASE_URL.endsWith("/") ? SUPABASE_URL.slice(0, -1) : SUPABASE_URL) + STORAGE_PREFIX + path.split("/").map(encodeURIComponent).join("/");
+  const makeStorageUrl = (path: string) =>
+    (SUPABASE_URL.endsWith("/")
+      ? SUPABASE_URL.slice(0, -1)
+      : SUPABASE_URL) +
+    STORAGE_PREFIX +
+    path.split("/").map(encodeURIComponent).join("/");
   const requestHeaders = request.headers.get("Range")
     ? { Range: request.headers.get("Range")! }
     : undefined;
@@ -102,14 +118,25 @@ Deno.serve(async (request: Request) => {
     storageHeaders.set("apikey", SERVICE_ROLE_KEY);
     storageHeaders.set("Authorization", "Bearer " + SERVICE_ROLE_KEY);
   }
-  const authenticatedStorageUrl = (path: string) => SUPABASE_URL.replace(/\/$/, "") + "/storage/v1/object/published-apps/" + path.split("/").map(encodeURIComponent).join("/");
-  let upstream = await fetch(SERVICE_ROLE_KEY ? authenticatedStorageUrl(objectPath) : makeStorageUrl(objectPath), {
+
+  const authenticatedStorageUrl = (path: string) =>
+    SUPABASE_URL.replace(/\/$/, "") +
+    "/storage/v1/object/published-apps/" +
+    path.split("/").map(encodeURIComponent).join("/");
+  const storageUrl = SERVICE_ROLE_KEY
+    ? authenticatedStorageUrl(objectPath)
+    : makeStorageUrl(objectPath);
+  let upstream = await fetch(storageUrl, {
     method: request.method,
     headers: storageHeaders,
   });
+
   if (upstream.status === 404 && !extension(objectPath)) {
     objectPath = segments.slice(0, 3).concat("index.html").join("/");
-    upstream = await fetch(SERVICE_ROLE_KEY ? authenticatedStorageUrl(objectPath) : makeStorageUrl(objectPath), {
+    const fallbackUrl = SERVICE_ROLE_KEY
+      ? authenticatedStorageUrl(objectPath)
+      : makeStorageUrl(objectPath);
+    upstream = await fetch(fallbackUrl, {
       method: request.method,
       headers: storageHeaders,
     });
@@ -117,7 +144,9 @@ Deno.serve(async (request: Request) => {
 
   if (!upstream.ok) {
     return new Response(
-      upstream.status === 404 ? "Published file not found" : "Could not load published file",
+      upstream.status === 404
+        ? "Published file not found"
+        : "Could not load published file",
       {
         status: upstream.status === 404 ? 404 : 502,
         headers: {
@@ -137,6 +166,7 @@ Deno.serve(async (request: Request) => {
   const headers = new Headers(headersFor(contentType, cacheControl));
   const length = upstream.headers.get("content-length");
   const range = upstream.headers.get("content-range");
+
   if (length) headers.set("Content-Length", length);
   if (range) headers.set("Content-Range", range);
 
