@@ -21,7 +21,7 @@ export const Route = createFileRoute("/api/platform-media/$id")({
       }
     },
     DELETE: async ({ request, params }) => {
-      const bearer = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "");
+      const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
       if (!bearer) return new Response("Unauthorized", { status: 401 });
       const { data: auth, error } = await supabaseAdmin.auth.getUser(bearer);
       if (error || !auth.user) return new Response("Unauthorized", { status: 401 });
