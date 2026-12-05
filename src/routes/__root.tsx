@@ -354,7 +354,7 @@ function RootContent() {
       <Toaster richColors position="top-center" />
       {currentPathname !== "/ai" && <SiteTextEditor />}
 
-      {!isPublishedApp &&
+      {!isPublishedApp && currentPathname !== "/chat" &&
         (aiChatOpen ? (
           <div className="fixed bottom-4 right-4 z-[300] h-[min(680px,calc(100dvh-2rem))] w-[min(420px,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-border bg-background shadow-2xl">
             <ChrisAiChat compact onMinimize={() => setAiChatOpen(false)} />
