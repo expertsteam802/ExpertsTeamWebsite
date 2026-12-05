@@ -7,6 +7,7 @@ import {
   type SmartPart,
 } from "@/lib/smart-processing.server";
 import { streamExpertAiWithWebSearch } from "@/lib/kilo-gateway.server";
+import { loadUserAiProvider } from "@/lib/agent.functions";
 
 function assistantMessageResponse(message: string): Response {
   const encoder = new TextEncoder();
@@ -125,6 +126,7 @@ export const Route = createFileRoute("/api/ai/stream")({
             auth: { persistSession: false, autoRefreshToken: false },
             global: token ? { headers: { Authorization: `Bearer ${token}` } } : {},
           });
+          let authenticatedUserId = "";
           if (!isGuest) {
             const { data: authData, error: authError } = await supabase.auth.getUser(token);
             if (authError || !authData.user) {
@@ -133,6 +135,7 @@ export const Route = createFileRoute("/api/ai/stream")({
                 { status: 401 },
               );
             }
+            authenticatedUserId = authData.user.id;
           }
 
           const parsed = requestSchema.safeParse(await request.json());
@@ -214,6 +217,11 @@ export const Route = createFileRoute("/api/ai/stream")({
           };
 
           const { prompt, history = [], attachments = [] } = parsed.data;
+          // Personal credentials are retrieved server-side only. Guests and
+          // accounts without a connected provider continue using the existing Kilo default.
+          const userProvider = authenticatedUserId
+            ? await loadUserAiProvider(authenticatedUserId)
+            : undefined;
           const perAttachmentTextBudget = Math.max(
             1200,
             Math.floor(12000 / Math.max(1, attachments.length)),
@@ -288,7 +296,7 @@ Be conversational and responsive to the user's tone without sacrificing clarity.
                   systemInstruction: { parts: [{ text: systemText }] },
                   contents: compactedContents,
                   generationConfig: { maxOutputTokens: 8192 },
-                }, request.signal)) {
+                }, request.signal, userProvider)) {
                   const event = { candidates: [{ content: { parts: [{ text }] } }] };
                   controller.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\n\n"));
                 }
