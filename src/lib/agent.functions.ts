@@ -1406,28 +1406,37 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
     const safeBinaryAssets = snapshot.binaryAssets.filter((asset) => !isInternalRuntimeProjectPath(asset.filePath));
     await assertBuilderResourcePolicy(context.supabase, context.userId, snapshot.files, undefined, safeBinaryAssets.map((asset) => asset.buffer.byteLength));
 
-    // Save binary assets written by the CLI into the private project bucket.
+    const [{ data: adminRole }, { data: developerRole }] = await Promise.all([
+      context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" }),
+      context.supabase.rpc("has_role", { _user_id: context.userId, _role: "developer" }),
+    ]);
+    const useDrive = !adminRole && !developerRole;
     const { data: previousAssets, error: previousAssetsError } = await context.supabase
       .from("agent_project_assets").select("file_path,storage_path,sha256")
       .eq("project_id", data.projectId).eq("user_id", context.userId);
     if (previousAssetsError) throw new Error("Could not load existing project assets: " + previousAssetsError.message);
-
     const previousByPath = new Map((previousAssets ?? []).map((asset) => [asset.file_path, asset]));
     const nextAssetRows = [];
     const uploadedStoragePaths: string[] = [];
+    const uploadedDrivePaths: string[] = [];
+    const { uploadPlatformDriveFile, deletePlatformDriveFile } = await import("./platform-storage.server");
     try {
       for (const asset of safeBinaryAssets) {
         const previous = previousByPath.get(asset.filePath);
         if (previous?.sha256 === asset.sha256) continue;
-        const storagePath = context.userId + "/" + data.projectId + "/" + crypto.randomUUID() + "/" + asset.filePath;
-        const { error: uploadError } = await context.supabase.storage.from("builder-project-assets")
-          .upload(storagePath, asset.buffer, { contentType: asset.mimeType, upsert: false });
-        if (uploadError) throw new Error("Could not save binary asset " + asset.filePath + ": " + uploadError.message);
-        uploadedStoragePaths.push(storagePath);
-        nextAssetRows.push({
-          project_id: data.projectId, user_id: context.userId, file_path: asset.filePath,
-          storage_path: storagePath, mime_type: asset.mimeType, size_bytes: asset.buffer.byteLength, sha256: asset.sha256,
-        });
+        if (useDrive) {
+          const storagePath = "Users/" + context.userId + "/Projects/" + data.projectId + "/Assets/" + asset.filePath;
+          await uploadPlatformDriveFile({ objectPath: storagePath, bytes: asset.buffer, mimeType: asset.mimeType, category: "builder-project-asset", ownerUserId: context.userId, projectId: data.projectId, visibility: "private" });
+          uploadedDrivePaths.push(storagePath);
+          nextAssetRows.push({ project_id: data.projectId, user_id: context.userId, file_path: asset.filePath, storage_path: storagePath, mime_type: asset.mimeType, size_bytes: asset.buffer.byteLength, sha256: asset.sha256 });
+        } else {
+          const storagePath = context.userId + "/" + data.projectId + "/" + crypto.randomUUID() + "/" + asset.filePath;
+          const { error: uploadError } = await context.supabase.storage.from("builder-project-assets")
+            .upload(storagePath, asset.buffer, { contentType: asset.mimeType, upsert: false });
+          if (uploadError) throw new Error("Could not save binary asset " + asset.filePath + ": " + uploadError.message);
+          uploadedStoragePaths.push(storagePath);
+          nextAssetRows.push({ project_id: data.projectId, user_id: context.userId, file_path: asset.filePath, storage_path: storagePath, mime_type: asset.mimeType, size_bytes: asset.buffer.byteLength, sha256: asset.sha256 });
+        }
       }
       if (nextAssetRows.length) {
         const { error: upsertError } = await context.supabase.from("agent_project_assets")
@@ -1442,15 +1451,20 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
           .in("file_path", stale.map((asset) => asset.file_path));
         if (deleteError) throw deleteError;
       }
-      const oldPaths = (previousAssets ?? []).filter((asset) =>
-        !retained.has(asset.file_path) || nextAssetRows.some((row) => row.file_path === asset.file_path))
-        .map((asset) => asset.storage_path);
-      if (oldPaths.length) {
-        const { error: removeError } = await context.supabase.storage.from("builder-project-assets").remove(oldPaths);
+      const oldRows = (previousAssets ?? []).filter((asset) =>
+        !retained.has(asset.file_path) || nextAssetRows.some((row) => row.file_path === asset.file_path));
+      const oldDrive = oldRows.filter((row) => row.storage_path.startsWith("Users/" + context.userId + "/Projects/" + data.projectId + "/Assets/"));
+      for (const old of oldDrive) {
+        if (!uploadedDrivePaths.includes(old.storage_path)) await deletePlatformDriveFile(old.storage_path);
+      }
+      const oldSupabase = oldRows.filter((row) => !row.storage_path.startsWith("Users/"));
+      if (oldSupabase.length) {
+        const { error: removeError } = await context.supabase.storage.from("builder-project-assets").remove(oldSupabase.map((row) => row.storage_path));
         if (removeError) console.warn("[Agent Studio] Old binary asset cleanup failed:", removeError.message);
       }
     } catch (error) {
       if (uploadedStoragePaths.length) await context.supabase.storage.from("builder-project-assets").remove(uploadedStoragePaths);
+      for (const path of uploadedDrivePaths) { try { await deletePlatformDriveFile(path); } catch { /* preserve original failure */ } }
       throw error;
     }
     return { files: snapshot.files, binaryAssetCount: safeBinaryAssets.length };
