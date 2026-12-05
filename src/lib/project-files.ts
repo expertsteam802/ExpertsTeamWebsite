@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { ProjectFiles } from "@/lib/sandbox";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
+import { loadNormalUserProjectFilesFromDrive, saveNormalUserProjectFilesToDrive } from "@/lib/platform-storage.functions";
 
 const FILE_READ_PAGE_SIZE = 500;
 
@@ -157,7 +158,7 @@ const projectSaveQueues = new Map<string, Promise<void>>();
 
 export function saveProjectFiles(projectId: string, userId: string, files: ProjectFiles) {
   const previous = projectSaveQueues.get(projectId) ?? Promise.resolve();
-  const next = previous.catch(() => undefined).then(() => persistProjectFiles(projectId, userId, files));
+  const next = previous.catch(() => undefined).then(async () => {\n    const driveResult = await saveNormalUserProjectFilesToDrive({ data: { projectId, files } });\n    if (driveResult.handled) return;\n    await persistProjectFiles(projectId, userId, files);\n  });
   projectSaveQueues.set(projectId, next);
   return next.finally(() => {
     if (projectSaveQueues.get(projectId) === next) projectSaveQueues.delete(projectId);
