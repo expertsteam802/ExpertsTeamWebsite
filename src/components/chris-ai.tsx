@@ -547,6 +547,7 @@ export function ChrisAiChat({
         role: message.role,
         content: message.content,
       }));
+      let persistedUserMessageId: string | undefined;
       if (saveUserMessage) {
         const userMessage: ChatRow = {
           id: crypto.randomUUID(),
@@ -568,6 +569,7 @@ export function ChrisAiChat({
             .select("id, role, content, created_at, thread_id")
             .single();
           if (userMessageError) throw userMessageError;
+          persistedUserMessageId = savedUserMessage.id;
 
           queryClient.setQueryData<ChatRow[]>(
             ["ai-chats", user.id, activeThreadId],
@@ -603,7 +605,7 @@ export function ChrisAiChat({
       const response = await fetch("/api/ai/stream", {
         method: "POST",
         headers,
-        body: JSON.stringify({ prompt, history, attachments }),
+        body: JSON.stringify({ prompt, history, attachments, messageId: persistedUserMessageId }),
         signal: controller.signal,
       });
       if (!response.ok) {
