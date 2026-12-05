@@ -32,7 +32,7 @@ export const Route = createFileRoute("/api/published-app/$userId/$projectId/$rel
       const objectPath = "Published_Apps/" + userId + "/" + projectId + "/" + releaseId + "/" + decoded;
       const { data, error } = await (supabaseAdmin as any).from("platform_storage_objects")
         .select("owner_user_id,project_id,visibility,sync_status,mime_type,storage_class,fallback_bucket,fallback_path")
-        .eq("storage_class", "drive").eq("object_path", objectPath)
+        .in("storage_class", ["drive", "supabase"]).eq("object_path", objectPath)
         .eq("owner_user_id", userId).eq("project_id", projectId)
         .eq("visibility", "public").eq("sync_status", "ready").maybeSingle();
       if (error || !data) return new Response("Not found", { status: 404 });
