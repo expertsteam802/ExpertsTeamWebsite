@@ -27,7 +27,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { formatBytes } from "@/lib/format";
-import { MAX_UPLOAD_BYTES, uploadWithProgress } from "@/lib/upload";
+import { MAX_UPLOAD_BYTES, optimizePublicImageUpload, uploadWithProgress } from "@/lib/upload";
 
 const CATEGORIES = [
   { value: "game", label: "Game" },
@@ -82,7 +82,8 @@ export function UploadDialog({ defaultCategory = "resource" }: { defaultCategory
           throw new Error("Thumbnail URLs must use HTTPS.");
       }
       if (file && file.size > MAX_UPLOAD_BYTES) throw new Error("Files must be 200MB or smaller.");
-      if (file && profile) {
+      const optimizedFile = file ? await optimizePublicImageUpload(file) : null;
+      if (optimizedFile && profile) {
         const { data: existingFiles, error: storageUsageError } = await supabase
           .from("files")
           .select("size_bytes")
@@ -95,15 +96,15 @@ export function UploadDialog({ defaultCategory = "resource" }: { defaultCategory
           0,
         );
         const remainingBytes = Math.max(0, Number(profile.storage_quota_bytes) - usedBytes);
-        if (file.size > remainingBytes) {
+        if (optimizedFile.size > remainingBytes) {
           throw new Error(
             "This file is larger than your remaining storage space. Remove files or upgrade your storage.",
           );
         }
       }
       setPercent(0);
-      const path = file
-        ? await uploadWithProgress({ file, userId: user.id, onProgress: setPercent })
+      const path = optimizedFile
+        ? await uploadWithProgress({ file: optimizedFile, userId: user.id, onProgress: setPercent })
         : null;
       const linkedName = cleanSourceUrl
         ? new URL(cleanSourceUrl).pathname.split("/").filter(Boolean).pop() || "external-resource"
@@ -116,9 +117,9 @@ export function UploadDialog({ defaultCategory = "resource" }: { defaultCategory
         storage_path: path,
         source_url: cleanSourceUrl || null,
         thumbnail_url: thumbnailUrl.trim() || null,
-        file_name: file?.name || linkedName || "external-resource",
-        mime_type: file?.type || null,
-        size_bytes: file?.size ?? 0,
+        file_name: optimizedFile?.name || file?.name || linkedName || "external-resource",
+        mime_type: optimizedFile?.type || file?.type || null,
+        size_bytes: optimizedFile?.size ?? file?.size ?? 0,
         category,
         price: Math.max(0, Number(price) || 0),
         payout_account: payoutAccount.trim() || null,
