@@ -48,7 +48,7 @@ export const Route = createFileRoute("/api/plugins/github/callback")({
         signal: AbortSignal.timeout(15000),
       });
       if (!userResponse.ok) throw new Error("Could not verify the authorized GitHub account.");
-      const user = await userResponse.json() as { id?: number; login?: string; name?: string };
+      const user = await userResponse.json() as { id?: number; login?: string; name?: string; avatar_url?: string };
       if (!user.id || !user.login) throw new Error("GitHub returned an incomplete account profile.");
       const { error } = await supabaseAdmin.rpc("store_plugin_oauth_connection", {
         p_user_id: signed.userId,
@@ -60,6 +60,14 @@ export const Route = createFileRoute("/api/plugins/github/callback")({
         p_token_payload: { access_token: token.access_token, token_type: "bearer" },
       });
       if (error) throw new Error("Could not securely save the GitHub connection: " + error.message);
+      if (user.avatar_url) {
+        const { error: profileError } = await supabaseAdmin.from("user_plugin_connections")
+          .update({ provider_avatar_url: user.avatar_url })
+          .eq("user_id", signed.userId)
+          .eq("provider", "github")
+          .eq("provider_account_id", String(user.id));
+        if (profileError) console.warn("[Plugin OAuth] GitHub avatar metadata could not be saved:", profileError.message);
+      }
       return githubOAuthPopupResponse(url, { success: true }, "/connections?plugin_connected=github");
     } catch (error) {
       console.error("[Plugin OAuth] GitHub callback failed:", error);
