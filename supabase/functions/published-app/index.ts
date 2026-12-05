@@ -1,0 +1,97 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const STORAGE_PREFIX = "/storage/v1/object/public/published-apps/";
+const MIME_TYPES: Record<string, string> = {
+  html:"text/html; charset=utf-8", htm:"text/html; charset=utf-8", css:"text/css; charset=utf-8",
+  js:"text/javascript; charset=utf-8", mjs:"text/javascript; charset=utf-8", cjs:"text/javascript; charset=utf-8",
+  json:"application/json; charset=utf-8", map:"application/json; charset=utf-8", xml:"application/xml; charset=utf-8",
+  txt:"text/plain; charset=utf-8", svg:"image/svg+xml", png:"image/png", jpg:"image/jpeg", jpeg:"image/jpeg",
+  gif:"image/gif", webp:"image/webp", avif:"image/avif", ico:"image/x-icon", woff:"font/woff", woff2:"font/woff2",
+  ttf:"font/ttf", otf:"font/otf", wasm:"application/wasm", mp3:"audio/mpeg", mp4:"video/mp4",
+  webm:"video/webm", ogg:"audio/ogg", pdf:"application/pdf"
+};
+
+function headersFor(contentType: string, cacheControl: string) {
+  return {
+    "Content-Type":contentType,
+    "Cache-Control":cacheControl,
+    "X-Content-Type-Options":"nosniff",
+    "Access-Control-Allow-Origin":"*",
+    "Access-Control-Allow-Methods":"GET, HEAD, OPTIONS",
+    "Access-Control-Allow-Headers":"Range, Content-Type",
+    "Accept-Ranges":"bytes",
+    "Content-Security-Policy":"frame-ancestors *"
+  };
+}
+
+Deno.serve(async (request: Request) => {
+  if (request.method === "OPTIONS") {
+    return new Response(null,{status:204,headers:headersFor("text/plain","public, max-age=86400")});
+  }
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Method not allowed",{status:405,headers:{Allow:"GET, HEAD, OPTIONS"}});
+  }
+
+  const url = new URL(request.url);
+  const marker = "/functions/v1/published-app/";
+  const markerIndex = url.pathname.indexOf(marker);
+  if (markerIndex < 0) return new Response("Not found",{status:404});
+
+  const encodedPath = url.pathname.slice(markerIndex + marker.length);
+  let segments: string[];
+  try {
+    segments = encodedPath.split("/").map(part => decodeURIComponent(part));
+  } catch {
+    return new Response("Invalid path",{status:400});
+  }
+  if (
+    segments.length < 4 ||
+    segments.some(part =>
+      !part || part === "." || part === ".." ||
+      part.includes("/") || part.includes(String.fromCharCode(92)) ||
+      part.includes(String.fromCharCode(0))
+    )
+  ) {
+    return new Response("Invalid path",{status:400});
+  }
+
+  const extension = (path: string) => path.split("/").pop()?.split(".").pop()?.toLowerCase() ?? "";
+  let objectPath = segments.join("/");
+  const makeStorageUrl = (path: string) =>
+    (SUPABASE_URL.endsWith("/") ? SUPABASE_URL.slice(0,-1) : SUPABASE_URL) +
+    STORAGE_PREFIX +
+    path.split("/").map(encodeURIComponent).join("/");
+  const requestHeaders = request.headers.get("Range")
+    ? {Range:request.headers.get("Range")!}
+    : undefined;
+
+  let upstream = await fetch(makeStorageUrl(objectPath),{method:request.method,headers:requestHeaders});
+  if (upstream.status === 404 && !extension(objectPath)) {
+    objectPath = segments.slice(0,3).concat("index.html").join("/");
+    upstream = await fetch(makeStorageUrl(objectPath),{method:request.method});
+  }
+
+  if (!upstream.ok) {
+    return new Response(upstream.status === 404 ? "Published file not found" : "Could not load published file",{
+      status:upstream.status === 404 ? 404 : 502,
+      headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}
+    });
+  }
+
+  const ext = extension(objectPath);
+  const contentType = MIME_TYPES[ext] ?? "application/octet-stream";
+  const cacheControl = ext === "html" || ext === "htm"
+    ? "public, max-age=60, stale-while-revalidate=300"
+    : "public, max-age=31536000, immutable";
+  const headers = new Headers(headersFor(contentType,cacheControl));
+  const length = upstream.headers.get("content-length");
+  const range = upstream.headers.get("content-range");
+  if (length) headers.set("Content-Length",length);
+  if (range) headers.set("Content-Range",range);
+
+  return new Response(request.method === "HEAD" ? null : upstream.body,{
+    status:upstream.status,
+    headers
+  });
+});
