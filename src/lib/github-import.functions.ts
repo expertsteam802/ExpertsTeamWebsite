@@ -499,3 +499,32 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
     if (syncMetadataError) throw new Error("GitHub pull completed, but sync metadata could not be saved.");
     return { direction: "pull" as const, branch, count: Object.keys(pulled).length + pulledBinary.length, textFileCount: Object.keys(pulled).length, binaryAssetCount: pulledBinary.length, repository: link.repo_owner + "/" + link.repo_name };
   });
+
+export const createPrivateGitHubRepositoryForProject = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({
+    projectId: z.string().uuid(),
+    name: z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9_.-]+$/).optional(),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    const token = await getGitHubToken(context.userId);
+    const { data: project, error: projectError } = await context.supabase.from("agent_projects")
+      .select("id,name").eq("id",data.projectId).eq("user_id",context.userId).single();
+    if (projectError || !project) throw new Error("Project not found.");
+    const repoName = data.name || project.name.toLowerCase().replace(/[^a-z0-9_.-]+/g,"-").replace(/^-+|-+$/g,"").slice(0,100) || "expertsteam-project";
+    const response = await fetch("https://api.github.com/user/repos",{
+      method:"POST",
+      headers:{Authorization:"Bearer "+token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","User-Agent":"ExpertsTeam-Agent-Studio","Content-Type":"application/json"},
+      body:JSON.stringify({name:repoName,private:true,auto_init:true,description:"Private project managed with ExpertsTeam"}),
+      signal:AbortSignal.timeout(25000),
+    });
+    const body=await response.json() as {id?:number;name?:string;full_name?:string;private?:boolean;default_branch?:string;owner?:{login?:string};message?:string};
+    if(!response.ok||!body.full_name||!body.owner?.login) throw new Error("GitHub repository creation failed ("+response.status+"): "+(body.message||"Unknown error"));
+    const {error:linkError}=await context.supabase.from("project_repos").upsert({
+      project_id:data.projectId,user_id:context.userId,repo_owner:body.owner.login,repo_name:body.name||repoName,
+      default_branch:body.default_branch||"main",active_branch:body.default_branch||"main",
+      last_synced_sha:null,auto_sync_enabled:false,updated_at:new Date().toISOString(),
+    },{onConflict:"project_id"});
+    if(linkError) throw new Error("Private GitHub repository was created, but linking it to this project failed: "+linkError.message);
+    return {repository:body.full_name,private:body.private===true,url:"https://github.com/"+body.full_name,branch:body.default_branch||"main"};
+  });
