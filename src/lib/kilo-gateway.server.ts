@@ -345,7 +345,17 @@ export async function* streamExpertAiWithWebSearch(
     .join("\n");
   const explicitSearchIntent = /\b(search|look up|browse|find online|on the internet|web search|live search)\b/i.test(recentConversationText);
   const currentInformationIntent = /\b(latest|current|currently|today|tonight|this week|this month|recent|breaking|2026|2027|price now|version now|release date|when is .* coming out)\b/i.test(userText);
-  const shouldSearch = explicitSearchIntent || currentInformationIntent;
+  // Search factual questions and unfamiliar topics by default, including short
+  // entity-only prompts such as "GTA 6". Keep greetings, creative-writing,
+  // translation, arithmetic, and code-generation requests on the fast path.
+  const isSimpleConversation = /^(hi|hello|hey|yo|thanks|thank you|good morning|good afternoon|good evening|how are you|what's up)[.!?\s]*$/i.test(userText.trim());
+  const isCreativeOrTransformTask = /^(write|draft|compose|rewrite|edit|polish|translate|summarize|make up|invent|brainstorm|generate|create a story|tell me a joke|give me a joke|code|write code|debug|fix this code|build|make a website|calculate|compute)\b/i.test(userText.trim());
+  const isPureArithmetic = /^[\d\s()+*/%.,-]+[=?]?$/.test(userText.trim());
+  const hasKnowledgeQuestion = /\b(what|who|when|where|why|how|which|whose|whom|is|are|was|were|does|do|did|can|could|will|would|should|has|have|explain|define|meaning|tell me about|information about|facts about)\b/i.test(userText);
+  const looksLikeTopicLookup = userText.trim().split(/\s+/).length >= 2 && !isSimpleConversation && !isCreativeOrTransformTask;
+  const shouldSearch = explicitSearchIntent || currentInformationIntent ||
+    (!isSimpleConversation && !isCreativeOrTransformTask && !isPureArithmetic &&
+      (hasKnowledgeQuestion || looksLikeTopicLookup));
   if (!shouldSearch) {
     yield* streamExpertAiText(activeRequest, signal);
     return;
