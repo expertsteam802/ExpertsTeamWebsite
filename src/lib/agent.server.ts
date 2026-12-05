@@ -308,6 +308,7 @@ export async function runAgent(
   { prompt, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider }: AgentInput,
   apiKey?: string,
 ) {
+  void apiKey;
   const cleanPrompt = prompt.trim();
 
   if (!cleanPrompt) throw new Error("Tell the agent what to build.");
