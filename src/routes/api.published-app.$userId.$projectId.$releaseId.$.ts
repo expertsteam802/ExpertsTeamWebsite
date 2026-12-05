@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { downloadPlatformDriveFile } from "@/lib/platform-storage.server";
@@ -30,17 +31,27 @@ export const Route = createFileRoute("/api/published-app/$userId/$projectId/$rel
       }
       const objectPath = "Published_Apps/" + userId + "/" + projectId + "/" + releaseId + "/" + decoded;
       const { data, error } = await (supabaseAdmin as any).from("platform_storage_objects")
-        .select("owner_user_id,project_id,visibility,sync_status,mime_type")
+        .select("owner_user_id,project_id,visibility,sync_status,mime_type,storage_class,fallback_bucket,fallback_path")
         .eq("storage_class", "drive").eq("object_path", objectPath)
         .eq("owner_user_id", userId).eq("project_id", projectId)
         .eq("visibility", "public").eq("sync_status", "ready").maybeSingle();
       if (error || !data) return new Response("Not found", { status: 404 });
       try {
-        const file = await downloadPlatformDriveFile(objectPath);
+        let bytes: Uint8Array;
+        if (data.storage_class === "drive") {
+          const file = await downloadPlatformDriveFile(objectPath);
+          bytes = file.bytes;
+        } else if (data.storage_class === "supabase" && data.fallback_bucket === "published-apps" && data.fallback_path === objectPath) {
+          const { data: blob, error: storageError } = await supabaseAdmin.storage.from("published-apps").download(objectPath);
+          if (storageError || !blob) throw new Error("Published Supabase object unavailable.");
+          bytes = new Uint8Array(await blob.arrayBuffer());
+        } else {
+          return new Response("Not found", { status: 404 });
+        }
         const extension = decoded.split(".").pop()?.toLowerCase() || "";
-        return new Response(file.bytes, { headers: {
+        return new Response(bytes, { headers: {
           "Content-Type": data.mime_type || MIME[extension] || "application/octet-stream",
-          "Content-Length": String(file.bytes.byteLength),
+          "Content-Length": String(bytes.byteLength),
           "Cache-Control": "public, max-age=300, stale-while-revalidate=3600",
           "X-Content-Type-Options": "nosniff",
           "Cross-Origin-Resource-Policy": "cross-origin",
