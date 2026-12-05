@@ -1085,11 +1085,7 @@ export const pushProjectToGithub = createServerFn({ method: "POST" })
     if (assetError) throw new Error("Could not load project binary assets for GitHub push.");
     const binaryAssets: { path: string; buffer: Buffer }[] = [];
     for (const asset of (assetRows ?? []).filter((item) => !isInternalRuntimeProjectPath(item.file_path))) {
-      const { data: blob, error: downloadError } = await context.supabase.storage
-        .from("builder-project-assets")
-        .download(asset.storage_path);
-      if (downloadError || !blob) throw new Error("Could not restore project asset " + asset.file_path + " for GitHub push.");
-      binaryAssets.push({ path: asset.file_path, buffer: Buffer.from(await blob.arrayBuffer()) });
+      binaryAssets.push({ path: asset.file_path, buffer: await downloadStoredProjectAsset(context.supabase, asset) });
     }
     if (!Object.keys(files).length && !binaryAssets.length) throw new Error("This project has no saved files to push.");
     await assertBuilderResourcePolicy(context.supabase, context.userId, files, undefined, binaryAssets.map((asset) => asset.buffer.byteLength));
