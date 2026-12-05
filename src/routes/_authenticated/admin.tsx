@@ -89,6 +89,30 @@ type SettingsForm = {
   navigation_labels_json: string;
 };
 
+async function compressBrandingBackground(file: File): Promise<File> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    let scale = Math.min(1, 1920 / bitmap.width, 1080 / bitmap.height);
+    let blob: Blob | null = null;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Your browser could not prepare this image.");
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", Math.max(0.48, 0.80 - attempt * 0.08)));
+      if (blob && blob.size <= 450 * 1024) break;
+      scale *= 0.82;
+    }
+    if (!blob || blob.type !== "image/webp") throw new Error("Your browser could not convert this image to WebP.");
+    if (blob.size > 450 * 1024) throw new Error("This image is still too large after optimization. Choose a smaller image.");
+    return new File([blob], "background-" + Date.now() + ".webp", { type: "image/webp", lastModified: Date.now() });
+  } finally {
+    bitmap.close();
+  }
+}
+
 function AdminPage() {
   const { isAdmin, isCreator, user } = useAuth();
   const queryClient = useQueryClient();
@@ -1540,7 +1564,7 @@ function AdminPage() {
                               Website background image
                             </Label>
                             <p className="mt-1 text-xs text-muted-foreground">
-                              JPG, PNG, WebP or GIF · maximum 10 MB
+                              JPG, PNG or WebP · optimized to WebP under 450 KB
                             </p>
                           </div>
                           <label className="inline-flex h-10 cursor-pointer items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90">
@@ -1556,24 +1580,18 @@ function AdminPage() {
                                 const file = event.target.files?.[0];
                                 if (!file) return;
                                 try {
-                                  if (!file.type.startsWith("image/"))
-                                    throw new Error("Choose a valid image file.");
+                                  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type))
+                                    throw new Error("Choose a JPG, PNG or WebP image.");
                                   if (file.size > 10 * 1024 * 1024)
                                     throw new Error("Image must be 10 MB or smaller.");
                                   setBackgroundUploadPending(true);
-                                  const extension =
-                                    file.name
-                                      .split(".")
-                                      .pop()
-                                      ?.toLowerCase()
-                                      .replace(/[^a-z0-9]/g, "") || "jpg";
-                                  const filePath =
-                                    "site-branding/background-" + Date.now() + "." + extension;
+                                  const optimizedFile = await compressBrandingBackground(file);
+                                  const filePath = "site-branding/" + optimizedFile.name;
                                   const { error: uploadError } = await supabase.storage
                                     .from("site-assets")
-                                    .upload(filePath, file, {
+                                    .upload(filePath, optimizedFile, {
                                       cacheControl: "31536000",
-                                      contentType: file.type,
+                                      contentType: "image/webp",
                                       upsert: true,
                                     });
                                   if (uploadError) throw uploadError;
@@ -1586,7 +1604,7 @@ function AdminPage() {
                                       : current,
                                   );
                                   toast.success(
-                                    "Background uploaded. Click Save settings to publish it.",
+                                    "Optimized background uploaded (WebP, under 450 KB). Click Save settings to publish it.",
                                   );
                                 } catch (error) {
                                   toast.error(
