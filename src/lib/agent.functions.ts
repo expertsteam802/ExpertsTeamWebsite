@@ -54,7 +54,7 @@ const codingRequest = z
   }, "Attach up to three visual references with a combined size under 8 MB.");
 
 
-async function loadUserAiProvider(userId: string) {
+type AiProviderRpcClient = {\n  rpc: (name: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;\n};\n\nfunction readAiProviderRow(value: unknown): { provider: import("./user-ai-provider.server").UserAiProviderConfig["provider"]; model: string; base_url: string | null; api_key: string } | null {\n  const row = Array.isArray(value) ? value[0] : value;\n  if (!row || typeof row !== "object") return null;\n  const record = row as Record<string, unknown>;\n  const providers = ["openai", "anthropic", "gemini", "openrouter", "groq", "together", "deepseek", "mistral", "xai", "custom"] as const;\n  if (!providers.includes(record.provider as (typeof providers)[number]) || typeof record.model !== "string" || typeof record.api_key !== "string") return null;\n  return { provider: record.provider as (typeof providers)[number], model: record.model, base_url: typeof record.base_url === "string" ? record.base_url : null, api_key: record.api_key };\n}\n\nasync function loadUserAiProvider(userId: string) {
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await supabaseAdmin.rpc("get_user_ai_provider_credential" as never, { p_user_id: userId } as never);
