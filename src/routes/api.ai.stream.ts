@@ -271,7 +271,7 @@ export const Route = createFileRoute("/api/ai/stream")({
                   parts.push({ text: "Extracted document content:\n" + clipped });
                 } catch (error) {
                   const message = error instanceof Error ? error.message : "Document extraction failed.";
-                  parts.push({ text: "Document extraction note: " + message + " Ask the user for a text export or a non-scanned PDF if necessary." });
+                  parts.push({ text: "Document extraction note: " + message + " Ask the user to re-upload the document or provide a clearer scan if necessary." });
                 }
               }
             } else {
