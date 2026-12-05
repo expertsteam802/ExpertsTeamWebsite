@@ -13,7 +13,7 @@ const MIME: Record<string, string[]> = {
 
 export const Route = createFileRoute("/api/platform-media/start")({
   server: { handlers: { POST: async ({ request }) => {
-    const bearer = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "");
+    const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
     if (!bearer) return Response.json({ error: "Sign in to upload." }, { status: 401 });
     const { data: auth, error: authError } = await supabaseAdmin.auth.getUser(bearer);
     if (authError || !auth.user) return Response.json({ error: "Your session expired. Sign in again." }, { status: 401 });
@@ -24,7 +24,7 @@ export const Route = createFileRoute("/api/platform-media/start")({
     const scope = String(body.scope || "shared");
     const mimeType = String(body.mimeType || "application/octet-stream");
     const sizeBytes = Number(body.sizeBytes);
-    const fileName = String(body.fileName || "upload.bin").replace(/[^\\w.-]+/g, "_").slice(0, 160) || "upload.bin";
+    const fileName = String(body.fileName || "upload.bin").replace(/[^\w.-]+/g, "_").slice(0, 160) || "upload.bin";
     if (!Object.prototype.hasOwnProperty.call(MIME, category) || !MIME[category]!.some((prefix) => prefix.endsWith("/") ? mimeType.startsWith(prefix) : mimeType === prefix)) {
       return Response.json({ error: "This file type is not supported for the selected category." }, { status: 415 });
     }
@@ -42,10 +42,10 @@ export const Route = createFileRoute("/api/platform-media/start")({
     if (scope === "published") {
       projectId = String(body.projectId || "");
       releaseId = String(body.releaseId || "");
-      const relativePath = String(body.relativePath || "").replace(/\\\\/g, "/");
+      const relativePath = String(body.relativePath || "").replace(/\\/g, "/");
       const parts = relativePath.split("/");
       if (category !== "app" || !/^[0-9a-f-]{36}$/i.test(projectId) || !/^[a-zA-Z0-9-]{8,80}$/.test(releaseId)
-        || !relativePath || relativePath.startsWith("/") || parts.some((part) => !part || part === "." || part === ".." || part.includes("\\\\"))) {
+        || !relativePath || relativePath.startsWith("/") || parts.some((part) => !part || part === "." || part === ".." || part.includes("\\"))) {
         return Response.json({ error: "Invalid published release metadata." }, { status: 400 });
       }
       objectPath = "Published_Apps/" + auth.user.id + "/" + projectId + "/" + releaseId + "/" + relativePath;
