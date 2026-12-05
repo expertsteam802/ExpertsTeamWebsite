@@ -1581,7 +1581,15 @@ export const getUserAiProviderStatus = createServerFn({ method: "GET" })
     const db = context.supabase as unknown as AiProviderRpcClient;
     const { data, error } = await db.rpc("get_user_ai_provider_status");
     if (error) throw new Error("Could not load AI provider settings: " + error.message);
-    return Array.isArray(data) ? data[0] ?? null : data ?? null;
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || typeof row !== "object") return null;
+    const record = row as Record<string, unknown>;
+    if (typeof record.provider !== "string" || typeof record.model !== "string") return null;
+    return {
+      provider: record.provider,
+      model: record.model,
+      updatedAt: typeof record.updated_at === "string" ? record.updated_at : null,
+    };
   });
 
 export const disconnectUserAiProvider = createServerFn({ method: "POST" })
