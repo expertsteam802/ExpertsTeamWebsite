@@ -738,9 +738,9 @@ export function ChrisAiChat({
           combined.reduce(
             (total, item) => total + (item.dataUrl?.length ?? item.text?.length ?? 0),
             0,
-          ) > 1_350_000
+          ) > 14_000_000
         ) {
-          toast.error("Compressed attachments must stay under 1 MB in total.");
+          toast.error("Attachments must stay under 14 MB in total.");
           return current;
         }
         return combined;
