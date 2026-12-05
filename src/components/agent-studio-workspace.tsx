@@ -11,7 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { loadProjectBinaryAssets, loadProjectFiles, saveProjectFiles } from "@/lib/project-files";
 import { uploadViaDriveChunks } from "@/lib/upload";
 import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles, refreshAgentTerminal } from "@/lib/agent.functions";
-import { getBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, openIndependentBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, watchBrowserProject, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
+import { getBrowserRuntime, resetBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, openIndependentBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, watchBrowserProject, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
 import CodeMirror from "@uiw/react-codemirror";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { javascript } from "@codemirror/lang-javascript";
@@ -463,6 +463,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       setRuntimeOutput("Browser preview is running.");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not start browser preview.";
+      if (/unreachable|webcontainer.*(?:runtime|instance)|already.*booted/i.test(message)) {
+        resetBrowserRuntime();
+        setRuntimeReady(false);
+        setPreviewPorts([]);
+        setSelectedPreviewPort(null);
+      }
       console.error("[Agent Studio] Browser preview failed:", error);
       setRuntimeOutput((current) => (current + "\n" + message).slice(-12000));
       setPreviewUrl("");
