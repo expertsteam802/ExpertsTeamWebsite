@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { createHash } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
@@ -116,7 +117,7 @@ export async function uploadPlatformDriveFile(input: {
   const result = await response.json() as { id?: string };
   if (!result.id) throw new Error("Google Drive did not return a file ID.");
   const sha256 = createHash("sha256").update(bytes).digest("hex");
-  const { error } = await supabaseAdmin.from("platform_storage_objects").upsert({
+  const { error } = await (supabaseAdmin as any).from("platform_storage_objects").upsert({
     storage_class: "drive", owner_user_id: input.ownerUserId ?? null, project_id: input.projectId ?? null,
     category: input.category, object_path: input.objectPath, drive_file_id: result.id,
     mime_type: input.mimeType || "application/octet-stream", size_bytes: bytes.byteLength, sha256,
@@ -127,7 +128,7 @@ export async function uploadPlatformDriveFile(input: {
 }
 
 export async function downloadPlatformDriveFile(objectPath: string) {
-  const { data, error } = await supabaseAdmin.from("platform_storage_objects").select("drive_file_id,mime_type,sha256")
+  const { data, error } = await (supabaseAdmin as any).from("platform_storage_objects").select("drive_file_id,mime_type,sha256")
     .eq("storage_class", "drive").eq("object_path", objectPath).maybeSingle();
   if (error || !data?.drive_file_id) throw new Error("Drive file not found.");
   const response = await drive("/files/" + encodeURIComponent(data.drive_file_id) + "?alt=media");
@@ -138,12 +139,12 @@ export async function downloadPlatformDriveFile(objectPath: string) {
 }
 
 export async function deletePlatformDriveFile(objectPath: string) {
-  const { data, error } = await supabaseAdmin.from("platform_storage_objects").select("drive_file_id")
+  const { data, error } = await (supabaseAdmin as any).from("platform_storage_objects").select("drive_file_id")
     .eq("storage_class", "drive").eq("object_path", objectPath).maybeSingle();
   if (error) throw error;
   if (!data?.drive_file_id) return;
   await drive("/files/" + encodeURIComponent(data.drive_file_id), { method: "DELETE" });
-  const { error: deleteError } = await supabaseAdmin.from("platform_storage_objects").delete()
+  const { error: deleteError } = await (supabaseAdmin as any).from("platform_storage_objects").delete()
     .eq("storage_class", "drive").eq("object_path", objectPath);
   if (deleteError) throw deleteError;
 }
