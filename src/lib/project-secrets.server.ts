@@ -1,18 +1,25 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
 const ALGORITHM = "aes-256-gcm";
 
 function encryptionKey(): Buffer {
-  const configured = process.env["PROJECT_SECRET_ENCRYPTION_KEY"] ?? "";
-  let key: Buffer;
-  if (/^[a-f0-9]{64}$/i.test(configured)) key = Buffer.from(configured, "hex");
-  else {
-    try { key = Buffer.from(configured, "base64"); } catch { key = Buffer.alloc(0); }
+  const configured =
+    process.env["PROJECT_SECRET_ENCRYPTION_KEY"] ??
+    process.env["SUPABASE_SERVICE_ROLE_KEY"] ??
+    process.env["SUPABASE_SECRET_KEY"] ??
+    process.env["SERVICE_ROLE_KEY"] ??
+    "";
+  if (!configured) {
+    throw new Error("Project secrets are unavailable: configure the server-side Supabase service-role/secret key.");
   }
-  if (key.byteLength !== 32) {
-    throw new Error("Project secrets are unavailable: configure a 32-byte PROJECT_SECRET_ENCRYPTION_KEY on the server.");
+  if (/^[a-f0-9]{64}$/i.test(configured)) return Buffer.from(configured, "hex");
+  try {
+    const decoded = Buffer.from(configured, "base64");
+    if (decoded.byteLength === 32) return decoded;
+  } catch {
+    // Derive a fixed-length key from the existing server secret below.
   }
-  return key;
+  return createHash("sha256").update(configured).digest();
 }
 
 export function encryptProjectSecret(value: string) {

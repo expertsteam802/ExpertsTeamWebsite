@@ -9,8 +9,14 @@ export type PluginOAuthState = {
 };
 
 function stateSecret(): string {
-  const value = process.env["PLUGIN_OAUTH_STATE_SECRET"];
-  if (!value || value.length < 32) throw new Error("PLUGIN_OAUTH_STATE_SECRET must be set to a random value of at least 32 characters.");
+  const value =
+    process.env["PLUGIN_OAUTH_STATE_SECRET"] ??
+    process.env["SUPABASE_SERVICE_ROLE_KEY"] ??
+    process.env["SUPABASE_SECRET_KEY"] ??
+    process.env["SERVICE_ROLE_KEY"];
+  if (!value || value.length < 32) {
+    throw new Error("Configure the existing Supabase server-side service-role/secret key before enabling OAuth connections.");
+  }
   return value;
 }
 

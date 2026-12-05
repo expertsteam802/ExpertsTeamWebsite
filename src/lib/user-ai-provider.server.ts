@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import type { GatewayRequest, GatewayResponse } from "./kilo-gateway.server";
 
 export type UserAiProviderConfig = {
@@ -43,11 +44,17 @@ function safeEndpoint(provider: UserAiProviderConfig["provider"], baseUrl: strin
   if (url.protocol !== "https:" || url.username || url.password) {
     throw new Error("AI provider endpoints must use HTTPS.");
   }
-  const host = url.hostname.toLowerCase();
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (
+    isIP(host) !== 0 ||
     host === "localhost" ||
     host.endsWith(".localhost") ||
     host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host.endsWith(".test") ||
+    host.endsWith(".example") ||
+    host.endsWith(".invalid") ||
+    host.endsWith(".onion") ||
     /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) ||
     host === "::1" ||
     host === "0.0.0.0"
@@ -157,7 +164,6 @@ export async function generateWithUserAiProvider(
       .join("");
   } else if (config.provider === "gemini") {
     const url = new URL("/v1beta/models/" + encodeURIComponent(config.model) + ":generateContent", endpoint);
-    url.searchParams.set("key", config.apiKey);
     const system = asText(messages.find((message) => message.role === "system")?.content);
     const contents = messages
       .filter((message) => message.role !== "system")
@@ -175,11 +181,16 @@ export async function generateWithUserAiProvider(
       }));
     const data = await requestJson(
       url,
-      { "Content-Type": "application/json" },
+      { "Content-Type": "application/json", "x-goog-api-key": config.apiKey },
       {
         systemInstruction: { parts: [{ text: system }] },
         contents,
-        generationConfig: { maxOutputTokens: maxTokens },
+        generationConfig: {
+          maxOutputTokens: maxTokens,
+          ...(request.generationConfig?.responseMimeType === "application/json"
+            ? { responseMimeType: "application/json" }
+            : {}),
+        },
       },
     );
     const candidate = asRecord(asArray(data.candidates)[0]);
