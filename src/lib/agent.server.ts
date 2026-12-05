@@ -248,7 +248,7 @@ function parseAgentFiles(text: string): {
       complete: parsed.complete === true,
     };
   } catch (error) {
-    if (error instanceof Error && /Invalid.*file path|Invalid content|Invalid agent tool command/.test(error.message))
+    if (error instanceof Error && /Invalid.*file path|Invalid content|Invalid agent tool command|Invalid Agent plugin action/.test(error.message))
       throw error;
     return { files: recoverCompleteFiles(text), commands: [], complete: false };
   }
