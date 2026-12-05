@@ -1,4 +1,5 @@
 import { compactSmartRequest } from "./smart-processing.server";
+import { generateWithUserAiProvider, type UserAiProviderConfig } from "./user-ai-provider.server";
 export type GatewayRequest = {
   systemInstruction: { parts: { text: string }[] };
   contents: { role: "user" | "model"; parts: { text?: string; inlineData?: { mimeType?: string; data?: string } }[] }[];
@@ -334,10 +335,19 @@ export async function* streamExpertAiText(
 /** Shared server-side AI transport. Provider selection and credentials are server-only. */
 export async function generateExpertAiContent(
   request: GatewayRequest,
-  options: { provider?: Provider; fallbackToKilo?: boolean } = {},
+  options: { provider?: Provider; fallbackToKilo?: boolean; userProvider?: UserAiProviderConfig } = {},
 ): Promise<GatewayResponse> {
   const activeRequest = compactSmartRequest(request);
   const provider = options.provider ?? "kilo";
+  if (options.userProvider) {
+    try {
+      return await generateWithUserAiProvider(activeRequest, options.userProvider);
+    } catch (error) {
+      console.warn("[ExpertAI] User-owned provider failed; falling back to ExpertsTeam AI:", error);
+      if (options.fallbackToKilo === false) throw error;
+      return provider === "openapis" ? callOpenApis(activeRequest).catch(() => callKilo(activeRequest)) : callKilo(activeRequest);
+    }
+  }
   if (provider !== "kilo" && provider !== "openapis") {
     throw new Error("Unknown ExpertAI provider. Set EXPERTS_AI_PROVIDER to kilo or openapis.");
   }
