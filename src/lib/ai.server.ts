@@ -91,10 +91,58 @@ export async function askChrisAi(
 }
 
 export async function generateExpertImage(
-  _input: { prompt: string },
+  input: { prompt: string },
   _apiKey?: string,
 ): Promise<{ mimeType: string; data: string }> {
-  throw new Error(
-    "Image generation is temporarily unavailable during the Kilo-only migration. ExpertAI chat and the coding agent are available.",
-  );
+  const apiKey = process.env["OPENAI_API_KEY"]?.trim();
+  if (!apiKey) {
+    throw new Error("Image generation is not configured yet. Add OPENAI_API_KEY to the server environment; text chat and image understanding continue to work without it.");
+  }
+
+  const prompt = input.prompt.trim().slice(0, 2000);
+  if (!prompt) throw new Error("Describe the image you want to create.");
+
+  let response: Response;
+  try {
+    response = await fetch("https://api.openai.com/v1/images/generations", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + apiKey,
+      },
+      body: JSON.stringify({
+        model: (process.env["OPENAI_IMAGE_MODEL"] || "gpt-image-1").trim(),
+        prompt,
+        size: "1024x1024",
+        quality: "medium",
+        output_format: "png",
+      }),
+      signal: AbortSignal.timeout(120000),
+    });
+  } catch (error) {
+    console.error("[ExpertAI image] Image provider request failed:", error);
+    throw new Error("The image service could not be reached. Please try again.");
+  }
+
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 1200);
+    console.error("[ExpertAI image] Provider returned HTTP", response.status, detail);
+    if (response.status === 401 || response.status === 403) {
+      throw new Error("The configured image API key was rejected. Check OPENAI_API_KEY in the server environment.");
+    }
+    if (response.status === 429) throw new Error("The image service is busy or its quota is exhausted. Try again later.");
+    if (response.status >= 500) throw new Error("The image service is temporarily unavailable. Please try again later.");
+    throw new Error("The image request was rejected. Check the image model configuration and try again.");
+  }
+
+  const payload = await response.json() as {
+    data?: { b64_json?: string; url?: string }[];
+    error?: { message?: string };
+  };
+  const imageData = payload.data?.[0]?.b64_json;
+  if (!imageData) {
+    console.error("[ExpertAI image] Provider returned no base64 image data.");
+    throw new Error("The image service returned no image. Please try a different prompt.");
+  }
+  return { mimeType: "image/png", data: imageData };
 }
