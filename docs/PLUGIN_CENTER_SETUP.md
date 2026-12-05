@@ -9,6 +9,7 @@ Set these as server-only environment variables on the production host. Never exp
 - `APP_URL=https://expertsteam.giize.com`
 - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (or the existing supported Supabase secret-key variable)
 - Optional OAuth credentials if you prefer OAuth over personal/access tokens: `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`, `SUPABASE_OAUTH_CLIENT_ID` and `SUPABASE_OAUTH_CLIENT_SECRET`, plus `VERCEL_INTEGRATION_SLUG`, `VERCEL_INTEGRATION_CLIENT_ID`, and `VERCEL_INTEGRATION_CLIENT_SECRET`.
+- Google Drive OAuth: `GOOGLE_DRIVE_OAUTH_CLIENT_ID` and `GOOGLE_DRIVE_OAUTH_CLIENT_SECRET`.
 
 `PLUGIN_OAUTH_STATE_SECRET` and `PROJECT_SECRET_ENCRYPTION_KEY` are optional overrides. If omitted, the server derives their keys from the existing Supabase service-role/secret key, so no extra API credential is required.
 
@@ -42,8 +43,17 @@ Create a Vercel integration and register this callback URL:
 
 Configure project read/write and deployment creation permissions. The integration slug and client credentials must match the values configured in the server environment.
 
+## Google Drive OAuth
+
+Create an OAuth 2.0 Client ID of type **Web application** in Google Cloud Console and enable the Google Drive API. Add this exact authorized redirect URI:
+
+`https://expertsteam.giize.com/api/plugins/google_drive/callback`
+
+Configure the OAuth consent screen and add the ExpertsTeam account as a test user while the app is in Testing. The app requests `openid`, `email`, `profile`, and the narrow `https://www.googleapis.com/auth/drive.file` scope. This lets ExpertsTeam create and manage files it creates or files explicitly opened/shared with it; it does not grant access to the entire Drive. Offline access is requested so the backend can refresh access tokens. Keep the OAuth client secret server-side.
+
 ## Callback endpoints
 
+- Google Drive: `/api/plugins/google_drive/callback`
 - GitHub: `/api/plugins/github/callback`
 - Supabase: `/api/plugins/supabase/callback`
 - Vercel: `/api/plugins/vercel/callback`
@@ -53,6 +63,7 @@ Configure project read/write and deployment creation permissions. The integratio
 - GitHub account/repository listing, private repository creation, importing an existing repository into a new Studio project, and manual push/pull synchronization with stale-snapshot protection.
 - Supabase Management OAuth, project listing, project attachment, encrypted public runtime URL/publishable-key environment variables, and preservation of any existing server-side project secret.
 - Vercel OAuth, per-project Vercel project linking, file uploads using Vercel's SHA-1 file API, project environment-variable synchronization, production deployment creation, and deployment-state polling.
+- Google Drive OAuth connection with encrypted Vault token storage and refresh-token retention. Media upload/download routing is not enabled in this connection-only step.
 - Optional user-owned AI providers: OpenAI, Anthropic, Gemini, OpenRouter, Groq, Together AI, DeepSeek, Mistral, xAI, and custom OpenAI-compatible endpoints. If a user does not connect a provider, the existing ExpertsTeam AI gateway remains the default. When a personal provider fails, ExpertsTeam fallback is allowed only when the user has enough credits; only ExpertsTeam-served requests consume credits.
 
 ## Security notes
@@ -65,8 +76,7 @@ Configure project read/write and deployment creation permissions. The integratio
 
 ## Remaining external setup
 
-The code foundation is in place; personal/access tokens can be connected directly in Plugin Center, or you can use the OAuth flows described above. GitHub push/pull is currently user-triggered; webhook-based automatic synchronization is not enabled yet. Netlify, Stripe, Figma, and Google Drive remain catalog-only.
-
+The code foundation is in place; personal/access tokens can be connected directly in Plugin Center, or you can use the OAuth flows described above. Netlify, Stripe, and Figma remain catalog-only. Google Drive OAuth connection is implemented; media upload/download storage routing is a separate next step and is not enabled yet.
 
 ## GitHub automatic synchronization
 

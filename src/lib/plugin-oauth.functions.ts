@@ -43,7 +43,6 @@ export const beginSupabasePluginOAuth = createServerFn({ method: "POST" })
     return { url: url.toString() };
   });
 
-
 export const beginVercelPluginOAuth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({}).parse(input))
@@ -61,6 +60,28 @@ export const beginVercelPluginOAuth = createServerFn({ method: "POST" })
     return { url: url.toString() };
   });
 
+export const beginGoogleDrivePluginOAuth = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({}).parse(input))
+  .handler(async ({ context }) => {
+    const clientId = process.env["GOOGLE_DRIVE_OAUTH_CLIENT_ID"];
+    const clientSecret = process.env["GOOGLE_DRIVE_OAUTH_CLIENT_SECRET"];
+    if (!clientId || !clientSecret) {
+      throw new Error("Google Drive is not configured yet. Add GOOGLE_DRIVE_OAUTH_CLIENT_ID and GOOGLE_DRIVE_OAUTH_CLIENT_SECRET to the production server environment.");
+    }
+    const { createPluginOAuthState, pluginOAuthRedirect } = await import("@/lib/plugin-oauth.server");
+    const state = createPluginOAuthState("google_drive", context.userId);
+    const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    url.searchParams.set("client_id", clientId);
+    url.searchParams.set("redirect_uri", pluginOAuthRedirect("google_drive"));
+    url.searchParams.set("response_type", "code");
+    url.searchParams.set("scope", "openid email profile https://www.googleapis.com/auth/drive.file");
+    url.searchParams.set("access_type", "offline");
+    url.searchParams.set("prompt", "consent");
+    url.searchParams.set("include_granted_scopes", "true");
+    url.searchParams.set("state", state);
+    return { url: url.toString() };
+  });
 
 const pluginAccessTokenInput = z.object({
   provider: z.enum(["github", "supabase", "vercel"]),

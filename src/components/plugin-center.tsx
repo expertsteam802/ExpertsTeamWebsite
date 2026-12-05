@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Activity, Check, Github, LockKeyhole, Plug, ShieldCheck, Triangle } from "lucide-react";
+import { Activity, Check, Github, HardDrive, LockKeyhole, Plug, ShieldCheck, Triangle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -10,7 +10,7 @@ import { AiProviderSettings } from "@/components/ai-provider-settings";
 import { PluginAccessTokenSettings } from "@/components/plugin-access-token-settings";
 import { Card } from "@/components/ui/card";
 import { getPluginCenterData, revokePluginConnection, updatePluginPermissions } from "@/lib/plugin-center.functions";
-import { beginGitHubPluginOAuth, beginSupabasePluginOAuth, beginVercelPluginOAuth } from "@/lib/plugin-oauth.functions";
+import { beginGitHubPluginOAuth, beginGoogleDrivePluginOAuth, beginSupabasePluginOAuth, beginVercelPluginOAuth } from "@/lib/plugin-oauth.functions";
 
 type PluginConnection = {
   id: string;
@@ -95,6 +95,7 @@ export function PluginCenterPanel() {
   const beginGithub = useServerFn(beginGitHubPluginOAuth);
   const beginSupabase = useServerFn(beginSupabasePluginOAuth);
   const beginVercel = useServerFn(beginVercelPluginOAuth);
+  const beginGoogleDrive = useServerFn(beginGoogleDrivePluginOAuth);
   const [expanded, setExpanded] = useState<string | null>(null);
   const query = useQuery({ queryKey: ["plugin-center"], queryFn: () => getData({ data: {} }) });
   const githubOAuth = useMutation({
@@ -104,6 +105,11 @@ export function PluginCenterPanel() {
   });
   const vercelOAuth = useMutation({
     mutationFn: () => beginVercel({ data: {} }),
+    onSuccess: (result) => window.location.assign(result.url),
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const googleDriveOAuth = useMutation({
+    mutationFn: () => beginGoogleDrive({ data: {} }),
     onSuccess: (result) => window.location.assign(result.url),
     onError: (error: Error) => toast.error(error.message),
   });
@@ -131,7 +137,7 @@ export function PluginCenterPanel() {
     const error = params.get("plugin_error");
     const connected = params.get("plugin_connected");
     if (error) { toast.error(error); params.delete("plugin_error"); window.history.replaceState({}, "", window.location.pathname + (params.size ? "?" + params.toString() : "")); }
-    else if (connected) { toast.success(connected === "github" ? "GitHub connected successfully" : connected === "vercel" ? "Vercel connected successfully" : "Supabase Management connected successfully"); params.delete("plugin_connected"); window.history.replaceState({}, "", window.location.pathname + (params.size ? "?" + params.toString() : "")); }
+    else if (connected) { toast.success(connected === "github" ? "GitHub connected successfully" : connected === "vercel" ? "Vercel connected successfully" : connected === "google_drive" ? "Google Drive connected successfully" : "Supabase Management connected successfully"); params.delete("plugin_connected"); window.history.replaceState({}, "", window.location.pathname + (params.size ? "?" + params.toString() : "")); }
   }, []);
   const permissions = query.data?.permissions ?? [];
 
@@ -161,6 +167,11 @@ export function PluginCenterPanel() {
           <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">OAuth authorization</span><Button size="sm" variant="outline" disabled={githubOAuth.isPending} onClick={() => githubOAuth.mutate()}>{githubOAuth.isPending ? "Redirecting…" : "Connect GitHub"}</Button></div>
         </Card>
         <Card className="gap-3 p-5">
+          <div className="flex items-center gap-3"><HardDrive className="h-6 w-6 text-primary" /><div><h3 className="font-semibold">Google Drive</h3><p className="text-xs text-muted-foreground">ExpertsTeam media and file storage</p></div></div>
+          <p className="text-xs text-muted-foreground">Connect the dedicated ExpertsTeam Google account. Drive files stay private; OAuth credentials are stored in Supabase Vault. This connection step does not move or delete existing files.</p>
+          <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">Google OAuth · Drive file access</span><Button size="sm" variant="outline" disabled={googleDriveOAuth.isPending} onClick={() => googleDriveOAuth.mutate()}>{googleDriveOAuth.isPending ? "Redirecting…" : "Connect Google Drive"}</Button></div>
+        </Card>
+        <Card className="gap-3 p-5">
           <div className="flex items-center gap-3"><ShieldCheck className="h-6 w-6 text-emerald-500" /><div><h3 className="font-semibold">Supabase Management</h3><p className="text-xs text-muted-foreground">Organizations, projects, database and Edge Functions</p></div></div>
           <p className="text-xs text-muted-foreground">Use Supabase's official OAuth integration to authorize management actions without asking users to paste personal access tokens.</p>
           <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">OAuth authorization</span><Button size="sm" variant="outline" disabled={supabaseOAuth.isPending} onClick={() => supabaseOAuth.mutate()}>{supabaseOAuth.isPending ? "Redirecting…" : "Connect Supabase"}</Button></div>
@@ -176,7 +187,7 @@ export function PluginCenterPanel() {
           const actions = catalog.find((item: any) => item.provider === connection.provider)?.actions ?? [];
           return <div key={connection.id} className="rounded-xl border border-border p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">{connection.provider_avatar_url ? <img src={connection.provider_avatar_url} alt="" referrerPolicy="no-referrer" className="h-10 w-10 rounded-full border border-border object-cover" /> : <div className="rounded-lg bg-primary/10 p-2"><Activity className="h-4 w-4 text-primary" /></div>}<div><p className="text-sm font-semibold">{connection.display_name}</p><p className="text-xs text-muted-foreground">{connection.provider}{connection.provider_username ? " · @" + connection.provider_username : ""} · {connection.status}</p></div></div>
+              <div className="flex items-center gap-3">{connection.provider_avatar_url ? <img src={connection.provider_avatar_url} alt="" referrerPolicy="no-referrer" className="h-10 w-10 rounded-full border border-border object-cover" /> : <div className="rounded-lg bg-primary/10 p-2"><Activity className="h-4 w-4 text-primary" /></div>}<div><p className="text-sm font-semibold">{connection.display_name}</p><p className="text-xs text-muted-foreground">{connection.provider === "google_drive" ? "Google Drive" : connection.provider}{connection.provider_username ? " · " + connection.provider_username : ""} · {connection.status}</p></div></div>
               <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => setExpanded(expanded === connection.id ? null : connection.id)}>{expanded === connection.id ? "Close permissions" : "Manage permissions"}</Button><Button size="sm" variant="destructive" disabled={revokeMutation.isPending} onClick={() => { if (window.confirm("Revoke this plugin connection and remove its access?")) revokeMutation.mutate(connection.id); }}>Revoke</Button></div>
             </div>
             {expanded === connection.id && <PermissionEditor connection={connection} actions={actions} savedActions={saved} saving={saveMutation.isPending} onSave={(next) => saveMutation.mutate({ connectionId: connection.id, actions: next })} />}
