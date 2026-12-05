@@ -488,9 +488,18 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       const releaseId = new Date().toISOString().replace(/\D/g, "").slice(0, 14) + "-" + crypto.randomUUID().slice(0, 8);
       const root = user!.id + "/" + projectId + "/" + releaseId;
       const publicIndexUrl = supabase.storage.from("published-apps").getPublicUrl(root + "/index.html").data.publicUrl;
-      const publicReleaseBase = publicIndexUrl.replace(/\/index\.html(?:\?.*)?$/, "");
+      const storageIndexUrl = new URL(publicIndexUrl);
+      const storagePrefix = "/storage/v1/object/public/published-apps/";
+      const storageIndex = storageIndexUrl.pathname.indexOf(storagePrefix);
+      if (storageIndex < 0) throw new Error("Could not create the published app delivery URL.");
+      const objectPath = storageIndexUrl.pathname.slice(storageIndex + storagePrefix.length);
+      const publicReleaseUrl = new URL(publicIndexUrl);
+      publicReleaseUrl.pathname = "/functions/v1/published-app/" + objectPath;
+      publicReleaseUrl.search = "";
+      publicReleaseUrl.hash = "";
+      const publicReleaseBase = publicReleaseUrl.toString().replace(/\/index\.html$/, "");
       const publicReleasePath = new URL(publicReleaseBase).pathname.replace(/\/$/, "");
-      const publicAppBasePath = new URL(publicIndexUrl).pathname;
+      const publicAppBasePath = storageIndexUrl.pathname;
       const readConfig = async (candidates: string[]) => {
         for (const path of candidates) {
           const source = await runtime.fs.readFile(runtime.workdir + "/" + path, "utf-8").catch(() => "");
@@ -787,16 +796,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         if (failedUpload) throw failedUpload.reason;
       }
       const indexPath = root + "/index.html";
-      const deploymentUrl = supabase.storage.from("published-apps").getPublicUrl(indexPath).data.publicUrl;
-      const deployment = new URL(deploymentUrl);
-      const storagePrefix = "/storage/v1/object/public/published-apps/";
-      const storageIndex = deployment.pathname.indexOf(storagePrefix);
-      if (storageIndex < 0) throw new Error("Could not create the published app delivery URL.");
-      const objectPath = deployment.pathname.slice(storageIndex + storagePrefix.length);
-      deployment.pathname = "/functions/v1/published-app/" + objectPath;
-      deployment.search = "";
-      deployment.hash = "";
-      const servedDeploymentUrl = deployment.toString();
+      const servedDeploymentUrl = publicIndexUrl
+        .replace("/storage/v1/object/public/published-apps/", "/functions/v1/published-app/")
+        .replace(/\/index\.html(?:\?.*)?$/, "/index.html");
       const publicUrl = window.location.origin + "/apps/" + slug;
       const { error: recordError } = await supabase.rpc("record_agent_project_deployment", {
         p_project_id: projectId, p_slug: slug, p_environment: "production", p_release_id: releaseId,
