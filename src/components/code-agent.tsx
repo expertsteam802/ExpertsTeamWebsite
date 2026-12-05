@@ -6201,9 +6201,10 @@ export function CodeAgent() {
             </div>
             {!githubLink && <Button type="button" variant="outline" className="w-full border-emerald-400/30 text-emerald-200" onClick={() => void linkGithubRepository()} disabled={!projectId || !githubPluginConnection || !githubRepo.trim()}>Link repository to this project</Button>}
             <label className="flex items-center justify-between rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs">
-              <span>Auto-sync AI build changes</span>
+              <span>Auto-sync Studio builds and GitHub pushes</span>
               <input type="checkbox" checked={githubLink?.auto_sync_enabled ?? false} onChange={(event) => void toggleGithubAutoSync(event.target.checked)} disabled={!githubLink} className="accent-cyan-400" />
             </label>
+            <p className="px-1 text-[10px] leading-4 text-slate-400">Enabling this installs a signed GitHub push webhook. Remote changes sync only when the Studio project has no newer unsynced edits. Your GitHub token must allow repository webhook administration.</p>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2"><Label htmlFor="github-commit-message">Commit message</Label>
