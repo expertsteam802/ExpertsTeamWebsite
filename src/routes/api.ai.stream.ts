@@ -230,7 +230,7 @@ export const Route = createFileRoute("/api/ai/stream")({
             Math.floor(12000 / Math.max(1, attachments.length)),
           );
           const persistedAttachmentContext: string[] = [];
-          const attachmentParts = attachments.flatMap((file): SmartPart[] => {
+          const attachmentParts = (await Promise.all(attachments.map(async (file): Promise<SmartPart[]> => {
             const parts: SmartPart[] = [{ text: `Attachment: ${file.name}` }];
             if (file.text) {
               const sourceText = file.text;
@@ -288,7 +288,7 @@ export const Route = createFileRoute("/api/ai/stream")({
               parts.push({ text: "[No readable text extracted]" });
             }
             return parts;
-          });
+          }))).flat();
           const contents: SmartContent[] = [
             ...history.slice(-100).map((message) => ({
               role:
