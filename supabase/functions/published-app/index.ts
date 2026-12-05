@@ -87,15 +87,9 @@ Deno.serve(async (request: Request) => {
     return new Response("Invalid path", { status: 400 });
   }
 
-  const extension = (path: string) =>
-    path.split("/").pop()?.split(".").pop()?.toLowerCase() ?? "";
+  const extension = (path: string) => path.split("/").pop()?.split(".").pop()?.toLowerCase() ?? "";
   let objectPath = segments.join("/");
-  const makeStorageUrl = (path: string) =>
-    (SUPABASE_URL.endsWith("/")
-      ? SUPABASE_URL.slice(0, -1)
-      : SUPABASE_URL) +
-    STORAGE_PREFIX +
-    path.split("/").map(encodeURIComponent).join("/");
+  const makeStorageUrl = (path: string) => (SUPABASE_URL.endsWith("/") ? SUPABASE_URL.slice(0, -1) : SUPABASE_URL) + STORAGE_PREFIX + path.split("/").map(encodeURIComponent).join("/");
   const requestHeaders = request.headers.get("Range")
     ? { Range: request.headers.get("Range")! }
     : undefined;
@@ -113,9 +107,7 @@ Deno.serve(async (request: Request) => {
 
   if (!upstream.ok) {
     return new Response(
-      upstream.status === 404
-        ? "Published file not found"
-        : "Could not load published file",
+      upstream.status === 404 ? "Published file not found" : "Could not load published file",
       {
         status: upstream.status === 404 ? 404 : 502,
         headers: {
