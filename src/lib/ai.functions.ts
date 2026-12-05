@@ -41,10 +41,6 @@ const aiRequest = z
     }
   });
 
-const imageRequest = z.object({
-  prompt: z.string().trim().min(1).max(2000),
-});
-
 export const askChrisAi = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => aiRequest.parse(input))
@@ -61,20 +57,5 @@ export const askChrisAi = createServerFn({ method: "POST" })
     } catch (error) {
       console.error("[ExpertAI] Request failed:", error);
       throw new Error("ExpertAI is temporarily unavailable. Please try again in a moment.");
-    }
-  });
-
-export const generateExpertImage = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .validator((input: unknown) => imageRequest.parse(input))
-  .handler(async ({ data }) => {
-    const { generateExpertImage: generate } = await import("./ai.server");
-    try {
-      return await generate({ prompt: data.prompt });
-    } catch (error) {
-      console.error("[ExpertAI image] Generation failed:", error);
-      throw new Error(
-        "ExpertAI image generation is temporarily unavailable. Please try again later.",
-      );
     }
   });
