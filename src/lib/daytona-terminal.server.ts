@@ -1003,7 +1003,13 @@ export async function readDaytonaProjectFiles(name: string, maxFileBytes = 0) {
     woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf",
   };
   for (const filePath of paths) {
-    const buffer = await sandbox.fs.downloadFile(path.join(workdir, filePath));
+    let buffer: Buffer;
+    try {
+      buffer = await sandbox.fs.downloadFile(path.join(workdir, filePath));
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error("Could not read \"" + filePath + "\" from the Daytona workspace: " + reason);
+    }
     const decoded = buffer.toString("utf8");
     const isBinary = buffer.includes(0) || !Buffer.from(decoded, "utf8").equals(buffer);
     if (isBinary) {
