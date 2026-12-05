@@ -1525,10 +1525,9 @@ export const getUserAiProviderStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({}).parse(input))
   .handler(async ({ context }) => {
-    const { data, error } = await context.supabase.from("user_ai_provider_credentials")
-      .select("provider,model,updated_at").eq("user_id", context.userId).maybeSingle();
+    const { data, error } = await context.supabase.rpc("get_user_ai_provider_status");
     if (error) throw new Error("Could not load AI provider settings: " + error.message);
-    return data ?? null;
+    return Array.isArray(data) ? data[0] ?? null : data ?? null;
   });
 
 export const disconnectUserAiProvider = createServerFn({ method: "POST" })
