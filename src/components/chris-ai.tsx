@@ -302,7 +302,7 @@ function loadFileForAi(file: File): Promise<UploadedFile> {
     /\.(txt|md|json|csv|js|ts|tsx|jsx|html|css|sql|yaml|yml|xml)$/i.test(file.name);
   const extension = file.name.toLowerCase().split(".").pop() ?? "";
   const documentLike = ["pdf", "docx", "pptx", "xlsx"].includes(extension);
-  const audioLike = file.type.startsWith("audio/") || ["mp3", "wav", "m4a", "aac", "ogg", "webm", "mp4"].includes(extension);
+  const audioLike = file.type.startsWith("audio/") || ["mp3", "wav", "m4a", "aac", "ogg", "webm"].includes(extension);
   if (textLike && file.size > 200_000) {
     return Promise.reject(new Error(file.name + " is too large. Text files must be under 200 KB."));
   }
