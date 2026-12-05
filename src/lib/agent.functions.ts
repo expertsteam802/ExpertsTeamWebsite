@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { baseProjectSlug } from "@/lib/agent-project-slug";
+import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 
 export const claimFreeAiCredits = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -155,7 +156,7 @@ export const startAgentProjectPreview = createServerFn({ method: "POST" })
       .select("file_path,storage_path,mime_type,sha256").eq("project_id", data.projectId).eq("user_id", context.userId);
     if (assetsError) throw new Error("Could not load project preview assets: " + assetsError.message);
     const binaryAssets: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }> = [];
-    for (const asset of assets ?? []) {
+    for (const asset of (assets ?? []).filter((item) => !isInternalRuntimeProjectPath(item.file_path))) {
       const { data: blob, error } = await context.supabase.storage.from("builder-project-assets").download(asset.storage_path);
       if (error || !blob) throw new Error("Could not restore preview asset " + asset.file_path + ": " + (error?.message ?? "asset missing"));
       binaryAssets.push({ filePath: asset.file_path, buffer: Buffer.from(await blob.arrayBuffer()), mimeType: asset.mime_type, sha256: asset.sha256 });
@@ -391,6 +392,7 @@ export const importGitHubProject = createServerFn({ method: "POST" })
               }) ||
               ignoredDirectories.has(part),
           ) &&
+          !isInternalRuntimeProjectPath(path) &&
           !segments.some((part) => part.startsWith(".experts-")) &&
           !secretName.test(filename)
         );
@@ -900,7 +902,7 @@ export const pushProjectToGithub = createServerFn({ method: "POST" })
       .eq("user_id", context.userId);
     if (assetError) throw new Error("Could not load project binary assets for GitHub push.");
     const binaryAssets: { path: string; buffer: Buffer }[] = [];
-    for (const asset of assetRows ?? []) {
+    for (const asset of (assetRows ?? []).filter((item) => !isInternalRuntimeProjectPath(item.file_path))) {
       const { data: blob, error: downloadError } = await context.supabase.storage
         .from("builder-project-assets")
         .download(asset.storage_path);
@@ -1089,7 +1091,7 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
       .eq("user_id", context.userId);
     if (assetQueryError) throw new Error("Could not load the project's saved binary assets: " + assetQueryError.message);
     const binaryAssets: { filePath: string; buffer: Buffer; mimeType: string; sha256: string }[] = [];
-    for (const asset of savedAssets ?? []) {
+    for (const asset of (savedAssets ?? []).filter((item) => !isInternalRuntimeProjectPath(item.file_path))) {
       const { data: blob, error: downloadError } = await context.supabase.storage
         .from("builder-project-assets")
         .download(asset.storage_path);
@@ -1213,7 +1215,8 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     const { assertDaytonaTerminalSandboxName, readDaytonaProjectFiles } = await import("./daytona-terminal.server");
     const snapshot = await readDaytonaProjectFiles(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId));
-    await assertBuilderResourcePolicy(context.supabase, context.userId, snapshot.files, undefined, snapshot.binaryAssets.map((asset) => asset.buffer.byteLength));
+    const safeBinaryAssets = snapshot.binaryAssets.filter((asset) => !isInternalRuntimeProjectPath(asset.filePath));
+    await assertBuilderResourcePolicy(context.supabase, context.userId, snapshot.files, undefined, safeBinaryAssets.map((asset) => asset.buffer.byteLength));
 
     // Save binary assets written by the CLI into the private project bucket.
     const { data: previousAssets, error: previousAssetsError } = await context.supabase
@@ -1225,7 +1228,7 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
     const nextAssetRows = [];
     const uploadedStoragePaths: string[] = [];
     try {
-      for (const asset of snapshot.binaryAssets) {
+      for (const asset of safeBinaryAssets) {
         const previous = previousByPath.get(asset.filePath);
         if (previous?.sha256 === asset.sha256) continue;
         const storagePath = context.userId + "/" + data.projectId + "/" + crypto.randomUUID() + "/" + asset.filePath;
@@ -1243,7 +1246,7 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
           .upsert(nextAssetRows, { onConflict: "project_id,file_path" });
         if (upsertError) throw upsertError;
       }
-      const retained = new Set(snapshot.binaryAssets.map((asset) => asset.filePath));
+      const retained = new Set(safeBinaryAssets.map((asset) => asset.filePath));
       const stale = (previousAssets ?? []).filter((asset) => !retained.has(asset.file_path));
       if (stale.length) {
         const { error: deleteError } = await context.supabase.from("agent_project_assets")
@@ -1262,7 +1265,7 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
       if (uploadedStoragePaths.length) await context.supabase.storage.from("builder-project-assets").remove(uploadedStoragePaths);
       throw error;
     }
-    return { files: snapshot.files, binaryAssetCount: snapshot.binaryAssets.length };
+    return { files: snapshot.files, binaryAssetCount: safeBinaryAssets.length };
   });
 
 const nodeDeploymentRequest = z.object({ projectId: z.string().uuid(), recordDeployment: z.boolean().optional() });
@@ -1300,7 +1303,7 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
       .eq("project_id", data.projectId).eq("user_id", context.userId);
     if (assetError) throw new Error("Could not load the Node.js project's binary assets: " + assetError.message);
     const binaryAssets: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }> = [];
-    for (const asset of assetRows ?? []) {
+    for (const asset of (assetRows ?? []).filter((item) => !isInternalRuntimeProjectPath(item.file_path))) {
       const { data: blob, error } = await context.supabase.storage.from("builder-project-assets").download(asset.storage_path);
       if (error || !blob) throw new Error("Could not restore " + asset.file_path + ": " + (error?.message ?? "asset unavailable"));
       binaryAssets.push({
