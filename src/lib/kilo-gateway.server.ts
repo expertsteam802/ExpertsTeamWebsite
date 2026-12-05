@@ -397,6 +397,43 @@ async function runSearxngSearch(query: string): Promise<string> {
   throw new Error("All tested community SearXNG instances failed: " + failures.slice(0, 4).join("; "));
 }
 
+async function runGoogleNewsRssSearch(query: string): Promise<string> {
+  const url = "https://news.google.com/rss/search?q=" +
+    encodeURIComponent(query.slice(0, 300)) + "&hl=en-US&gl=US&ceid=US:en";
+  const response = await fetch(url, {
+    headers: {
+      Accept: "application/rss+xml, application/xml, text/xml",
+      "User-Agent": "ExpertsTeam-ExpertAI/1.0 (+https://expertsteam.giize.com)",
+    },
+    signal: AbortSignal.timeout(9000),
+  });
+  if (!response.ok) throw new Error("Google News RSS returned HTTP " + response.status);
+  const xml = await response.text();
+  const items = xml.match(/<item\b[\s\S]*?<\/item>/gi) ?? [];
+  const results: FreeSearchResult[] = items.slice(0, 8).flatMap((item) => {
+    const readTag = (tag: string) => {
+      const match = item.match(new RegExp("<" + tag + "[^>]*>([\\\\s\\\\S]*?)<\\\\/" + tag + ">", "i"));
+      return match?.[1]?.replace(/^<!\[CDATA\[|\]\]>$/g, "").trim() ?? "";
+    };
+    const title = decodeSearchHtml(readTag("title"));
+    const link = decodeSearchHtml(readTag("link"));
+    const snippet = stripWebHtml(readTag("description"));
+    const published = readTag("pubDate");
+    return title && /^https?:\/\//i.test(link)
+      ? [{ title: title.slice(0, 240), url: link, snippet: snippet.slice(0, 1000), published }]
+      : [];
+  });
+  if (!results.length) throw new Error("Google News RSS returned no matching articles.");
+  console.info("[ExpertAI web search] Retrieved", results.length, "articles from Google News RSS.");
+  return JSON.stringify({
+    searchedAt: new Date().toISOString(),
+    query,
+    provider: "Google News RSS",
+    results,
+    limitation: "News-only results; this is not a general web search index.",
+  }, null, 2);
+}
+
 async function runWikipediaSearch(query: string): Promise<string> {
   const params = new URLSearchParams({
     action: "query",
@@ -479,6 +516,7 @@ async function runExpertAiWebSearch(query: string): Promise<string> {
   const failures: string[] = [];
   const providers = [
     { name: "Community SearXNG", run: runSearxngSearch },
+    { name: "Google News RSS", run: runGoogleNewsRssSearch },
     { name: "Wikipedia", run: runWikipediaSearch },
     { name: "DuckDuckGo Instant Answer", run: runDuckDuckGoInstantSearch },
   ];
