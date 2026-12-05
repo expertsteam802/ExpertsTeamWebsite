@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { deleteAgentProjectTerminals, deployNodeProjectToDaytona, runCodingAgent, stopNodeProjectDeployment } from "@/lib/agent.functions";
 import { createFrameworkStarterFiles, detectAgentFramework, FRAMEWORK_OPTIONS, type AgentFramework } from "@/lib/framework-scaffolds";
 import { saveProjectFiles } from "@/lib/project-files";
-import { listConnectedGitHubRepositories, importConnectedGitHubRepository } from "@/lib/github-import.functions";
+import { getConnectedGitHubAccount, listConnectedGitHubRepositories, importConnectedGitHubRepository } from "@/lib/github-import.functions";
 import { projectSlug } from "@/lib/agent-project-slug";
 import { removeProjectCustomDomain } from "@/lib/deployment.functions";
 import { MyLeadOfferwall } from "@/components/mylead-offerwall";
@@ -170,6 +170,7 @@ export function AgentProjectDashboard() {
   const [githubOpen,setGithubOpen] = useState(false);
   const [creditsOpen,setCreditsOpen] = useState(false);
   const [githubRepos,setGithubRepos] = useState<Array<{id:number;name:string;full_name:string;description:string|null;private:boolean;default_branch:string;html_url:string;updated_at:string;owner:{login:string;avatar_url:string}}>>([]);
+  const [githubAccount,setGithubAccount] = useState<{login:string;name:string|null;avatar_url:string;html_url:string}|null>(null);
   const [githubLoading,setGithubLoading] = useState(false);
   const [githubImporting,setGithubImporting] = useState<string|null>(null);
   const [githubSearch,setGithubSearch] = useState("");
@@ -255,6 +256,8 @@ export function AgentProjectDashboard() {
     setGithubError("");
     setGithubLoading(true);
     try {
+      const account = await getConnectedGitHubAccount({ data: {} });
+      setGithubAccount(account);
       const repositories = await listConnectedGitHubRepositories({ data: {} });
       setGithubRepos(repositories);
     } catch (error) {
@@ -515,7 +518,7 @@ export function AgentProjectDashboard() {
           <button type="button" onClick={()=>setGithubOpen(false)} aria-label="Close GitHub import" className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white"><X size={18}/></button>
         </div>
         <div className="border-b border-white/10 p-4">
-          <div className="relative"><Search size={15} className="absolute left-3 top-3 text-slate-500"/><Input value={githubSearch} onChange={e=>setGithubSearch(e.target.value)} placeholder="Search your repositories…" className="h-10 border-white/10 bg-[#070c15] pl-9 text-sm text-white"/></div>
+          {githubAccount && <div className="mb-3 flex items-center gap-3 rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-3"><img src={githubAccount.avatar_url} alt="" referrerPolicy="no-referrer" className="h-10 w-10 rounded-full border border-white/10"/><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-emerald-200">Connected GitHub account</p><a href={githubAccount.html_url} target="_blank" rel="noreferrer" className="text-sm font-medium text-white hover:underline">{githubAccount.name || githubAccount.login} · @{githubAccount.login}</a></div><span className="rounded-full bg-emerald-400/10 px-2 py-1 text-[10px] text-emerald-200">Authorized</span></div>}<div className="relative"><Search size={15} className="absolute left-3 top-3 text-slate-500"/><Input value={githubSearch} onChange={e=>setGithubSearch(e.target.value)} placeholder="Search your repositories…" className="h-10 border-white/10 bg-[#070c15] pl-9 text-sm text-white"/></div>
           <div className="mt-3 flex items-center gap-2 text-[11px] text-slate-500"><Lock size={12}/> Private repositories are included when your GitHub authorization allows access.</div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
