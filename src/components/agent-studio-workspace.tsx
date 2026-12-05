@@ -521,7 +521,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       const manager = declaredManager === "pnpm" || declaredManager === "yarn" || declaredManager === "npm" ? declaredManager : (files["pnpm-lock.yaml"] ? "pnpm" : files["yarn.lock"] ? "yarn" : "npm");
       const releaseId = new Date().toISOString().replace(/\D/g, "").slice(0, 14) + "-" + crypto.randomUUID().slice(0, 8);
       if (!user) throw new Error("Sign in to publish this project.");
-      const root = "Published_Apps/" + user.id + "/" + projectId + "/" + releaseId;
       const publicReleasePath = "/api/published-app/" + user.id + "/" + projectId + "/" + releaseId;
       const publicReleaseBase = window.location.origin + publicReleasePath;
       const publicAppBasePath = publicReleasePath;
