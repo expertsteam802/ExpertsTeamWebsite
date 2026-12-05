@@ -282,41 +282,50 @@ function stripWebHtml(html: string): string {
 }
 
 async function runExpertAiWebSearch(query: string): Promise<string> {
-  const url = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query.slice(0, 300));
-  const response = await fetch(url, {
+  const response = await fetch("https://html.duckduckgo.com/html/", {
+    method: "POST",
     headers: {
-      "User-Agent": "Mozilla/5.0 (compatible; ExpertAI/1.0; +https://expertsteam.giize.com)",
+      "Content-Type": "application/x-www-form-urlencoded",
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
       Accept: "text/html,application/xhtml+xml",
+      "Accept-Language": "en-US,en;q=0.9",
     },
-    signal: AbortSignal.timeout(15000),
+    body: new URLSearchParams({ q: query.slice(0, 300) }).toString(),
+    signal: AbortSignal.timeout(20000),
   });
   if (!response.ok) throw new Error("Web search service returned HTTP " + response.status + ".");
   const html = await response.text();
-  const anchors = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/gi) ?? [];
+  if (/anomaly|unusual traffic|captcha/i.test(html) && !/class=["'][^"']*\bresult__a\b/i.test(html)) {
+    throw new Error("The search provider returned an anti-bot page instead of search results.");
+  }
+  const blocks = html.split(/<div\b[^>]*class=["'][^"']*\bresult\b[^"']*["'][^>]*>/i).slice(1);
   const results: { title: string; url: string; snippet: string }[] = [];
-  for (const anchor of anchors) {
-    if (!/\bclass=["'][^"']*\bresult__a\b/i.test(anchor)) continue;
-    const href = anchor.match(/\bhref=["']([^"']+)["']/i)?.[1];
+  const seen = new Set<string>();
+  for (const block of blocks) {
+    const anchor = /<a\b([^>]*\bresult__a\b[^>]*)>([\s\S]*?)<\/a\s*>/i.exec(block);
+    if (!anchor) continue;
+    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(anchor[1] ?? "")?.[1];
     if (!href) continue;
     let resultUrl = decodeSearchHtml(href);
     try {
-      const parsed = new URL(resultUrl, "https://duckduckgo.com");
-      const redirected = parsed.searchParams.get("uddg");
-      if (redirected) resultUrl = redirected;
-    } catch { /* Keep the returned result URL. */ }
-    if (!/^https?:\/\//i.test(resultUrl)) continue;
-    const title = stripWebHtml(anchor).slice(0, 240);
-    const anchorIndex = html.indexOf(anchor);
-    const followingMarkup = html.slice(anchorIndex + anchor.length, anchorIndex + anchor.length + 1800);
-    const snippetMarkup = followingMarkup.match(/class=["'][^"']*\bresult__snippet\b[^"']*["'][^>]*>([\s\S]*?)<\/(?:a|td|div)>/i)?.[1] ?? "";
-    const snippet = stripWebHtml(snippetMarkup).slice(0, 600);
+      const parsed = new URL(resultUrl, "https://duckduckgo.com/");
+      if (parsed.hostname === "duckduckgo.com" && parsed.pathname.startsWith("/l/")) {
+        resultUrl = parsed.searchParams.get("uddg") ?? resultUrl;
+      }
+    } catch { /* Validate the original result below. */ }
+    if (!/^https?:\/\//i.test(resultUrl) || seen.has(resultUrl)) continue;
+    const title = stripWebHtml(anchor[2] ?? "").slice(0, 240);
+    const snippetMatch = /<(?:a|div|td)\b[^>]*\bresult__snippet\b[^>]*>([\s\S]*?)<\/(?:a|div|td)\s*>/i.exec(block);
+    const snippet = stripWebHtml(snippetMatch?.[1] ?? "").slice(0, 600);
     if (!title) continue;
+    seen.add(resultUrl);
     results.push({ title, url: resultUrl, snippet });
     if (results.length >= 8) break;
   }
   if (!results.length) {
     throw new Error("The live web search returned no parseable results. Do not answer as though a search succeeded.");
   }
+  console.info("[ExpertAI web search] Retrieved", results.length, "results.");
   return JSON.stringify({ searchedAt: new Date().toISOString(), query, results }, null, 2);
 }
 /**
@@ -330,18 +339,24 @@ export async function* streamExpertAiWithWebSearch(
   const activeRequest = compactSmartRequest(request);
   const lastUserMessage = [...activeRequest.contents].reverse().find((item) => item.role === "user");
   const userText = lastUserMessage?.parts.map((part) => part.text ?? "").join("\n") ?? "";
-  const shouldSearch = /\b(search|look up|browse|find online|on the internet|web search|live search)\b/i.test(userText) ||
-    /\b(latest|current|currently|today|tonight|this week|this month|recent|breaking|2026|2027|price now|version now|release date)\b/i.test(userText);
+  const recentConversationText = activeRequest.contents.slice(-8)
+    .map((item) => item.parts.map((part) => part.text ?? "").join("\n"))
+    .join("\n");
+  const explicitSearchIntent = /\b(search|look up|browse|find online|on the internet|web search|live search)\b/i.test(recentConversationText);
+  const currentInformationIntent = /\b(latest|current|currently|today|tonight|this week|this month|recent|breaking|2026|2027|price now|version now|release date|when is .* coming out)\b/i.test(userText);
+  const shouldSearch = explicitSearchIntent || currentInformationIntent;
   if (!shouldSearch) {
     yield* streamExpertAiText(activeRequest, signal);
     return;
   }
 
   let searchContext: string;
+  console.info("[ExpertAI web search] Starting search for:", userText.slice(0, 240));
   try {
     searchContext = await runExpertAiWebSearch(userText);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
+    console.error("[ExpertAI web search] Failed:", reason);
     yield "I tried to perform a live web search, but the search service failed: " + reason + " I can't present this as a completed search.";
     return;
   }
