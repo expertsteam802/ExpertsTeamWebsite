@@ -570,6 +570,12 @@ export const importGitHubProject = createServerFn({ method: "POST" })
     }[] = [];
     let batchBytes = 0;
     const uploadedAssetPaths: string[] = [];
+    const uploadedDrivePaths: string[] = [];
+    const [{ data: importAdmin }, { data: importDeveloper }] = await Promise.all([
+      context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" }),
+      context.supabase.rpc("has_role", { _user_id: context.userId, _role: "developer" }),
+    ]);
+    const importToDrive = !importAdmin && !importDeveloper;
     const assetMime: Record<string, string> = {
       png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp",
       ico: "image/x-icon", pdf: "application/pdf", zip: "application/zip", gz: "application/gzip",
@@ -626,18 +632,26 @@ export const importGitHubProject = createServerFn({ method: "POST" })
           const extension = file.path.split(".").at(-1)?.toLowerCase() ?? "";
           const isBinary = binaryExtensions.test(file.path) || file.buffer.includes(0) || !Buffer.from(decoded, "utf8").equals(file.buffer);
           if (isBinary) {
-            const storagePath = context.userId + "/" + project.id + "/" + importId + "/" + file.path;
-            const { error: uploadError } = await context.supabase.storage.from("builder-project-assets").upload(
-              storagePath, file.buffer,
-              { contentType: assetMime[extension] ?? "application/octet-stream", cacheControl: "31536000", upsert: false },
-            );
-            if (uploadError) throw new Error("Could not import binary asset " + file.path + ": " + uploadError.message);
-            uploadedAssetPaths.push(storagePath);
+            let storagePath: string;
+            const mimeType = assetMime[extension] ?? "application/octet-stream";
+            if (importToDrive) {
+              storagePath = "Users/" + context.userId + "/Projects/" + project.id + "/Assets/" + file.path;
+              const { uploadPlatformDriveFile } = await import("./platform-storage.server");
+              await uploadPlatformDriveFile({ objectPath: storagePath, bytes: file.buffer, mimeType, category: "builder-project-asset", ownerUserId: context.userId, projectId: project.id, visibility: "private" });
+              uploadedDrivePaths.push(storagePath);
+            } else {
+              storagePath = context.userId + "/" + project.id + "/" + importId + "/" + file.path;
+              const { error: uploadError } = await context.supabase.storage.from("builder-project-assets").upload(
+                storagePath, file.buffer,
+                { contentType: mimeType, cacheControl: "31536000", upsert: false },
+              );
+              if (uploadError) throw new Error("Could not import binary asset " + file.path + ": " + uploadError.message);
+              uploadedAssetPaths.push(storagePath);
+            }
             const { error: stageError } = await context.supabase.from("agent_project_asset_staging").insert({
               import_id: importId, project_id: project.id, user_id: context.userId,
               file_path: file.path, storage_path: storagePath,
-              mime_type: assetMime[extension] ?? "application/octet-stream",
-              size_bytes: file.size, sha256: createHash("sha256").update(file.buffer).digest("hex"),
+              mime_type: mimeType, size_bytes: file.size, sha256: createHash("sha256").update(file.buffer).digest("hex"),
             });
             if (stageError) throw new Error("Could not stage binary asset metadata: " + stageError.message);
             continue;
@@ -688,11 +702,18 @@ export const importGitHubProject = createServerFn({ method: "POST" })
         if (linkError) console.warn("[ExpertsTeam GitHub sync] Could not update repository metadata:", linkError.message);
       }
       if (previousAssetPaths.length) {
-        const { error: cleanupError } = await context.supabase.storage.from("builder-project-assets").remove(previousAssetPaths);
-        if (cleanupError) console.warn("[ExpertsTeam GitHub sync] Could not remove replaced project assets:", cleanupError.message);
+        const oldDrivePaths = previousAssetPaths.filter((path) => path.startsWith("Users/" + context.userId + "/Projects/" + project.id + "/Assets/"));
+        const oldSupabasePaths = previousAssetPaths.filter((path) => !oldDrivePaths.includes(path));
+        if (oldSupabasePaths.length) {
+          const { error: cleanupError } = await context.supabase.storage.from("builder-project-assets").remove(oldSupabasePaths);
+          if (cleanupError) console.warn("[ExpertsTeam GitHub sync] Could not remove replaced project assets:", cleanupError.message);
+        }
+        const { deletePlatformDriveFile } = await import("./platform-storage.server");
+        for (const path of oldDrivePaths) { try { await deletePlatformDriveFile(path); } catch (error) { console.warn("[ExpertsTeam GitHub sync] Drive asset cleanup failed:", error); } }
       }
     } catch (error) {
       await context.supabase.storage.from("builder-project-assets").remove(uploadedAssetPaths);
+      if (uploadedDrivePaths.length) { const { deletePlatformDriveFile } = await import("./platform-storage.server"); for (const path of uploadedDrivePaths) { try { await deletePlatformDriveFile(path); } catch { /* preserve original import error */ } } }
       await context.supabase
         .from("agent_project_asset_staging")
         .delete()
