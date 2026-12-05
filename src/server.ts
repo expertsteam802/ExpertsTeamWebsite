@@ -87,12 +87,17 @@ async function rewritePublishedHost(request: Request): Promise<Request> {
   return new Request(url, request);
 }
 
-function withWebContainerIsolationHeaders(response: Response): Response {
-  // Apply isolation to every HTML document, including the /ai launcher and the
-  // first document load before client-side navigation into /agent/:projectId.
-  // Do not add COEP/COOP to assets or API responses.
+function withWebContainerIsolationHeaders(response: Response, request: Request): Response {
+  // Cross-origin isolation is required only by the browser WebContainer workspace.
+  // Applying COEP to the rest of the platform blocks third-party iframe embeds.
+  const pathname = new URL(request.url).pathname;
+  const isStudioRoute =
+    pathname === "/ai" ||
+    pathname.startsWith("/ai/") ||
+    pathname === "/agent" ||
+    pathname.startsWith("/agent/");
   const contentType = response.headers.get("content-type") ?? "";
-  if (!contentType.toLowerCase().includes("text/html")) return response;
+  if (!isStudioRoute || !contentType.toLowerCase().includes("text/html")) return response;
 
   const headers = new Headers(response.headers);
   headers.set("Cross-Origin-Embedder-Policy", "credentialless");
@@ -111,7 +116,7 @@ export default {
       const routedRequest = await rewritePublishedHost(request);
       const response = await handler.fetch(routedRequest, env, ctx);
       const normalizedResponse = await normalizeCatastrophicSsrResponse(response);
-      return withWebContainerIsolationHeaders(normalizedResponse);
+      return withWebContainerIsolationHeaders(normalizedResponse, routedRequest);
     } catch (error) {
       console.error(error);
       return new Response(renderErrorPage(), {
