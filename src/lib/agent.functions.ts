@@ -693,6 +693,21 @@ export const importGitHubProject = createServerFn({ method: "POST" })
         p_import_id: importId,
       });
       if (finalizeError) throw new Error("Could not finalize imported files: " + finalizeError.message);
+      if (importToDrive) {
+        // GitHub imports must follow the same primary Drive policy as ordinary
+        // project saves. Keep the DB rows until the Drive manifest is indexed.
+        const importedFiles = await loadProjectSourceFiles(context.supabase, project.id, context.userId);
+        const manifest = new TextEncoder().encode(JSON.stringify(importedFiles));
+        const { uploadPlatformDriveFile } = await import("./platform-storage.server");
+        await uploadPlatformDriveFile({
+          objectPath: "Users/" + context.userId + "/Projects/" + project.id + "/project-files.json",
+          bytes: manifest, mimeType: "application/json", category: "builder-project-files",
+          ownerUserId: context.userId, projectId: project.id, visibility: "private",
+        });
+        const { error: legacyRowsError } = await context.supabase.from("agent_project_files")
+          .delete().eq("project_id", project.id).eq("user_id", context.userId);
+        if (legacyRowsError) console.warn("[ExpertsTeam GitHub sync] Drive import succeeded; legacy text rows remain:", legacyRowsError.message);
+      }
       if (data.projectId) {
         const { error: linkError } = await context.supabase
           .from("agent_projects")
