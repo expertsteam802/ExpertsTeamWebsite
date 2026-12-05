@@ -857,7 +857,7 @@ export async function startDaytonaProjectTerminal(
     // Upgrade once to the persistent-session bridge, then preserve the live process on page revisits.
     const bridgeVersionFile = path.join(workdir, ".experts-terminal-bridge-version");
     const bridgeVersion = await readText(sandbox, bridgeVersionFile);
-    if (bridgeVersion?.trim() !== "persistent-cli-session-v2") {
+    if (bridgeVersion?.trim() !== "persistent-cli-session-v3") {
       await command(sandbox, "pkill -f '[n]ode server.cjs' 2>/dev/null || true", bridgeDir, undefined, 10);
     }
     const healthScript = "node -e " + shellQuote('fetch("http://127.0.0.1:4175/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))');
@@ -883,7 +883,7 @@ export async function startDaytonaProjectTerminal(
       try { await command(sandbox, healthScript, bridgeDir, undefined, 10); healthy = true; break; }
       catch { healthy = false; await new Promise((resolve) => setTimeout(resolve, 400)); }
     }
-    if (healthy) await sandbox.fs.uploadFile(Buffer.from("persistent-cli-session-v2", "utf8"), bridgeVersionFile);
+    if (healthy) await sandbox.fs.uploadFile(Buffer.from("persistent-cli-session-v3", "utf8"), bridgeVersionFile);
     if (!healthy) {
       const logs = await command(sandbox, "tail -n 80 server.log 2>/dev/null || true", bridgeDir, undefined, 10).catch(() => "");
       throw new Error("The terminal bridge did not start. " + logs.slice(-2500));
