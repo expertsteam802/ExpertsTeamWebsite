@@ -305,8 +305,8 @@ function loadFileForAi(file: File): Promise<UploadedFile> {
   if (textLike && file.size > 200_000) {
     return Promise.reject(new Error(file.name + " is too large. Text files must be under 200 KB."));
   }
-  if (documentLike && file.size > 8_000_000) {
-    return Promise.reject(new Error(file.name + " is too large. Documents must be under 8 MB."));
+  if (documentLike && file.size > 3_000_000) {
+    return Promise.reject(new Error(file.name + " is too large. Documents must be under 3 MB."));
   }
   if (!textLike && !documentLike && !file.type.startsWith("image/")) {
     return Promise.reject(new Error(file.name + " is not supported. Upload text, PDF, DOCX, PPTX, XLSX or image files."));
@@ -797,9 +797,9 @@ export function ChrisAiChat({
           combined.reduce(
             (total, item) => total + (item.dataUrl?.length ?? item.text?.length ?? 0),
             0,
-          ) > 14_000_000
+          ) > 4_300_000
         ) {
-          toast.error("Attachments must stay under 14 MB in total.");
+          toast.error("Attachments must stay under 4 MB in total.");
           return current;
         }
         return combined;
