@@ -365,7 +365,7 @@ function RootContent() {
             onClick={() => setAiChatOpen(true)}
             aria-label="Open ExpertAI"
             title="Open ExpertAI"
-            className="fixed bottom-5 right-5 z-[300] flex h-14 w-14 items-center justify-center rounded-full border border-primary/40 bg-primary text-primary-foreground shadow-2xl transition-all hover:scale-105 hover:bg-primary/90"
+            className="fixed bottom-24 right-5 z-40 flex h-12 w-12 items-center justify-center rounded-full border border-primary/40 bg-primary text-primary-foreground shadow-xl transition-all hover:scale-105 hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
           >
             <Bot className="h-7 w-7" />
           </button>
