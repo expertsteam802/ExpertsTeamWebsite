@@ -905,7 +905,7 @@ export async function runAgentSelfHeal(input: {
 
 /** Conversational Agent response. This path is read-only: it never returns file patches or invokes a terminal. */
 export async function runAgentChat(
-  { prompt, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider }: AgentInput,
+  { prompt, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider, allowProviderFallback = true }: AgentInput,
 ) {
   const visualReferences = suppliedReferenceImages?.length
     ? suppliedReferenceImages
@@ -947,7 +947,7 @@ export async function runAgentChat(
       }
     ],
     generationConfig: { maxOutputTokens: 1600 },
-  }, { userProvider });
+  }, { userProvider, fallbackToKilo: allowProviderFallback });
   const message = response.candidates?.[0]?.content?.parts
     ?.filter((part) => !part.thought)
     .map((part) => part.text ?? "")
@@ -958,7 +958,7 @@ export async function runAgentChat(
 
 /** Planning pass. It reads the saved project snapshot but never returns file mutations. */
 export async function runAgentPlan(
-  { prompt, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider }: AgentInput,
+  { prompt, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider, allowProviderFallback = true }: AgentInput,
 ) {
   const visualReferences = suppliedReferenceImages?.length
     ? suppliedReferenceImages
@@ -1001,7 +1001,7 @@ export async function runAgentPlan(
     systemInstruction: { parts: [{ text: systemPrompt }] },
     contents,
     generationConfig: { maxOutputTokens: 3000 },
-  }, { userProvider });
+  }, { userProvider, fallbackToKilo: allowProviderFallback });
   const message = response.candidates?.[0]?.content?.parts
     ?.filter((part) => !part.thought)
     .map((part) => part.text ?? "")
