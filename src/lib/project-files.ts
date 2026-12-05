@@ -163,7 +163,11 @@ const projectSaveQueues = new Map<string, Promise<void>>();
 
 export function saveProjectFiles(projectId: string, userId: string, files: ProjectFiles) {
   const previous = projectSaveQueues.get(projectId) ?? Promise.resolve();
-  const next = previous.catch(() => undefined).then(async () => {\n    const driveResult = await (await import("@/lib/platform-storage.functions")).saveNormalUserProjectFilesToDrive({ data: { projectId, files } });\n    if (driveResult.handled) return;\n    await persistProjectFiles(projectId, userId, files);\n  });
+  const next = previous.catch(() => undefined).then(async () => {
+    const driveResult = await (await import("@/lib/platform-storage.functions")).saveNormalUserProjectFilesToDrive({ data: { projectId, files } });
+    if (driveResult.handled) return;
+    await persistProjectFiles(projectId, userId, files);
+  });
   projectSaveQueues.set(projectId, next);
   return next.finally(() => {
     if (projectSaveQueues.get(projectId) === next) projectSaveQueues.delete(projectId);
