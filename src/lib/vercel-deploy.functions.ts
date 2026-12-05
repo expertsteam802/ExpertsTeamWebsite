@@ -122,13 +122,17 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
       "get_user_plugin_connection_secret",
       { p_connection_id: connection.id, p_user_id: context.userId },
     );
-    if (secretError || !secret || typeof secret.token_payload?.access_token !== "string") {
+    const secretRecord = secret && typeof secret === "object" && !Array.isArray(secret)
+      ? secret as Record<string, unknown>
+      : {};
+    const tokenPayload = secretRecord.token_payload && typeof secretRecord.token_payload === "object"
+      ? secretRecord.token_payload as Record<string, unknown>
+      : {};
+    if (secretError || typeof tokenPayload.access_token !== "string") {
       throw new Error("Vercel credential unavailable. Reconnect Vercel.");
     }
-    const token = secret.token_payload.access_token as string;
-    const teamId = typeof secret.token_payload.team_id === "string"
-      ? secret.token_payload.team_id
-      : null;
+    const token = tokenPayload.access_token;
+    const teamId = typeof tokenPayload.team_id === "string" ? tokenPayload.team_id : null;
     const teamQuery = teamId ? "?teamId=" + encodeURIComponent(teamId) : "";
     const projectName = project.name
       .toLowerCase()
