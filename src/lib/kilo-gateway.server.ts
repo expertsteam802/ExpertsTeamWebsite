@@ -781,7 +781,7 @@ export async function* streamExpertAiWithWebSearch(
     }
   }
 
-  if (directSearch && plan.action !== "search") plan = { action: "search" };
+  if (directSearch && plan.action === "answer") plan = { action: "search" };
   if (plan.action === "answer") {
     yield* streamExpertAiText(activeRequest, signal, userProvider);
     return;
