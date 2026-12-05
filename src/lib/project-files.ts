@@ -80,6 +80,16 @@ export async function saveProjectFile(projectId: string, userId: string, filePat
 }
 
 export async function deleteProjectFile(projectId: string, filePath: string) {
+  if (isInternalRuntimeProjectPath(filePath)) return;
+  // Keep the Drive manifest authoritative for normal-user projects.
+  const current = await loadProjectFiles(projectId);
+  if (Object.prototype.hasOwnProperty.call(current, filePath)) {
+    delete current[filePath];
+    const driveResult = await (await import("@/lib/platform-storage.functions")).saveNormalUserProjectFilesToDrive({
+      data: { projectId, files: current },
+    });
+    if (driveResult.handled) return;
+  }
   const { error } = await supabase
     .from("agent_project_files")
     .delete()
