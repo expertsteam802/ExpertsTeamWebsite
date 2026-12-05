@@ -1458,75 +1458,90 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ projectId: z.string().uuid(), sandboxName: z.string().min(20).max(80) }).parse(input))
   .handler(async ({ data, context }) => {
-    await assertProjectOwnership(context.supabase, data.projectId, context.userId);
-    const { assertDaytonaTerminalSandboxName, readDaytonaProjectFiles } = await import("./daytona-terminal.server");
-    const snapshot = await readDaytonaProjectFiles(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId));
-    const safeBinaryAssets = snapshot.binaryAssets.filter((asset) => !isInternalRuntimeProjectPath(asset.filePath));
-    await assertBuilderResourcePolicy(context.supabase, context.userId, snapshot.files, undefined, safeBinaryAssets.map((asset) => asset.buffer.byteLength));
-
-    const [adminCheck, developerCheck] = await Promise.all([
-      context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" }),
-      context.supabase.rpc("has_role", { _user_id: context.userId, _role: "developer" }),
-    ]);
-    if (adminCheck.error || developerCheck.error) throw new Error("Could not verify project storage permissions.");
-    const useDrive = !adminCheck.data && !developerCheck.data;
-    const { data: previousAssets, error: previousAssetsError } = await context.supabase
-      .from("agent_project_assets").select("file_path,storage_path,sha256")
-      .eq("project_id", data.projectId).eq("user_id", context.userId);
-    if (previousAssetsError) throw new Error("Could not load existing project assets: " + previousAssetsError.message);
-    const previousByPath = new Map((previousAssets ?? []).map((asset) => [asset.file_path, asset]));
-    const nextAssetRows = [];
-    const uploadedStoragePaths: string[] = [];
-    const uploadedDrivePaths: string[] = [];
-    const { uploadPlatformDriveFile, deletePlatformDriveFile } = await import("./platform-storage.server");
+    let stage = "checking project ownership";
     try {
-      for (const asset of safeBinaryAssets) {
-        const previous = previousByPath.get(asset.filePath);
-        if (previous?.sha256 === asset.sha256) continue;
-        if (useDrive) {
-          const storagePath = "Users/" + context.userId + "/Projects/" + data.projectId + "/Assets/" + asset.filePath;
-          await uploadPlatformDriveFile({ objectPath: storagePath, bytes: asset.buffer, mimeType: asset.mimeType, category: "builder-project-asset", ownerUserId: context.userId, projectId: data.projectId, visibility: "private" });
-          uploadedDrivePaths.push(storagePath);
-          nextAssetRows.push({ project_id: data.projectId, user_id: context.userId, file_path: asset.filePath, storage_path: storagePath, mime_type: asset.mimeType, size_bytes: asset.buffer.byteLength, sha256: asset.sha256 });
-        } else {
-          const storagePath = context.userId + "/" + data.projectId + "/" + crypto.randomUUID() + "/" + asset.filePath;
-          const { error: uploadError } = await context.supabase.storage.from("builder-project-assets")
-            .upload(storagePath, asset.buffer, { contentType: asset.mimeType, upsert: false });
-          if (uploadError) throw new Error("Could not save binary asset " + asset.filePath + ": " + uploadError.message);
-          uploadedStoragePaths.push(storagePath);
-          nextAssetRows.push({ project_id: data.projectId, user_id: context.userId, file_path: asset.filePath, storage_path: storagePath, mime_type: asset.mimeType, size_bytes: asset.buffer.byteLength, sha256: asset.sha256 });
+      await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+      const { assertDaytonaTerminalSandboxName, readDaytonaProjectFiles } = await import("./daytona-terminal.server");
+      stage = "reading files from your Daytona workspace";
+      const snapshot = await readDaytonaProjectFiles(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId));
+      const safeBinaryAssets = snapshot.binaryAssets.filter((asset) => !isInternalRuntimeProjectPath(asset.filePath));
+      stage = "checking project storage limits";
+      await assertBuilderResourcePolicy(context.supabase, context.userId, snapshot.files, undefined, safeBinaryAssets.map((asset) => asset.buffer.byteLength));
+
+      stage = "verifying your project storage permissions";
+      const [adminCheck, developerCheck] = await Promise.all([
+        context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" }),
+        context.supabase.rpc("has_role", { _user_id: context.userId, _role: "developer" }),
+      ]);
+      if (adminCheck.error || developerCheck.error) throw new Error("Could not verify project storage permissions.");
+      const useDrive = !adminCheck.data && !developerCheck.data;
+      stage = "loading the existing binary asset index";
+      const { data: previousAssets, error: previousAssetsError } = await context.supabase
+        .from("agent_project_assets").select("file_path,storage_path,sha256")
+        .eq("project_id", data.projectId).eq("user_id", context.userId);
+      if (previousAssetsError) throw new Error("Could not load existing project assets: " + previousAssetsError.message);
+      const previousByPath = new Map((previousAssets ?? []).map((asset) => [asset.file_path, asset]));
+      const nextAssetRows = [];
+      const uploadedStoragePaths: string[] = [];
+      const uploadedDrivePaths: string[] = [];
+      const { uploadPlatformDriveFile, deletePlatformDriveFile } = await import("./platform-storage.server");
+      try {
+        for (const asset of safeBinaryAssets) {
+          const previous = previousByPath.get(asset.filePath);
+          if (previous?.sha256 === asset.sha256) continue;
+          stage = "uploading binary asset " + asset.filePath;
+          if (useDrive) {
+            const storagePath = "Users/" + context.userId + "/Projects/" + data.projectId + "/Assets/" + asset.filePath;
+            await uploadPlatformDriveFile({ objectPath: storagePath, bytes: asset.buffer, mimeType: asset.mimeType, category: "builder-project-asset", ownerUserId: context.userId, projectId: data.projectId, visibility: "private" });
+            uploadedDrivePaths.push(storagePath);
+            nextAssetRows.push({ project_id: data.projectId, user_id: context.userId, file_path: asset.filePath, storage_path: storagePath, mime_type: asset.mimeType, size_bytes: asset.buffer.byteLength, sha256: asset.sha256 });
+          } else {
+            const storagePath = context.userId + "/" + data.projectId + "/" + crypto.randomUUID() + "/" + asset.filePath;
+            const { error: uploadError } = await context.supabase.storage.from("builder-project-assets")
+              .upload(storagePath, asset.buffer, { contentType: asset.mimeType, upsert: false });
+            if (uploadError) throw new Error("Could not save binary asset " + asset.filePath + ": " + uploadError.message);
+            uploadedStoragePaths.push(storagePath);
+            nextAssetRows.push({ project_id: data.projectId, user_id: context.userId, file_path: asset.filePath, storage_path: storagePath, mime_type: asset.mimeType, size_bytes: asset.buffer.byteLength, sha256: asset.sha256 });
+          }
         }
+        if (nextAssetRows.length) {
+          stage = "saving binary asset metadata";
+          const { error: upsertError } = await context.supabase.from("agent_project_assets")
+            .upsert(nextAssetRows, { onConflict: "project_id,file_path" });
+          if (upsertError) throw new Error("Could not save binary asset metadata: " + upsertError.message);
+        }
+        stage = "removing deleted binary asset records";
+        const retained = new Set(safeBinaryAssets.map((asset) => asset.filePath));
+        const stale = (previousAssets ?? []).filter((asset) => !retained.has(asset.file_path));
+        if (stale.length) {
+          const { error: deleteError } = await context.supabase.from("agent_project_assets")
+            .delete().eq("project_id", data.projectId).eq("user_id", context.userId)
+            .in("file_path", stale.map((asset) => asset.file_path));
+          if (deleteError) throw new Error("Could not remove deleted asset records: " + deleteError.message);
+        }
+        stage = "cleaning up replaced binary assets";
+        const oldRows = (previousAssets ?? []).filter((asset) =>
+          !retained.has(asset.file_path) || nextAssetRows.some((row) => row.file_path === asset.file_path));
+        const oldDrive = oldRows.filter((row) => row.storage_path.startsWith("Users/" + context.userId + "/Projects/" + data.projectId + "/Assets/"));
+        for (const old of oldDrive) {
+          if (!uploadedDrivePaths.includes(old.storage_path)) await deletePlatformDriveFile(old.storage_path);
+        }
+        const oldSupabase = oldRows.filter((row) => !row.storage_path.startsWith("Users/"));
+        if (oldSupabase.length) {
+          const { error: removeError } = await context.supabase.storage.from("builder-project-assets").remove(oldSupabase.map((row) => row.storage_path));
+          if (removeError) console.warn("[Agent Studio] Old binary asset cleanup failed:", removeError.message);
+        }
+      } catch (error) {
+        if (uploadedStoragePaths.length) await context.supabase.storage.from("builder-project-assets").remove(uploadedStoragePaths);
+        for (const objectPath of uploadedDrivePaths) { try { await deletePlatformDriveFile(objectPath); } catch { /* preserve original failure */ } }
+        throw error;
       }
-      if (nextAssetRows.length) {
-        const { error: upsertError } = await context.supabase.from("agent_project_assets")
-          .upsert(nextAssetRows, { onConflict: "project_id,file_path" });
-        if (upsertError) throw upsertError;
-      }
-      const retained = new Set(safeBinaryAssets.map((asset) => asset.filePath));
-      const stale = (previousAssets ?? []).filter((asset) => !retained.has(asset.file_path));
-      if (stale.length) {
-        const { error: deleteError } = await context.supabase.from("agent_project_assets")
-          .delete().eq("project_id", data.projectId).eq("user_id", context.userId)
-          .in("file_path", stale.map((asset) => asset.file_path));
-        if (deleteError) throw deleteError;
-      }
-      const oldRows = (previousAssets ?? []).filter((asset) =>
-        !retained.has(asset.file_path) || nextAssetRows.some((row) => row.file_path === asset.file_path));
-      const oldDrive = oldRows.filter((row) => row.storage_path.startsWith("Users/" + context.userId + "/Projects/" + data.projectId + "/Assets/"));
-      for (const old of oldDrive) {
-        if (!uploadedDrivePaths.includes(old.storage_path)) await deletePlatformDriveFile(old.storage_path);
-      }
-      const oldSupabase = oldRows.filter((row) => !row.storage_path.startsWith("Users/"));
-      if (oldSupabase.length) {
-        const { error: removeError } = await context.supabase.storage.from("builder-project-assets").remove(oldSupabase.map((row) => row.storage_path));
-        if (removeError) console.warn("[Agent Studio] Old binary asset cleanup failed:", removeError.message);
-      }
+      return { files: snapshot.files, binaryAssetCount: safeBinaryAssets.length };
     } catch (error) {
-      if (uploadedStoragePaths.length) await context.supabase.storage.from("builder-project-assets").remove(uploadedStoragePaths);
-      for (const path of uploadedDrivePaths) { try { await deletePlatformDriveFile(path); } catch { /* preserve original failure */ } }
-      throw error;
+      const reason = error instanceof Error ? error.message : String(error);
+      console.error("[Agent Studio] Daytona file sync failed during " + stage + ":", error);
+      throw new Error("Daytona file sync failed while " + stage + ". " + reason);
     }
-    return { files: snapshot.files, binaryAssetCount: safeBinaryAssets.length };
   });
 
 const nodeDeploymentRequest = z.object({ projectId: z.string().uuid(), recordDeployment: z.boolean().optional() });
