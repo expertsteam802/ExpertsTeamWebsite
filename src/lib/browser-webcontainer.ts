@@ -14,6 +14,8 @@ interface RuntimeState {
   apiKeyConfigured: boolean;
   previewPortUnsubscribe: (() => void) | null;
   installedDependencySignature: string | null;
+  releaseBrowserLock: (() => void) | null;
+  runtimeErrorUnsubscribe: (() => void) | null;
 }
 
 const createRuntimeState = (): RuntimeState => ({
@@ -27,6 +29,8 @@ const createRuntimeState = (): RuntimeState => ({
   apiKeyConfigured: false,
   previewPortUnsubscribe: null,
   installedDependencySignature: null,
+  releaseBrowserLock: null,
+  runtimeErrorUnsubscribe: null,
 });
 
 type RuntimeWindow = Window & {
@@ -55,6 +59,39 @@ function explainBootFailure(error: unknown) {
     return new Error("This browser blocked a Service Worker or isolated-storage request required by WebContainers. The runtime cannot override browser privacy protections. Your project files remain safely saved in Supabase; try again in a supported browser profile.");
   }
   return error instanceof Error ? error : new Error(message);
+}
+
+export function resetBrowserRuntime() {
+  const instance = runtimeWindow?.__expertsTeamWebContainerInstance;
+  runtimeState.runtimeErrorUnsubscribe?.();
+  runtimeState.runtimeErrorUnsubscribe = null;
+  runtimeState.previewPortUnsubscribe?.();
+  runtimeState.previewPortUnsubscribe = null;
+  runtimeState.devProcess?.kill();
+  runtimeState.shellProcess?.kill();
+  runtimeState.devProcess = null;
+  runtimeState.shellProcess = null;
+  const runtimeWithShell = runtimeState as RuntimeState & { independentShell?: { process?: WebContainerProcess; closed?: boolean } | null };
+  runtimeWithShell.independentShell?.process?.kill();
+  if (runtimeWithShell.independentShell) runtimeWithShell.independentShell.closed = true;
+  runtimeWithShell.independentShell = null;
+  if (instance) {
+    try { instance.teardown(); } catch (error) {
+      console.warn("[Agent Studio] WebContainer teardown reported an error:", error);
+    }
+  }
+  if (runtimeWindow) {
+    runtimeWindow.__expertsTeamWebContainerInstance = undefined;
+    runtimeWindow.__expertsTeamWebContainerBootPromise = undefined;
+  }
+  runtimeState.bootPromise = null;
+  runtimeState.activeProjectId = null;
+  runtimeState.activePaths.clear();
+  runtimeState.lastSyncedFiles.clear();
+  runtimeState.syncQueue = Promise.resolve();
+  runtimeState.installedDependencySignature = null;
+  runtimeState.releaseBrowserLock?.();
+  runtimeState.releaseBrowserLock = null;
 }
 
 export function getBrowserRuntime() {
@@ -99,7 +136,8 @@ export function getBrowserRuntime() {
 
     return new Promise<WebContainer>((resolve, reject) => {
       let settled = false;
-      const lockLifetime = new Promise<void>(() => {});
+      let releaseLock!: () => void;
+      const lockLifetime = new Promise<void>((resolve) => { releaseLock = resolve; });
 
       navigator.locks
         .request("expertsteam-webcontainer-runtime", { mode: "exclusive", ifAvailable: true }, async (lock) => {
@@ -113,6 +151,7 @@ export function getBrowserRuntime() {
 
           try {
             const instance = await WebContainer.boot(bootOptions);
+            runtimeState.releaseBrowserLock = releaseLock;
             settled = true;
             resolve(instance);
             // Keep the exclusive lock until this browser tab is closed.
@@ -130,6 +169,13 @@ export function getBrowserRuntime() {
 
   const bootPromise = bootWithBrowserLock().then((instance) => {
     if (runtimeWindow) runtimeWindow.__expertsTeamWebContainerInstance = instance;
+    runtimeState.runtimeErrorUnsubscribe?.();
+    runtimeState.runtimeErrorUnsubscribe = instance.on("error", ({ message }) => {
+      if (/unreachable|worker.*(?:closed|terminated)|runtime.*(?:crash|unreachable)|webassembly.*(?:memory|unreachable)/i.test(message)) {
+        console.error("[Agent Studio] WebContainer runtime became unusable; resetting it:", message);
+        resetBrowserRuntime();
+      }
+    });
     return instance;
   }).catch((error) => {
     if (runtimeWindow?.__expertsTeamWebContainerBootPromise === bootPromise) {
