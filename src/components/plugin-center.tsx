@@ -48,6 +48,8 @@ const ACTION_LABELS: Record<string, string> = {
   "storage.write": "Write Storage",
   "functions.deploy": "Deploy Edge Functions",
   "projects.delete": "Delete projects",
+  "domains.read": "Read Vercel project domains",
+  "domains.manage": "Add or remove Vercel domains",
 };
 
 function PermissionEditor({ connection, actions, savedActions, onSave, saving }: {
@@ -59,7 +61,7 @@ function PermissionEditor({ connection, actions, savedActions, onSave, saving }:
 }) {
   const [selected, setSelected] = useState(savedActions);
   useEffect(() => setSelected(savedActions), [savedActions.join("|")]);
-  const destructive = new Set(["repositories.delete", "tables.drop", "projects.delete", "auth.manage"]);
+  const destructive = new Set(["repositories.delete", "tables.drop", "projects.delete", "auth.manage", "domains.manage"]);
   return (
     <div className="mt-4 rounded-xl border border-border/70 bg-muted/20 p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
