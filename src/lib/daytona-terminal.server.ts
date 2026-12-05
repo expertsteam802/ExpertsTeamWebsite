@@ -233,9 +233,7 @@ function terminalBridgeSource(workdir: string, bridgeDir: string) {
     "let activeShell = null;",
     "let activeClient = null;",
     "let activeTtyFile = null;",
-    "let outputHistory = Buffer.alloc(0);",
-    "const OUTPUT_HISTORY_LIMIT = 4 * 1024 * 1024;",
-    "const rememberAndSend = (data) => { const chunk = Buffer.from(data); outputHistory = Buffer.concat([outputHistory, chunk]); if (outputHistory.length > OUTPUT_HISTORY_LIMIT) outputHistory = outputHistory.subarray(outputHistory.length - OUTPUT_HISTORY_LIMIT); if (activeClient && activeClient.readyState === 1) activeClient.send(chunk); };",
+    "const sendLiveOutput = (data) => { if (activeClient && activeClient.readyState === 1) activeClient.send(Buffer.from(data)); };",
     'const applyTerminalSize = (cols, rows, attempt = 0) => { let ttyPath = ""; try { ttyPath = activeTtyFile && fs.existsSync(activeTtyFile) ? fs.readFileSync(activeTtyFile, "utf8").trim() : ""; } catch {} if (!ttyPath) { if (attempt < 20) setTimeout(() => applyTerminalSize(cols, rows, attempt + 1), 50); return; } if (!/^\\/dev\\/pts\\/\\d+$/.test(ttyPath)) return; const resize = spawn("stty", ["-F", ttyPath, "rows", String(rows), "cols", String(cols)], { stdio: "ignore" }); resize.on("close", () => { const signal = spawn("pkill", ["-WINCH", "-t", ttyPath.slice(5)], { stdio: "ignore" }); signal.on("error", () => {}); }); };',
     'const server = http.createServer((request, response) => {',
     '  if (request.url === "/health") { response.writeHead(200, { "content-type": "text/plain", "cache-control": "no-store" }); response.end("ok"); return; }',
@@ -253,18 +251,14 @@ function terminalBridgeSource(workdir: string, bridgeDir: string) {
     "  if (activeShell && activeShell.exitCode === null && !activeShell.killed) {",
     "    if (activeClient && activeClient !== client && activeClient.readyState === 1) activeClient.close(4001, \"Terminal reattached in another tab\");",
     "    activeClient = client;",
-    '    client.send(Buffer.from("\\x1bc", "utf8"));',
-    "    if (outputHistory.length) client.send(outputHistory);",
-    '    client.send("\\r\\n[ExpertsTeam] Restored your existing CLI session.\\r\\n");',
     "  } else {",
-    "    outputHistory = Buffer.alloc(0);",
     "    const ttyPath = " + JSON.stringify(ttyFile) + ' + "-" + Date.now();',
     "    activeTtyFile = ttyPath;",
     "    const command = " + JSON.stringify("stty rows 40 cols 120 2>/dev/null || true; tty > ") + " + ttyPath + " + JSON.stringify("; /bin/bash --noprofile --rcfile " + bridgeDir + "/prompt.rc -i") + ";",
     '    activeShell = spawn("script", ["-q", "-f", "-c", command, "/dev/null"], { cwd: process.env.TERMINAL_CWD || process.cwd(), env: { ...process.env, EXPERTS_SKIP_KILO: client.expertsSkipKilo ? "1" : "0", TERM: "xterm-256color", COLORTERM: "truecolor" }, stdio: ["pipe", "pipe", "pipe"] });',
     "    activeClient = client;",
-    '    activeShell.stdout.on("data", rememberAndSend);',
-    '    activeShell.stderr.on("data", rememberAndSend);',
+    '    activeShell.stdout.on("data", sendLiveOutput);',
+    '    activeShell.stderr.on("data", sendLiveOutput);',
     '    activeShell.on("error", (error) => { if (activeClient && activeClient.readyState === 1) activeClient.send(String.fromCharCode(13, 10) + "Terminal startup error: " + error.message + String.fromCharCode(13, 10)); });',
     '    activeShell.on("close", (code, signal) => { const detail = "Terminal process exited (code=" + code + ", signal=" + signal + ")\\n"; try { fs.appendFileSync(".experts-terminal-bridge/terminal.log", new Date().toISOString() + " " + detail); } catch {} if (activeClient && activeClient.readyState === 1) { activeClient.send("\\r\\n[ExpertsTeam diagnostic] " + detail); activeClient.close(); } activeShell = null; activeClient = null; if (activeTtyFile) { try { fs.unlinkSync(activeTtyFile); } catch {} activeTtyFile = null; } });',
     "  }",
@@ -857,7 +851,7 @@ export async function startDaytonaProjectTerminal(
     // Upgrade once to the persistent-session bridge, then preserve the live process on page revisits.
     const bridgeVersionFile = path.join(workdir, ".experts-terminal-bridge-version");
     const bridgeVersion = await readText(sandbox, bridgeVersionFile);
-    if (bridgeVersion?.trim() !== "persistent-cli-session-v3") {
+    if (bridgeVersion?.trim() !== "persistent-cli-session-v4") {
       await command(sandbox, "pkill -f '[n]ode server.cjs' 2>/dev/null || true", bridgeDir, undefined, 10);
     }
     const healthScript = "node -e " + shellQuote('fetch("http://127.0.0.1:4175/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))');
@@ -883,7 +877,7 @@ export async function startDaytonaProjectTerminal(
       try { await command(sandbox, healthScript, bridgeDir, undefined, 10); healthy = true; break; }
       catch { healthy = false; await new Promise((resolve) => setTimeout(resolve, 400)); }
     }
-    if (healthy) await sandbox.fs.uploadFile(Buffer.from("persistent-cli-session-v3", "utf8"), bridgeVersionFile);
+    if (healthy) await sandbox.fs.uploadFile(Buffer.from("persistent-cli-session-v4", "utf8"), bridgeVersionFile);
     if (!healthy) {
       const logs = await command(sandbox, "tail -n 80 server.log 2>/dev/null || true", bridgeDir, undefined, 10).catch(() => "");
       throw new Error("The terminal bridge did not start. " + logs.slice(-2500));
