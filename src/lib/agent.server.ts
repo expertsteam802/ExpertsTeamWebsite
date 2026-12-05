@@ -900,6 +900,7 @@ export async function runAgentSelfHeal(input: {
   return {
     message: typeof parsed.message === "string" ? parsed.message.slice(0, 800) : "Runtime repair prepared.",
     files: changed,
+    providerUsed: response.providerUsed ?? "experts",
   };
 }
 
