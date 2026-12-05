@@ -173,12 +173,26 @@ Deno.serve(async (request: Request) => {
   let responseBody: BodyInit | null = null;
   if (request.method !== "HEAD") {
     if (ext === "html" || ext === "htm") {
-      const html = await upstream.text();
-      responseBody = html.replaceAll(
+      let html = await upstream.text();
+      html = html.replaceAll(
         "/storage/v1/object/public/published-apps/",
         "/functions/v1/published-app/",
       );
+
+      // Published HTML is delivered as a top-level document (not a sandboxed
+      // iframe), so the app's scripts execute normally. Keep the ExpertsTeam
+      // attribution inside the published document itself.
+      if (!html.includes('data-expertsteam-published-badge="true"')) {
+        const badge = `<a data-expertsteam-published-badge="true" href="https://expertsteam.giize.com/ai" target="_blank" rel="noopener noreferrer" aria-label="Built with ExpertsTeam — build your own app" style="position:fixed;right:16px;bottom:16px;z-index:2147483647;display:inline-flex;align-items:center;gap:9px;padding:10px 14px;border:1px solid rgba(103,232,249,.28);border-radius:999px;background:rgba(2,6,23,.94);color:#fff;font:600 12px/1.2 system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;text-decoration:none;box-shadow:0 12px 36px rgba(2,6,23,.28);backdrop-filter:blur(12px)"><span style="display:inline-flex;width:24px;height:24px;align-items:center;justify-content:center;border-radius:50%;background:rgba(34,211,238,.16);color:#a5f3fc">⚡</span><span>Built with ExpertsTeam</span><span style="color:#a5f3fc">· Build yours</span></a>`;
+        html = /<\\/body\\s*>/i.test(html)
+          ? html.replace(/<\\/body\\s*>/i, badge + "</body>")
+          : html + badge;
+      }
+
+      headers.set("Content-Type", "text/html; charset=utf-8");
+      headers.set("Content-Disposition", "inline");
       headers.delete("Content-Length");
+      responseBody = html;
     } else {
       responseBody = upstream.body;
     }
