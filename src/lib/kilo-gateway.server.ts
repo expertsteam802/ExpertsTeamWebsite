@@ -554,10 +554,10 @@ export async function* streamExpertAiWithWebSearch(
   const previousUserText = previousUserMessages.at(-1) ?? "";
   const earlierUserText = previousUserMessages.at(-2) ?? "";
   const topicContextUserText = [...previousUserMessages].reverse().find((message) => {
-    const value = message.toLowerCase().replace(/[.!?\\s]+$/g, "").trim();
+    const value = message.toLowerCase().replace(/[.!?\s]+$/g, "").trim();
     if (/^(again|repeat|try again|search again|look again|once more|retry|yes|yeah|yep|sure|please|go ahead|do that|of course|ok|okay|no|nope|continue|next|done|thanks|thank you)$/i.test(value)) return false;
-    if (/\\b(it|its|they|them|that|those|this)\\b/i.test(value) &&
-      /\\b(release|released|price|cost|available|launch|launched|date|platform|version)\\b/i.test(value)) return false;
+    if (/\b(it|its|they|them|that|those|this)\b/i.test(value) &&
+      /\b(release|released|price|cost|available|launch|launched|date|platform|version)\b/i.test(value)) return false;
     return true;
   }) ?? "";
   const normalizedUserText = userText.toLowerCase().replace(/[.!?\s]+$/g, "").trim();
