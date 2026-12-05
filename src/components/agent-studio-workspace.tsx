@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { loadProjectBinaryAssets, loadProjectFiles, saveProjectFiles } from "@/lib/project-files";
+import { uploadViaDriveChunks } from "@/lib/upload";
 import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, startAgentProjectPreview, syncAgentTerminalFiles, refreshAgentTerminal } from "@/lib/agent.functions";
 import { getBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, openIndependentBrowserTerminal, stopBrowserPreview, syncBrowserProject, watchBrowserProject, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
 import CodeMirror from "@uiw/react-codemirror";
@@ -33,6 +34,16 @@ async function uploadPublishedAppFile(
   projectId: string,
   releaseId: string,
 ): Promise<{ objectId: string; storage: string }> {
+  try {
+    const uploadFile = new File([file.body], file.path.split("/").pop() || "published-file", { type: file.body.type || "application/octet-stream" });
+    const objectId = await uploadViaDriveChunks({
+      file: uploadFile, token, category: "app", scope: "published",
+      projectId, releaseId, relativePath: file.path,
+    });
+    return { objectId, storage: "drive" };
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== "PRIVILEGED_STORAGE") throw error;
+  }
   const apiKey = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
   return await new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
