@@ -753,7 +753,7 @@ export function ChrisAiChat({
       const transcript = Array.from({ length: event.results.length - event.resultIndex }, (_, index) =>
         event.results[event.resultIndex + index]?.[0]?.transcript ?? "",
       ).join(" ").trim();
-      if (transcript) setInput((current) => (current ? current.replace(/\\s+$/, "") + " " : "") + transcript);
+      if (transcript) setInput((current) => (current ? current.replace(/\s+$/, "") + " " : "") + transcript);
     };
     recognition.onerror = (event) => {
       setIsListening(false);
