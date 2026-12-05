@@ -152,7 +152,7 @@ export const runCodingAgent = createServerFn({ method: "POST" })
         .select("id,provider,display_name,status")
         .eq("user_id", context.userId).eq("status", "connected"),
       context.supabase.from("user_plugin_permissions")
-        .select("connection_id,actions")
+        .select("connection_id,project_id,actions")
         .eq("user_id", context.userId)
         .or(data.projectId ? "project_id.is.null,project_id.eq." + data.projectId : "project_id.is.null"),
     ]);
