@@ -71,8 +71,11 @@ export const Route = createFileRoute("/api/platform-media/upload")({
           return Response.json({ error: "Google Drive is unavailable. The published file was not saved. " + (error instanceof Error ? error.message : "Try again.") }, { status: 503 });
         }
       }
+      const { data: indexed, error: lookupError } = await (supabaseAdmin as any).from("platform_storage_objects")
+        .select("id").eq("storage_class", privileged ? "supabase" : "drive").eq("object_path", objectPath).single();
+      if (lookupError || !indexed?.id) return Response.json({ error: "Published file was saved but its storage index could not be read." }, { status: 502 });
       const url = "/api/published-app/" + auth.user.id + "/" + projectId + "/" + releaseId + "/" + parts.map(encodeURIComponent).join("/");
-      return Response.json({ path: url, storage: privileged ? "supabase" : "drive", objectPath });
+      return Response.json({ path: url, storage: privileged ? "supabase" : "drive", objectPath, objectId: indexed.id });
     }
     if (scope !== "shared") return Response.json({ error: "Unsupported upload scope." }, { status: 400 });
     if (privileged) {
