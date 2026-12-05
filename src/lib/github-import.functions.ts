@@ -50,6 +50,25 @@ async function getGitHubToken(userId: string): Promise<string> {
   return payload.access_token;
 }
 
+export const getConnectedGitHubAccount = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({}).parse(input))
+  .handler(async ({ context }) => {
+    const token = await getGitHubToken(context.userId);
+    const account = await githubRequest<{
+      login: string;
+      name: string | null;
+      avatar_url: string;
+      html_url: string;
+    }>("/user", token);
+    return {
+      login: account.login,
+      name: account.name,
+      avatar_url: account.avatar_url,
+      html_url: account.html_url,
+    };
+  });
+
 export const listConnectedGitHubRepositories = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({}).parse(input))
