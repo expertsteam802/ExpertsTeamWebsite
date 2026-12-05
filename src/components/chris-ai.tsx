@@ -450,6 +450,7 @@ export function ChrisAiChat({
   const [streamingReply, setStreamingReply] = useState("");
   const [isListening, setIsListening] = useState(false);
   const [isVoiceMode, setIsVoiceMode] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [threadSearch, setThreadSearch] = useState("");
   const [chatNotice, setChatNotice] = useState("");
@@ -928,6 +929,7 @@ export function ChrisAiChat({
     activeRecognition?.stop();
     voiceTranscriptRef.current = "";
     setIsListening(false);
+    setIsSpeaking(false);
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     if (message) toast.message(message);
   }
@@ -1271,6 +1273,11 @@ export function ChrisAiChat({
             </span>
             <div>
               <p className="text-sm font-semibold">ExpertAI</p>
+              {isVoiceMode && (
+                <p className="mt-0.5 flex items-center gap-1 text-[10px] font-medium text-primary" role="status" aria-live="polite">
+                  {isListening ? "Listening to you…" : send.isPending ? "Thinking…" : isSpeaking ? "Speaking…" : "Voice chat active"}
+                </p>
+              )}
               {!user && (
                 <p className="text-xs font-medium text-blue-300">{guestCredits} free messages</p>
               )}
