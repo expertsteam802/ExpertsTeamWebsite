@@ -11,7 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { loadProjectBinaryAssets, loadProjectFiles, saveProjectFiles } from "@/lib/project-files";
 import { uploadViaDriveChunks } from "@/lib/upload";
 import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, startAgentProjectPreview, syncAgentTerminalFiles, refreshAgentTerminal } from "@/lib/agent.functions";
-import { getBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, openIndependentBrowserTerminal, stopBrowserPreview, syncBrowserProject, watchBrowserProject, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
+import { getBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, openIndependentBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, watchBrowserProject, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
 import CodeMirror from "@uiw/react-codemirror";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { javascript } from "@codemirror/lang-javascript";
@@ -310,14 +310,24 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       try {
         if (!projectFilesEqual(persistedFilesRef.current, files)) {
           setSaveStatus("saving");
-          await saveProjectFiles(projectId, user.id, files);
+          let lastError: unknown = null;
+          for (let attempt = 0; attempt < 3; attempt += 1) {
+            try {
+              await saveProjectFiles(projectId, user.id, files);
+              lastError = null;
+              break;
+            } catch (error) {
+              lastError = error;
+              if (attempt < 2) await new Promise((resolve) => window.setTimeout(resolve, 700 * (attempt + 1)));
+            }
+          }
+          if (lastError) throw lastError;
           persistedFilesRef.current = files;
           setSaveStatus("saved");
         }
       } catch (error) {
-        console.error("[Agent Studio] Autosave failed:", error);
+        console.error("[Agent Studio] Autosave failed after retries:", error);
         setSaveStatus("error");
-        // Keep autosave failures in the workspace status; never interrupt typing with popups.
       }
     }, 2000);
     saveTimerRef.current = timer;
@@ -386,7 +396,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
   const openPreview = async () => {
     if (previewBooting) return;
-    if (["node", "node.js", "nodejs"].includes(String(projectQuery.data?.project.framework ?? "").toLowerCase())) {
+    const isNodeProject = ["node", "node.js", "nodejs"].includes(String(projectQuery.data?.project.framework ?? "").toLowerCase());
+    if (isNodeProject) {
       if (!projectQuery.data?.project.published) {
         setRuntimeOutput("Deploy this Node.js API before opening its public server preview.");
         return;
@@ -398,7 +409,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         const deployment = await deployNodeProject({ data: { projectId, recordDeployment: false } });
         setPreviewUrl(deployment.deploymentUrl);
         setPublishedUrl(new URL("/apps/" + deployment.slug, window.location.origin).toString());
-        // Preview refresh is intentionally silent; the running URL is the feedback.
       } catch (error) {
         const message = error instanceof Error ? error.message : "Could not restart the Node.js server.";
         console.error("[Agent Studio] Node.js preview failed:", error);
@@ -408,73 +418,63 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       }
       return;
     }
+
     setPreviewBooting(true);
     setTab("preview");
-    setRuntimeOutput("");
+    setRuntimeOutput("Starting the browser preview…");
     setPreviewUrl("");
     setPreviewHtml("");
     setPreviewPorts([]);
     setSelectedPreviewPort(null);
     try {
-      if (hasPackageDevServer(files)) {
-        if (!daytonaSandboxName) {
-          setRuntimeOutput("Preparing the administrator-selected Daytona workspace…");
-          return;
-        }
-        if (!projectFilesEqual(persistedFilesRef.current, files)) {
-          await saveProjectFiles(projectId, user!.id, files);
-          persistedFilesRef.current = files;
-        }
-        const server = await startAgentProjectPreview({ data: { projectId, sandboxName: daytonaSandboxName } });
-        setPreviewUrl(server.url);
-        setPreviewPorts([{ port: server.port, url: server.url, ready: true }]);
-        setSelectedPreviewPort(server.port);
-        setRuntimeOutput("Dev server ready on Daytona · port " + server.port);
-        setTab("preview");
-        return;
-      }
       const sourceFiles = { ...files };
-      let addedStarterFiles = false;
       if (sourceFiles["index.html"] && isGeneratedVitePreviewManifest(sourceFiles["package.json"])) {
-        // Clean up the synthetic Vite manifest saved by older preview code.
         delete sourceFiles["package.json"];
-        addedStarterFiles = true;
       }
-      if (!sourceFiles["index.html"]) {
+      if (!sourceFiles["index.html"] && !sourceFiles["package.json"]) {
         const existingHtml = Object.entries(sourceFiles).find(([path]) => /\.html?$/i.test(path));
         sourceFiles["index.html"] = existingHtml?.[1] ?? '<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>ExpertsTeam Preview</title></head><body><h1>Project preview</h1></body></html>';
-        addedStarterFiles = true;
       }
-      if (addedStarterFiles) {
-        setFiles(sourceFiles);
+      if (!projectFilesEqual(persistedFilesRef.current, sourceFiles)) {
+        setSaveStatus("saving");
         await saveProjectFiles(projectId, user!.id, sourceFiles);
         persistedFilesRef.current = sourceFiles;
+        setFiles(sourceFiles);
+        setSaveStatus("saved");
       }
-      const staticDocument = buildStaticPreviewDocument(sourceFiles);
-      setPreviewHtml(staticDocument);
-      setPreviewUrl("");
-      setPreviewPorts([]);
-      setSelectedPreviewPort(null);
-      setRuntimeOutput("Static HTML preview · index.html");
-      setTab("preview");
-      void syncBrowserProject(projectId, withVisualInspector({ ...sourceFiles, ...binaryAssets }))
-        .then(() => {
-          runtimeActiveRef.current = true;
-          setRuntimeReady(true);
-        })
-        .catch((syncError) => console.warn("[Agent Studio] Background static preview sync was skipped:", syncError));
+      const publicEnvironment = await getProjectPublicEnvironment({ data: { projectId } });
+      const result = await startBrowserPreview(
+        projectId,
+        withVisualInspector({ ...sourceFiles, ...binaryAssets }),
+        publicEnvironment,
+        (chunk) => setRuntimeOutput((current) => (current + chunk).slice(-12000)),
+        (url) => setPreviewUrl(url ?? ""),
+        (ports) => {
+          setPreviewPorts(ports);
+          setSelectedPreviewPort((current) => current && ports.some((port) => port.port === current)
+            ? current : ports.find((port) => port.ready)?.port ?? null);
+        },
+      );
+      runtimeActiveRef.current = true;
+      setRuntimeReady(true);
+      setPreviewUrl(result.url);
+      setPreviewPorts(result.ports);
+      setSelectedPreviewPort(result.ports.find((port) => port.ready)?.port ?? null);
+      setRuntimeOutput("Browser preview is running.");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not start browser preview.";
       console.error("[Agent Studio] Browser preview failed:", error);
       setRuntimeOutput((current) => (current + "\n" + message).slice(-12000));
-    } finally { setPreviewBooting(false); }
+      setPreviewUrl("");
+    } finally {
+      setPreviewBooting(false);
+    }
   };
 
   useEffect(() => {
     if (!filesReady || !projectQuery.data || autoBootStarted.current) return;
     const isNodeProject = ["node", "node.js", "nodejs"].includes(String(projectQuery.data.project.framework).toLowerCase());
     if (isNodeProject) { autoBootStarted.current = true; return; }
-    if (hasPackageDevServer(files) && !daytonaSandboxName) return;
     autoBootStarted.current = true;
     void openPreview();
   }, [filesReady, projectQuery.data, daytonaSandboxName, files]);
@@ -1004,7 +1004,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         };
         nextSocket.onmessage = (event) => {
           if (disposed) return;
-          setTerminalConnected(true);
           if (typeof event.data === "string") terminal.write(event.data);
           else if (event.data instanceof ArrayBuffer) terminal.write(new TextDecoder().decode(event.data));
           else if (event.data instanceof Blob) void event.data.text().then((value) => { if (!disposed) terminal.write(value); });
@@ -1097,7 +1096,17 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (!disposed) terminal.writeln("\r\n\x1b[31m" + (error instanceof Error ? error.message : "Could not launch the ExpertAI coding agent.") + "\x1b[0m");
     });
 
-    const observer = new ResizeObserver(() => { try { fit.fit(); } catch (error) { console.debug("[Agent Studio] Agent terminal resize skipped.", error); } });
+    let fitFrame = 0;
+    const observer = new ResizeObserver(() => {
+      if (fitFrame || disposed) return;
+      fitFrame = window.requestAnimationFrame(() => {
+        fitFrame = 0;
+        const host = chatTerminalHost.current;
+        if (!disposed && host && host.clientWidth > 0 && host.clientHeight > 0) {
+          try { fit.fit(); } catch (error) { console.debug("[Agent Studio] Agent terminal resize skipped.", error); }
+        }
+      });
+    });
     observer.observe(chatTerminalHost.current);
     void document.fonts?.ready.then(() => { try { if (!disposed) fit.fit(); } catch { /* host may be hidden */ } });
     return () => {
@@ -1106,6 +1115,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       window.removeEventListener("pageshow", onVisible);
       if (retryTimer !== null) window.clearTimeout(retryTimer);
       observer.disconnect();
+      if (fitFrame) window.cancelAnimationFrame(fitFrame);
       socket?.close();
       browserShell?.close();
       terminalSessionRef.current = null;
@@ -1141,11 +1151,22 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     })().catch((error) => {
       if (!disposed) terminal.writeln("\r\n\x1b[31m" + (error instanceof Error ? error.message : "Could not start terminal.") + "\x1b[0m");
     });
-    const observer = new ResizeObserver(() => { try { fit.fit(); } catch (error) { console.debug("[Agent Studio] Browser terminal resize skipped.", error); } });
+    let fitFrame = 0;
+    const observer = new ResizeObserver(() => {
+      if (fitFrame || disposed) return;
+      fitFrame = window.requestAnimationFrame(() => {
+        fitFrame = 0;
+        const host = browserTerminalHost.current;
+        if (!disposed && host && host.clientWidth > 0 && host.clientHeight > 0) {
+          try { fit.fit(); } catch (error) { console.debug("[Agent Studio] Browser terminal resize skipped.", error); }
+        }
+      });
+    });
     observer.observe(browserTerminalHost.current);
     return () => {
       disposed = true;
       observer.disconnect();
+      if (fitFrame) window.cancelAnimationFrame(fitFrame);
       closeSession?.();
       terminalSessionRef.current = null;
       browserTerminalRef.current = null;
