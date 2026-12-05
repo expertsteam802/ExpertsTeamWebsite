@@ -173,3 +173,11 @@ export async function downloadPlatformDriveObjectById(id: string) {
   if (data.sha256 && createHash("sha256").update(bytes).digest("hex") !== data.sha256) throw new Error("Media checksum verification failed.");
   return { bytes, mimeType: data.mime_type || "application/octet-stream", visibility: data.visibility, sizeBytes: bytes.byteLength };
 }
+
+
+export async function deletePlatformDriveObjectById(id: string, ownerUserId: string) {
+  const { data, error } = await (supabaseAdmin as any).from("platform_storage_objects")
+    .select("object_path,owner_user_id,visibility").eq("id", id).eq("storage_class", "drive").maybeSingle();
+  if (error || !data || data.owner_user_id !== ownerUserId) throw new Error("Media file not found or access denied.");
+  await deletePlatformDriveFile(data.object_path as string);
+}
