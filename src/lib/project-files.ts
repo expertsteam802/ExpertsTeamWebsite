@@ -190,21 +190,20 @@ export function saveProjectFiles(projectId: string, userId: string, files: Proje
  * through the AI prompt or the JSON project snapshot.
  */
 export async function loadProjectBinaryAssets(projectId: string, userId: string): Promise<Record<string, Uint8Array>> {
+  const driveResult = await (await import("@/lib/platform-storage.functions")).loadNormalUserProjectBinaryAssetsFromDrive({ data: { projectId } });
+  if (driveResult.handled) {
+    return Object.fromEntries(driveResult.assets.map((asset) => [asset.filePath, Uint8Array.from(atob(asset.base64), (char) => char.charCodeAt(0))]));
+  }
   const { data: assets, error } = await supabase
     .from("agent_project_assets")
     .select("file_path,storage_path")
     .eq("project_id", projectId)
     .eq("user_id", userId);
   if (error) throw error;
-
   const restored: Record<string, Uint8Array> = {};
   const downloads = await Promise.all((assets ?? []).filter((asset) => !isInternalRuntimeProjectPath(asset.file_path)).map(async (asset) => {
-    const { data: blob, error: downloadError } = await supabase.storage
-      .from("builder-project-assets")
-      .download(asset.storage_path);
-    if (downloadError || !blob) {
-      throw new Error("Could not restore project asset " + asset.file_path + ": " + (downloadError?.message ?? "asset is missing"));
-    }
+    const { data: blob, error: downloadError } = await supabase.storage.from("builder-project-assets").download(asset.storage_path);
+    if (downloadError || !blob) throw new Error("Could not restore project asset " + asset.file_path + ": " + (downloadError?.message ?? "asset is missing"));
     return [asset.file_path, new Uint8Array(await blob.arrayBuffer())] as const;
   }));
   for (const [path, bytes] of downloads) restored[path] = bytes;
