@@ -99,10 +99,7 @@ export function getBrowserRuntime() {
 
     return new Promise<WebContainer>((resolve, reject) => {
       let settled = false;
-      let releaseLock: (() => void) | null = null;
-      const lockLifetime = new Promise<void>((release) => {
-        releaseLock = release;
-      });
+      const lockLifetime = new Promise<void>(() => {});
 
       navigator.locks
         .request("expertsteam-webcontainer-runtime", { mode: "exclusive", ifAvailable: true }, async (lock) => {
