@@ -1429,7 +1429,12 @@ export function ChrisAiChat({
                   key={`${attachment.name}-${attachment.size ?? 0}`}
                   className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary/70 px-2 py-1 text-xs"
                 >
-                  {attachment.name}
+                  {attachment.dataUrl && attachment.mimeType.startsWith("image/") ? (
+                    <img src={attachment.dataUrl} alt="" className="h-6 w-6 rounded object-cover" />
+                  ) : (
+                    <Paperclip className="h-3 w-3 text-muted-foreground" />
+                  )}
+                  <span className="max-w-48 truncate">{attachment.name}</span>
                   <button
                     type="button"
                     aria-label={`Remove ${attachment.name}`}
