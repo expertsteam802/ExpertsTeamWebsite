@@ -126,7 +126,7 @@ function extractPdfText(buffer: Buffer): string {
 
 export function extractUploadedDocument(name: string, mimeType: string, base64: string): string {
   const buffer = Buffer.from(base64, "base64");
-  if (!buffer.length || buffer.length > 8_000_000) throw new Error("Document must be smaller than 8 MB.");
+  if (!buffer.length || buffer.length > 3_000_000) throw new Error("Document must be smaller than 3 MB.");
   const extension = name.toLowerCase().split(".").pop() ?? "";
   if (extension === "pdf" || mimeType === "application/pdf") return extractPdfText(buffer);
   if (extension === "docx" || mimeType.includes("wordprocessingml")) return extractOfficeDocument("docx", buffer);
