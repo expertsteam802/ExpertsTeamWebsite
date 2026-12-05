@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { baseProjectSlug } from "@/lib/agent-project-slug";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
+import { executePluginAction } from "@/lib/plugin-center.functions";
 
 export const claimFreeAiCredits = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -144,6 +145,22 @@ export const runCodingAgent = createServerFn({ method: "POST" })
     });
     if (roleError) throw new Error(roleError.message);
     const userProvider = await loadUserAiProvider(context.userId);
+    const [{ data: pluginConnections, error: pluginConnectionError }, { data: pluginPermissions, error: pluginPermissionError }] = await Promise.all([
+      context.supabase.from("user_plugin_connections")
+        .select("id,provider,display_name,status")
+        .eq("user_id", context.userId).eq("status", "connected"),
+      context.supabase.from("user_plugin_permissions")
+        .select("connection_id,actions")
+        .eq("user_id", context.userId).is("project_id", null),
+    ]);
+    if (pluginConnectionError || pluginPermissionError) {
+      throw new Error("Could not load your Agent plugin permissions.");
+    }
+    const pluginTools = (pluginConnections ?? []).flatMap((connection) => {
+      const permission = (pluginPermissions ?? []).find((row) => row.connection_id === connection.id);
+      const actions = Array.isArray(permission?.actions) ? permission.actions.filter((action): action is string => typeof action === "string") : [];
+      return actions.length ? [{ connectionId: connection.id, provider: connection.provider, displayName: connection.display_name, actions }] : [];
+    });
     const creditCost = data.modelTier === "architect" ? 3
       : data.modelTier === "balanced" ? 2 : 1;
     if (!isAdmin && !userProvider && profile.ai_credits < creditCost)
@@ -176,7 +193,15 @@ export const runCodingAgent = createServerFn({ method: "POST" })
       groundedPrompt += "\n\nVERIFIED NPM PACKAGE DOCUMENTATION (retrieved from registry.npmjs.org; use version and API details from this source):\n" + docs.join("\n\n");
     }
     const frameworkPrompt = data.framework ? "\n\nTARGET FRAMEWORK (must follow exactly): " + data.framework + ". Generate a complete idiomatic multi-file project for this framework; do not substitute another stack." : "";
-    const agentData = { ...data, prompt: groundedPrompt + frameworkPrompt, userProvider, allowProviderFallback: isAdmin || profile.ai_credits >= creditCost };
+    const agentData = {
+      ...data,
+      prompt: groundedPrompt + frameworkPrompt,
+      userProvider,
+      allowProviderFallback: isAdmin || profile.ai_credits >= creditCost,
+      pluginTools,
+      executePluginAction: async (input: { connectionId: string; action: string; payload: Record<string, unknown> }) =>
+        executePluginAction({ data: { ...input, approved: false } }),
+    };
     const { runAgent, runAgentPlan, runAgentChat } = await import("./agent.server");
     const result = data.mode === "plan"
       ? await runAgentPlan(agentData)
