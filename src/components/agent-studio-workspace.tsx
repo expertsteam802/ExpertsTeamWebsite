@@ -195,6 +195,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [filesReady, setFilesReady] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"loading" | "saving" | "saved" | "error">("loading");
   const [previewBooting, setPreviewBooting] = useState(false);
+  const previewBootingRef = useRef(false);
   const [previewVisualEdit, setPreviewVisualEdit] = useState(false);
   const [workspaceModal, setWorkspaceModal] = useState<WorkspaceModal>(null);
   const [previewUrl, setPreviewUrl] = useState("");
@@ -395,13 +396,20 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
 
   const openPreview = async (): Promise<boolean> => {
-    if (previewBooting) return false;
+    if (previewBootingRef.current) {
+      const waitStartedAt = Date.now();
+      while (previewBootingRef.current && Date.now() - waitStartedAt < 180_000) {
+        await new Promise((resolve) => window.setTimeout(resolve, 250));
+      }
+      return runtimeActiveRef.current;
+    }
     const isNodeProject = ["node", "node.js", "nodejs"].includes(String(projectQuery.data?.project.framework ?? "").toLowerCase());
     if (isNodeProject) {
       if (!projectQuery.data?.project.published) {
         setRuntimeOutput("Deploy this Node.js API before opening its public server preview.");
         return false;
       }
+      previewBootingRef.current = true;
       setPreviewBooting(true);
       setTab("preview");
       setRuntimeOutput("");
@@ -416,11 +424,13 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         setRuntimeOutput(message);
         return false;
       } finally {
+        previewBootingRef.current = false;
         setPreviewBooting(false);
       }
-      return;
+      return false;
     }
 
+    previewBootingRef.current = true;
     setPreviewBooting(true);
     setTab("preview");
     setRuntimeOutput("Starting the browser preview…");
@@ -477,6 +487,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       setPreviewUrl("");
       return false;
     } finally {
+      previewBootingRef.current = false;
       setPreviewBooting(false);
     }
   };
