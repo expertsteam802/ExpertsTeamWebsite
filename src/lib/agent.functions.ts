@@ -263,9 +263,7 @@ export const startAgentProjectPreview = createServerFn({ method: "POST" })
     if (assetsError) throw new Error("Could not load project preview assets: " + assetsError.message);
     const binaryAssets: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }> = [];
     for (const asset of (assets ?? []).filter((item) => !isInternalRuntimeProjectPath(item.file_path))) {
-      const { data: blob, error } = await context.supabase.storage.from("builder-project-assets").download(asset.storage_path);
-      if (error || !blob) throw new Error("Could not restore preview asset " + asset.file_path + ": " + (error?.message ?? "asset missing"));
-      binaryAssets.push({ filePath: asset.file_path, buffer: Buffer.from(await blob.arrayBuffer()), mimeType: asset.mime_type, sha256: asset.sha256 });
+      binaryAssets.push({ filePath: asset.file_path, buffer: await downloadStoredProjectAsset(context.supabase, asset), mimeType: asset.mime_type, sha256: asset.sha256 });
     }
     const { loadProjectEnvironment, loadProjectPublicEnvironment } = await import("./project-secrets.server");
     const secretsClient = context.supabase as unknown as Parameters<typeof loadProjectEnvironment>[0];
@@ -1264,6 +1262,20 @@ const terminalStartRequest = z.object({
   cli: z.enum(["kilo", "opencode", "aider"]).optional(),
 });
 
+async function downloadStoredProjectAsset(
+  supabase: typeof import("@/integrations/supabase/client").supabase,
+  asset: { storage_path: string; file_path: string },
+) {
+  if (asset.storage_path.startsWith("Users/")) {
+    const { downloadPlatformDriveFile } = await import("./platform-storage.server");
+    const result = await downloadPlatformDriveFile(asset.storage_path);
+    return Buffer.from(result.bytes);
+  }
+  const { data: blob, error } = await supabase.storage.from("builder-project-assets").download(asset.storage_path);
+  if (error || !blob) throw new Error("Could not restore project asset " + asset.file_path + ": " + (error?.message ?? "asset unavailable"));
+  return Buffer.from(await blob.arrayBuffer());
+}
+
 export const startAgentTerminal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => terminalStartRequest.parse(input))
@@ -1280,13 +1292,9 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     if (assetQueryError) throw new Error("Could not load the project's saved binary assets: " + assetQueryError.message);
     const binaryAssets: { filePath: string; buffer: Buffer; mimeType: string; sha256: string }[] = [];
     for (const asset of (savedAssets ?? []).filter((item) => !isInternalRuntimeProjectPath(item.file_path))) {
-      const { data: blob, error: downloadError } = await context.supabase.storage
-        .from("builder-project-assets")
-        .download(asset.storage_path);
-      if (downloadError || !blob) throw new Error("Could not restore " + asset.file_path + ": " + (downloadError?.message ?? "asset is missing"));
       binaryAssets.push({
         filePath: asset.file_path,
-        buffer: Buffer.from(await blob.arrayBuffer()),
+        buffer: await downloadStoredProjectAsset(context.supabase, asset),
         mimeType: asset.mime_type,
         sha256: asset.sha256,
       });
@@ -1506,10 +1514,8 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
     if (assetError) throw new Error("Could not load the Node.js project's binary assets: " + assetError.message);
     const binaryAssets: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }> = [];
     for (const asset of (assetRows ?? []).filter((item) => !isInternalRuntimeProjectPath(item.file_path))) {
-      const { data: blob, error } = await context.supabase.storage.from("builder-project-assets").download(asset.storage_path);
-      if (error || !blob) throw new Error("Could not restore " + asset.file_path + ": " + (error?.message ?? "asset unavailable"));
       binaryAssets.push({
-        filePath: asset.file_path, buffer: Buffer.from(await blob.arrayBuffer()),
+        filePath: asset.file_path, buffer: await downloadStoredProjectAsset(context.supabase, asset),
         mimeType: asset.mime_type, sha256: asset.sha256,
       });
     }
