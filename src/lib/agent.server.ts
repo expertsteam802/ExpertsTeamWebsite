@@ -465,7 +465,7 @@ export async function runAgent(
             },
           ],
         },
-        apiKey,
+        { userProvider },
       );
 
       const candidate = response.candidates?.[0];
@@ -943,7 +943,7 @@ export async function runAgentChat(
       }
     ],
     generationConfig: { maxOutputTokens: 1600 },
-  });
+  }, { userProvider });
   const message = response.candidates?.[0]?.content?.parts
     ?.filter((part) => !part.thought)
     .map((part) => part.text ?? "")
@@ -954,7 +954,7 @@ export async function runAgentChat(
 
 /** Planning pass. It reads the saved project snapshot but never returns file mutations. */
 export async function runAgentPlan(
-  { prompt, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast" }: AgentInput,
+  { prompt, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider }: AgentInput,
 ) {
   const visualReferences = suppliedReferenceImages?.length
     ? suppliedReferenceImages
