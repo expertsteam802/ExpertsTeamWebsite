@@ -281,30 +281,19 @@ function stripWebHtml(html: string): string {
     .replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).trim().slice(0, 14000);
 }
 
-async function runExpertAiWebSearch(query: string): Promise<string> {
-  const response = await fetch("https://html.duckduckgo.com/html/", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-      Accept: "text/html,application/xhtml+xml",
-      "Accept-Language": "en-US,en;q=0.9",
-    },
-    body: new URLSearchParams({ q: query.slice(0, 300) }).toString(),
-    signal: AbortSignal.timeout(20000),
-  });
-  if (!response.ok) throw new Error("Web search service returned HTTP " + response.status + ".");
+async function parseDuckDuckGoResponse(response: Response, query: string): Promise<string> {
+  if (!response.ok) throw new Error("DuckDuckGo returned HTTP " + response.status + ".");
   const html = await response.text();
-  if (/anomaly|unusual traffic|captcha/i.test(html) && !/class=["'][^"']*\bresult__a\b/i.test(html)) {
-    throw new Error("The search provider returned an anti-bot page instead of search results.");
+  if (/anomaly|unusual traffic|captcha/i.test(html) && !/class=["'][^"']*\\bresult__a\\b/i.test(html)) {
+    throw new Error("DuckDuckGo returned an anti-bot page.");
   }
-  const blocks = html.split(/<div\b[^>]*class=["'][^"']*\bresult\b[^"']*["'][^>]*>/i).slice(1);
+  const blocks = html.split(/<div\\b[^>]*class=["'][^"']*\\bresult\\b[^"']*["'][^>]*>/i).slice(1);
   const results: { title: string; url: string; snippet: string }[] = [];
   const seen = new Set<string>();
   for (const block of blocks) {
-    const anchor = /<a\b([^>]*\bresult__a\b[^>]*)>([\s\S]*?)<\/a\s*>/i.exec(block);
+    const anchor = /<a\\b([^>]*\\bresult__a\\b[^>]*)>([\\s\\S]*?)<\\/a\\s*>/i.exec(block);
     if (!anchor) continue;
-    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(anchor[1] ?? "")?.[1];
+    const href = /\\bhref\\s*=\\s*["']([^"']+)["']/i.exec(anchor[1] ?? "")?.[1];
     if (!href) continue;
     let resultUrl = decodeSearchHtml(href);
     try {
@@ -313,20 +302,89 @@ async function runExpertAiWebSearch(query: string): Promise<string> {
         resultUrl = parsed.searchParams.get("uddg") ?? resultUrl;
       }
     } catch { /* Validate the original result below. */ }
-    if (!/^https?:\/\//i.test(resultUrl) || seen.has(resultUrl)) continue;
+    if (!/^https?:\\/\\//i.test(resultUrl) || seen.has(resultUrl)) continue;
     const title = stripWebHtml(anchor[2] ?? "").slice(0, 240);
-    const snippetMatch = /<(?:a|div|td)\b[^>]*\bresult__snippet\b[^>]*>([\s\S]*?)<\/(?:a|div|td)\s*>/i.exec(block);
+    const snippetMatch = /<(?:a|div|td)\\b[^>]*\\bresult__snippet\\b[^>]*>([\\s\\S]*?)<\\/(?:a|div|td)\\s*>/i.exec(block);
     const snippet = stripWebHtml(snippetMatch?.[1] ?? "").slice(0, 600);
     if (!title) continue;
     seen.add(resultUrl);
     results.push({ title, url: resultUrl, snippet });
     if (results.length >= 8) break;
   }
-  if (!results.length) {
-    throw new Error("The live web search returned no parseable results. Do not answer as though a search succeeded.");
+  if (!results.length) throw new Error("DuckDuckGo returned no parseable results.");
+  return JSON.stringify({ searchedAt: new Date().toISOString(), query, provider: "DuckDuckGo", results }, null, 2);
+}
+
+async function runBingRssSearch(query: string): Promise<string> {
+  const url = "https://www.bing.com/search?format=rss&q=" + encodeURIComponent(query.slice(0, 300));
+  const response = await fetch(url, {
+    headers: {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+      Accept: "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
+    },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw new Error("Backup search returned HTTP " + response.status + ".");
+  const xml = await response.text();
+  const results: { title: string; url: string; snippet: string }[] = [];
+  for (const item of xml.match(/<item\\b[\\s\\S]*?<\\/item>/gi) ?? []) {
+    const readTag = (tag: string) => {
+      const match = new RegExp("<" + tag + "(?:\\\\s[^>]*)?>([\\\\s\\S]*?)<\\\\/" + tag + ">", "i").exec(item);
+      return match?.[1]?.replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, "$1").trim() ?? "";
+    };
+    const title = stripWebHtml(readTag("title")).slice(0, 240);
+    const resultUrl = decodeSearchHtml(readTag("link"));
+    const snippet = stripWebHtml(readTag("description")).slice(0, 600);
+    if (!title || !/^https?:\\/\\//i.test(resultUrl)) continue;
+    results.push({ title, url: resultUrl, snippet });
+    if (results.length >= 8) break;
   }
-  console.info("[ExpertAI web search] Retrieved", results.length, "results.");
-  return JSON.stringify({ searchedAt: new Date().toISOString(), query, results }, null, 2);
+  if (!results.length) throw new Error("Backup search returned no parseable results.");
+  console.info("[ExpertAI web search] Retrieved", results.length, "results from backup provider.");
+  return JSON.stringify({ searchedAt: new Date().toISOString(), query, provider: "Bing", results }, null, 2);
+}
+
+async function runExpertAiWebSearch(query: string): Promise<string> {
+  const encodedQuery = query.slice(0, 300);
+  const attempts: string[] = [];
+  // Try DuckDuckGo's POST endpoint, then its GET endpoint. Some hosting
+  // networks reject the POST route with non-standard HTTP statuses.
+  for (const request of [
+    () => fetch("https://html.duckduckgo.com/html/", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        Accept: "text/html,application/xhtml+xml",
+        "Accept-Language": "en-US,en;q=0.9",
+      },
+      body: new URLSearchParams({ q: encodedQuery }).toString(),
+      signal: AbortSignal.timeout(15000),
+    }),
+    () => fetch("https://html.duckduckgo.com/html/?q=" + encodeURIComponent(encodedQuery), {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        Accept: "text/html,application/xhtml+xml",
+      },
+      signal: AbortSignal.timeout(15000),
+    }),
+  ]) {
+    try {
+      const result = await parseDuckDuckGoResponse(await request(), encodedQuery);
+      console.info("[ExpertAI web search] Retrieved DuckDuckGo results.");
+      return result;
+    } catch (error) {
+      attempts.push(error instanceof Error ? error.message : String(error));
+      console.warn("[ExpertAI web search] DuckDuckGo attempt failed:", attempts[attempts.length - 1]);
+    }
+  }
+  try {
+    return await runBingRssSearch(encodedQuery);
+  } catch (error) {
+    const backupError = error instanceof Error ? error.message : String(error);
+    console.error("[ExpertAI web search] All providers failed:", [...attempts, backupError]);
+    throw new Error("Primary search failed (" + attempts[0] + "); backup search failed (" + backupError + ").");
+  }
 }
 /**
  * Performs live search in the server before calling the existing Kilo chat stream.
