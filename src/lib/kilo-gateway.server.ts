@@ -340,6 +340,7 @@ export async function* streamExpertAiWithWebSearch(
   const lastUserMessage = [...activeRequest.contents].reverse().find((item) => item.role === "user");
   const userText = lastUserMessage?.parts.map((part) => part.text ?? "").join("\n") ?? "";
   const recentConversationText = activeRequest.contents.slice(-8)
+    .filter((item) => item.role === "user")
     .map((item) => item.parts.map((part) => part.text ?? "").join("\n"))
     .join("\n");
   const explicitSearchIntent = /\b(search|look up|browse|find online|on the internet|web search|live search)\b/i.test(recentConversationText);
@@ -385,7 +386,19 @@ export async function* streamExpertAiWithWebSearch(
       },
     ],
   };
-  yield* streamExpertAiText({ ...activeRequest, contents: enrichedContents }, signal);
+  const searchAwareRequest: GatewayRequest = {
+    ...activeRequest,
+    systemInstruction: {
+      parts: [
+        ...activeRequest.systemInstruction.parts,
+        {
+          text: "IMPORTANT LIVE-SEARCH RULE: The latest user message now contains real web search results retrieved by this server for this request. Use those results to answer. Do not claim that you cannot browse, do not say you lack live internet access, and do not invent facts absent from the results. Cite the exact result URLs in Markdown links. If results do not answer the question, say what could not be verified.",
+        },
+      ],
+    },
+    contents: enrichedContents,
+  };
+  yield* streamExpertAiText(searchAwareRequest, signal);
 }
 
 /** Stream genuine Kilo Gateway SSE deltas for conversational chat. */
