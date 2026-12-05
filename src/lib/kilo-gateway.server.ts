@@ -646,18 +646,18 @@ export async function* streamExpertAiWithWebSearch(
     (resolvedContextFollowUp && assistantOffersFactualDetails && isAffirmativeFollowUp);
   const currentInformationIntent = /\b(latest|current|currently|today|tonight|this week|this month|recent|breaking|2026|2027|price now|version now|release date|when is .* coming out|right now|as of now)\b/i.test(userText);
   const hasKnowledgeQuestion = /\b(what|who|when|where|why|how|which|whose|whom|is|are|was|were|does|do|did|can|could|will|would|should|has|have|explain|define|meaning|tell me about|information about|facts about)\b/i.test(userText);
+  // Let the model interpret every substantive turn in context. This avoids
+  // brittle keyword gates that miss lowercase/topic-only prompts such as "gta".
   const needsSearchDecision = !isSimpleConversation && !isCreativeOrTransformTask &&
-    !isEducationalRequest && !isPureArithmetic && !isShortAcknowledgement && !isNegativeFollowUp &&
-    (hasKnowledgeQuestion || /[A-Z][a-z]+(?:\\s+[A-Z0-9][\\w.-]*)+/.test(userText) ||
-      (resolvedContextFollowUp && /\\b(release|released|price|cost|available|launch|date|platform|version)\\b/i.test(userText)));
+    !isEducationalRequest && !isPureArithmetic && !isShortAcknowledgement && !isNegativeFollowUp;
   let modelRequestsSearch = false;
   if (needsSearchDecision && !currentInformationIntent && !explicitSearchIntent) {
     try {
       const decision = await callKilo({
-        systemInstruction: { parts: [{ text: "You are a private search-routing classifier for an AI assistant. Decide whether answering the user's latest message would benefit from live web search. Return exactly one word: SEARCH or ANSWER. Choose SEARCH if the user asks for current/recent/changing facts, a release date/status/price/availability, a specific obscure or newly announced entity, or something you cannot confidently answer from stable general knowledge. Choose ANSWER for greetings, ordinary conversation, coding lessons, explanations of well-known stable concepts, writing, calculations, and common knowledge. Do not answer the user. Output only SEARCH or ANSWER." }] },
-        contents: activeRequest.contents.slice(-8).map((item) => ({
+        systemInstruction: { parts: [{ text: "You are the private research-planning component of a general-purpose conversational assistant. Read the supplied conversation as a whole and infer the user's actual intent, active subject, and what information is needed now. Decide whether live web research would materially improve accuracy. SEARCH when the request concerns changing/current facts, asks for a release date/status/price/availability, introduces an unfamiliar or niche subject that the assistant may not know reliably, or is a short topic mention whose likely helpful response requires current or specific information. ANSWER when the assistant can respond reliably from stable knowledge or the user is chatting, creating, learning, coding, calculating, or asking for ordinary explanation. Acknowledge that an interruption or casual aside does not reset the active topic. Never classify from keywords alone; use context and meaning. Do not answer the user. Return exactly SEARCH or ANSWER and nothing else." }] },
+        contents: activeRequest.contents.slice(-16).map((item) => ({
           role: item.role,
-          parts: item.parts.filter((part) => Boolean(part.text)).map((part) => ({ text: part.text!.slice(0, 1800) })),
+          parts: item.parts.filter((part) => Boolean(part.text)).map((part) => ({ text: part.text!.slice(0, 2400) })),
         })),
         generationConfig: { maxOutputTokens: 4 },
       });
