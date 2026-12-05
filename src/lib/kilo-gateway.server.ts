@@ -344,7 +344,7 @@ async function runSearxngSearch(query: string): Promise<string> {
   const instances = await getPublicSearxInstances();
   const offset = searxRotation++ % instances.length;
   const ordered = [...instances.slice(offset), ...instances.slice(0, offset)];
-  const candidates = ordered.slice(0, 8);
+  const candidates = ordered.slice(0, 4);
   const failures: string[] = [];
 
   // Public instances are independently operated. Try a small rotating group;
@@ -412,7 +412,7 @@ async function runGoogleNewsRssSearch(query: string): Promise<string> {
   const items = xml.match(/<item\b[\s\S]*?<\/item>/gi) ?? [];
   const results: FreeSearchResult[] = items.slice(0, 8).flatMap((item) => {
     const readTag = (tag: string) => {
-      const match = item.match(new RegExp("<" + tag + "[^>]*>([\\\\s\\\\S]*?)<\\\\/" + tag + ">", "i"));
+      const match = item.match(new RegExp("<" + tag + "[^>]*>([\\s\\S]*?)</" + tag + ">", "i"));
       return match?.[1]?.replace(/^<!\[CDATA\[|\]\]>$/g, "").trim() ?? "";
     };
     const title = decodeSearchHtml(readTag("title"));
