@@ -39,7 +39,7 @@ const CATEGORIES = [
 ];
 
 export function UploadDialog({ defaultCategory = "resource" }: { defaultCategory?: string }) {
-  const { user, profile } = useAuth();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -108,11 +108,16 @@ export function UploadDialog({ defaultCategory = "resource" }: { defaultCategory
         payout_account: payoutAccount.trim() || null,
       });
       if (error) {
-        if (path) {
-          const { error: cleanupError } = await supabase.storage.from("uploads").remove([path]);
-          if (cleanupError) {
-            console.error("[Upload cleanup] Could not remove an unlinked upload:", cleanupError.message);
+        if (path?.startsWith("/api/platform-media/")) {
+          const { data: sessionData } = await supabase.auth.getSession();
+          const token = sessionData.session?.access_token;
+          if (token) {
+            const cleanupResponse = await fetch(path, { method: "DELETE", headers: { Authorization: "Bearer " + token } });
+            if (!cleanupResponse.ok) console.error("[Upload cleanup] Could not remove an unlinked Drive upload:", cleanupResponse.status);
           }
+        } else if (path) {
+          const { error: cleanupError } = await supabase.storage.from("uploads").remove([path]);
+          if (cleanupError) console.error("[Upload cleanup] Could not remove an unlinked upload:", cleanupError.message);
         }
         throw error;
       }
