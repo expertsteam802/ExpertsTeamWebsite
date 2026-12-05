@@ -564,9 +564,9 @@ export async function* streamExpertAiWithWebSearch(
     /\b(learn|lesson|loops|objects|dom manipulation|next|go deeper|continue)\b/i.test(lastAssistantText) &&
     /\b(want to|would you like|shall we|ready to|next)\b/i.test(lastAssistantText);
   const isEducationalRequest =
-    /^(teach|teach me|learn|help me learn|show me how to|lesson|explain how to learn)\b/i.test(userText);
+    /\b(teach|tech)\s+me\b|\b(learn|lesson|show me how to|explain how to learn)\b/i.test(userText);
   const isSimpleConversation = /^(hi|hello|hey|yo|thanks|thank you|good morning|good afternoon|good evening|how are you|what's up)[.!?\s]*$/i.test(userText);
-  const isCreativeOrTransformTask = /^(write|draft|compose|rewrite|edit|polish|translate|summarize|make up|invent|brainstorm|generate|create a story|tell me a joke|give me a joke|code|write code|debug|fix this code|build|make a website|calculate|compute|teach|teach me|learn|help me learn)\b/i.test(userText);
+  const isCreativeOrTransformTask = /^(write|draft|compose|rewrite|edit|polish|translate|summarize|make up|invent|brainstorm|generate|create a story|tell me a joke|give me a joke|code|write code|debug|fix this code|build|make a website|calculate|compute|teach|teach me|learn|help me learn)\b/i.test(userText) || isEducationalRequest;
   const isPureArithmetic = /^[\d\s()+*/%.,-]+[=?]?$/.test(userText);
   const isShortAcknowledgement = isRepeatFollowUp || isAffirmativeFollowUp || isNegativeFollowUp ||
     /^(continue|next|done|help|test|thanks|thank you|hi|hello|hey|yo)[.!?\s]*$/i.test(userText);
@@ -620,8 +620,19 @@ export async function* streamExpertAiWithWebSearch(
     searchContext = await runExpertAiWebSearch(searchQuery);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    console.error("[ExpertAI web search] Failed:", reason);
-    yield "I tried to perform a live web search, but the search service failed: " + reason + " I can't present this as a completed search.";
+    console.error("[ExpertAI web search] Failed; falling back to a normal contextual answer:", reason);
+    const fallbackRequest: GatewayRequest = {
+      ...activeRequest,
+      systemInstruction: {
+        parts: [
+          ...activeRequest.systemInstruction.parts,
+          {
+            text: "LIVE SEARCH WAS ATTEMPTED BUT ALL FREE SEARCH SOURCES FAILED. Continue helping the user naturally using the conversation and your existing knowledge. Do not output raw tool errors, do not pretend a search succeeded, and do not invent sources or current facts. For facts that may have changed, clearly say you could not verify them live. Preserve the topic from earlier messages when the latest message is a short follow-up such as again, yes, or a pronoun-based question.",
+          },
+        ],
+      },
+    };
+    yield* streamExpertAiText(fallbackRequest, signal);
     return;
   }
 
