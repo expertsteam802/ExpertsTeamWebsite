@@ -585,13 +585,14 @@ async function runExpertAiWebSearch(query: string): Promise<string> {
  * This does not depend on the dynamically selected free model supporting tool calls.
  */
 type ResearchPlan = {
-  action: "search" | "calculate" | "weather" | "currency" | "answer";
+  action: "search" | "calculate" | "weather" | "currency" | "time" | "answer";
   query?: string;
   expression?: string;
   location?: string;
   amount?: number;
   from?: string;
   to?: string;
+  timezone?: string;
 };
 
 function parseResearchPlan(value: string): ResearchPlan | null {
@@ -601,9 +602,9 @@ function parseResearchPlan(value: string): ResearchPlan | null {
     if (!candidate) continue;
     try {
       const parsed = JSON.parse(candidate) as Record<string, unknown>;
-      if (!["search", "calculate", "weather", "currency", "answer"].includes(String(parsed.action))) continue;
+      if (!["search", "calculate", "weather", "currency", "time", "answer"].includes(String(parsed.action))) continue;
       const plan: ResearchPlan = { action: parsed.action as ResearchPlan["action"] };
-      for (const key of ["query", "expression", "location", "from", "to"] as const) {
+      for (const key of ["query", "expression", "location", "from", "to", "timezone"] as const) {
         if (typeof parsed[key] === "string" && parsed[key].trim()) plan[key] = parsed[key].trim().slice(0, 300) as never;
       }
       if (typeof parsed.amount === "number" && Number.isFinite(parsed.amount) && parsed.amount > 0) plan.amount = parsed.amount;
@@ -703,6 +704,22 @@ async function runWeatherTool(location: string): Promise<string> {
   ].join("\n");
 }
 
+function runTimeTool(timezone: string): string {
+  const zone = timezone.trim();
+  if (!zone || zone.length > 80) throw new Error("Please specify a city or timezone, such as Kigali or Africa/Kigali.");
+  let formatted: string;
+  try {
+    formatted = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone,
+      dateStyle: "full",
+      timeStyle: "long",
+    }).format(new Date());
+  } catch {
+    throw new Error("I couldn't recognize that timezone. Try an IANA timezone such as Africa/Kigali or Asia/Tokyo.");
+  }
+  return "Current date and time in " + zone + ": " + formatted + ". Time source: server clock.";
+}
+
 async function runCurrencyTool(amount: number, from: string, to: string): Promise<string> {
   const base = from.toUpperCase();
   const target = to.toUpperCase();
@@ -746,11 +763,11 @@ export async function* streamExpertAiWithWebSearch(
             text: [
               "You are the private tool-planning layer of a general-purpose assistant.",
               "Read the entire conversation, not only the last message. Resolve follow-ups, pronouns, fragments, corrections and topic continuity.",
-              "Choose one action based on the full context: search for fresh or niche facts; calculate for arithmetic; weather for current weather at a clearly known city; currency for a conversion when amount and both currencies are clear; otherwise answer.",
-              "Search for current or changing facts, explicit research requests, niche facts that are not reliably known, and factual follow-ups needing fresh evidence. For calculate, provide an arithmetic expression. For weather, provide a location. For currency, provide amount and three-letter ISO currency codes.",
+              "Choose one action based on the full context: search for fresh or niche facts; calculate for arithmetic; weather for current weather at a clearly known city; currency for a conversion when amount and both currencies are clear; time for the current date and time in a named timezone or city; otherwise answer.",
+              "Search for current or changing facts, explicit research requests, niche facts that are not reliably known, and factual follow-ups needing fresh evidence. For calculate, provide an arithmetic expression. For weather, provide a location. For currency, provide amount and three-letter ISO currency codes. For time, provide an IANA timezone such as Africa/Kigali or Asia/Tokyo.",
               "Never guess missing location, amount or currency; choose answer if a clarification is required.",
               "If searching, write a complete standalone query that includes the active subject and the specific information requested. Never search an isolated fragment.",
-              "Return ONLY JSON: {\"action\":\"search|calculate|weather|currency|answer\",\"query\":\"...\",\"expression\":\"...\",\"location\":\"...\",\"amount\":123,\"from\":\"USD\",\"to\":\"EUR\"}. Include only relevant fields.",
+              "Return ONLY JSON: {\"action\":\"search|calculate|weather|currency|answer\",\"query\":\"...\",\"expression\":\"...\",\"location\":\"...\",\"amount\":123,\"from\":\"USD\",\"to\":\"EUR\",\"timezone\":\"Asia/Tokyo\"}. Include only relevant fields.",
               "Do not answer the user and do not include markdown fences or commentary.",
             ].join(" "),
           }],
@@ -800,6 +817,9 @@ export async function* streamExpertAiWithWebSearch(
     } else if (plan.action === "currency") {
       if (!plan.amount || !plan.from || !plan.to) throw new Error("Please provide the amount and both currencies, for example 100 USD to RWF.");
       toolResult = await runCurrencyTool(plan.amount, plan.from, plan.to);
+    } else if (plan.action === "time") {
+      if (!plan.timezone) throw new Error("Please tell me which city or timezone you want the current time for.");
+      toolResult = runTimeTool(plan.timezone);
     } else {
       const previousTopic = activeRequest.contents.slice(0, lastUserIndex)
         .filter((item) => item.role === "user")
