@@ -183,7 +183,7 @@ export const runCodingAgent = createServerFn({ method: "POST" })
       : data.mode === "chat"
         ? await runAgentChat(agentData)
         : await runAgent(agentData);
-    if (!isAdmin && result.providerUsed === "experts") {
+    if (!isAdmin && (result.providerUsed ?? "experts") === "experts") {
       const consumeCredits = context.supabase.rpc as unknown as (
         functionName: string,
         args: Record<string, unknown>,
