@@ -21,7 +21,7 @@ export const getPluginCenterData = createServerFn({ method: "GET" })
     const db = context.supabase as any;
     const [connections, permissions, audit] = await Promise.all([
       db.from("user_plugin_connections")
-        .select("id,provider,display_name,provider_username,scopes,status,connected_at,last_used_at")
+        .select("id,provider,display_name,provider_username,provider_avatar_url,scopes,status,connected_at,last_used_at")
         .eq("user_id", context.userId).order("connected_at", { ascending: false }),
       db.from("user_plugin_permissions")
         .select("id,connection_id,project_id,actions,require_approval_for,updated_at")
