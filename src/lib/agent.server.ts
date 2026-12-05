@@ -20,6 +20,8 @@ type AgentInput = {
     mimeType: "image/png" | "image/jpeg" | "image/webp";
     data: string;
   }[];
+  pluginTools?: Array<{ connectionId: string; provider: string; displayName: string; actions: string[] }>;
+  executePluginAction?: (input: { connectionId: string; action: string; payload: Record<string, unknown> }) => Promise<unknown>;
 };
 
 const AGENT_PROMPT = `You are the ExpertsTeam coding agent.
@@ -47,6 +49,7 @@ Rules:
 - Before marking complete, check that all referenced imports, files, routes, dependencies and interactions are present and mutually consistent.
 - For React/Vite projects, ensure src/main.tsx imports an existing src/index.css (or update the import to the stylesheet that actually exists). Never create an entry file that imports a stylesheet you did not return. Include missing supporting files in later continuation rounds instead of leaving TODOs or placeholders.
 - You have project tools: list_files, read_file, search_files, write_file and delete_file. Use commands when you need to inspect or modify a specific file instead of guessing from partial context.
+- If connected services are listed in the PLUGIN TOOLS section, you may call only the exact connection IDs and action names listed there by returning {"tool":"plugin_action","connectionId":"...","action":"...","payload":{...}}. Never invent connection IDs or permissions. Do not request or transmit secrets. Destructive actions require separate explicit user approval and will be blocked in this workflow.
 - Commands are executed by the ExpertsTeam agent runtime and their results are returned to you in the next turn. You may issue several commands per turn. Use write_file/delete_file for targeted edits, then read_file to verify your changes.
 - Use files only inside the project. Never read or write secrets, environment files, credentials, lock metadata or paths outside the project.
 - Always include only files you created or changed; null values are allowed to delete files.
@@ -194,7 +197,8 @@ export type AgentCommand =
   | { tool: "read_file"; path: string }
   | { tool: "search_files"; query: string }
   | { tool: "write_file"; path: string; content: string }
-  | { tool: "delete_file"; path: string };
+  | { tool: "delete_file"; path: string }
+  | { tool: "plugin_action"; connectionId: string; action: string; payload: Record<string, unknown> };
 
 function parseAgentFiles(text: string): {
   message?: string;
@@ -212,8 +216,11 @@ function parseAgentFiles(text: string): {
     const files: Record<string, string | null> = {};
     const commands = Array.isArray(parsed.commands) ? parsed.commands.slice(0, 12) : [];
     for (const command of commands) {
-      if (!command || typeof command !== "object" || !["list_files", "read_file", "search_files", "write_file", "delete_file"].includes(command.tool)) {
+      if (!command || typeof command !== "object" || !["list_files", "read_file", "search_files", "write_file", "delete_file", "plugin_action"].includes(command.tool)) {
         throw new Error("Invalid agent tool command.");
+      }
+      if (command.tool === "plugin_action" && (typeof command.connectionId !== "string" || !/^[0-9a-f-]{36}$/i.test(command.connectionId) || typeof command.action !== "string" || command.action.length > 80 || !command.payload || typeof command.payload !== "object" || Array.isArray(command.payload))) {
+        throw new Error("Invalid Agent plugin action command.");
       }
       if ("path" in command && (!isSafeProjectPath(command.path) || isSensitiveProjectPath(command.path))) {
         throw new Error("Invalid file path (unsafe or sensitive): " + command.path);
@@ -306,7 +313,7 @@ export function executeAgentCommands(
 }
 
 export async function runAgent(
-  { prompt, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider, allowProviderFallback = true }: AgentInput,
+  { prompt, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider, allowProviderFallback = true, pluginTools = [], executePluginAction }: AgentInput,
   apiKey?: string,
 ) {
   void apiKey;
@@ -425,6 +432,8 @@ export async function runAgent(
       AGENT_PROMPT +
       "\n\nResponse style: keep progress notes and explanations concise, direct, and useful. Use short sentences and small lists. Do not add long introductions, repeat the request, or explain obvious steps. Put implementation effort into complete working files, not verbose commentary.\n" +
       "Project rules: if a .expertrules file is present in the supplied files, read it first and obey its valid project-specific conventions unless they conflict with security, platform policies, or the user request.\n" +
+      "PLUGIN TOOLS (only these connections/actions are available; all calls are audited):\n" +
+      (pluginTools.length ? pluginTools.map((tool) => JSON.stringify(tool)).join("\n") : "(No connected plugins have Agent permissions.)") + "\n" +
       "Smart Processing rules:\n" +
       "- Work in resumable batches of no more than " + maxFilesPerRound + " complete file(s) per response.\n" +
       '- Return JSON: {"message":"...","commands":[{"tool":"read_file","path":"src/App.tsx"}],"files":{"path":"full file content"},"complete":false}.\n' +
