@@ -1,5 +1,5 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { verifyGitHubWebhookSignature } from "@/lib/github-webhook-signature";
 import { decryptProjectSecret } from "@/lib/project-secrets.server";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 
@@ -27,13 +27,7 @@ async function githubJson<T>(url: string, token: string): Promise<T> {
   return body as T;
 }
 
-export function verifyGitHubWebhookSignature(rawBody: string, signature: string, secret: string): boolean {
-  if (!/^sha256=[a-f0-9]{64}$/i.test(signature)) return false;
-  const expected = "sha256=" + createHmac("sha256", secret).update(rawBody, "utf8").digest("hex");
-  const left = Buffer.from(expected);
-  const right = Buffer.from(signature);
-  return left.length === right.length && timingSafeEqual(left, right);
-}
+
 
 export async function handleGitHubPushWebhook(input: {
   rawBody: string;
@@ -68,7 +62,7 @@ export async function handleGitHubPushWebhook(input: {
     }).eq("project_id", hook.project_id);
   };
 
-  if (payload.ref !== "refs/heads/" + (payload.ref?.split("/").slice(2).join("/") ?? "")) {
+  if (typeof payload.ref !== "string" || !payload.ref.startsWith("refs/heads/")) {
     await updateHook("ignored");
     return { ignored: true, reason: "invalid-ref" };
   }

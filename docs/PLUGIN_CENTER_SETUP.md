@@ -66,3 +66,16 @@ Configure project read/write and deployment creation permissions. The integratio
 ## Remaining external setup
 
 The code foundation is in place; personal/access tokens can be connected directly in Plugin Center, or you can use the OAuth flows described above. GitHub push/pull is currently user-triggered; webhook-based automatic synchronization is not enabled yet. Netlify, Stripe, Figma, and Google Drive remain catalog-only.
+
+
+## GitHub automatic synchronization
+
+When a project owner enables **Auto-sync AI build changes** in the Studio GitHub panel, ExpertsTeam creates a repository-level GitHub webhook subscribed to push events. The callback is `/api/plugins/github/webhook`; GitHub signs each payload with a per-project secret encrypted at rest in the private `project_github_webhooks` table.
+
+- The connected GitHub token must have repository hook administration permission (`admin:repo_hook`) as well as repository read/write access.
+- Only pushes to the project's currently selected branch are considered.
+- The webhook signature is checked against the raw request body using HMAC-SHA256.
+- Duplicate deliveries and pushes to other branches are ignored.
+- Remote changes are applied only when the local file revision still matches the last successful sync. If Studio has newer edits, automatic pull is skipped and marked as a conflict instead of overwriting local work.
+- Disabling auto-sync removes the remote GitHub webhook and deletes its encrypted signing secret.
+- Automatic webhook sync currently imports eligible text source files. Binary assets remain supported by the existing manual sync workflow.
