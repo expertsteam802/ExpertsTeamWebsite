@@ -77,10 +77,12 @@ function LiveApp() {
       if (error) throw error;
       if (!data?.deployment_url) return data ? { ...data, directUrl: null as string | null } : null;
 
-      // Serve the original object from Supabase Storage. Supabase Edge Functions
-      // rewrite HTML responses to text/plain on hosted domains, which breaks apps.
-      // Storage preserves the uploaded MIME type and relative asset paths.
-      return { ...data, directUrl: getPublicStorageUrl(data.deployment_url) };
+      // New normal-user releases are served through the same-origin Drive proxy.
+      // Existing Supabase releases retain their original public-storage delivery URL.
+      const driveProxyUrl = data.deployment_url.startsWith("/api/published-app/")
+        ? new URL(data.deployment_url, window.location.origin).toString()
+        : null;
+      return { ...data, directUrl: driveProxyUrl || getPublicStorageUrl(data.deployment_url) };
     },
   });
 
