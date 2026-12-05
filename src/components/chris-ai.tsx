@@ -831,6 +831,12 @@ export function ChrisAiChat({
       }
       setStreamingReply("");
       if (error.name !== "AbortError") setChatNotice(error.message);
+      if (voiceModeRef.current) {
+        toast.error("ExpertAI couldn't complete that voice turn. Listening will resume.");
+        window.setTimeout(() => {
+          if (voiceModeRef.current) beginVoiceCapture();
+        }, 900);
+      }
       void queryClient.invalidateQueries({ queryKey: ["ai-chats", user?.id] });
     },
   });
