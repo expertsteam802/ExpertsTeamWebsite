@@ -23,6 +23,42 @@ export const Route = createFileRoute("/apps/$slug")({
   component: LiveApp,
 });
 
+function getPublicStorageUrl(deploymentUrl: string): string | null {
+  try {
+    const deployment = new URL(deploymentUrl);
+    const markers = [
+      "/storage/v1/object/public/published-apps/",
+      "/functions/v1/published-app/",
+      "/published-app/",
+    ];
+    const marker = markers.find((candidate) => deployment.pathname.includes(candidate));
+    if (!marker) return null;
+
+    const markerIndex = deployment.pathname.indexOf(marker);
+    const encodedObjectPath = deployment.pathname.slice(markerIndex + marker.length);
+    const objectPath = encodedObjectPath
+      .split("/")
+      .filter(Boolean)
+      .map((segment) => decodeURIComponent(segment))
+      .join("/");
+
+    if (
+      !objectPath ||
+      objectPath.split("/").length < 4 ||
+      objectPath.split("/").some((segment) =>
+        !segment || segment === "." || segment === ".." || segment.includes("/") ||
+        segment.includes(String.fromCharCode(92)) || segment.includes(String.fromCharCode(0))
+      )
+    ) {
+      return null;
+    }
+
+    return supabase.storage.from("published-apps").getPublicUrl(objectPath).data.publicUrl;
+  } catch {
+    return null;
+  }
+}
+
 function LiveApp() {
   const { slug } = Route.useParams();
   const { data, isLoading, error } = useQuery({
@@ -38,18 +74,10 @@ function LiveApp() {
       if (error) throw error;
       if (!data?.deployment_url) return data ? { ...data, directUrl: null as string | null } : null;
 
-      // Keep the visitor on the ExpertsTeam URL while the published files
-      // are served by the Edge Function inside this isolated app frame.
-      const deployment = new URL(data.deployment_url);
-      const storagePrefix = "/storage/v1/object/public/published-apps/";
-      const storagePathIndex = deployment.pathname.indexOf(storagePrefix);
-      if (storagePathIndex >= 0) {
-        const objectPath = deployment.pathname.slice(storagePathIndex + storagePrefix.length);
-        deployment.pathname = "/functions/v1/published-app/" + objectPath;
-        deployment.search = "";
-        deployment.hash = "";
-      }
-      return { ...data, directUrl: deployment.toString() };
+      // Serve the original object from Supabase Storage. Supabase Edge Functions
+      // rewrite HTML responses to text/plain on hosted domains, which breaks apps.
+      // Storage preserves the uploaded MIME type and relative asset paths.
+      return { ...data, directUrl: getPublicStorageUrl(data.deployment_url) };
     },
   });
 
@@ -65,24 +93,43 @@ function LiveApp() {
           <p className="max-w-md text-sm text-slate-600">
             The published app could not be loaded. Please try again in a moment.
           </p>
-          <Link to="/" className="text-sm font-semibold text-blue-700 underline">Back to ExpertsTeam</Link>
+          <Link to="/" className="text-sm font-semibold text-blue-700 underline">
+            Back to ExpertsTeam
+          </Link>
         </div>
       ) : data?.directUrl ? (
-        <iframe
-          title={data.name || "Published app"}
-          src={data.directUrl}
-          className="block h-screen min-h-screen w-full border-0"
-          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"
-          allow="clipboard-read; clipboard-write; fullscreen"
-          referrerPolicy="strict-origin-when-cross-origin"
-        />
+        <>
+          <iframe
+            title={data.name || "Published app"}
+            src={data.directUrl}
+            className="block h-screen min-h-screen w-full border-0"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"
+            allow="clipboard-read; clipboard-write; fullscreen"
+            referrerPolicy="strict-origin-when-cross-origin"
+          />
+          <a
+            href="https://expertsteam.giize.com/ai"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Built with ExpertsTeam — build your own app"
+            className="fixed bottom-4 right-4 z-[2147483647] inline-flex items-center gap-2.5 rounded-full border border-cyan-300/25 bg-slate-950/95 px-3.5 py-2.5 text-xs font-semibold text-white shadow-xl shadow-slate-950/30 backdrop-blur-xl transition hover:border-cyan-200/60 hover:bg-slate-900"
+          >
+            <span className="grid h-6 w-6 place-items-center rounded-full bg-cyan-300/15 text-cyan-200">
+              ⚡
+            </span>
+            <span>Built with ExpertsTeam</span>
+            <span className="text-cyan-200">· Build yours</span>
+          </a>
+        </>
       ) : (
         <div className="flex min-h-screen flex-col items-center justify-center gap-3 px-6 text-center">
           <h1 className="text-2xl font-semibold">This app is not published</h1>
           <p className="max-w-md text-sm text-slate-600">
             The owner may have unpublished it or the link may be incorrect.
           </p>
-          <Link to="/" className="text-sm font-semibold text-blue-700 underline">Back to ExpertsTeam</Link>
+          <Link to="/" className="text-sm font-semibold text-blue-700 underline">
+            Back to ExpertsTeam
+          </Link>
         </div>
       )}
     </main>
