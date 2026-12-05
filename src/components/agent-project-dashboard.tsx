@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { deleteAgentProjectTerminals, deployNodeProjectToDaytona, runCodingAgent, stopNodeProjectDeployment } from "@/lib/agent.functions";
 import { createFrameworkStarterFiles, detectAgentFramework, FRAMEWORK_OPTIONS, type AgentFramework } from "@/lib/framework-scaffolds";
 import { saveProjectFiles } from "@/lib/project-files";
+import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 import { getConnectedGitHubAccount, listConnectedGitHubRepositories, importConnectedGitHubRepository } from "@/lib/github-import.functions";
 import { projectSlug } from "@/lib/agent-project-slug";
 import { removeProjectCustomDomain } from "@/lib/deployment.functions";
@@ -347,7 +348,7 @@ export function AgentProjectDashboard() {
       }
 
       const copiedAssetRows: Array<{ project_id: string; user_id: string; file_path: string; storage_path: string; mime_type: string; size_bytes: number; sha256: string }> = [];
-      for (const asset of sourceAssets ?? []) {
+      for (const asset of (sourceAssets ?? []).filter((item) => !isInternalRuntimeProjectPath(item.file_path))) {
         const { data: blob, error: downloadError } = await supabase.storage.from("builder-project-assets").download(asset.storage_path);
         if (downloadError || !blob) throw new Error("Could not copy asset " + asset.file_path + ": " + (downloadError?.message || "file unavailable"));
         const storagePath = user.id + "/" + created.id + "/" + crypto.randomUUID() + "/" + asset.file_path;

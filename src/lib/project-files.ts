@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { ProjectFiles } from "@/lib/sandbox";
+import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 
 const FILE_READ_PAGE_SIZE = 500;
 
@@ -42,7 +43,9 @@ export async function loadProjectFiles(projectId: string): Promise<ProjectFiles>
     const recoveredSnapshot =
       snapshot && typeof snapshot === "object" && !Array.isArray(snapshot)
         ? Object.fromEntries(
-            Object.entries(snapshot).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+            Object.entries(snapshot).filter((entry): entry is [string, string] =>
+              typeof entry[1] === "string" && !isInternalRuntimeProjectPath(entry[0]),
+            ),
           )
         : {};
     if (Object.keys(recoveredSnapshot).length) return recoveredSnapshot;
@@ -51,14 +54,15 @@ export async function loadProjectFiles(projectId: string): Promise<ProjectFiles>
     // migration or interrupted deployment left file rows behind, recover
     // from those rows rather than treating the workspace as empty.
     const recoveredRows = await readProjectFileRows(projectId);
-    return Object.fromEntries(recoveredRows.map((row) => [row.file_path, row.content]));
+    return Object.fromEntries(recoveredRows.filter((row) => !isInternalRuntimeProjectPath(row.file_path)).map((row) => [row.file_path, row.content]));
   }
 
   const rows = await readProjectFileRows(projectId);
-  return Object.fromEntries(rows.map((row) => [row.file_path, row.content]));
+  return Object.fromEntries(rows.filter((row) => !isInternalRuntimeProjectPath(row.file_path)).map((row) => [row.file_path, row.content]));
 }
 
 export async function saveProjectFile(projectId: string, userId: string, filePath: string, content: string) {
+  if (isInternalRuntimeProjectPath(filePath)) return;
   const { error } = await supabase.from("agent_project_files").upsert({
     project_id: projectId,
     user_id: userId,
@@ -83,7 +87,7 @@ export async function deleteProjectFile(projectId: string, filePath: string) {
  * the live table. A failed upload leaves the previous saved project untouched.
  */
 async function persistProjectFiles(projectId: string, userId: string, files: ProjectFiles) {
-  const entries = Object.entries(files);
+  const entries = Object.entries(files).filter(([filePath]) => !isInternalRuntimeProjectPath(filePath));
 
   // Reserve a database-ordered revision before uploading. This protects
   // against a slower save from another browser tab finalizing after a newer one.
@@ -174,7 +178,7 @@ export async function loadProjectBinaryAssets(projectId: string, userId: string)
   if (error) throw error;
 
   const restored: Record<string, Uint8Array> = {};
-  const downloads = await Promise.all((assets ?? []).map(async (asset) => {
+  const downloads = await Promise.all((assets ?? []).filter((asset) => !isInternalRuntimeProjectPath(asset.file_path)).map(async (asset) => {
     const { data: blob, error: downloadError } = await supabase.storage
       .from("builder-project-assets")
       .download(asset.storage_path);
