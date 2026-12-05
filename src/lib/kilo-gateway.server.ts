@@ -327,15 +327,15 @@ async function runBingRssSearch(query: string): Promise<string> {
   if (!response.ok) throw new Error("Backup search returned HTTP " + response.status + ".");
   const xml = await response.text();
   const results: { title: string; url: string; snippet: string }[] = [];
-  for (const item of xml.match(/<item\\b[\\s\\S]*?<\\/item>/gi) ?? []) {
+  for (const item of xml.match(/<item\b[\s\S]*?<\/item>/gi) ?? []) {
     const readTag = (tag: string) => {
-      const match = new RegExp("<" + tag + "(?:\\\\s[^>]*)?>([\\\\s\\S]*?)<\\\\/" + tag + ">", "i").exec(item);
-      return match?.[1]?.replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, "$1").trim() ?? "";
+      const match = new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)<\\/" + tag + ">", "i").exec(item);
+      return match?.[1]?.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").trim() ?? "";
     };
     const title = stripWebHtml(readTag("title")).slice(0, 240);
     const resultUrl = decodeSearchHtml(readTag("link"));
     const snippet = stripWebHtml(readTag("description")).slice(0, 600);
-    if (!title || !/^https?:\\/\\//i.test(resultUrl)) continue;
+    if (!title || !/^https?:\/\//i.test(resultUrl)) continue;
     results.push({ title, url: resultUrl, snippet });
     if (results.length >= 8) break;
   }
