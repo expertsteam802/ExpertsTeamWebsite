@@ -91,7 +91,8 @@ export const runCodingAgent = createServerFn({ method: "POST" })
       _role: "admin",
     });
     if (roleError) throw new Error(roleError.message);
-    const userProvider = await loadUserAiProvider(context.userId);\n    const creditCost = data.modelTier === "architect" ? 3
+    const userProvider = await loadUserAiProvider(context.userId);
+    const creditCost = data.modelTier === "architect" ? 3
       : data.modelTier === "balanced" ? 2 : 1;
     if (!isAdmin && !userProvider && profile.ai_credits < creditCost)
       throw new Error(
@@ -123,7 +124,6 @@ export const runCodingAgent = createServerFn({ method: "POST" })
       groundedPrompt += "\n\nVERIFIED NPM PACKAGE DOCUMENTATION (retrieved from registry.npmjs.org; use version and API details from this source):\n" + docs.join("\n\n");
     }
     const frameworkPrompt = data.framework ? "\n\nTARGET FRAMEWORK (must follow exactly): " + data.framework + ". Generate a complete idiomatic multi-file project for this framework; do not substitute another stack." : "";
-    const userProvider = await loadUserAiProvider(context.userId);
     const agentData = { ...data, prompt: groundedPrompt + frameworkPrompt, userProvider };
     const { runAgent, runAgentPlan, runAgentChat } = await import("./agent.server");
     const result = data.mode === "plan"
@@ -131,7 +131,7 @@ export const runCodingAgent = createServerFn({ method: "POST" })
       : data.mode === "chat"
         ? await runAgentChat(agentData)
         : await runAgent(agentData);
-    if (!isAdmin) {
+    if (!isAdmin && !userProvider) {
       const consumeCredits = context.supabase.rpc as unknown as (
         functionName: string,
         args: Record<string, unknown>,
