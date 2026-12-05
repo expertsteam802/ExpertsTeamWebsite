@@ -306,7 +306,7 @@ function RootContent() {
   // single logo/background uploaded from Admin -> Site settings.
   useEffect(() => {
     const logo = siteSettings.logo_url || "/logo.svg?v=20261121-3";
-    const background = siteSettings.background_image_url || "/experts-team-background.svg?v=20261121-3";
+    const background = siteSettings.background_image_url || "/experts-team-background.svg?v=20261205-1";
     document.querySelectorAll<HTMLMetaElement>('meta[property="og:image"], meta[name="twitter:image"]').forEach((meta) => {
       meta.content = logo;
     });
