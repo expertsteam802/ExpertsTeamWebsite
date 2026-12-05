@@ -640,8 +640,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         let found = false;
         for (const candidate of candidates) {
           try {
-            const stat = await runtime.fs.stat(runtime.workdir + "/" + candidate);
-            if (stat.isDirectory()) { outputDirectory = runtime.workdir + "/" + candidate; found = true; break; }
+            await runtime.fs.readdir(runtime.workdir + "/" + candidate);
+            outputDirectory = runtime.workdir + "/" + candidate;
+            found = true;
+            break;
           } catch (error) { console.debug("[Agent Studio] Build output directory not found:", candidate, error); }
         }
         if (!found) throw new Error("Build completed, but no supported static output folder was created. Next.js requires output: 'export' (out/), SvelteKit requires adapter-static (build/), and TanStack Start requires SPA mode (dist/client/).");
@@ -658,8 +660,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           if (["node_modules", ".git", ".next", ".turbo", ".kilo", ".kilocode", ".config", ".supabase", ".aws", ".ssh", ".firebase", "coverage"].includes(name)) continue;
           const absolute = directory + "/" + name;
           const nextRelative = relative ? relative + "/" + name : name;
-          const stat = await runtime.fs.stat(absolute);
-          if (stat.isDirectory()) { await walk(absolute, nextRelative); continue; }
+          const childEntries = await runtime.fs.readdir(absolute).catch(() => null);
+          if (childEntries !== null) {
+            await walk(absolute, nextRelative);
+            continue;
+          }
           const pathSegments = nextRelative.split("/").map(segment => segment.toLowerCase());
           const fileName = pathSegments[pathSegments.length - 1] ?? "";
           if (pathSegments.some(segment => segment === ".env" || segment.startsWith(".env.") || [".npmrc", ".netrc", ".pypirc", "id_rsa", "id_ed25519", "credentials.json", "secrets.json"].includes(segment) || (segment.startsWith("service-account") && segment.endsWith(".json"))) || ["pem", "key", "p12", "pfx", "crt", "cer", "secret"].includes(fileName.split(".").pop() ?? "")) continue;
@@ -673,7 +678,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         }
       };
       if (projectFramework === "tanstack") {
-        const rootIndex = await runtime.fs.stat(outputDirectory + "/index.html").catch(() => null);
+        const rootIndex = await runtime.fs.readFile(outputDirectory + "/index.html", "utf-8").then(() => true).catch(() => false);
         if (!rootIndex) {
           const shellHtml = await runtime.fs.readFile(outputDirectory + "/_shell.html", "utf-8").catch(() => "");
           if (shellHtml) await runtime.fs.writeFile(outputDirectory + "/index.html", shellHtml);
