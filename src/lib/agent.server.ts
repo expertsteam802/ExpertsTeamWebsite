@@ -397,6 +397,7 @@ export async function runAgent(
   const blockedLockedFiles = new Set<string>();
   let latestMessage = "The agent generated the requested project files.";
   let lastFailure = "";
+  let executedPluginAction = false;
   const agentOutputBudget = modelTier === "architect" ? 7168 : 6144;
   let maxFilesPerRound = 4;
   const maxRounds = 10;
@@ -515,6 +516,7 @@ export async function runAgent(
           }
           try {
             const output = await executePluginAction({ connectionId: command.connectionId, action: command.action, payload: command.payload });
+            executedPluginAction = true;
             commandResult.results.push("plugin_action " + tool.provider + "." + command.action + " succeeded: " + JSON.stringify(output).slice(0, 7000));
           } catch (error) {
             commandResult.results.push("plugin_action " + tool.provider + "." + command.action + " failed: " + (error instanceof Error ? error.message : String(error)));
@@ -527,8 +529,8 @@ export async function runAgent(
         handoffNotes.push(parsed.message.slice(0, 1200));
       }
 
-      if (parsed.complete && candidate?.finishReason !== "MAX_TOKENS") {
-        if (!Object.keys(completedFiles).length) {
+      if (parsed.complete && candidate?.finishReason !== "MAX_TOKENS" && !parsed.commands.some((command) => command.tool === "plugin_action")) {
+        if (!Object.keys(completedFiles).length && !executedPluginAction) {
           lastFailure = "The model marked the build complete but returned no file changes.";
           continue;
         }
