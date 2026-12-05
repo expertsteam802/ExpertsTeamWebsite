@@ -190,6 +190,9 @@ export function saveProjectFiles(projectId: string, userId: string, files: Proje
  * through the AI prompt or the JSON project snapshot.
  */
 export async function loadProjectBinaryAssets(projectId: string, userId: string): Promise<Record<string, Uint8Array>> {
+  if (!projectId || projectId === "undefined" || !userId || userId === "undefined") {
+    throw new Error("Cannot load project assets: the project ID or signed-in user ID is missing. Your saved project files are unchanged.");
+  }
   const driveResult = await (await import("@/lib/platform-storage.functions")).loadNormalUserProjectBinaryAssetsFromDrive({ data: { projectId } });
   if (driveResult.handled) {
     return Object.fromEntries(driveResult.assets.map((asset) => [asset.filePath, Uint8Array.from(atob(asset.base64), (char) => char.charCodeAt(0))]));
