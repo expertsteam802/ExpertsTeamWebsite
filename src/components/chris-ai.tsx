@@ -154,7 +154,7 @@ function MessageBody({ content, animateCharacters = false }: { content: string; 
         for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
           const rawLine = lines[lineIndex] ?? "";
           const line = rawLine.trim();
-          if (!line) { flushParagraph(); flushList(); return; }
+          if (!line) { flushParagraph(); flushList(); continue; }
           if (line.startsWith("|") && /^\s*\|?\s*:?-{3,}/.test(lines[lineIndex + 1] ?? "")) {
             flushParagraph();
             flushList();
