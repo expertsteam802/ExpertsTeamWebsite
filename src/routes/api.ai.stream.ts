@@ -8,6 +8,7 @@ import {
 } from "@/lib/smart-processing.server";
 import { streamExpertAiWithWebSearch } from "@/lib/kilo-gateway.server";
 import { loadUserAiProvider } from "@/lib/agent.functions";
+import { extractUploadedDocument } from "@/lib/document-extract.server";
 
 function assistantMessageResponse(message: string): Response {
   const encoder = new TextEncoder();
@@ -46,7 +47,7 @@ const requestSchema = z
           name: z.string().max(255),
           mimeType: z.string().max(150).optional(),
           text: z.string().max(200000).optional(),
-          dataUrl: z.string().max(1400000).optional(),
+          dataUrl: z.string().max(12_000_000).optional(),
         }),
       )
       .max(5)
@@ -57,7 +58,7 @@ const requestSchema = z
       (total, file) => total + (file.dataUrl?.length ?? 0) + (file.text?.length ?? 0),
       0,
     );
-    if (totalAttachmentBytes > 3200000) {
+    if (totalAttachmentBytes > 14_000_000) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
         message: "Attachments are too large. Please upload smaller files.",
@@ -145,11 +146,11 @@ export const Route = createFileRoute("/api/ai/stream")({
               { status: 400 },
             );
           }
-          if (isGuest && parsed.data.attachments?.some((file) => Boolean(file.dataUrl))) {
+          if (isGuest && parsed.data.attachments?.some((file) => Boolean(file.dataUrl && file.mimeType?.startsWith("image/")))) {
             return Response.json(
               {
                 error:
-                  "Sign in to use image analysis. Guest chat currently supports text and document questions.",
+                  "Sign in to use image analysis. Guest chat supports text and document questions.",
               },
               { status: 403 },
             );
@@ -239,7 +240,9 @@ export const Route = createFileRoute("/api/ai/stream")({
               parts.push({ text });
             } else if (file.dataUrl) {
               const match = file.dataUrl.match(/^data:([^;,]+);base64,([\s\S]+)$/);
-              if (match) {
+              if (!match) {
+                parts.push({ text: "[This attachment format could not be read]" });
+              } else if ((file.mimeType || match[1]).startsWith("image/")) {
                 parts.push({
                   inlineData: {
                     mimeType: file.mimeType || match[1],
@@ -247,10 +250,19 @@ export const Route = createFileRoute("/api/ai/stream")({
                   },
                 });
                 parts.push({
-                  text: "Image attachment. If this provider cannot inspect images, ask the user to describe it.",
+                  text: "Image attachment. Analyze the visible content, text, layout and details. If the image is unclear, say what cannot be determined.",
                 });
               } else {
-                parts.push({ text: "[This attachment format could not be read]" });
+                try {
+                  const extracted = extractUploadedDocument(file.name, file.mimeType || match[1] || "", match[2] || "");
+                  const clipped = extracted.length > 60_000
+                    ? extracted.slice(0, 30_000) + "\n[Middle of document omitted to fit context]\n" + extracted.slice(-30_000)
+                    : extracted;
+                  parts.push({ text: "Extracted document content:\n" + clipped });
+                } catch (error) {
+                  const message = error instanceof Error ? error.message : "Document extraction failed.";
+                  parts.push({ text: "Document extraction note: " + message + " Ask the user for a text export or a non-scanned PDF if necessary." });
+                }
               }
             } else {
               parts.push({ text: "[No readable text extracted]" });
