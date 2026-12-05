@@ -29,6 +29,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { formatDate, formatDateOnly } from "@/lib/format";
+import { uploadWithProgress } from "@/lib/upload";
 
 export const Route = createFileRoute("/community")({
   head: () => ({
@@ -240,17 +241,12 @@ function CommunityPage() {
       if (!user || !storyImage) throw new Error("Choose a photo for your story.");
       if (!storyRightsConfirmed)
         throw new Error("Confirm that you own or have permission to share this story image.");
-      const safeName = storyImage.name.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-80);
-      const path = `${user.id}/stories/${crypto.randomUUID()}-${safeName}`;
-      const { error: uploadError } = await supabase.storage
-        .from("uploads")
-        .upload(path, storyImage, {
-          cacheControl: "3600",
-          upsert: false,
-          contentType: storyImage.type,
-        });
-      if (uploadError) throw uploadError;
-      const media_url = supabase.storage.from("uploads").getPublicUrl(path).data.publicUrl;
+      const media_url = await uploadWithProgress({
+        file: storyImage,
+        userId: user.id,
+        category: "lesson",
+        onProgress: () => undefined,
+      });
       const { error } = await supabase.from("community_stories").insert({
         user_id: user.id,
         media_url,
@@ -287,13 +283,12 @@ function CommunityPage() {
         throw new Error("Add a caption, link or photo.");
       let media_url: string | null = null;
       if (image) {
-        const safeName = image.name.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-80);
-        const path = `${user.id}/community/${Date.now()}-${safeName}`;
-        const { error: uploadError } = await supabase.storage
-          .from("uploads")
-          .upload(path, image, { cacheControl: "3600", upsert: false, contentType: image.type });
-        if (uploadError) throw uploadError;
-        media_url = supabase.storage.from("uploads").getPublicUrl(path).data.publicUrl;
+        media_url = await uploadWithProgress({
+          file: image,
+          userId: user.id,
+          category: "resource",
+          onProgress: () => undefined,
+        });
       }
       const caption = body.trim();
       const title = (
