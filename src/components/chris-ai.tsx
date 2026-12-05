@@ -907,89 +907,116 @@ export function ChrisAiChat({
   const chatIsFull = !user && messages.length >= 50 && !chatLimitUnlocked;
   const guestCreditsExhausted = !user && guestCredits <= 0;
 
-  function beginVoiceCapture() {
-    if (!voiceModeRef.current || recognitionRef.current) return;
+  function getSpeechRecognitionConstructor() {
     const speechWindow = window as Window & {
       SpeechRecognition?: BrowserSpeechRecognitionConstructor;
       webkitSpeechRecognition?: BrowserSpeechRecognitionConstructor;
     };
-    const SpeechRecognitionApi = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+    return speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+  }
+
+  function stopVoiceConversation(message?: string) {
+    voiceModeRef.current = false;
+    setIsVoiceMode(false);
+    if (voicePauseTimerRef.current !== null) {
+      window.clearTimeout(voicePauseTimerRef.current);
+      voicePauseTimerRef.current = null;
+    }
+    const activeRecognition = recognitionRef.current;
+    recognitionRef.current = null;
+    activeRecognition?.stop();
+    voiceTranscriptRef.current = "";
+    setIsListening(false);
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (message) toast.message(message);
+  }
+
+  function beginVoiceCapture() {
+    if (!voiceModeRef.current || recognitionRef.current || send.isPending) return;
+    const SpeechRecognitionApi = getSpeechRecognitionConstructor();
     if (!SpeechRecognitionApi) {
-      voiceModeRef.current = false;
-      setIsVoiceMode(false);
-      toast.error("Voice input is not supported in this browser. Try a Chromium-based browser.");
+      stopVoiceConversation();
+      toast.error("Live voice recognition is unavailable in this browser. Use Chrome or Edge and allow microphone access.");
       return;
     }
     const recognition = new SpeechRecognitionApi();
     recognition.lang = navigator.language || "en-US";
-    recognition.interimResults = false;
-    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.onstart = () => setIsListening(true);
     recognition.onresult = (event) => {
+      let finalTranscript = "";
+      let interimTranscript = "";
       for (let index = event.resultIndex; index < event.results.length; index += 1) {
         const result = event.results[index];
         const transcript = result?.[0]?.transcript?.trim();
-        if (result.isFinal && transcript) {
-          voiceTranscriptRef.current = (voiceTranscriptRef.current + " " + transcript).trim();
-          setInput(voiceTranscriptRef.current);
-          if (voicePauseTimerRef.current !== null) window.clearTimeout(voicePauseTimerRef.current);
-          // Treat a short pause as the end of the spoken turn while keeping
-          // continuous listening available for the next turn after the reply.
-          voicePauseTimerRef.current = window.setTimeout(() => {
-            recognitionRef.current?.stop();
-          }, 1100);
-        }
+        if (!transcript) continue;
+        if (result.isFinal) finalTranscript += (finalTranscript ? " " : "") + transcript;
+        else interimTranscript += (interimTranscript ? " " : "") + transcript;
+      }
+      if (finalTranscript) {
+        voiceTranscriptRef.current = (voiceTranscriptRef.current + " " + finalTranscript).trim();
+        setInput(voiceTranscriptRef.current);
+      } else if (interimTranscript) {
+        setInput((voiceTranscriptRef.current + " " + interimTranscript).trim());
       }
     };
     recognition.onerror = (event) => {
-      if (event.error !== "no-speech" && event.error !== "aborted") {
-        toast.error("Voice input stopped: " + event.error);
+      setIsListening(false);
+      if (event.error === "not-allowed" || event.error === "service-not-allowed" || event.error === "audio-capture") {
+        stopVoiceConversation();
+        toast.error(event.error === "audio-capture"
+          ? "No microphone was detected. Connect or enable a microphone and try again."
+          : "Microphone access was blocked. Allow microphone access for this site in your browser settings.");
+      } else if (event.error !== "no-speech" && event.error !== "aborted") {
+        toast.error("Voice recognition error: " + event.error);
       }
     };
     recognition.onend = () => {
-      recognitionRef.current = null;
+      if (recognitionRef.current === recognition) recognitionRef.current = null;
       setIsListening(false);
       if (!voiceModeRef.current) return;
-      if (voicePauseTimerRef.current !== null) {
-        window.clearTimeout(voicePauseTimerRef.current);
-        voicePauseTimerRef.current = null;
-      }
       const transcript = voiceTranscriptRef.current.trim();
       if (transcript) {
         voiceTranscriptRef.current = "";
         setInput("");
         sendRef.current({ prompt: transcript });
       } else {
-        window.setTimeout(() => beginVoiceCapture(), 350);
+        window.setTimeout(() => {
+          if (voiceModeRef.current) beginVoiceCapture();
+        }, 500);
       }
     };
     recognitionRef.current = recognition;
-    setIsListening(true);
     try {
       recognition.start();
     } catch {
       recognitionRef.current = null;
       setIsListening(false);
-      window.setTimeout(() => beginVoiceCapture(), 500);
+      window.setTimeout(() => {
+        if (voiceModeRef.current) beginVoiceCapture();
+      }, 700);
     }
   }
 
   function toggleVoiceMode() {
     if (voiceModeRef.current) {
-      voiceModeRef.current = false;
-      setIsVoiceMode(false);
-      recognitionRef.current?.stop();
-      recognitionRef.current = null;
-      voiceTranscriptRef.current = "";
-      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-      setIsListening(false);
-      toast.message("Voice conversation stopped.");
+      stopVoiceConversation("Voice conversation stopped.");
       return;
     }
+    if (send.isPending) {
+      toast.message("Wait for the current AI response to finish before starting voice chat.");
+      return;
+    }
+    if (!getSpeechRecognitionConstructor()) {
+      toast.error("Live voice recognition is unavailable in this browser. Use Chrome or Edge and allow microphone access.");
+      return;
+    }
+    voiceTranscriptRef.current = "";
     voiceModeRef.current = true;
     setIsVoiceMode(true);
-    voiceTranscriptRef.current = "";
     beginVoiceCapture();
-    toast.success("Voice conversation on. Speak naturally; ExpertAI will reply aloud.");
+    toast.success("Voice chat is ready. Speak after the microphone indicator appears.");
   }
 
   function startVoiceInput() {
@@ -1050,20 +1077,32 @@ export function ChrisAiChat({
   }
 
   function speakResponse(content: string) {
-    if (!("speechSynthesis" in window)) {
-      if (voiceModeRef.current) beginVoiceCapture();
-      else toast.error("Read aloud is not supported in this browser.");
+    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+      if (voiceModeRef.current) {
+        stopVoiceConversation();
+        toast.error("Spoken replies are not supported in this browser.");
+      } else toast.error("Read aloud is not supported in this browser.");
       return;
+    }
+    if (recognitionRef.current) {
+      const activeRecognition = recognitionRef.current;
+      recognitionRef.current = null;
+      activeRecognition.stop();
     }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(content);
     utterance.lang = navigator.language || "en-US";
+    utterance.rate = 1;
     utterance.onend = () => {
-      if (voiceModeRef.current) beginVoiceCapture();
+      if (voiceModeRef.current) window.setTimeout(() => beginVoiceCapture(), 250);
     };
-    utterance.onerror = () => {
-      if (voiceModeRef.current) beginVoiceCapture();
+    utterance.onerror = (event) => {
+      if (voiceModeRef.current) {
+        stopVoiceConversation();
+        toast.error("Could not play the AI voice reply: " + event.error);
+      } else toast.error("Could not play this response aloud.");
     };
+    window.speechSynthesis.resume();
     window.speechSynthesis.speak(utterance);
   }
 
