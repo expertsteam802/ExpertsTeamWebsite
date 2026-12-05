@@ -571,11 +571,12 @@ export const importGitHubProject = createServerFn({ method: "POST" })
     let batchBytes = 0;
     const uploadedAssetPaths: string[] = [];
     const uploadedDrivePaths: string[] = [];
-    const [{ data: importAdmin }, { data: importDeveloper }] = await Promise.all([
+    const [importAdminCheck, importDeveloperCheck] = await Promise.all([
       context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" }),
       context.supabase.rpc("has_role", { _user_id: context.userId, _role: "developer" }),
     ]);
-    const importToDrive = !importAdmin && !importDeveloper;
+    if (importAdminCheck.error || importDeveloperCheck.error) throw new Error("Could not verify project storage permissions.");
+    const importToDrive = !importAdminCheck.data && !importDeveloperCheck.data;
     const assetMime: Record<string, string> = {
       png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp",
       ico: "image/x-icon", pdf: "application/pdf", zip: "application/zip", gz: "application/gzip",
@@ -1463,11 +1464,12 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
     const safeBinaryAssets = snapshot.binaryAssets.filter((asset) => !isInternalRuntimeProjectPath(asset.filePath));
     await assertBuilderResourcePolicy(context.supabase, context.userId, snapshot.files, undefined, safeBinaryAssets.map((asset) => asset.buffer.byteLength));
 
-    const [{ data: adminRole }, { data: developerRole }] = await Promise.all([
+    const [adminCheck, developerCheck] = await Promise.all([
       context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" }),
       context.supabase.rpc("has_role", { _user_id: context.userId, _role: "developer" }),
     ]);
-    const useDrive = !adminRole && !developerRole;
+    if (adminCheck.error || developerCheck.error) throw new Error("Could not verify project storage permissions.");
+    const useDrive = !adminCheck.data && !developerCheck.data;
     const { data: previousAssets, error: previousAssetsError } = await context.supabase
       .from("agent_project_assets").select("file_path,storage_path,sha256")
       .eq("project_id", data.projectId).eq("user_id", context.userId);
