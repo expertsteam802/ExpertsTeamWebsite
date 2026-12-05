@@ -37,6 +37,7 @@ type RuntimeWindow = Window & {
   __expertsTeamWebContainerRuntime?: RuntimeState;
   __expertsTeamWebContainerInstance?: WebContainer;
   __expertsTeamWebContainerBootPromise?: Promise<WebContainer>;
+  __expertsTeamWebContainerPagehideBound?: boolean;
 };
 
 const runtimeWindow = typeof window === "undefined" ? null : (window as RuntimeWindow);
@@ -47,6 +48,16 @@ const runtimeState: RuntimeState =
 
 if (runtimeWindow) runtimeWindow.__expertsTeamWebContainerRuntime = runtimeState;
 if (import.meta.hot) import.meta.hot.data.expertsTeamRuntime = runtimeState;
+
+// Explicitly tear down the browser runtime before a real page unload. The
+// WebContainer worker/service-worker can otherwise outlive the JavaScript
+// reference during a hard refresh and make the next boot report "already booted".
+if (runtimeWindow && !runtimeWindow.__expertsTeamWebContainerPagehideBound) {
+  runtimeWindow.__expertsTeamWebContainerPagehideBound = true;
+  window.addEventListener("pagehide", (event) => {
+    if (!event.persisted) resetBrowserRuntime();
+  });
+}
 
 function explainBootFailure(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
