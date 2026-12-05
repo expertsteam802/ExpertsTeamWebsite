@@ -685,10 +685,15 @@ async function runWeatherTool(location: string): Promise<string> {
   const geo = await geoResponse.json() as { results?: { name: string; country?: string; latitude: number; longitude: number; timezone?: string }[] };
   const place = geo.results?.[0];
   if (!place) throw new Error("I couldn't find that location. Please specify a nearby city.");
-  const url = "https://api.open-meteo.com/v1/forecast?latitude=" + place.latitude + "&longitude=" + place.longitude + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&timezone=auto";
+  const url = "https://api.open-meteo.com/v1/forecast?latitude=" + place.latitude + "&longitude=" + place.longitude + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=7&timezone=auto";
   const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
   if (!response.ok) throw new Error("Weather service is temporarily unavailable.");
-  const data = await response.json() as { current?: Record<string, number | string>; current_units?: Record<string, string> };
+  const data = await response.json() as {
+    current?: Record<string, number | string>;
+    current_units?: Record<string, string>;
+    daily?: { time?: string[]; weather_code?: number[]; temperature_2m_max?: number[]; temperature_2m_min?: number[]; precipitation_probability_max?: number[] };
+    daily_units?: Record<string, string>;
+  };
   const current = data.current ?? {};
   const conditions: Record<number, string> = { 0: "clear", 1: "mainly clear", 2: "partly cloudy", 3: "overcast", 45: "fog", 48: "fog", 51: "drizzle", 53: "drizzle", 55: "drizzle", 61: "rain", 63: "rain", 65: "heavy rain", 71: "snow", 73: "snow", 75: "heavy snow", 80: "rain showers", 81: "rain showers", 82: "heavy rain showers", 95: "thunderstorm", 96: "thunderstorm with hail", 99: "severe thunderstorm" };
   return [
@@ -700,13 +705,29 @@ async function runWeatherTool(location: string): Promise<string> {
     "Precipitation: " + current.precipitation + " " + (data.current_units?.precipitation ?? "mm"),
     "Wind: " + current.wind_speed_10m + " " + (data.current_units?.wind_speed_10m ?? "km/h"),
     "Observed: " + current.time + " (" + (place.timezone ?? "local time") + ")",
+    "Seven-day forecast:",
+    ...(data.daily?.time ?? []).map((day, index) => {
+      const code = data.daily?.weather_code?.[index] ?? -1;
+      const high = data.daily?.temperature_2m_max?.[index];
+      const low = data.daily?.temperature_2m_min?.[index];
+      const rain = data.daily?.precipitation_probability_max?.[index];
+      return day + ": " + (conditions[code] ?? "conditions not specified") + ", high " + high + "°C, low " + low + "°C, precipitation chance " + rain + "%";
+    }),
     "Source: Open-Meteo",
   ].join("\n");
 }
 
-function runTimeTool(timezone: string): string {
-  const zone = timezone.trim();
-  if (!zone || zone.length > 80) throw new Error("Please specify a city or timezone, such as Kigali or Africa/Kigali.");
+async function runTimeTool(timezoneOrCity: string): Promise<string> {
+  let zone = timezoneOrCity.trim();
+  if (!zone || zone.length > 100) throw new Error("Please specify a city or timezone, such as Kigali or Africa/Kigali.");
+  if (!zone.includes("/") && !/^(UTC|GMT)$/i.test(zone)) {
+    const geoResponse = await fetch("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(zone) + "&count=1&language=en&format=json", { signal: AbortSignal.timeout(12000) });
+    if (!geoResponse.ok) throw new Error("I couldn't look up that city's timezone.");
+    const geo = await geoResponse.json() as { results?: { name: string; country?: string; timezone?: string }[] };
+    const place = geo.results?.[0];
+    if (!place?.timezone) throw new Error("I couldn't find that city. Please provide an IANA timezone.");
+    zone = place.timezone;
+  }
   let formatted: string;
   try {
     formatted = new Intl.DateTimeFormat("en-US", {
@@ -715,7 +736,7 @@ function runTimeTool(timezone: string): string {
       timeStyle: "long",
     }).format(new Date());
   } catch {
-    throw new Error("I couldn't recognize that timezone. Try an IANA timezone such as Africa/Kigali or Asia/Tokyo.");
+    throw new Error("I couldn't recognize that timezone. Try a city or an IANA timezone such as Africa/Kigali or Asia/Tokyo.");
   }
   return "Current date and time in " + zone + ": " + formatted + ". Time source: server clock.";
 }
@@ -819,7 +840,7 @@ export async function* streamExpertAiWithWebSearch(
       toolResult = await runCurrencyTool(plan.amount, plan.from, plan.to);
     } else if (plan.action === "time") {
       if (!plan.timezone) throw new Error("Please tell me which city or timezone you want the current time for.");
-      toolResult = runTimeTool(plan.timezone);
+      toolResult = await runTimeTool(plan.timezone);
     } else {
       const previousTopic = activeRequest.contents.slice(0, lastUserIndex)
         .filter((item) => item.role === "user")
