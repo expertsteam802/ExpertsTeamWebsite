@@ -102,7 +102,7 @@ Deno.serve(async (request: Request) => {
     storageHeaders.set("apikey", SERVICE_ROLE_KEY);
     storageHeaders.set("Authorization", "Bearer " + SERVICE_ROLE_KEY);
   }
-  const authenticatedStorageUrl = (path: string) => SUPABASE_URL.replace(/\\/$/, "") + "/storage/v1/object/published-apps/" + path.split("/").map(encodeURIComponent).join("/");
+  const authenticatedStorageUrl = (path: string) => SUPABASE_URL.replace(/\/$/, "") + "/storage/v1/object/published-apps/" + path.split("/").map(encodeURIComponent).join("/");
   let upstream = await fetch(SERVICE_ROLE_KEY ? authenticatedStorageUrl(objectPath) : makeStorageUrl(objectPath), {
     method: request.method,
     headers: storageHeaders,
