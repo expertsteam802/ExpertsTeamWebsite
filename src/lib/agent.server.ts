@@ -6,6 +6,7 @@ import type { UserAiProviderConfig } from "./user-ai-provider.server";
 type AgentInput = {
   prompt: string;
   userProvider?: UserAiProviderConfig;
+  allowProviderFallback?: boolean;
   modelTier?: "fast" | "balanced" | "architect";
   files: Record<string, string>;
   history: { role: "user" | "assistant"; content: string }[];
@@ -309,7 +310,8 @@ export async function runAgent(
   apiKey?: string,
 ) {
   void apiKey;
-  let providerUsed: "user" | "experts" = userProvider ? "user" : "experts";\n  const cleanPrompt = prompt.trim();
+  let providerUsed: "user" | "experts" = userProvider ? "user" : "experts";
+  const cleanPrompt = prompt.trim();
 
   if (!cleanPrompt) throw new Error("Tell the agent what to build.");
   const visualReferences = suppliedReferenceImages?.length
@@ -469,7 +471,8 @@ export async function runAgent(
         { userProvider, fallbackToKilo: allowProviderFallback },
       );
 
-      if (response.providerUsed === "experts") providerUsed = "experts";\n      const candidate = response.candidates?.[0];
+      if (response.providerUsed === "experts") providerUsed = "experts";
+      const candidate = response.candidates?.[0];
       const responseText =
         candidate?.content?.parts
           ?.filter((part) => !part.thought)
