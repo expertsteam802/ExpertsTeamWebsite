@@ -484,6 +484,7 @@ export function ChrisAiChat({
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const voiceModeRef = useRef(false);
   const voiceTranscriptRef = useRef("");
+  const voiceInputBaseRef = useRef("");
   const sendRef = useRef<(variables: SendVariables) => void>(() => {});
   const voicePauseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -1021,58 +1022,60 @@ export function ChrisAiChat({
 
   function startVoiceInput() {
     if (recognitionRef.current) {
-      recognitionRef.current.stop();
+      const activeRecognition = recognitionRef.current;
       recognitionRef.current = null;
+      activeRecognition.stop();
       setIsListening(false);
       return;
     }
-    const speechWindow = window as Window & {
-      SpeechRecognition?: BrowserSpeechRecognitionConstructor;
-      webkitSpeechRecognition?: BrowserSpeechRecognitionConstructor;
-    };
-    const SpeechRecognitionApi = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+    const SpeechRecognitionApi = getSpeechRecognitionConstructor();
     if (!SpeechRecognitionApi) {
-      toast.error("Voice input is not supported in this browser. Try a Chromium-based browser.");
+      toast.error("Voice typing is unavailable in this browser. Use Chrome or Edge and allow microphone access.");
       return;
     }
     const recognition = new SpeechRecognitionApi();
     recognition.lang = navigator.language || "en-US";
     recognition.interimResults = true;
     recognition.continuous = false;
+    voiceInputBaseRef.current = input.trim();
+    recognition.onstart = () => setIsListening(true);
     recognition.onresult = (event) => {
       const finalParts: string[] = [];
       const interimParts: string[] = [];
-      for (let index = event.resultIndex; index < event.results.length; index += 1) {
+      for (let index = 0; index < event.results.length; index += 1) {
         const result = event.results[index];
         const transcript = result?.[0]?.transcript?.trim();
         if (!transcript) continue;
         (result.isFinal ? finalParts : interimParts).push(transcript);
       }
-      const transcript = finalParts.join(" ") || interimParts.join(" ");
-      if (transcript) setInput((current) => {
-        const base = current.replace(/\s+$/, "");
-        return (base ? base + " " : "") + transcript;
-      });
+      const recognized = [...finalParts, ...interimParts].join(" ").trim();
+      if (recognized) {
+        const base = voiceInputBaseRef.current;
+        setInput((base ? base + " " : "") + recognized);
+      }
     };
     recognition.onerror = (event) => {
       setIsListening(false);
-      recognitionRef.current = null;
+      if (recognitionRef.current === recognition) recognitionRef.current = null;
       if (event.error !== "no-speech" && event.error !== "aborted") {
-        toast.error("Voice input stopped: " + event.error);
+        toast.error(event.error === "not-allowed" || event.error === "service-not-allowed"
+          ? "Microphone access was blocked. Allow microphone access for this site in browser settings."
+          : event.error === "audio-capture"
+            ? "No microphone was detected. Connect or enable a microphone and try again."
+            : "Voice typing error: " + event.error);
       }
     };
     recognition.onend = () => {
       setIsListening(false);
-      recognitionRef.current = null;
+      if (recognitionRef.current === recognition) recognitionRef.current = null;
     };
     recognitionRef.current = recognition;
-    setIsListening(true);
     try {
       recognition.start();
     } catch {
       recognitionRef.current = null;
       setIsListening(false);
-      toast.error("Could not start voice input. Please try again.");
+      toast.error("Could not start voice typing. Check microphone permissions and try again.");
     }
   }
 
