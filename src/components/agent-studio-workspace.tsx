@@ -788,10 +788,19 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       }
       const indexPath = root + "/index.html";
       const deploymentUrl = supabase.storage.from("published-apps").getPublicUrl(indexPath).data.publicUrl;
+      const deployment = new URL(deploymentUrl);
+      const storagePrefix = "/storage/v1/object/public/published-apps/";
+      const storageIndex = deployment.pathname.indexOf(storagePrefix);
+      if (storageIndex < 0) throw new Error("Could not create the published app delivery URL.");
+      const objectPath = deployment.pathname.slice(storageIndex + storagePrefix.length);
+      deployment.pathname = "/functions/v1/published-app/" + objectPath;
+      deployment.search = "";
+      deployment.hash = "";
+      const servedDeploymentUrl = deployment.toString();
       const publicUrl = window.location.origin + "/apps/" + slug;
       const { error: recordError } = await supabase.rpc("record_agent_project_deployment", {
         p_project_id: projectId, p_slug: slug, p_environment: "production", p_release_id: releaseId,
-        p_deployment_url: deploymentUrl, p_public_url: publicUrl, p_file_count: publishedFiles.length,
+        p_deployment_url: servedDeploymentUrl, p_public_url: publicUrl, p_file_count: publishedFiles.length,
       });
       if (recordError) throw new Error("Files uploaded, but the production release could not be recorded: " + recordError.message);
       setPublishedUrl(publicUrl);
