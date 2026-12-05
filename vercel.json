@@ -161,7 +161,7 @@
     },
     {
       "source": "/apple-touch-icon.png",
-      "destination": "/logo.svg?v=20261205-1"
+      "destination": "https://btphazswhmkkuuyulqpt.supabase.co/storage/v1/object/public/site-assets/site-branding/logo-1796264857889.png"
     },
     {
       "source": "/favicon.ico",
