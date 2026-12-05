@@ -187,9 +187,9 @@ function MessageBody({ content, animateCharacters = false }: { content: string; 
           if (heading) {
             flushParagraph(); flushList();
             blocks.push(<h3 key={`h-${blocks.length}`} className="font-semibold leading-snug">{renderInline(heading[2])}</h3>);
-            return;
+            continue;
           }
-          if (/^[-*_]{3,}$/.test(line)) { flushParagraph(); flushList(); blocks.push(<hr key={`hr-${blocks.length}`} className="border-border" />); return; }
+          if (/^[-*_]{3,}$/.test(line)) { flushParagraph(); flushList(); blocks.push(<hr key={`hr-${blocks.length}`} className="border-border" />); continue; }
           const bullet = line.match(/^(?:[-*+]\s+)(.+)$/);
           const numbered = line.match(/^\d+[.)]\s+(.+)$/);
           if (bullet || numbered) {
@@ -198,7 +198,7 @@ function MessageBody({ content, animateCharacters = false }: { content: string; 
             if (listType && listType !== nextType) flushList();
             listType = nextType;
             listItems.push((bullet ?? numbered)![1]);
-            return;
+            continue;
           }
           flushList();
           paragraph.push(line);
