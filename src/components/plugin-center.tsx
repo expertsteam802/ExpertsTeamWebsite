@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { AiProviderSettings } from "@/components/ai-provider-settings";
 import { Card } from "@/components/ui/card";
 import { getPluginCenterData, revokePluginConnection, updatePluginPermissions } from "@/lib/plugin-center.functions";
 import { beginGitHubPluginOAuth, beginSupabasePluginOAuth, beginVercelPluginOAuth } from "@/lib/plugin-oauth.functions";
@@ -142,7 +143,7 @@ export function PluginCenterPanel() {
         </div>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2">
+      <AiProviderSettings />\n\n      <div className="grid gap-3 md:grid-cols-2">
         <Card className="gap-3 p-5">
           <div className="flex items-center gap-3"><Triangle className="h-6 w-6" /><div><h3 className="font-semibold">Vercel</h3><p className="text-xs text-muted-foreground">Your projects and production deployments</p></div></div>
           <p className="text-xs text-muted-foreground">Authorize your Vercel account to deploy saved Studio projects to your own vercel.app domains.</p>
