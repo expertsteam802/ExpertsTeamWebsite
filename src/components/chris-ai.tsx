@@ -293,27 +293,120 @@ async function compressImageForAi(file: File): Promise<UploadedFile> {
   }
 }
 
-function loadFileForAi(file: File): Promise<UploadedFile> {
+type PdfJsPage = {
+  getTextContent: () => Promise<{ items: Array<{ str?: string }> }>;
+  getViewport: (options: { scale: number }) => { width: number; height: number };
+  render: (options: { canvasContext: CanvasRenderingContext2D; viewport: { width: number; height: number } }) => { promise: Promise<void> };
+};
+type PdfJsDocument = { numPages: number; getPage: (page: number) => Promise<PdfJsPage> };
+type PdfJsApi = { getDocument: (options: { data: Uint8Array }) => { promise: Promise<PdfJsDocument> }; GlobalWorkerOptions: { workerSrc: string } };
+type TesseractWorker = { recognize: (image: HTMLCanvasElement) => Promise<{ data: { text: string } }>; terminate: () => Promise<void> };
+type TesseractApi = { createWorker: (languages: string, oem: number, options: { workerPath: string; corePath: string; langPath: string }) => Promise<TesseractWorker> };
+
+function loadExternalScript(src: string, marker: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>('script[data-expertai-lib="' + marker + '"]');
+    if (existing?.dataset.loaded === "true") { resolve(); return; }
+    const script = existing ?? document.createElement("script");
+    const fail = () => reject(new Error("Could not load the free document-reading engine. Check your internet connection and try again."));
+    script.addEventListener("error", fail, { once: true });
+    script.addEventListener("load", () => { script.dataset.loaded = "true"; resolve(); }, { once: true });
+    if (!existing) {
+      script.src = src;
+      script.async = true;
+      script.dataset.expertaiLib = marker;
+      document.head.appendChild(script);
+    }
+  });
+}
+
+async function readPdfWithOcr(file: File): Promise<string> {
+  const pdfJsUrl = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js";
+  const tesseractUrl = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+  await loadExternalScript(pdfJsUrl, "pdfjs");
+  const pdfjs = (window as Window & { pdfjsLib?: PdfJsApi }).pdfjsLib;
+  if (!pdfjs) throw new Error("The PDF reader could not start. Please retry the upload.");
+  pdfjs.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const pdf = await pdfjs.getDocument({ data: bytes }).promise;
+  const pageCount = Math.min(pdf.numPages, 20);
+  const extracted: string[] = [];
+  let selectableCharacters = 0;
+
+  for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
+    const page = await pdf.getPage(pageNumber);
+    const content = await page.getTextContent();
+    const pageText = content.items.map((item) => item.str ?? "").join(" ").replace(/\s+/g, " ").trim();
+    if (pageText) {
+      extracted.push("Page " + pageNumber + "\n" + pageText);
+      selectableCharacters += pageText.length;
+    }
+  }
+
+  if (selectableCharacters >= 80) {
+    const note = pdf.numPages > pageCount ? "\n\n[Only the first 20 pages were processed.]" : "";
+    return extracted.join("\n\n").slice(0, 100_000) + note;
+  }
+
+  await loadExternalScript(tesseractUrl, "tesseract");
+  const tesseract = (window as Window & { Tesseract?: TesseractApi }).Tesseract;
+  if (!tesseract) throw new Error("The scanned-PDF OCR engine could not start. Please retry the upload.");
+  const worker = await tesseract.createWorker("eng+fra", 1, {
+    workerPath: "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
+    corePath: "https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1",
+    langPath: "https://tessdata.projectnaptha.com/4.0.0",
+  });
+  try {
+    const ocrPages: string[] = [];
+    for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
+      const page = await pdf.getPage(pageNumber);
+      const viewport = page.getViewport({ scale: 1.6 });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Your browser could not prepare a PDF page for OCR.");
+      await page.render({ canvasContext: context, viewport }).promise;
+      const result = await worker.recognize(canvas);
+      const text = result.data.text.trim();
+      if (text) ocrPages.push("Page " + pageNumber + "\n" + text);
+      canvas.width = 1;
+      canvas.height = 1;
+    }
+    if (!ocrPages.length) {
+      throw new Error("No readable text could be detected in this scanned PDF. Try a clearer scan or upload individual page images.");
+    }
+    const note = pdf.numPages > pageCount ? "\n\n[OCR processed the first 20 of " + pdf.numPages + " pages.]" : "";
+    return "[Text extracted from PDF using on-device OCR]\n\n" + ocrPages.join("\n\n").slice(0, 100_000) + note;
+  } finally {
+    await worker.terminate();
+  }
+}
+
+async function loadFileForAi(file: File): Promise<UploadedFile> {
   const textLike =
     file.type.startsWith("text/") ||
     /\.(txt|md|json|csv|js|ts|tsx|jsx|html|css|sql|yaml|yml|xml)$/i.test(file.name);
   const extension = file.name.toLowerCase().split(".").pop() ?? "";
   const documentLike = ["pdf", "docx", "pptx", "xlsx"].includes(extension);
   if (textLike && file.size > 200_000) {
-    return Promise.reject(new Error(file.name + " is too large. Text files must be under 200 KB."));
+    throw new Error(file.name + " is too large. Text files must be under 200 KB.");
   }
   if (documentLike && file.size > 3_000_000) {
-    return Promise.reject(new Error(file.name + " is too large. Documents must be under 3 MB."));
+    throw new Error(file.name + " is too large. Documents must be under 3 MB.");
   }
   if (file.type.startsWith("image/") && file.size > 12_000_000) {
-    return Promise.reject(new Error(file.name + " is too large. Images must be under 12 MB before compression."));
+    throw new Error(file.name + " is too large. Images must be under 12 MB before compression.");
   }
   if (!textLike && !documentLike && !file.type.startsWith("image/")) {
-    return Promise.reject(new Error(file.name + " is not supported. Upload text, PDF, DOCX, PPTX, XLSX or image files. Use the microphone button for voice input."));
+    throw new Error(file.name + " is not supported. Upload text, PDF, DOCX, PPTX, XLSX or image files. Use the microphone button for voice input.");
+  }
+  if (extension === "pdf" || file.type === "application/pdf") {
+    const text = await readPdfWithOcr(file);
+    return { name: file.name, mimeType: "application/pdf", text: text.slice(0, 100_000), size: file.size };
   }
   if (documentLike) {
     const documentMimeTypes: Record<string, string> = {
-      pdf: "application/pdf",
       docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
       xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -331,12 +424,8 @@ function loadFileForAi(file: File): Promise<UploadedFile> {
     });
   }
   if (textLike) {
-    return fileToText(file).then((text) => ({
-      name: file.name,
-      mimeType: file.type || "text/plain",
-      text: text.slice(0, 24_000),
-      size: file.size,
-    }));
+    const text = await fileToText(file);
+    return { name: file.name, mimeType: file.type || "text/plain", text: text.slice(0, 24_000), size: file.size };
   }
   return compressImageForAi(file);
 }
