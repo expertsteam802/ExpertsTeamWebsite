@@ -876,6 +876,8 @@ export function ChrisAiChat({
 
   const handleFiles = async (files: FileList | null) => {
     if (!files || !files.length) return;
+    const includesPdf = Array.from(files).some((file) => file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf"));
+    const loadingToast = includesPdf ? toast.loading("Reading PDF pages and checking for scanned text...") : undefined;
     try {
       const next = await Promise.all(Array.from(files).slice(0, 3).map(loadFileForAi));
       setAttachments((current) => {
@@ -891,8 +893,10 @@ export function ChrisAiChat({
         }
         return combined;
       });
+      if (loadingToast !== undefined) toast.success("PDF text is ready. Ask ExpertAI about its contents.", { id: loadingToast });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not load that attachment.");
+      if (loadingToast !== undefined) toast.error(error instanceof Error ? error.message : "Could not read that PDF.", { id: loadingToast });
+      else toast.error(error instanceof Error ? error.message : "Could not load that attachment.");
     }
   };
 
