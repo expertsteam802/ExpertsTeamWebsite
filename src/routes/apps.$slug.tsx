@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -26,8 +25,6 @@ export const Route = createFileRoute("/apps/$slug")({
 
 function LiveApp() {
   const { slug } = Route.useParams();
-  const lastView = useRef("");
-  const lastError = useRef("");
   const { data, isLoading, error } = useQuery({
     queryKey: ["public-live-app", slug],
     enabled: Boolean(slug),
@@ -40,42 +37,24 @@ function LiveApp() {
         .maybeSingle();
       if (error) throw error;
       if (!data?.deployment_url) return data ? { ...data, directUrl: null as string | null } : null;
-      // Supabase Storage serves HTML as a download/plain-text response on hosted
-      // projects. Route every published asset through the isolated static-file
-      // delivery function, which restores the correct MIME type and SPA fallback.
+
+      // Keep the visitor on the ExpertsTeam URL while the published files
+      // are served by the Edge Function inside this isolated app frame.
       const deployment = new URL(data.deployment_url);
       const storagePrefix = "/storage/v1/object/public/published-apps/";
       const storagePathIndex = deployment.pathname.indexOf(storagePrefix);
-      if (storagePathIndex < 0) {
-        return { ...data, directUrl: data.deployment_url };
+      if (storagePathIndex >= 0) {
+        const objectPath = deployment.pathname.slice(storagePathIndex + storagePrefix.length);
+        deployment.pathname = "/functions/v1/published-app/" + objectPath;
+        deployment.search = "";
+        deployment.hash = "";
       }
-      const objectPath = deployment.pathname.slice(storagePathIndex + storagePrefix.length);
-      deployment.pathname = "/functions/v1/published-app/" + objectPath;
-      deployment.search = "";
-      deployment.hash = "";
       return { ...data, directUrl: deployment.toString() };
     },
   });
 
-  useEffect(() => {
-    if (!data?.directUrl || lastView.current === slug) return;
-    lastView.current = slug;
-    void supabase.rpc("record_public_project_event", { p_slug: slug, p_event_type: "view", p_route_path: "/" });
-  }, [data?.directUrl, slug]);
-
-  useEffect(() => {
-    if (!error || lastError.current === slug) return;
-    lastError.current = slug;
-    void supabase.rpc("record_public_project_event", { p_slug: slug, p_event_type: "error", p_route_path: "/" });
-  }, [error, slug]);
-
-  useEffect(() => {
-    if (!data?.directUrl) return;
-    window.location.replace(data.directUrl);
-  }, [data?.directUrl]);
-
   return (
-    <main className="min-h-screen w-screen overflow-hidden bg-white text-slate-900">
+    <main className="relative min-h-screen w-screen overflow-hidden bg-white text-slate-900">
       {isLoading ? (
         <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">
           Loading published app…
@@ -89,9 +68,14 @@ function LiveApp() {
           <Link to="/" className="text-sm font-semibold text-blue-700 underline">Back to ExpertsTeam</Link>
         </div>
       ) : data?.directUrl ? (
-        <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">
-          Opening published app…
-        </div>
+        <iframe
+          title={data.name || "Published app"}
+          src={data.directUrl}
+          className="block h-screen min-h-screen w-full border-0"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"
+          allow="clipboard-read; clipboard-write; fullscreen"
+          referrerPolicy="strict-origin-when-cross-origin"
+        />
       ) : (
         <div className="flex min-h-screen flex-col items-center justify-center gap-3 px-6 text-center">
           <h1 className="text-2xl font-semibold">This app is not published</h1>
