@@ -1,7 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { ProjectFiles } from "@/lib/sandbox";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
-import { loadNormalUserProjectFilesFromDrive, saveNormalUserProjectFilesToDrive } from "@/lib/platform-storage.functions";
 
 const FILE_READ_PAGE_SIZE = 500;
 
@@ -22,6 +21,8 @@ async function readProjectFileRows(projectId: string) {
 }
 
 export async function loadProjectFiles(projectId: string): Promise<ProjectFiles> {
+  const driveResult = await (await import("@/lib/platform-storage.functions")).loadNormalUserProjectFilesFromDrive({ data: { projectId } });
+  if (driveResult.handled && driveResult.files) return driveResult.files;
   const { data: project, error: projectError } = await supabase
     .from("agent_projects")
     .select("file_storage_ready_at")
@@ -64,6 +65,10 @@ export async function loadProjectFiles(projectId: string): Promise<ProjectFiles>
 
 export async function saveProjectFile(projectId: string, userId: string, filePath: string, content: string) {
   if (isInternalRuntimeProjectPath(filePath)) return;
+  const current = await loadProjectFiles(projectId);
+  current[filePath] = content;
+  const driveResult = await (await import("@/lib/platform-storage.functions")).saveNormalUserProjectFilesToDrive({ data: { projectId, files: current } });
+  if (driveResult.handled) return;
   const { error } = await supabase.from("agent_project_files").upsert({
     project_id: projectId,
     user_id: userId,
@@ -158,7 +163,7 @@ const projectSaveQueues = new Map<string, Promise<void>>();
 
 export function saveProjectFiles(projectId: string, userId: string, files: ProjectFiles) {
   const previous = projectSaveQueues.get(projectId) ?? Promise.resolve();
-  const next = previous.catch(() => undefined).then(async () => {\n    const driveResult = await saveNormalUserProjectFilesToDrive({ data: { projectId, files } });\n    if (driveResult.handled) return;\n    await persistProjectFiles(projectId, userId, files);\n  });
+  const next = previous.catch(() => undefined).then(async () => {\n    const driveResult = await (await import("@/lib/platform-storage.functions")).saveNormalUserProjectFilesToDrive({ data: { projectId, files } });\n    if (driveResult.handled) return;\n    await persistProjectFiles(projectId, userId, files);\n  });
   projectSaveQueues.set(projectId, next);
   return next.finally(() => {
     if (projectSaveQueues.get(projectId) === next) projectSaveQueues.delete(projectId);
