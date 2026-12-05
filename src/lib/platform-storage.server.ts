@@ -186,7 +186,7 @@ export async function startPlatformDriveResumableUpload(input: {
 export async function uploadPlatformDriveChunk(input: {
   objectId: string; ownerUserId: string; contentRange: string; bytes: Uint8Array;
 }) {
-  const match = /^bytes (\\d+)-(\\d+)\\/(\\d+)$/.exec(input.contentRange);
+  const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(input.contentRange);
   if (!match) throw new Error("Invalid upload chunk range.");
   const start = Number(match[1]), end = Number(match[2]), total = Number(match[3]);
   if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || !Number.isSafeInteger(total)
