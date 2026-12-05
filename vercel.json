@@ -157,15 +157,15 @@
     },
     {
       "source": "/logo.png",
-      "destination": "https://btphazswhmkkuuyulqpt.supabase.co/storage/v1/object/public/site-assets/site-branding/logo-1796264857889.png"
+      "destination": "/logo.svg?v=20261205-1"
     },
     {
       "source": "/apple-touch-icon.png",
-      "destination": "https://btphazswhmkkuuyulqpt.supabase.co/storage/v1/object/public/site-assets/site-branding/logo-1796264857889.png"
+      "destination": "/logo.svg?v=20261205-1"
     },
     {
       "source": "/favicon.ico",
-      "destination": "https://btphazswhmkkuuyulqpt.supabase.co/storage/v1/object/public/site-assets/site-branding/logo-1796264857889.png"
+      "destination": "/favicon.svg?v=20261205-1"
     }
   ]
 }
