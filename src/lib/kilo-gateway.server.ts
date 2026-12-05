@@ -585,8 +585,13 @@ async function runExpertAiWebSearch(query: string): Promise<string> {
  * This does not depend on the dynamically selected free model supporting tool calls.
  */
 type ResearchPlan = {
-  action: "search" | "answer";
+  action: "search" | "calculate" | "weather" | "currency" | "answer";
   query?: string;
+  expression?: string;
+  location?: string;
+  amount?: number;
+  from?: string;
+  to?: string;
 };
 
 function parseResearchPlan(value: string): ResearchPlan | null {
@@ -596,9 +601,13 @@ function parseResearchPlan(value: string): ResearchPlan | null {
     if (!candidate) continue;
     try {
       const parsed = JSON.parse(candidate) as Record<string, unknown>;
-      if (parsed.action !== "search" && parsed.action !== "answer") continue;
-      const query = typeof parsed.query === "string" ? parsed.query.trim().slice(0, 300) : "";
-      return { action: parsed.action, ...(query ? { query } : {}) };
+      if (!["search", "calculate", "weather", "currency", "answer"].includes(String(parsed.action))) continue;
+      const plan: ResearchPlan = { action: parsed.action as ResearchPlan["action"] };
+      for (const key of ["query", "expression", "location", "from", "to"] as const) {
+        if (typeof parsed[key] === "string" && parsed[key].trim()) plan[key] = parsed[key].trim().slice(0, 300) as never;
+      }
+      if (typeof parsed.amount === "number" && Number.isFinite(parsed.amount) && parsed.amount > 0) plan.amount = parsed.amount;
+      return plan;
     } catch {
       // Ignore malformed private planner output.
     }
@@ -610,13 +619,101 @@ function shouldSkipResearchPlanner(userText: string): boolean {
   const value = userText.trim();
   if (!value) return true;
   if (/^(hi|hello|hey|yo|sup|bro|broo|brother|dude|man|mate|lol|haha|hehe|thanks|thank you|good morning|good afternoon|good evening|how are you|what'?s up|ok|okay|yes|yeah|yep|no|nope|continue|next|done)[.!?\s]*$/i.test(value)) return true;
-  if (/^[\d\s()+*/%.,-]+[=?]?$/.test(value)) return true;
-  if (/^(write|draft|compose|rewrite|edit|polish|translate|summarize|make up|invent|brainstorm|generate|create a story|tell me a joke|code|write code|debug|fix this code|build|make a website|calculate|compute|teach|teach me|help me learn)\b/i.test(value)) return true;
+  if (/^(write|draft|compose|rewrite|edit|polish|translate|summarize|make up|invent|brainstorm|generate|create a story|tell me a joke|code|write code|debug|fix this code|build|make a website|teach|teach me|help me learn)\b/i.test(value)) return true;
   return false;
 }
 
 function explicitResearchRequest(userText: string): boolean {
   return /\b(search|look up|browse|find online|on the internet|web search|live search|latest|current|currently|today|tonight|this week|this month|recent|breaking|price now|version now|release date|when is .{1,80} coming out|right now|as of now)\b/i.test(userText);
+}
+
+function calculateSafe(expression: string): number {
+  const source = expression.toLowerCase().replace(/^(what is|calculate|compute|work out)\s+/i, "")
+    .replace(/\b(times|multiplied by)\b/g, "*").replace(/\b(divided by|over)\b/g, "/")
+    .replace(/\bplus\b/g, "+").replace(/\bminus\b/g, "-").replace(/\s+/g, "").replace(/\?$/, "");
+  if (!source || source.length > 120) throw new Error("Please provide a shorter arithmetic expression.");
+  const tokens = source.match(/(?:\d+(?:\.\d*)?|\.\d+)|[()+\-*/%^]/g) ?? [];
+  if (tokens.join("") !== source || tokens.length > 60) throw new Error("Only basic arithmetic, percentages, powers and parentheses are supported.");
+  let i = 0;
+  const peek = () => tokens[i];
+  const primary = (): number => {
+    if (peek() === "(") {
+      i++;
+      const n = sum();
+      if (tokens[i++] !== ")") throw new Error("Missing closing parenthesis.");
+      return n;
+    }
+    const token = tokens[i++];
+    if (token === "+") return primary();
+    if (token === "-") return -primary();
+    if (!token || !/^(?:\d|\.)/.test(token)) throw new Error("Invalid calculation expression.");
+    return Number(token);
+  };
+  const power = (): number => {
+    const n = primary();
+    if (peek() === "^") { i++; return n ** power(); }
+    return n;
+  };
+  const product = (): number => {
+    let n = power();
+    while (["*", "/", "%"].includes(peek() ?? "")) {
+      const op = tokens[i++];
+      const rhs = power();
+      if ((op === "/" || op === "%") && rhs === 0) throw new Error("Division by zero is undefined.");
+      n = op === "*" ? n * rhs : op === "/" ? n / rhs : n % rhs;
+    }
+    return n;
+  };
+  const sum = (): number => {
+    let n = product();
+    while (peek() === "+" || peek() === "-") {
+      const op = tokens[i++];
+      const rhs = product();
+      n = op === "+" ? n + rhs : n - rhs;
+    }
+    return n;
+  };
+  const result = sum();
+  if (i !== tokens.length || !Number.isFinite(result)) throw new Error("The calculation could not be completed.");
+  return result;
+}
+
+async function runWeatherTool(location: string): Promise<string> {
+  const geoResponse = await fetch("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(location) + "&count=1&language=en&format=json", { signal: AbortSignal.timeout(12000) });
+  if (!geoResponse.ok) throw new Error("Weather location lookup failed.");
+  const geo = await geoResponse.json() as { results?: { name: string; country?: string; latitude: number; longitude: number; timezone?: string }[] };
+  const place = geo.results?.[0];
+  if (!place) throw new Error("I couldn't find that location. Please specify a nearby city.");
+  const url = "https://api.open-meteo.com/v1/forecast?latitude=" + place.latitude + "&longitude=" + place.longitude + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&timezone=auto";
+  const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
+  if (!response.ok) throw new Error("Weather service is temporarily unavailable.");
+  const data = await response.json() as { current?: Record<string, number | string>; current_units?: Record<string, string> };
+  const current = data.current ?? {};
+  const conditions: Record<number, string> = { 0: "clear", 1: "mainly clear", 2: "partly cloudy", 3: "overcast", 45: "fog", 48: "fog", 51: "drizzle", 53: "drizzle", 55: "drizzle", 61: "rain", 63: "rain", 65: "heavy rain", 71: "snow", 73: "snow", 75: "heavy snow", 80: "rain showers", 81: "rain showers", 82: "heavy rain showers", 95: "thunderstorm", 96: "thunderstorm with hail", 99: "severe thunderstorm" };
+  return [
+    "Current weather: " + place.name + (place.country ? ", " + place.country : ""),
+    "Conditions: " + (conditions[Number(current.weather_code)] ?? "not specified"),
+    "Temperature: " + current.temperature_2m + " " + (data.current_units?.temperature_2m ?? "°C"),
+    "Feels like: " + current.apparent_temperature + " " + (data.current_units?.apparent_temperature ?? "°C"),
+    "Humidity: " + current.relative_humidity_2m + (data.current_units?.relative_humidity_2m ?? "%"),
+    "Precipitation: " + current.precipitation + " " + (data.current_units?.precipitation ?? "mm"),
+    "Wind: " + current.wind_speed_10m + " " + (data.current_units?.wind_speed_10m ?? "km/h"),
+    "Observed: " + current.time + " (" + (place.timezone ?? "local time") + ")",
+    "Source: Open-Meteo",
+  ].join("\n");
+}
+
+async function runCurrencyTool(amount: number, from: string, to: string): Promise<string> {
+  const base = from.toUpperCase();
+  const target = to.toUpperCase();
+  if (!/^[A-Z]{3}$/.test(base) || !/^[A-Z]{3}$/.test(target) || amount <= 0 || amount > 1e12) throw new Error("Provide a valid amount and three-letter currency codes.");
+  if (base === target) return amount + " " + base + " = " + amount + " " + target;
+  const response = await fetch("https://api.frankfurter.app/latest?amount=" + amount + "&from=" + base + "&to=" + target, { signal: AbortSignal.timeout(12000) });
+  if (!response.ok) throw new Error("No current exchange rate was available for " + base + " to " + target + ".");
+  const data = await response.json() as { date?: string; rates?: Record<string, number> };
+  const value = data.rates?.[target];
+  if (typeof value !== "number") throw new Error("The exchange-rate provider returned no conversion.");
+  return amount + " " + base + " = " + value.toLocaleString(undefined, { maximumFractionDigits: 6 }) + " " + target + " (rate date: " + (data.date ?? "latest available") + "; source: Frankfurter)";
 }
 
 /**
@@ -649,11 +746,11 @@ export async function* streamExpertAiWithWebSearch(
             text: [
               "You are the private tool-planning layer of a general-purpose assistant.",
               "Read the entire conversation, not only the last message. Resolve follow-ups, pronouns, fragments, corrections and topic continuity.",
-              "Decide whether live web research is materially needed to answer the user's actual request.",
-              "Search for current or changing facts, explicit research requests, niche facts that are not reliably known, and factual follow-ups whose answer depends on fresh evidence.",
-              "Answer without search for greetings, ordinary conversation, creative writing, translation, summarization of supplied text, coding tasks, arithmetic, and stable general knowledge.",
+              "Choose one action based on the full context: search for fresh or niche facts; calculate for arithmetic; weather for current weather at a clearly known city; currency for a conversion when amount and both currencies are clear; otherwise answer.",
+              "Search for current or changing facts, explicit research requests, niche facts that are not reliably known, and factual follow-ups needing fresh evidence. For calculate, provide an arithmetic expression. For weather, provide a location. For currency, provide amount and three-letter ISO currency codes.",
+              "Never guess missing location, amount or currency; choose answer if a clarification is required.",
               "If searching, write a complete standalone query that includes the active subject and the specific information requested. Never search an isolated fragment.",
-              "Return ONLY valid JSON matching {\"action\":\"search\"|\"answer\",\"query\":\"standalone search query when action is search\"}.",
+              "Return ONLY JSON: {\"action\":\"search|calculate|weather|currency|answer\",\"query\":\"...\",\"expression\":\"...\",\"location\":\"...\",\"amount\":123,\"from\":\"USD\",\"to\":\"EUR\"}. Include only relevant fields.",
               "Do not answer the user and do not include markdown fences or commentary.",
             ].join(" "),
           }],
@@ -662,7 +759,7 @@ export async function* streamExpertAiWithWebSearch(
           role: item.role,
           parts: item.parts.filter((part) => Boolean(part.text)).map((part) => ({ text: part.text!.slice(0, 2200) })),
         })),
-        generationConfig: { responseMimeType: "application/json", maxOutputTokens: 120 },
+        generationConfig: { responseMimeType: "application/json", maxOutputTokens: 160 },
       };
       let plannerResponse: GatewayResponse;
       if (userProvider) {
