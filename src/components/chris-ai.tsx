@@ -12,6 +12,7 @@ import {
   Plus,
   Paperclip,
   Pencil,
+  RefreshCw,
   Send,
   Square,
   Trash2,
@@ -37,6 +38,11 @@ type ChatRow = {
   content: string;
   created_at: string;
   thread_id?: string;
+};
+type SendVariables = {
+  prompt: string;
+  historyOverride?: { role: string; content: string }[];
+  saveUserMessage?: boolean;
 };
 type UploadedFile = {
   name: string;
@@ -449,52 +455,52 @@ export function ChrisAiChat({
   }, [streamingReply]);
 
   const send = useMutation({
-    mutationFn: async (prompt: string) => {
+    mutationFn: async ({ prompt, historyOverride, saveUserMessage = true }: SendVariables) => {
       const activeThreadId = threadId ?? crypto.randomUUID();
       if (user && !threadId) setThreadId(activeThreadId);
 
       // Send full recent turns; the server performs budget-aware compaction for Kilo.
       // Saved chat rows are never modified or truncated.
-      const history = messages.slice(-100).map((message) => ({
+      const history = (historyOverride ?? messages.slice(-100)).map((message) => ({
         role: message.role,
         content: message.content,
       }));
-      const userMessage: ChatRow = {
-        id: crypto.randomUUID(),
-        role: "user",
-        content: prompt,
-        created_at: new Date().toISOString(),
-        thread_id: activeThreadId,
-      };
-      if (user) {
-        setOptimisticMessages((current) => [...current, userMessage]);
-        const { data: savedUserMessage, error: userMessageError } = await supabase
-          .from("ai_chats")
-          .insert({
-            user_id: user.id,
-            thread_id: activeThreadId,
-            role: "user",
-            content: prompt,
-          })
-          .select("id, role, content, created_at, thread_id")
-          .single();
-        if (userMessageError) throw userMessageError;
+      if (saveUserMessage) {
+        const userMessage: ChatRow = {
+          id: crypto.randomUUID(),
+          role: "user",
+          content: prompt,
+          created_at: new Date().toISOString(),
+          thread_id: activeThreadId,
+        };
+        if (user) {
+          setOptimisticMessages((current) => [...current, userMessage]);
+          const { data: savedUserMessage, error: userMessageError } = await supabase
+            .from("ai_chats")
+            .insert({
+              user_id: user.id,
+              thread_id: activeThreadId,
+              role: "user",
+              content: prompt,
+            })
+            .select("id, role, content, created_at, thread_id")
+            .single();
+          if (userMessageError) throw userMessageError;
 
-        // Move the optimistic bubble into the query cache immediately. Do not
-        // wait for the AI response or a background refetch to display it.
-        queryClient.setQueryData<ChatRow[]>(
-          ["ai-chats", user.id, activeThreadId],
-          (current) => {
-            const existing = current ?? savedMessages;
-            if (existing.some((message) => message.id === savedUserMessage.id)) return existing;
-            return [...existing, savedUserMessage as ChatRow].sort(
-              (a, b) => a.created_at.localeCompare(b.created_at),
-            );
-          },
-        );
-        setOptimisticMessages((current) => current.filter((message) => message.id !== userMessage.id));
-      } else {
-        setGuestMessages((current) => [...current, userMessage]);
+          queryClient.setQueryData<ChatRow[]>(
+            ["ai-chats", user.id, activeThreadId],
+            (current) => {
+              const existing = current ?? savedMessages;
+              if (existing.some((message) => message.id === savedUserMessage.id)) return existing;
+              return [...existing, savedUserMessage as ChatRow].sort(
+                (a, b) => a.created_at.localeCompare(b.created_at),
+              );
+            },
+          );
+          setOptimisticMessages((current) => current.filter((message) => message.id !== userMessage.id));
+        } else {
+          setGuestMessages((current) => [...current, userMessage]);
+        }
       }
 
       setStreamingReply("");
@@ -801,7 +807,7 @@ export function ChrisAiChat({
     if (!prompt && attachments.length === 0) return;
     if (send.isPending) return;
     setInput("");
-    send.mutate(prompt || "Review the uploaded files and analyze them.");
+    send.mutate({ prompt: prompt || "Review the uploaded files and analyze them." });
   }
 
   function continueChatting() {
@@ -981,7 +987,7 @@ export function ChrisAiChat({
               ))}
             </div>
           )}
-          {messages.map((message) => (
+          {messages.map((message, messageIndex) => (
             <div
               key={message.id}
               className={`flex gap-2 ${message.role === "user" ? "justify-end" : "justify-start"}`}
@@ -1029,6 +1035,30 @@ export function ChrisAiChat({
                     >
                       <Volume2 className="h-3.5 w-3.5" />
                     </Button>
+                    {messageIndex === messages.length - 1 && (
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-7 w-7 text-muted-foreground"
+                        title="Regenerate response"
+                        aria-label="Regenerate response"
+                        disabled={send.isPending}
+                        onClick={() => {
+                          const priorUserIndex = messages.slice(0, messageIndex).findLastIndex((item) => item.role === "user");
+                          if (priorUserIndex < 0) return;
+                          const priorUser = messages[priorUserIndex];
+                          if (!priorUser) return;
+                          send.mutate({
+                            prompt: priorUser.content,
+                            historyOverride: messages.slice(0, priorUserIndex),
+                            saveUserMessage: false,
+                          });
+                        }}
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
                   ) : (
                     <Button
                       type="button"
