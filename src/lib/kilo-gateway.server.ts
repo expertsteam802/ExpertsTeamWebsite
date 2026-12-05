@@ -272,7 +272,7 @@ async function callOpenApis(request: GatewayRequest): Promise<GatewayResponse> {
 
 
 type KiloToolCall = { id: string; type: "function"; function: { name: string; arguments: string } };
-type KiloChatMessage = { role: string; content?: string | null; tool_calls?: KiloToolCall[]; tool_call_id?: string };
+type KiloChatMessage = { role: string; content?: string | GatewayPart[] | null; tool_calls?: KiloToolCall[]; tool_call_id?: string };
 
 function decodeSearchHtml(value: string): string {
   return value.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'")
@@ -315,15 +315,23 @@ async function runExpertAiWebSearch(query: string): Promise<string> {
 }
 
 async function runExpertAiWebFetch(rawUrl: string): Promise<string> {
+  const assertPublicUrl = (candidate: URL) => {
+    const host = candidate.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    const privateIpv4 = /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.|224\.|240\.)/;
+    if ((candidate.protocol !== "https:" && candidate.protocol !== "http:") || candidate.username || candidate.password ||
+      !host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:") || privateIpv4.test(host)) {
+      throw new Error("Only public HTTP and HTTPS pages can be opened.");
+    }
+  };
   let url: URL;
   try { url = new URL(rawUrl); } catch { throw new Error("The requested page URL is invalid."); }
-  if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("Only public HTTP and HTTPS pages can be opened.");
-  if (url.username || url.password || ["localhost", "127.0.0.1", "::1"].includes(url.hostname)) throw new Error("That address cannot be opened.");
+  assertPublicUrl(url);
   const response = await fetch(url, {
     headers: { "User-Agent": "Mozilla/5.0 (compatible; ExpertAI/1.0; +https://expertsteam.giize.com)", Accept: "text/html,text/plain,application/xhtml+xml" },
     redirect: "follow",
     signal: AbortSignal.timeout(12000),
   });
+  assertPublicUrl(new URL(response.url));
   if (!response.ok) throw new Error("The page returned HTTP " + response.status + ".");
   const type = response.headers.get("content-type") ?? "";
   if (!/text\/html|text\/plain|application\/xhtml\+xml/i.test(type)) return "The page is not an HTML or plain-text document.";
