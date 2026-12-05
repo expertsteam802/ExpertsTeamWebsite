@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import { uploadWithProgress } from "@/lib/upload";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -118,22 +119,9 @@ function AuthPage() {
       if (!data.user) throw new Error("Supabase did not return a new account.");
       if (avatarFile && data.session) {
         try {
-          const extension =
-            avatarFile.name
-              .split(".")
-              .pop()
-              ?.toLowerCase()
-              .replace(/[^a-z0-9]/g, "") || "jpg";
-          const path = `${data.user.id}/avatar-${Date.now()}.${extension}`;
-          const { error: uploadError } = await supabase.storage
-            .from("uploads")
-            .upload(path, avatarFile, {
-              cacheControl: "3600",
-              upsert: true,
-              contentType: avatarFile.type || "image/jpeg",
-            });
-          if (uploadError) throw uploadError;
-          const avatarUrl = supabase.storage.from("uploads").getPublicUrl(path).data.publicUrl;
+          const avatarUrl = await uploadWithProgress({
+            file: avatarFile, userId: data.user.id, category: "lesson", onProgress: () => undefined,
+          });
           const { error: profileError } = await supabase
             .from("profiles")
             .update({ avatar_url: avatarUrl })
