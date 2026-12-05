@@ -997,6 +997,20 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let connectedBefore = false;
     let connecting = false;
     let pendingInput = "";
+    const fitTerminal = () => {
+      const host = chatTerminalHost.current;
+      if (disposed || !host || host.clientWidth <= 0 || host.clientHeight <= 0) return;
+      try {
+        fit.fit();
+        const size = { cols: terminal.cols, rows: terminal.rows };
+        if (browserShell) browserShell.resize(size);
+        else if (socket?.readyState === WebSocket.OPEN) {
+          socket.send("\0" + JSON.stringify({ type: "resize", ...size }));
+        }
+      } catch (error) {
+        console.debug("[Agent Studio] Terminal fit deferred until its panel is visible.", error);
+      }
+    };
     chatTerminalRef.current = terminal;
     terminal.writeln("\x1b[90mConnecting to your saved ExpertAI agent session…\x1b[0m");
 
@@ -1017,6 +1031,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           connectedBefore = true;
           if (pendingInput) { nextSocket.send(pendingInput); pendingInput = ""; }
           nextSocket.send("\0" + JSON.stringify({ type: "resize", cols: terminal.cols, rows: terminal.rows }));
+          window.requestAnimationFrame(fitTerminal);
         };
         nextSocket.onmessage = (event) => {
           if (disposed) return;
@@ -1055,6 +1070,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
     const onVisible = () => {
       if (document.visibilityState !== "visible" || disposed) return;
+      window.requestAnimationFrame(fitTerminal);
       if (session?.provider === "daytona") {
         void refreshAgentTerminal({ data: { projectId, sandboxName: session.sandboxName } }).catch((error) => {
           console.warn("[Agent Studio] Daytona session refresh failed:", error);
@@ -1117,12 +1133,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         fitFrame = 0;
         const host = chatTerminalHost.current;
         if (!disposed && host && host.clientWidth > 0 && host.clientHeight > 0) {
-          try { fit.fit(); } catch (error) { console.debug("[Agent Studio] Agent terminal resize skipped.", error); }
+          fitTerminal();
         }
       });
     });
     observer.observe(chatTerminalHost.current);
-    void document.fonts?.ready.then(() => { try { if (!disposed) fit.fit(); } catch { /* host may be hidden */ } });
+    void document.fonts?.ready.then(() => { if (!disposed) fitTerminal(); });
     return () => {
       disposed = true;
       document.removeEventListener("visibilitychange", onVisible);
