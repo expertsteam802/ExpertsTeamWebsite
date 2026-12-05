@@ -91,9 +91,9 @@ export const runCodingAgent = createServerFn({ method: "POST" })
       _role: "admin",
     });
     if (roleError) throw new Error(roleError.message);
-    const creditCost = data.modelTier === "architect" ? 3
+    const userProvider = await loadUserAiProvider(context.userId);\n    const creditCost = data.modelTier === "architect" ? 3
       : data.modelTier === "balanced" ? 2 : 1;
-    if (!isAdmin && profile.ai_credits < creditCost)
+    if (!isAdmin && !userProvider && profile.ai_credits < creditCost)
       throw new Error(
         `This model requires ${creditCost} AI credits. Earn more credits from partner offers or choose Fast.`,
       );
