@@ -48,7 +48,7 @@ export const Route = createFileRoute("/api/platform-media/upload")({
       }
       const cleanPath = relativePath.replace(/\\/g, "/");
       const parts = cleanPath.split("/");
-      if (!cleanPath || cleanPath.startsWith("/") || parts.some((part) => !part || part === "." || part === ".." || part.includes("\\\\"))) {
+      if (!cleanPath || cleanPath.startsWith("/") || parts.some((part) => !part || part === "." || part === ".." || part.includes("\\"))) {
         return Response.json({ error: "Invalid published file path." }, { status: 400 });
       }
       const objectPath = "Published_Apps/" + auth.user.id + "/" + projectId + "/" + releaseId + "/" + cleanPath;
