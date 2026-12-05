@@ -62,35 +62,43 @@ export async function uploadViaDriveChunks(input: {
   const started = await start.json().catch(() => ({})) as { objectId?: string; error?: string };
   if (!start.ok || !started.objectId) throw new Error(start.status === 409 ? "PRIVILEGED_STORAGE" : started.error || "Could not start the resumable upload.");
   const chunkSize = 4 * 1024 * 1024;
-  for (let offset = 0; offset < input.file.size; offset += chunkSize) {
-    const end = Math.min(offset + chunkSize, input.file.size);
-    const chunk = input.file.slice(offset, end);
-    let lastError: Error | null = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const response = await fetch("/api/platform-media/chunk", {
-          method: "PUT",
-          headers: {
-            authorization: "Bearer " + input.token,
-            apikey: apiKey,
-            "x-upload-object-id": started.objectId,
-            "content-range": "bytes " + offset + "-" + (end - 1) + "/" + input.file.size,
-            "content-type": input.file.type || "application/octet-stream",
-          },
-          body: chunk,
-        });
-        const result = await response.json().catch(() => ({})) as { complete?: boolean; error?: string };
-        if (!response.ok) throw new Error(result.error || "Upload chunk failed (HTTP " + response.status + ").");
-        if (end === input.file.size && !result.complete) throw new Error("Drive did not confirm the final upload chunk.");
-        lastError = null;
-        break;
-      } catch (error) {
-        lastError = error instanceof Error ? error : new Error("Upload chunk failed.");
-        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+  try {
+    for (let offset = 0; offset < input.file.size; offset += chunkSize) {
+      const end = Math.min(offset + chunkSize, input.file.size);
+      const chunk = input.file.slice(offset, end);
+      let lastError: Error | null = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const response = await fetch("/api/platform-media/chunk", {
+            method: "PUT",
+            headers: {
+              authorization: "Bearer " + input.token,
+              apikey: apiKey,
+              "x-upload-object-id": started.objectId,
+              "content-range": "bytes " + offset + "-" + (end - 1) + "/" + input.file.size,
+              "content-type": input.file.type || "application/octet-stream",
+            },
+            body: chunk,
+          });
+          const result = await response.json().catch(() => ({})) as { complete?: boolean; error?: string };
+          if (!response.ok) throw new Error(result.error || "Upload chunk failed (HTTP " + response.status + ").");
+          if (end === input.file.size && !result.complete) throw new Error("Drive did not confirm the final upload chunk.");
+          lastError = null;
+          break;
+        } catch (error) {
+          lastError = error instanceof Error ? error : new Error("Upload chunk failed.");
+          if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+        }
       }
+      if (lastError) throw lastError;
+      input.onProgress?.(Math.round((end / input.file.size) * 100));
     }
-    if (lastError) throw lastError;
-    input.onProgress?.(Math.round((end / input.file.size) * 100));
+  } catch (error) {
+    await fetch("/api/platform-media/" + started.objectId, {
+      method: "DELETE",
+      headers: { authorization: "Bearer " + input.token, apikey: apiKey },
+    }).catch(() => undefined);
+    throw error;
   }
   return started.objectId;
 }
