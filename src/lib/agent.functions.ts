@@ -1563,7 +1563,8 @@ export const saveUserAiProvider = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => aiProviderInput.parse(input))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.rpc("save_user_ai_provider_credential" as never, {
+    const db = context.supabase as unknown as AiProviderRpcClient;
+    const { error } = await db.rpc("save_user_ai_provider_credential", {
       p_provider: data.provider,
       p_model: data.model,
       p_base_url: data.baseUrl ?? null,
@@ -1577,7 +1578,8 @@ export const getUserAiProviderStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({}).parse(input))
   .handler(async ({ context }) => {
-    const { data, error } = await context.supabase.rpc("get_user_ai_provider_status" as never);
+    const db = context.supabase as unknown as AiProviderRpcClient;
+    const { data, error } = await db.rpc("get_user_ai_provider_status");
     if (error) throw new Error("Could not load AI provider settings: " + error.message);
     return Array.isArray(data) ? data[0] ?? null : data ?? null;
   });
@@ -1586,7 +1588,8 @@ export const disconnectUserAiProvider = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({}).parse(input))
   .handler(async ({ context }) => {
-    const { data, error } = await context.supabase.rpc("delete_user_ai_provider_credential" as never);
+    const db = context.supabase as unknown as AiProviderRpcClient;
+    const { data, error } = await db.rpc("delete_user_ai_provider_credential");
     if (error) throw new Error("Could not disconnect AI provider: " + error.message);
     return { disconnected: Boolean(data) };
   });
