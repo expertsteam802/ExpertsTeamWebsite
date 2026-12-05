@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { uploadPlatformDriveFile } from "@/lib/platform-storage.server";
+import { createHash } from "node:crypto";
 
 const MAX_BYTES = 200 * 1024 * 1024;
 const MIME_BY_CATEGORY: Record<string, string[]> = {
@@ -21,6 +22,10 @@ export const Route = createFileRoute("/api/platform-media/upload")({
     const form = await request.formData();
     const file = form.get("file");
     const category = String(form.get("category") || "resource");
+    const scope = String(form.get("scope") || "shared");
+    const projectId = String(form.get("projectId") || "");
+    const releaseId = String(form.get("releaseId") || "");
+    const relativePath = String(form.get("relativePath") || "");
     if (!Object.prototype.hasOwnProperty.call(MIME_BY_CATEGORY, category)) {
       return Response.json({ error: "Choose a supported upload category." }, { status: 400 });
     }
@@ -35,6 +40,40 @@ export const Route = createFileRoute("/api/platform-media/upload")({
     const privileged = (roles ?? []).some((row) => row.role === "admin" || row.role === "developer");
     const safeName = file.name.replace(/[^\w.-]+/g, "_").slice(0, 160) || "upload.bin";
     const bytes = new Uint8Array(await file.arrayBuffer());
+    if (scope === "published") {
+      if (category !== "app" || !/^[0-9a-f-]{36}$/i.test(projectId) || !/^[a-zA-Z0-9-]{8,80}$/.test(releaseId)) {
+        return Response.json({ error: "Invalid published release metadata." }, { status: 400 });
+      }
+      const cleanPath = relativePath.replace(/\\\\/g, "/");
+      const parts = cleanPath.split("/");
+      if (!cleanPath || cleanPath.startsWith("/") || parts.some((part) => !part || part === "." || part === ".." || part.includes("\\\\"))) {
+        return Response.json({ error: "Invalid published file path." }, { status: 400 });
+      }
+      const objectPath = "Published_Apps/" + auth.user.id + "/" + projectId + "/" + releaseId + "/" + cleanPath;
+      const sha256 = createHash("sha256").update(bytes).digest("hex");
+      if (privileged) {
+        const { error: uploadError } = await supabaseAdmin.storage.from("published-apps").upload(objectPath, bytes, { contentType: type, cacheControl: "31536000", upsert: false });
+        if (uploadError) return Response.json({ error: "Supabase published-app upload failed: " + uploadError.message }, { status: 502 });
+        const { error: indexError } = await (supabaseAdmin as any).from("platform_storage_objects").upsert({
+          storage_class: "supabase", owner_user_id: auth.user.id, project_id: projectId, category: "published-app",
+          object_path: objectPath, fallback_bucket: "published-apps", fallback_path: objectPath,
+          mime_type: type, size_bytes: bytes.byteLength, sha256, visibility: "public", sync_status: "ready", updated_at: new Date().toISOString(),
+        }, { onConflict: "storage_class,object_path" });
+        if (indexError) {
+          await supabaseAdmin.storage.from("published-apps").remove([objectPath]);
+          return Response.json({ error: "Published file index failed: " + indexError.message }, { status: 502 });
+        }
+      } else {
+        try {
+          await uploadPlatformDriveFile({ objectPath, bytes, mimeType: type, category: "published-app", ownerUserId: auth.user.id, projectId, visibility: "public" });
+        } catch (error) {
+          return Response.json({ error: "Google Drive is unavailable. The published file was not saved. " + (error instanceof Error ? error.message : "Try again.") }, { status: 503 });
+        }
+      }
+      const url = "/api/published-app/" + auth.user.id + "/" + projectId + "/" + releaseId + "/" + parts.map(encodeURIComponent).join("/");
+      return Response.json({ path: url, storage: privileged ? "supabase" : "drive", objectPath });
+    }
+    if (scope !== "shared") return Response.json({ error: "Unsupported upload scope." }, { status: 400 });
     if (privileged) {
       const path = auth.user.id + "/" + crypto.randomUUID() + "-" + safeName;
       const { error } = await supabaseAdmin.storage.from("uploads").upload(path, bytes, { contentType: type, cacheControl: "31536000", upsert: false });
