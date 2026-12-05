@@ -52,9 +52,9 @@ export async function handleGitHubPushWebhook(input: {
   }
   if (hook.last_delivery_id === input.deliveryId) return { duplicate: true };
 
-  const updateHook = async (status: string, errorMessage: string | null = null) => {
+  const updateHook = async (status: string, errorMessage: string | null = null, recordDelivery = true) => {
     await supabaseAdmin.from("project_github_webhooks").update({
-      last_delivery_id: input.deliveryId,
+      last_delivery_id: recordDelivery ? input.deliveryId : null,
       last_delivery_at: new Date().toISOString(),
       last_status: status,
       last_error: errorMessage?.slice(0, 1000) ?? null,
@@ -158,7 +158,7 @@ export async function handleGitHubPushWebhook(input: {
     await supabaseAdmin.from("agent_project_file_staging").delete()
       .eq("project_id", hook.project_id).eq("user_id", hook.user_id).eq("import_id", importId);
     const message = error instanceof Error ? error.message : "Automatic GitHub sync failed.";
-    await updateHook("failed", message);
+    await updateHook("failed", message, false);
     throw error;
   }
 }
