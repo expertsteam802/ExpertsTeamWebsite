@@ -5,6 +5,7 @@ import type { UserAiProviderConfig } from "./user-ai-provider.server";
 
 type AgentInput = {
   prompt: string;
+  projectId?: string;
   userProvider?: UserAiProviderConfig;
   allowProviderFallback?: boolean;
   modelTier?: "fast" | "balanced" | "architect";
@@ -313,7 +314,7 @@ export function executeAgentCommands(
 }
 
 export async function runAgent(
-  { prompt, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider, allowProviderFallback = true, pluginTools = [], executePluginAction }: AgentInput,
+  { prompt, projectId, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider, allowProviderFallback = true, pluginTools = [], executePluginAction }: AgentInput,
   apiKey?: string,
 ) {
   void apiKey;

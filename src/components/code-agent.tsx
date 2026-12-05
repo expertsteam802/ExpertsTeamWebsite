@@ -3292,7 +3292,7 @@ export function CodeAgent() {
       ).join("\n");
       const ai = await runCodeAgent({ data: {
         prompt: "Write a concise GitHub pull request description in Markdown with Summary and Testing sections. Do not claim tests ran. Describe only these changes:\n" + (summary || "Changes on branch " + githubLink.active_branch),
-        mode: "chat", modelTier: "fast", files, history: [], groundPackages: [],
+        mode: "chat", projectId: projectId ?? undefined, modelTier: "fast", files, history: [], groundPackages: [],
       }});
       const pr = await createGithubPullRequest({ data: {
         projectId,
@@ -3702,6 +3702,7 @@ export function CodeAgent() {
         const result = await runCodeAgent({
           data: {
             mode: "plan",
+            projectId: activeProjectId,
             modelTier,
             groundPackages,
             prompt: agentPrompt,
@@ -3727,6 +3728,7 @@ export function CodeAgent() {
       const result = await runCodeAgent({
         data: {
           prompt: agentPrompt,
+          projectId: activeProjectId,
           modelTier,
           groundPackages,
           files,
