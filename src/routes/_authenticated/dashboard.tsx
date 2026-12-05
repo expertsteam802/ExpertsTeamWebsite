@@ -36,6 +36,7 @@ import { useSiteSettings } from "@/hooks/use-site-settings";
 import { supabase } from "@/integrations/supabase/client";
 import { deleteUserAccount } from "@/lib/accounts.functions";
 import { formatBytes, formatDate } from "@/lib/format";
+import { uploadWithProgress } from "@/lib/upload";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -131,25 +132,12 @@ function DashboardPage() {
       if (!avatarFile.type.startsWith("image/") || avatarFile.size > 5 * 1024 * 1024) {
         throw new Error("Choose an image smaller than 5 MB.");
       }
-      const extension =
-        avatarFile.name
-          .split(".")
-          .pop()
-          ?.toLowerCase()
-          .replace(/[^a-z0-9]/g, "") || "jpg";
-      const path = `${user.id}/profile/avatar-${Date.now()}.${extension}`;
-      const { error: uploadError } = await supabase.storage
-        .from("uploads")
-        .upload(path, avatarFile, {
-          cacheControl: "3600",
-          contentType: avatarFile.type,
-          upsert: true,
-        });
-      if (uploadError) throw uploadError;
-      const { data } = supabase.storage.from("uploads").getPublicUrl(path);
+      const avatarUrl = await uploadWithProgress({
+        file: avatarFile, userId: user.id, category: "lesson", onProgress: () => undefined,
+      });
       const { error } = await supabase
         .from("profiles")
-        .update({ avatar_url: data.publicUrl })
+        .update({ avatar_url: avatarUrl })
         .eq("id", user.id);
       if (error) throw error;
     },
