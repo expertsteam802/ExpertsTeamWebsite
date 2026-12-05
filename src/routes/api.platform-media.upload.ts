@@ -14,7 +14,7 @@ const MIME_BY_CATEGORY: Record<string, string[]> = {
 
 export const Route = createFileRoute("/api/platform-media/upload")({
   server: { handlers: { POST: async ({ request }) => {
-    const bearer = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "");
+    const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
     if (!bearer) return Response.json({ error: "Sign in to upload." }, { status: 401 });
     const { data: auth, error: authError } = await supabaseAdmin.auth.getUser(bearer);
     if (authError || !auth.user) return Response.json({ error: "Your session expired. Sign in again." }, { status: 401 });
@@ -30,7 +30,7 @@ export const Route = createFileRoute("/api/platform-media/upload")({
     }
     const { data: roles } = await supabaseAdmin.from("user_roles").select("role").eq("user_id", auth.user.id);
     const privileged = (roles ?? []).some((row) => row.role === "admin" || row.role === "developer");
-    const safeName = file.name.replace(/[^\\w.-]+/g, "_").slice(0, 160) || "upload.bin";
+    const safeName = file.name.replace(/[^\w.-]+/g, "_").slice(0, 160) || "upload.bin";
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (privileged) {
       const path = auth.user.id + "/" + crypto.randomUUID() + "-" + safeName;
