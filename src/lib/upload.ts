@@ -61,40 +61,45 @@ export async function uploadWithProgress({
   const token = data.session?.access_token;
   if (!token) throw new Error("You need to be signed in to upload.");
 
-  const safeName = file.name.replace(/[^\w.-]+/g, "_");
-  const path = `${userId}/${Date.now()}-${safeName}`;
   const baseUrl = import.meta.env["VITE_SUPABASE_URL"];
   const apiKey = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
+  let savedPath = "";
 
   await new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", `${baseUrl}/storage/v1/object/uploads/${path}`);
+    xhr.open("POST", "/api/platform-media/upload");
     xhr.setRequestHeader("authorization", `Bearer ${token}`);
     xhr.setRequestHeader("apikey", apiKey);
-    xhr.setRequestHeader("x-upsert", "false");
-    if (file.type) xhr.setRequestHeader("content-type", file.type);
-
     xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable) {
-        onProgress(Math.round((event.loaded / event.total) * 100));
-      }
+      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
     };
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
-        onProgress(100);
-        resolve();
+        try {
+          const result = JSON.parse(xhr.responseText) as { path?: string; error?: string };
+          if (!result.path) throw new Error("Upload completed without a media URL.");
+          savedPath = result.path;
+          onProgress(100);
+          resolve();
+        } catch (error) { reject(error); }
       } else {
-        reject(new Error(`Upload failed (${xhr.status}): ${xhr.responseText}`));
+        let message = xhr.responseText;
+        try { message = (JSON.parse(xhr.responseText) as { error?: string }).error || message; } catch { /* use response text */ }
+        reject(new Error(message || `Upload failed (${xhr.status}).`));
       }
     };
     xhr.onerror = () => reject(new Error("Upload failed. Check your connection and try again."));
-    xhr.send(file);
+    const form = new FormData();
+    form.append("file", file, file.name);
+    form.append("category", "resource");
+    xhr.send(form);
   });
 
-  return path;
+  return savedPath;
 }
 
 export async function signedUrlFor(path: string) {
+  if (path.startsWith("/api/platform-media/") || /^https:\\/\\//i.test(path)) return path;
   const { data, error } = await supabase.storage.from("uploads").createSignedUrl(path, 60 * 60);
   if (error) throw error;
   return data.signedUrl;
