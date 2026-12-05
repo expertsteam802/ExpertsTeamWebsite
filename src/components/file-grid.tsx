@@ -96,10 +96,14 @@ export function FileGrid({ files }: { files: CommunityFile[] }) {
 
   const remove = useMutation({
     mutationFn: async (file: CommunityFile) => {
-      if (file.storage_path) {
-        const { error: storageError } = await supabase.storage
-          .from("uploads")
-          .remove([file.storage_path]);
+      if (file.storage_path?.startsWith("/api/platform-media/")) {
+        const { data } = await supabase.auth.getSession();
+        const token = data.session?.access_token;
+        if (!token) throw new Error("Sign in again to remove this upload.");
+        const response = await fetch(file.storage_path, { method: "DELETE", headers: { Authorization: "Bearer " + token } });
+        if (!response.ok) throw new Error("Could not remove the Drive-hosted file (" + response.status + ").");
+      } else if (file.storage_path) {
+        const { error: storageError } = await supabase.storage.from("uploads").remove([file.storage_path]);
         if (storageError) throw storageError;
       }
       const { error } = await supabase.from("files").delete().eq("id", file.id);
