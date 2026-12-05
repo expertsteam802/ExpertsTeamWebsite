@@ -9,6 +9,7 @@ import {
 import { streamExpertAiWithWebSearch } from "@/lib/kilo-gateway.server";
 import { loadUserAiProvider } from "@/lib/agent.functions";
 import { extractUploadedDocument } from "@/lib/document-extract.server";
+import { transcribeExpertAiAudio } from "@/lib/audio-transcription.server";
 
 function assistantMessageResponse(message: string): Response {
   const encoder = new TextEncoder();
@@ -257,6 +258,17 @@ export const Route = createFileRoute("/api/ai/stream")({
                 parts.push({
                   text: "Image attachment. Analyze the visible content, text, layout and details. If the image is unclear, say what cannot be determined.",
                 });
+              } else if ((file.mimeType || match[1]).startsWith("audio/")) {
+                try {
+                  const transcript = await transcribeExpertAiAudio(file.name, file.mimeType || match[1] || "", match[2] || "");
+                  if (persistedAttachmentContext.join("\n").length < 45_000) {
+                    persistedAttachmentContext.push("Audio transcript " + file.name + ":\n" + transcript.slice(0, 18_000));
+                  }
+                  parts.push({ text: "Transcribed audio content:\n" + transcript });
+                } catch (error) {
+                  const message = error instanceof Error ? error.message : "Audio transcription failed.";
+                  parts.push({ text: "Audio transcription note: " + message });
+                }
               } else {
                 try {
                   const extracted = extractUploadedDocument(file.name, file.mimeType || match[1] || "", match[2] || "");
