@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const STORAGE_PREFIX = "/storage/v1/object/public/published-apps/";
 const MIME_TYPES: Record<string, string> = {
   html: "text/html; charset=utf-8",
@@ -61,11 +62,13 @@ Deno.serve(async (request: Request) => {
   }
 
   const url = new URL(request.url);
-  const marker = "/functions/v1/published-app/";
-  const markerIndex = url.pathname.indexOf(marker);
-  if (markerIndex < 0) return new Response("Not found", { status: 404 });
-
-  const encodedPath = url.pathname.slice(markerIndex + marker.length);
+  const markers = ["/functions/v1/published-app/", "/published-app/"];
+  let encodedPath = "";
+  for (const marker of markers) {
+    const markerIndex = url.pathname.indexOf(marker);
+    if (markerIndex >= 0) { encodedPath = url.pathname.slice(markerIndex + marker.length); break; }
+  }
+  if (!encodedPath) return new Response("Not found", { status: 404 });
   let segments: string[];
   try {
     segments = encodedPath.split("/").map((part) => decodeURIComponent(part));
@@ -94,14 +97,21 @@ Deno.serve(async (request: Request) => {
     ? { Range: request.headers.get("Range")! }
     : undefined;
 
-  let upstream = await fetch(makeStorageUrl(objectPath), {
+  const storageHeaders = new Headers(requestHeaders);
+  if (SERVICE_ROLE_KEY) {
+    storageHeaders.set("apikey", SERVICE_ROLE_KEY);
+    storageHeaders.set("Authorization", "Bearer " + SERVICE_ROLE_KEY);
+  }
+  const authenticatedStorageUrl = (path: string) => SUPABASE_URL.replace(/\\/$/, "") + "/storage/v1/object/published-apps/" + path.split("/").map(encodeURIComponent).join("/");
+  let upstream = await fetch(SERVICE_ROLE_KEY ? authenticatedStorageUrl(objectPath) : makeStorageUrl(objectPath), {
     method: request.method,
-    headers: requestHeaders,
+    headers: storageHeaders,
   });
   if (upstream.status === 404 && !extension(objectPath)) {
     objectPath = segments.slice(0, 3).concat("index.html").join("/");
-    upstream = await fetch(makeStorageUrl(objectPath), {
+    upstream = await fetch(SERVICE_ROLE_KEY ? authenticatedStorageUrl(objectPath) : makeStorageUrl(objectPath), {
       method: request.method,
+      headers: storageHeaders,
     });
   }
 
