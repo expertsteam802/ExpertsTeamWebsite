@@ -273,7 +273,7 @@ export async function downloadPlatformDriveObjectById(id: string) {
 
 export async function deletePlatformDriveObjectById(id: string, ownerUserId: string) {
   const { data, error } = await (supabaseAdmin as any).from("platform_storage_objects")
-    .select("object_path,owner_user_id,visibility").eq("id", id).eq("storage_class", "drive").maybeSingle();
+    .select("object_path,owner_user_id,drive_file_id,upload_session_url").eq("id", id).eq("storage_class", "drive").maybeSingle();
   if (error || !data) throw new Error("Media file not found or access denied.");
   if (data.owner_user_id !== ownerUserId) {
     const { data: roles, error: roleError } = await supabaseAdmin.from("user_roles").select("role").eq("user_id", ownerUserId);
@@ -281,5 +281,9 @@ export async function deletePlatformDriveObjectById(id: string, ownerUserId: str
       throw new Error("Media file not found or access denied.");
     }
   }
-  await deletePlatformDriveFile(data.object_path as string);
+  if (data.drive_file_id) {
+    await drive("/files/" + encodeURIComponent(data.drive_file_id), { method: "DELETE" });
+  }
+  const { error: deleteError } = await (supabaseAdmin as any).from("platform_storage_objects").delete().eq("id", id);
+  if (deleteError) throw deleteError;
 }
