@@ -380,16 +380,16 @@ export async function* streamExpertAiWithWebSearch(
     yield "I couldn't identify the latest user message to attach the live search results to.";
     return;
   }
-  const lastUserMessage = activeRequest.contents[lastUserIndex];
-  if (!lastUserMessage) {
+  const targetUserMessage = activeRequest.contents[lastUserIndex];
+  if (!targetUserMessage) {
     yield "I couldn't prepare the live search context for this request.";
     return;
   }
   const enrichedContents = [...activeRequest.contents];
   enrichedContents[lastUserIndex] = {
-    ...lastUserMessage,
+    ...targetUserMessage,
     parts: [
-      ...lastUserMessage.parts,
+      ...targetUserMessage.parts,
       {
         text: [
           "LIVE WEB SEARCH RESULTS (retrieved during this request; use these to answer the user's request):",
