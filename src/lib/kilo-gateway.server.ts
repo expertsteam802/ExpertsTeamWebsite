@@ -553,6 +553,13 @@ export async function* streamExpertAiWithWebSearch(
     ?.parts.map((part) => part.text ?? "").join("\n").trim() ?? "";
   const previousUserText = previousUserMessages.at(-1) ?? "";
   const earlierUserText = previousUserMessages.at(-2) ?? "";
+  const topicContextUserText = [...previousUserMessages].reverse().find((message) => {
+    const value = message.toLowerCase().replace(/[.!?\\s]+$/g, "").trim();
+    if (/^(again|repeat|try again|search again|look again|once more|retry|yes|yeah|yep|sure|please|go ahead|do that|of course|ok|okay|no|nope|continue|next|done|thanks|thank you)$/i.test(value)) return false;
+    if (/\\b(it|its|they|them|that|those|this)\\b/i.test(value) &&
+      /\\b(release|released|price|cost|available|launch|launched|date|platform|version)\\b/i.test(value)) return false;
+    return true;
+  }) ?? "";
   const normalizedUserText = userText.toLowerCase().replace(/[.!?\s]+$/g, "").trim();
   const isRepeatFollowUp = /^(again|repeat|try again|search again|look again|once more|retry)$/i.test(normalizedUserText);
   const isAffirmativeFollowUp = /^(yes|yeah|yep|sure|please|go ahead|do that|of course|ok|okay)$/i.test(normalizedUserText);
@@ -576,18 +583,18 @@ export async function* streamExpertAiWithWebSearch(
   let searchQuery = userText;
   let resolvedContextFollowUp = false;
   if (isRepeatFollowUp && previousUserText) {
-    searchQuery = previousUserText;
-    resolvedContextFollowUp = true;
+    searchQuery = topicContextUserText || previousUserText;
+    resolvedContextFollowUp = Boolean(searchQuery);
   } else if (isAffirmativeFollowUp && assistantOffersFactualDetails) {
-    const subject = previousUserText || earlierUserText;
+    const subject = topicContextUserText || previousUserText || earlierUserText;
     const offeredDetails = lastAssistantText.match(/such as ([^.?!]+)/i)?.[1] ?? "latest details";
     searchQuery = (subject + " " + offeredDetails).trim();
     resolvedContextFollowUp = Boolean(subject);
   } else if (!isShortAcknowledgement && previousUserText &&
     /^(what|who|when|where|why|how|which|is|are|was|were|does|do|did|can|could|will|would|should|has|have)\b/i.test(userText) &&
     /\b(it|its|they|them|that|those|this|he|she|their|there)\b/i.test(userText)) {
-    searchQuery = (previousUserText + " " + userText).trim();
-    resolvedContextFollowUp = true;
+    searchQuery = ((topicContextUserText || previousUserText) + " " + userText).trim();
+    resolvedContextFollowUp = Boolean(topicContextUserText || previousUserText);
   } else if (!isShortAcknowledgement && previousUserText &&
     /\b(it|its|they|them|that|those|this)\b/i.test(userText) &&
     /\b(released|release|price|cost|available|launch|launched|date|platform|version)\b/i.test(userText)) {
