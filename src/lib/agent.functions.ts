@@ -1216,6 +1216,22 @@ async function loadProjectSourceFiles(
   projectId: string,
   userId: string,
 ): Promise<Record<string, string>> {
+  const [{ data: adminRole }, { data: developerRole }] = await Promise.all([
+    supabase.rpc("has_role", { _user_id: userId, _role: "admin" }),
+    supabase.rpc("has_role", { _user_id: userId, _role: "developer" }),
+  ]);
+  if (!adminRole && !developerRole) {
+    try {
+      const { downloadPlatformDriveFile } = await import("./platform-storage.server");
+      const stored = await downloadPlatformDriveFile("Users/" + userId + "/Projects/" + projectId + "/project-files.json");
+      const parsed: unknown = JSON.parse(new TextDecoder().decode(stored.bytes));
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("The Drive project manifest is invalid.");
+      return Object.fromEntries(Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/Drive file not found/i.test(message)) throw new Error("Google Drive is unavailable. Project files were not loaded from Supabase. " + message);
+    }
+  }
   const readRows = async () => {
     const allRows: { file_path: string; content: string }[] = [];
     const pageSize = 500;
