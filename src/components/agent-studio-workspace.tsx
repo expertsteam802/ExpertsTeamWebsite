@@ -903,7 +903,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       setSaveStatus("saved");
       toast.success("Daytona source files and " + result.binaryAssetCount + " binary assets synced to the editor.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not sync Daytona files.");
+      toast.error(error instanceof Error ? error.message : "Daytona sync could not complete. Your saved project files were not intentionally replaced; check the Terminal and retry the sync.");
     } finally { setBusy(false); }
   };
 
