@@ -41,6 +41,7 @@ export async function optimizePublicImageUpload(file: File): Promise<File> {
 type UploadArgs = {
   file: File;
   userId: string;
+  category?: string;
   onProgress: (percent: number) => void;
 };
 
@@ -51,6 +52,7 @@ type UploadArgs = {
 export async function uploadWithProgress({
   file,
   userId,
+  category = "resource",
   onProgress,
 }: UploadArgs): Promise<string> {
   if (file.size > MAX_UPLOAD_BYTES) {
@@ -61,7 +63,7 @@ export async function uploadWithProgress({
   const token = data.session?.access_token;
   if (!token) throw new Error("You need to be signed in to upload.");
 
-  const baseUrl = import.meta.env["VITE_SUPABASE_URL"];
+  void userId;
   const apiKey = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
   let savedPath = "";
 
@@ -91,7 +93,7 @@ export async function uploadWithProgress({
     xhr.onerror = () => reject(new Error("Upload failed. Check your connection and try again."));
     const form = new FormData();
     form.append("file", file, file.name);
-    form.append("category", "resource");
+    form.append("category", category);
     xhr.send(form);
   });
 
