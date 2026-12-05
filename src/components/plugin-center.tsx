@@ -15,6 +15,7 @@ type PluginConnection = {
   provider: string;
   display_name: string;
   provider_username: string | null;
+  provider_avatar_url: string | null;
   scopes: string[];
   status: string;
   connected_at: string;
@@ -157,7 +158,7 @@ export function PluginCenterPanel() {
           const actions = catalog.find((item: any) => item.provider === connection.provider)?.actions ?? [];
           return <div key={connection.id} className="rounded-xl border border-border p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3"><div className="rounded-lg bg-primary/10 p-2"><Activity className="h-4 w-4 text-primary" /></div><div><p className="text-sm font-semibold">{connection.display_name}</p><p className="text-xs text-muted-foreground">{connection.provider}{connection.provider_username ? " · @" + connection.provider_username : ""} · {connection.status}</p></div></div>
+              <div className="flex items-center gap-3">{connection.provider_avatar_url ? <img src={connection.provider_avatar_url} alt="" referrerPolicy="no-referrer" className="h-10 w-10 rounded-full border border-border object-cover" /> : <div className="rounded-lg bg-primary/10 p-2"><Activity className="h-4 w-4 text-primary" /></div>}<div><p className="text-sm font-semibold">{connection.display_name}</p><p className="text-xs text-muted-foreground">{connection.provider}{connection.provider_username ? " · @" + connection.provider_username : ""} · {connection.status}</p></div></div>
               <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => setExpanded(expanded === connection.id ? null : connection.id)}>{expanded === connection.id ? "Close permissions" : "Manage permissions"}</Button><Button size="sm" variant="destructive" disabled={revokeMutation.isPending} onClick={() => { if (window.confirm("Revoke this plugin connection and remove its access?")) revokeMutation.mutate(connection.id); }}>Revoke</Button></div>
             </div>
             {expanded === connection.id && <PermissionEditor connection={connection} actions={actions} savedActions={saved} saving={saveMutation.isPending} onSave={(next) => saveMutation.mutate({ connectionId: connection.id, actions: next })} />}
