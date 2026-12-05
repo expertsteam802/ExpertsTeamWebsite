@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 const MAX_BYTES = 200 * 1024 * 1024;
 const MIME_BY_CATEGORY: Record<string, string[]> = {
   game: ["application/zip", "application/octet-stream", "text/html", "application/javascript", "application/wasm"],
-  app: ["application/zip", "application/octet-stream", "text/html", "application/javascript", "application/wasm"],
+  app: ["text/", "image/", "font/", "application/"],
   book: ["application/pdf", "application/epub+zip", "application/octet-stream"],
   video: ["video/", "audio/"],
   lesson: ["image/", "video/", "audio/", "application/pdf", "application/octet-stream"],
@@ -37,7 +37,8 @@ export const Route = createFileRoute("/api/platform-media/upload")({
     if (!allowed.some((prefix) => prefix.endsWith("/") ? type.startsWith(prefix) : type === prefix)) {
       return Response.json({ error: "This file type is not supported for the selected category." }, { status: 415 });
     }
-    const { data: roles } = await supabaseAdmin.from("user_roles").select("role").eq("user_id", auth.user.id);
+    const { data: roles, error: roleError } = await supabaseAdmin.from("user_roles").select("role").eq("user_id", auth.user.id);
+    if (roleError) return Response.json({ error: "Could not verify your platform storage permissions. Please retry." }, { status: 503 });
     const privileged = (roles ?? []).some((row) => row.role === "admin" || row.role === "developer");
     const safeName = file.name.replace(/[^\w.-]+/g, "_").slice(0, 160) || "upload.bin";
     const bytes = new Uint8Array(await file.arrayBuffer());
