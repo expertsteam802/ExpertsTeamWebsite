@@ -394,13 +394,13 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
 
 
-  const openPreview = async () => {
-    if (previewBooting) return;
+  const openPreview = async (): Promise<boolean> => {
+    if (previewBooting) return false;
     const isNodeProject = ["node", "node.js", "nodejs"].includes(String(projectQuery.data?.project.framework ?? "").toLowerCase());
     if (isNodeProject) {
       if (!projectQuery.data?.project.published) {
         setRuntimeOutput("Deploy this Node.js API before opening its public server preview.");
-        return;
+        return false;
       }
       setPreviewBooting(true);
       setTab("preview");
@@ -409,10 +409,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         const deployment = await deployNodeProject({ data: { projectId, recordDeployment: false } });
         setPreviewUrl(deployment.deploymentUrl);
         setPublishedUrl(new URL("/apps/" + deployment.slug, window.location.origin).toString());
+        return true;
       } catch (error) {
         const message = error instanceof Error ? error.message : "Could not restart the Node.js server.";
         console.error("[Agent Studio] Node.js preview failed:", error);
         setRuntimeOutput(message);
+        return false;
       } finally {
         setPreviewBooting(false);
       }
@@ -461,6 +463,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       setPreviewPorts(result.ports);
       setSelectedPreviewPort(result.ports.find((port) => port.ready)?.port ?? null);
       setRuntimeOutput("Browser preview is running.");
+      return true;
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not start browser preview.";
       if (/unreachable|webcontainer.*(?:runtime|instance)|already.*booted/i.test(message)) {
@@ -472,6 +475,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       console.error("[Agent Studio] Browser preview failed:", error);
       setRuntimeOutput((current) => (current + "\n" + message).slice(-12000));
       setPreviewUrl("");
+      return false;
     } finally {
       setPreviewBooting(false);
     }
@@ -504,14 +508,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         toast.success("Node.js API deployed on Daytona. Its server follows the Admin idle-timeout policy (" + deployed.idleTimeoutMinutes + " minutes).");
         return;
       }
-      if (!runtimeReady) {
-        await openPreview();
-        if (!runtimeActiveRef.current && !hasPackageDevServer(files)) {
-          await syncBrowserProject(projectId, withVisualInspector({ ...files, ...binaryAssets }));
-          runtimeActiveRef.current = true;
-          setRuntimeReady(true);
+      if (!runtimeActiveRef.current) {
+        const previewStarted = await openPreview();
+        if (!previewStarted || !runtimeActiveRef.current) {
+          throw new Error("Browser preview could not start, so publishing was stopped. Open the Preview tab and check its Terminal output, then retry.");
         }
-        if (!runtimeActiveRef.current) throw new Error("Start the browser preview successfully before publishing.");
       }
       const runtime = await getBrowserRuntime();
       const manifestText = await runtime.fs.readFile(runtime.workdir + "/package.json", "utf-8").catch(() => "");
@@ -901,7 +902,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     try {
       const result = await syncAgentTerminalFiles({ data: { projectId, sandboxName: daytonaSandboxName } });
       await saveProjectFiles(projectId, user.id, result.files);
-      const syncedBinaryAssets = await loadProjectBinaryAssets(projectId);
+      const syncedBinaryAssets = await loadProjectBinaryAssets(projectId, user.id);
       persistedFilesRef.current = result.files;
       setFiles(result.files);
       setBinaryAssets(syncedBinaryAssets);
