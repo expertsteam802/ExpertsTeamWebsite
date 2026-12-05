@@ -33,6 +33,7 @@ async function uploadPublishedAppFile(
   token: string,
   projectId: string,
   releaseId: string,
+  userId: string,
 ): Promise<{ objectId: string; storage: string }> {
   try {
     const uploadFile = new File([file.body], file.path.split("/").pop() || "published-file", { type: file.body.type || "application/octet-stream" });
@@ -44,31 +45,22 @@ async function uploadPublishedAppFile(
   } catch (error) {
     if (!(error instanceof Error) || error.message !== "PRIVILEGED_STORAGE") throw error;
   }
-  const apiKey = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
-  return await new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/platform-media/upload");
-    xhr.setRequestHeader("authorization", "Bearer " + token);
-    xhr.setRequestHeader("apikey", apiKey);
-    xhr.onload = () => {
-      let result: { objectId?: string; storage?: string; error?: string } = {};
-      try { result = JSON.parse(xhr.responseText) as typeof result; } catch { /* use status below */ }
-      if (xhr.status >= 200 && xhr.status < 300 && result.objectId && result.storage) {
-        resolve({ objectId: result.objectId, storage: result.storage });
-      } else {
-        reject(new Error(result.error || "Could not upload published file " + file.path + " (HTTP " + xhr.status + ")."));
-      }
-    };
-    xhr.onerror = () => reject(new Error("Network error while uploading " + file.path + "."));
-    const form = new FormData();
-    form.append("file", file.body, file.path.split("/").pop() || "published-file");
-    form.append("category", "app");
-    form.append("scope", "published");
-    form.append("projectId", projectId);
-    form.append("releaseId", releaseId);
-    form.append("relativePath", file.path);
-    xhr.send(form);
+  const objectPath = "Published_Apps/" + userId + "/" + projectId + "/" + releaseId + "/" + file.path;
+  const { error: uploadError } = await supabase.storage.from("published-apps").upload(objectPath, file.body, {
+    contentType: file.body.type || "application/octet-stream", cacheControl: "31536000", upsert: false,
   });
+  if (uploadError) throw new Error("Could not upload published file " + file.path + ": " + uploadError.message);
+  const registration = await fetch("/api/platform-media/register-published", {
+    method: "POST",
+    headers: { authorization: "Bearer " + token, apikey: import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"], "content-type": "application/json" },
+    body: JSON.stringify({ projectId, releaseId, relativePath: file.path, mimeType: file.body.type || "application/octet-stream", sizeBytes: file.size }),
+  });
+  const result = await registration.json().catch(() => ({})) as { objectId?: string; error?: string };
+  if (!registration.ok || !result.objectId) {
+    await supabase.storage.from("published-apps").remove([objectPath]);
+    throw new Error(result.error || "Could not register published file " + file.path + ".");
+  }
+  return { objectId: result.objectId, storage: "supabase" };
 }
 
 type WorkbenchTab = "chat" | "preview" | "code" | "terminal";
@@ -826,7 +818,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       for (let index = 0; index < publishedFiles.length; index += 3) {
         const batch = publishedFiles.slice(index, index + 3);
         const results = await Promise.allSettled(batch.map(async file => {
-          const uploaded = await uploadPublishedAppFile(file, uploadBearer, projectId, releaseId);
+          const uploaded = await uploadPublishedAppFile(file, uploadBearer, projectId, releaseId, user!.id);
           uploadedObjectIds.push(uploaded.objectId);
           if (releaseStorage && releaseStorage !== uploaded.storage) throw new Error("A release cannot mix storage providers.");
           releaseStorage = uploaded.storage;
