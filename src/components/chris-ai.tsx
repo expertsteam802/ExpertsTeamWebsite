@@ -1098,10 +1098,13 @@ export function ChrisAiChat({
     const utterance = new SpeechSynthesisUtterance(content);
     utterance.lang = navigator.language || "en-US";
     utterance.rate = 1;
+    utterance.onstart = () => setIsSpeaking(true);
     utterance.onend = () => {
+      setIsSpeaking(false);
       if (voiceModeRef.current) window.setTimeout(() => beginVoiceCapture(), 250);
     };
     utterance.onerror = (event) => {
+      setIsSpeaking(false);
       if (voiceModeRef.current) {
         stopVoiceConversation();
         toast.error("Could not play the AI voice reply: " + event.error);
