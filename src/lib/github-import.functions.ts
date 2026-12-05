@@ -5,6 +5,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { detectAgentFramework } from "@/lib/framework-scaffolds";
 import { pushToGithub } from "./agent.server";
+import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 
 type GitHubRepository = {
   id: number;
@@ -111,6 +112,7 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
     if (tree.truncated) throw new Error("This repository is too large to import in one pass. Import a smaller repository or a specific branch.");
     const sourceFiles = tree.tree.filter((item) =>
       item.type === "blob" &&
+      !isInternalRuntimeProjectPath(item.path) &&
       !item.path.startsWith(".git/") &&
       !item.path.split("/").some((part) => ["node_modules", "dist", "build", ".next", ".turbo", ".venv", "venv"].includes(part)) &&
       !/(^|\/)\.env(?:\.|$)/i.test(item.path) &&
@@ -309,8 +311,9 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
         .eq("project_id", data.projectId).eq("user_id", context.userId);
       if (assetError) throw new Error("Could not load the project's binary assets: " + assetError.message);
       const binaryAssets: Array<{ path: string; buffer: Buffer }> = [];
-      for (let index = 0; index < (assetRows ?? []).length; index += 4) {
-        const batch = (assetRows ?? []).slice(index, index + 4);
+      const safeAssetRows = (assetRows ?? []).filter(asset => !isInternalRuntimeProjectPath(asset.file_path));
+      for (let index = 0; index < safeAssetRows.length; index += 4) {
+        const batch = safeAssetRows.slice(index, index + 4);
         const loaded = await Promise.all(batch.map(async asset => {
           const { data: object, error } = await context.supabase.storage.from("builder-project-assets").download(asset.storage_path);
           if (error || !object) throw new Error("Could not download project asset " + asset.file_path + ".");
@@ -348,6 +351,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
     );
     if (remoteTree.truncated) throw new Error("GitHub's repository tree is too large to pull in one pass.");
     const sourceFiles = remoteTree.tree.filter(item => item.type === "blob" &&
+      !isInternalRuntimeProjectPath(item.path) &&
       !item.path.startsWith(".git/") &&
       !item.path.split("/").some(part => ["node_modules", "dist", "build", ".next", ".turbo", ".ssh", ".venv", "venv"].includes(part)) &&
       !/(^|\/)\.env(?:\.|$)/i.test(item.path) &&
@@ -468,6 +472,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
       const binaryPaths = new Set(pulledBinary.map(asset => asset.path));
       const obsolete = (previousAssets ?? []).filter(asset =>
         !remoteTreePaths.has(asset.file_path) ||
+        isInternalRuntimeProjectPath(asset.file_path) ||
         sensitiveRemotePaths.has(asset.file_path) ||
         (observedRemotePaths.has(asset.file_path) && !binaryPaths.has(asset.file_path)));
       if (obsolete.length) {
