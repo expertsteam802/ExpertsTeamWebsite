@@ -996,7 +996,7 @@ export const setProjectGithubAutoSync = createServerFn({ method: "POST" })
     if (existingHook && link.auto_sync_enabled) return { auto_sync_enabled: true, webhookConfigured: true };
     const token = await resolveGitHubAccessToken(context.supabase, context.userId, "");
     const secretValue = randomBytes(32).toString("base64url");
-    const appUrl = (process.env["APP_URL"] || "https://expertsteam.giize.com").replace(/\\/$/, "");
+    const appUrl = (process.env["APP_URL"] || "https://expertsteam.giize.com").replace(/\/+$/, "");
     const webhookUrl = appUrl + "/api/plugins/github/webhook";
     let hookId: number | null = null;
     try {
