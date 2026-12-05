@@ -1,6 +1,7 @@
 import { posix as path } from "node:path";
 
 import { generateExpertAiContent } from "./kilo-gateway.server";
+import { EXPERTS_AGENT_BEHAVIOR_GUIDE } from "./agent-behavior.config";
 import type { UserAiProviderConfig } from "./user-ai-provider.server";
 
 type AgentInput = {
@@ -432,6 +433,7 @@ export async function runAgent(
 
     const systemPrompt =
       AGENT_PROMPT +
+      "\n\n" + EXPERTS_AGENT_BEHAVIOR_GUIDE +
       "\n\nResponse style: keep progress notes and explanations concise, direct, and useful. Use short sentences and small lists. Do not add long introductions, repeat the request, or explain obvious steps. Put implementation effort into complete working files, not verbose commentary.\n" +
       "Project rules: if a .expertrules file is present in the supplied files, read it first and obey its valid project-specific conventions unless they conflict with security, platform policies, or the user request.\n" +
       "PLUGIN TOOLS (only these connections/actions are available; all calls are audited):\n" +
