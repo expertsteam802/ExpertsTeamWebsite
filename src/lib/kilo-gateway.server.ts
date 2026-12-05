@@ -325,6 +325,29 @@ async function runTavilySearch(query: string): Promise<string> {
   return JSON.stringify({ searchedAt: new Date().toISOString(), query, provider: "Tavily", results }, null, 2);
 }
 
+async function runSerperSearch(query: string): Promise<string> {
+  const apiKey = process.env["SERPER_API_KEY"]?.trim();
+  if (!apiKey) throw new Error("SERPER_API_KEY is not configured.");
+  const response = await fetch("https://google.serper.dev/search", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-API-KEY": apiKey },
+    body: JSON.stringify({ q: query.slice(0, 300), num: 8 }),
+    signal: AbortSignal.timeout(15000),
+  });
+  const payload = await response.json().catch(() => ({})) as {
+    organic?: { title?: string; link?: string; snippet?: string; date?: string }[];
+    message?: string;
+  };
+  if (!response.ok) throw new Error("Serper returned HTTP " + response.status + ": " + (payload.message ?? "No provider details."));
+  const results = (payload.organic ?? [])
+    .filter((item) => item.title && item.link && /^https?:\/\//i.test(item.link))
+    .slice(0, 8)
+    .map((item) => ({ title: item.title!, url: item.link!, snippet: item.snippet ?? "", published: item.date }));
+  if (!results.length) throw new Error("Serper returned no usable web results.");
+  console.info("[ExpertAI web search] Retrieved", results.length, "results from Serper.");
+  return JSON.stringify({ searchedAt: new Date().toISOString(), query, provider: "Google Search via Serper", results }, null, 2);
+}
+
 async function runDuckDuckGoInstantSearch(query: string): Promise<string> {
   const params = new URLSearchParams({ q: query.slice(0, 300), format: "json", no_html: "1", skip_disambig: "1" });
   const response = await fetch("https://api.duckduckgo.com/?" + params.toString(), {
@@ -365,11 +388,18 @@ async function runExpertAiWebSearch(query: string): Promise<string> {
     console.warn("[ExpertAI web search] Tavily failed; trying keyless fallback:", reason);
   }
   try {
+    return await runSerperSearch(query);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    failures.push(reason);
+    console.warn("[ExpertAI web search] Serper fallback unavailable:", reason);
+  }
+  try {
     return await runDuckDuckGoInstantSearch(query);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     failures.push(reason);
-    console.warn("[ExpertAI web search] DuckDuckGo fallback failed:", reason);
+    console.warn("[ExpertAI web search] DuckDuckGo instant-answer fallback failed:", reason);
   }
   throw new Error("All configured search sources failed. " + failures.join(" | "));
 }
