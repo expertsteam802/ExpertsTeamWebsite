@@ -168,7 +168,7 @@ function MessageBody({ content, animateCharacters = false }: { content: string; 
             }
             lineIndex -= 1;
             blocks.push(
-              <div key={\`table-\${blocks.length}\`} className="overflow-x-auto rounded-lg border border-border">
+              <div key={`table-${blocks.length}`} className="overflow-x-auto rounded-lg border border-border">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead className="bg-background/70"><tr>{header.map((cell, cellIndex) => <th key={cellIndex} className="border-b border-border px-3 py-2 font-semibold">{renderInline(cell)}</th>)}</tr></thead>
                   <tbody>{rows.map((row, rowIndex) => <tr key={rowIndex} className="odd:bg-background/30">{header.map((_, cellIndex) => <td key={cellIndex} className="border-b border-border/60 px-3 py-2 align-top">{renderInline(row[cellIndex] ?? "")}</td>)}</tr>)}</tbody>
@@ -180,7 +180,7 @@ function MessageBody({ content, animateCharacters = false }: { content: string; 
           if (line.startsWith("> ")) {
             flushParagraph();
             flushList();
-            blocks.push(<blockquote key={\`quote-\${blocks.length}\`} className="border-l-2 border-primary/60 pl-3 text-muted-foreground">{renderInline(line.slice(2))}</blockquote>);
+            blocks.push(<blockquote key={`quote-${blocks.length}`} className="border-l-2 border-primary/60 pl-3 text-muted-foreground">{renderInline(line.slice(2))}</blockquote>);
             continue;
           }
           const heading = line.match(/^(#{1,4})\s+(.+)$/);
