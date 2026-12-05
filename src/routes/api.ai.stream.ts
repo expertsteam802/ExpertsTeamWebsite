@@ -47,7 +47,7 @@ const requestSchema = z
           name: z.string().max(255),
           mimeType: z.string().max(150).optional(),
           text: z.string().max(200000).optional(),
-          dataUrl: z.string().max(12_000_000).optional(),
+          dataUrl: z.string().max(4_200_000).optional(),
         }),
       )
       .max(5)
@@ -58,7 +58,7 @@ const requestSchema = z
       (total, file) => total + (file.dataUrl?.length ?? 0) + (file.text?.length ?? 0),
       0,
     );
-    if (totalAttachmentBytes > 14_000_000) {
+    if (totalAttachmentBytes > 4_300_000) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
         message: "Attachments are too large. Please upload smaller files.",
