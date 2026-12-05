@@ -256,15 +256,35 @@ function loadFileForAi(file: File): Promise<UploadedFile> {
   const textLike =
     file.type.startsWith("text/") ||
     /\.(txt|md|json|csv|js|ts|tsx|jsx|html|css|sql|yaml|yml|xml)$/i.test(file.name);
-  if (file.size > (textLike ? 200_000 : 12_000_000)) {
-    return Promise.reject(
-      new Error(
-        `${file.name} is too large. Text files must be under 200 KB and images under 12 MB before compression.`,
-      ),
-    );
+  const extension = file.name.toLowerCase().split(".").pop() ?? "";
+  const documentLike = ["pdf", "docx", "pptx", "xlsx"].includes(extension);
+  if (textLike && file.size > 200_000) {
+    return Promise.reject(new Error(file.name + " is too large. Text files must be under 200 KB."));
   }
-  if (!textLike && !file.type.startsWith("image/")) {
-    return Promise.reject(new Error(`${file.name} is not supported. Upload text files or images.`));
+  if (documentLike && file.size > 8_000_000) {
+    return Promise.reject(new Error(file.name + " is too large. Documents must be under 8 MB."));
+  }
+  if (!textLike && !documentLike && !file.type.startsWith("image/")) {
+    return Promise.reject(new Error(file.name + " is not supported. Upload text, PDF, DOCX, PPTX, XLSX or image files."));
+  }
+  if (documentLike) {
+    const documentMimeTypes: Record<string, string> = {
+      pdf: "application/pdf",
+      docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    };
+    return new Promise<UploadedFile>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve({
+        name: file.name,
+        mimeType: file.type || documentMimeTypes[extension] || "application/octet-stream",
+        dataUrl: String(reader.result ?? ""),
+        size: file.size,
+      });
+      reader.onerror = () => reject(new Error("Could not read " + file.name + "."));
+      reader.readAsDataURL(file);
+    });
   }
   if (textLike) {
     return fileToText(file).then((text) => ({
@@ -1201,6 +1221,7 @@ export function ChrisAiChat({
               ref={fileInputRef}
               type="file"
               multiple
+              accept="image/*,.txt,.md,.json,.csv,.js,.ts,.tsx,.jsx,.html,.css,.sql,.yaml,.yml,.xml,.pdf,.docx,.pptx,.xlsx"
               className="hidden"
               onChange={(event) => {
                 void handleFiles(event.target.files);
