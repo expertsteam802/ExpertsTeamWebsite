@@ -341,21 +341,25 @@ export async function generateExpertAiContent(
   const provider = options.provider ?? "kilo";
   if (options.userProvider) {
     try {
-      return await generateWithUserAiProvider(activeRequest, options.userProvider);
+      const response = await generateWithUserAiProvider(activeRequest, options.userProvider);
+      return { ...response, providerUsed: "user" };
     } catch (error) {
       console.warn("[ExpertAI] User-owned provider failed; falling back to ExpertsTeam AI:", error);
       if (options.fallbackToKilo === false) throw error;
-      return provider === "openapis" ? callOpenApis(activeRequest).catch(() => callKilo(activeRequest)) : callKilo(activeRequest);
+      const fallback = provider === "openapis"
+        ? await callOpenApis(activeRequest).catch(() => callKilo(activeRequest))
+        : await callKilo(activeRequest);
+      return { ...fallback, providerUsed: "experts" };
     }
   }
   if (provider !== "kilo" && provider !== "openapis") {
     throw new Error("Unknown ExpertAI provider. Set EXPERTS_AI_PROVIDER to kilo or openapis.");
   }
 
-  if (provider === "kilo") return callKilo(activeRequest);
+  if (provider === "kilo") return { ...(await callKilo(activeRequest)), providerUsed: "experts" };
 
   try {
-    return await callOpenApis(activeRequest);
+    return { ...(await callOpenApis(activeRequest)), providerUsed: "experts" };
   } catch (error) {
     // Chat can disable fallback during provider validation so test results cannot be masked.
     if (options.fallbackToKilo === false || !isRetryableOpenApisFailure(error)) throw error;
