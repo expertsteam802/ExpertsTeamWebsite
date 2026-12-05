@@ -46,7 +46,7 @@ export const Route = createFileRoute("/api/platform-media/upload")({
       if (category !== "app" || !/^[0-9a-f-]{36}$/i.test(projectId) || !/^[a-zA-Z0-9-]{8,80}$/.test(releaseId)) {
         return Response.json({ error: "Invalid published release metadata." }, { status: 400 });
       }
-      const cleanPath = relativePath.replace(/\\\\/g, "/");
+      const cleanPath = relativePath.replace(/\\/g, "/");
       const parts = cleanPath.split("/");
       if (!cleanPath || cleanPath.startsWith("/") || parts.some((part) => !part || part === "." || part === ".." || part.includes("\\\\"))) {
         return Response.json({ error: "Invalid published file path." }, { status: 400 });
