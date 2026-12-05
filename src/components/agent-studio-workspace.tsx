@@ -984,7 +984,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   // when Chrome suspends a background tab or the network briefly drops.
   useEffect(() => {
     if (!chatTerminalHost.current || !filesReady || !projectLoaded) return;
-    const terminal = new Terminal({ cursorBlink: true, convertEol: true, fontSize: 12, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", scrollback: 10000, scrollSensitivity: 6, fastScrollSensitivity: 20, theme: { background: "#070B14", foreground: "#E2E8F0", cursor: "#3B82F6" } });
+    const terminal = new Terminal({ cursorBlink: true, convertEol: false, bellStyle: "none", fontSize: 12, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", scrollback: 10000, scrollSensitivity: 6, fastScrollSensitivity: 20, theme: { background: "#070B14", foreground: "#E2E8F0", cursor: "#3B82F6" } });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
     terminal.open(chatTerminalHost.current);
@@ -1013,7 +1013,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           if (disposed) { nextSocket.close(); return; }
           retryDelay = 1000;
           setTerminalConnected(true);
-          if (!connectedBefore) terminal.writeln("\\r\\n\\x1b[90mConnected · " + activeSession.cli + " · Daytona account " + (activeSession.accountId === "daytona2" ? "2" : "1") + "\\x1b[0m");
+          if (!connectedBefore) terminal.writeln("\r\n\x1b[90mConnected · " + activeSession.cli + " · Daytona account " + (activeSession.accountId === "daytona2" ? "2" : "1") + "\x1b[0m");
           connectedBefore = true;
           if (pendingInput) { nextSocket.send(pendingInput); pendingInput = ""; }
           nextSocket.send("\0" + JSON.stringify({ type: "resize", cols: terminal.cols, rows: terminal.rows }));
@@ -1248,7 +1248,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             <span>Administrator-selected agent</span>
             {daytonaSandboxName && <button type="button" onClick={() => void syncDaytonaFiles()} disabled={busy} className="rounded border border-white/10 px-2 py-1 text-[10px] text-[#CBD5E1] hover:border-blue-400/40 disabled:opacity-50">Sync files</button>}
           </div>
-          <div ref={chatTerminalHost} className="min-h-0 flex-1 overflow-hidden p-0 [&_.xterm]:p-2 [&_.xterm-screen]:overflow-hidden"/>
+          <div ref={chatTerminalHost} className="expert-terminal-host min-h-0 flex-1 overflow-hidden p-0 [&_.xterm]:p-2"/>
         </aside>
         <div role="separator" aria-orientation="vertical" aria-label="Resize chat and workbench panels" className="hidden w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6] lg:block" onPointerDown={(event) => { setIsResizingPanels(true); chatResizeStart.current = { x: event.clientX, width: chatPanelWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!chatResizeStart.current) return; const maxWidth = Math.floor(window.innerWidth * 0.55); setChatPanelWidth(Math.max(340, Math.min(maxWidth, chatResizeStart.current.width + event.clientX - chatResizeStart.current.x))); }} onPointerUp={() => { chatResizeStart.current = null; try { window.localStorage.setItem("experts-studio-chat-width-manual:" + projectId, String(chatPanelWidth)); } catch { /* storage may be unavailable */ } setIsResizingPanels(false); }} onPointerCancel={() => { chatResizeStart.current = null; setIsResizingPanels(false); }} />
         <section className={`${mobilePane === "workbench" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col bg-[#070B14] lg:flex`}>
