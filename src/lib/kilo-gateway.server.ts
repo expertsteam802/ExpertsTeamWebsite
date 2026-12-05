@@ -270,6 +270,147 @@ async function callOpenApis(request: GatewayRequest): Promise<GatewayResponse> {
 }
 
 
+
+type KiloToolCall = { id: string; type: "function"; function: { name: string; arguments: string } };
+type KiloChatMessage = { role: string; content?: string | null; tool_calls?: KiloToolCall[]; tool_call_id?: string };
+
+function decodeSearchHtml(value: string): string {
+  return value.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)));
+}
+
+function stripWebHtml(html: string): string {
+  return decodeSearchHtml(html.replace(/<(script|style|noscript|svg|nav|footer|header|form)[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).trim().slice(0, 14000);
+}
+
+async function runExpertAiWebSearch(query: string): Promise<string> {
+  const url = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query.slice(0, 300));
+  const response = await fetch(url, {
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; ExpertAI/1.0; +https://expertsteam.giize.com)" },
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!response.ok) throw new Error("Web search service returned HTTP " + response.status + ".");
+  const html = await response.text();
+  const results: { title: string; url: string; snippet: string }[] = [];
+  const blocks = html.match(/<div class="result[^"]*"[\s\S]*?(?=<div class="result[^"]*"|<\/body>)/gi) ?? [];
+  for (const block of blocks) {
+    const link = block.match(/<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
+    if (!link) continue;
+    let resultUrl = decodeSearchHtml(link[1]);
+    try {
+      const parsed = new URL(resultUrl, "https://duckduckgo.com");
+      const redirected = parsed.searchParams.get("uddg");
+      if (redirected) resultUrl = redirected;
+    } catch { /* Keep the returned result URL. */ }
+    if (!/^https?:\/\//i.test(resultUrl)) continue;
+    const title = stripWebHtml(link[2]).slice(0, 240);
+    const snippetMatch = block.match(/class="result__snippet"[^>]*>([\s\S]*?)<\/(?:a|td|div)>/i);
+    const snippet = snippetMatch ? stripWebHtml(snippetMatch[1]).slice(0, 500) : "";
+    results.push({ title, url: resultUrl, snippet });
+    if (results.length >= 8) break;
+  }
+  if (!results.length) return "No search results were returned. Tell the user the live search did not return results; do not invent sources.";
+  return JSON.stringify({ searchedAt: new Date().toISOString(), results }, null, 2);
+}
+
+async function runExpertAiWebFetch(rawUrl: string): Promise<string> {
+  let url: URL;
+  try { url = new URL(rawUrl); } catch { throw new Error("The requested page URL is invalid."); }
+  if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("Only public HTTP and HTTPS pages can be opened.");
+  if (url.username || url.password || ["localhost", "127.0.0.1", "::1"].includes(url.hostname)) throw new Error("That address cannot be opened.");
+  const response = await fetch(url, {
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; ExpertAI/1.0; +https://expertsteam.giize.com)", Accept: "text/html,text/plain,application/xhtml+xml" },
+    redirect: "follow",
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!response.ok) throw new Error("The page returned HTTP " + response.status + ".");
+  const type = response.headers.get("content-type") ?? "";
+  if (!/text\/html|text\/plain|application\/xhtml\+xml/i.test(type)) return "The page is not an HTML or plain-text document.";
+  const html = (await response.text()).slice(0, 1_000_000);
+  const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? url.hostname;
+  return JSON.stringify({ title: stripWebHtml(title).slice(0, 240), url: response.url, content: stripWebHtml(html) }, null, 2);
+}
+
+/**
+ * Gives the regular ExpertAI chat endpoint real server-side search and page-fetch
+ * tools. These are app-owned functions, not Kilo Code desktop tools.
+ */
+export async function* streamExpertAiWithWebSearch(
+  request: GatewayRequest,
+  signal?: AbortSignal,
+): AsyncGenerator<string> {
+  const activeRequest = compactSmartRequest(request);
+  const messages: KiloChatMessage[] = toMessages(activeRequest);
+  const tools = [
+    { type: "function", function: { name: "search_web", description: "Search the live public internet for current facts, recent events, documentation, prices, releases, and sources. Use this whenever the answer may have changed or the user explicitly asks for a live search.", parameters: { type: "object", properties: { query: { type: "string", description: "A focused web search query." } }, required: ["query"], additionalProperties: false } } },
+    { type: "function", function: { name: "open_webpage", description: "Read the contents of a public HTTP or HTTPS webpage returned by search_web.", parameters: { type: "object", properties: { url: { type: "string", description: "Exact URL returned by search_web." } }, required: ["url"], additionalProperties: false } } },
+  ];
+  const initial = await fetch(KILO_GATEWAY_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model: DEFAULT_KILO_MODEL, messages, tools, tool_choice: "auto", max_tokens: 4096 }),
+    signal: signal ?? AbortSignal.timeout(60000),
+  });
+  if (!initial.ok) throw new Error("Kilo Gateway request failed (HTTP " + initial.status + ").");
+  const initialData = await initial.json() as { choices?: { message?: { content?: string | null; tool_calls?: KiloToolCall[] }; finish_reason?: string }[]; error?: { message?: string } };
+  if (initialData.error?.message) throw new Error(initialData.error.message);
+  const assistant = initialData.choices?.[0]?.message;
+  const toolCalls = assistant?.tool_calls ?? [];
+  if (!toolCalls.length) {
+    if (assistant?.content) yield assistant.content;
+    else throw new Error("Kilo Gateway returned an empty response.");
+    return;
+  }
+  messages.push({ role: "assistant", content: assistant?.content ?? null, tool_calls: toolCalls });
+  const allowedCalls = toolCalls.slice(0, 4);
+  const toolResults = await Promise.all(allowedCalls.map(async (call) => {
+    let result: string;
+    try {
+      const args = JSON.parse(call.function.arguments || "{}") as Record<string, unknown>;
+      if (call.function.name === "search_web" && typeof args.query === "string") result = await runExpertAiWebSearch(args.query);
+      else if (call.function.name === "open_webpage" && typeof args.url === "string") result = await runExpertAiWebFetch(args.url);
+      else result = "Unsupported web tool call or invalid arguments.";
+    } catch (error) {
+      result = "Tool error: " + (error instanceof Error ? error.message : String(error));
+    }
+    return { role: "tool", tool_call_id: call.id, content: result } as KiloChatMessage;
+  }));
+  messages.push(...toolResults);
+  if (toolCalls.length > allowedCalls.length) messages.push({ role: "system", content: "Only four web tool calls were executed for this turn. Continue with the available results and do not claim additional pages were read." });
+  const finalResponse = await fetch(KILO_GATEWAY_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    body: JSON.stringify({ model: DEFAULT_KILO_MODEL, messages, max_tokens: Math.min(request.generationConfig?.maxOutputTokens ?? 4096, 8192), stream: true }),
+    signal: signal ?? AbortSignal.timeout(90000),
+  });
+  if (!finalResponse.ok) throw new Error("Kilo Gateway final response failed (HTTP " + finalResponse.status + ").");
+  if (!finalResponse.body) throw new Error("Kilo Gateway returned no streaming response body.");
+  const reader = finalResponse.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const events = buffer.split(/\r?\n\r?\n/);
+      buffer = events.pop() ?? "";
+      for (const event of events) {
+        const data = event.split(/\r?\n/).find((line) => line.startsWith("data:"))?.slice(5).trim();
+        if (!data || data === "[DONE]") continue;
+        const chunk = JSON.parse(data) as { choices?: { delta?: { content?: string | { text?: string }[] | null } }[]; error?: { message?: string } };
+        if (chunk.error?.message) throw new Error(chunk.error.message);
+        const delta = chunk.choices?.[0]?.delta?.content;
+        const text = typeof delta === "string" ? delta : Array.isArray(delta) ? delta.map((part) => part.text ?? "").join("") : "";
+        if (text) yield text;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 /** Stream genuine Kilo Gateway SSE deltas for conversational chat. */
 export async function* streamExpertAiText(
   request: GatewayRequest,
