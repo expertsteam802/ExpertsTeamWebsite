@@ -958,7 +958,8 @@ export function ChrisAiChat({
       let interimTranscript = "";
       for (let index = event.resultIndex; index < event.results.length; index += 1) {
         const result = event.results[index];
-        const transcript = result?.[0]?.transcript?.trim();
+        if (!result) continue;
+        const transcript = result[0]?.transcript?.trim();
         if (!transcript) continue;
         if (result.isFinal) finalTranscript += (finalTranscript ? " " : "") + transcript;
         else interimTranscript += (interimTranscript ? " " : "") + transcript;
@@ -1052,7 +1053,8 @@ export function ChrisAiChat({
       const interimParts: string[] = [];
       for (let index = 0; index < event.results.length; index += 1) {
         const result = event.results[index];
-        const transcript = result?.[0]?.transcript?.trim();
+        if (!result) continue;
+        const transcript = result[0]?.transcript?.trim();
         if (!transcript) continue;
         (result.isFinal ? finalParts : interimParts).push(transcript);
       }
