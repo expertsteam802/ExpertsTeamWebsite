@@ -365,6 +365,6 @@ export async function generateExpertAiContent(
     // Chat can disable fallback during provider validation so test results cannot be masked.
     if (options.fallbackToKilo === false || !isRetryableOpenApisFailure(error)) throw error;
     console.warn("[ExpertAI] OpenAPIs failed transiently; falling back to Kilo Gateway:", error);
-    return callKilo(activeRequest);
+    return { ...(await callKilo(activeRequest)), providerUsed: "experts" };
   }
 }
