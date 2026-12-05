@@ -317,6 +317,12 @@ function loadFileForAi(file: File): Promise<UploadedFile> {
   }
   if (documentLike || audioLike) {
     const documentMimeTypes: Record<string, string> = {
+      mp3: "audio/mpeg",
+      wav: "audio/wav",
+      m4a: "audio/mp4",
+      aac: "audio/aac",
+      ogg: "audio/ogg",
+      webm: "audio/webm",
       pdf: "application/pdf",
       docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
