@@ -24,3 +24,6 @@ alter table public.platform_storage_objects enable row level security;
 revoke all on public.platform_storage_objects from anon, authenticated;
 grant all on public.platform_storage_objects to service_role;
 comment on table public.platform_storage_objects is 'Server-managed index for ExpertsTeam central Drive and Supabase fallback objects.';
+
+alter table public.platform_storage_objects add column if not exists upload_session_url text;
+comment on column public.platform_storage_objects.upload_session_url is 'Private Drive resumable upload URL; cleared when upload completes.';
