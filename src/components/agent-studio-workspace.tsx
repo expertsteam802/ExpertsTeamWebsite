@@ -10,7 +10,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { loadProjectBinaryAssets, loadProjectFiles, saveProjectFiles } from "@/lib/project-files";
 import { uploadViaDriveChunks } from "@/lib/upload";
-import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, startAgentProjectPreview, syncAgentTerminalFiles, refreshAgentTerminal } from "@/lib/agent.functions";
+import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles, refreshAgentTerminal } from "@/lib/agent.functions";
 import { getBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, openIndependentBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, watchBrowserProject, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
 import CodeMirror from "@uiw/react-codemirror";
 import { oneDark } from "@codemirror/theme-one-dark";
