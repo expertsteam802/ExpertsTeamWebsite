@@ -174,6 +174,7 @@ export async function handleGitHubPushWebhook(input: {
     if (previousAssetsError) throw new Error("Could not load existing binary project assets.");
     const uploadedPaths: string[] = [];
     const nextAssetRows: Array<{ project_id: string; user_id: string; file_path: string; storage_path: string; mime_type: string; size_bytes: number; sha256: string }> = [];
+    let projectFilesFinalized = false;
     try {
       for (const asset of binaryAssets) {
         const storagePath = hook.user_id + "/" + hook.project_id + "/" + randomUUID() + "/" + asset.path;
@@ -191,10 +192,13 @@ export async function handleGitHubPushWebhook(input: {
       });
       if (finalized.error) throw new Error("Could not apply GitHub changes to the Studio project.");
       if (finalized.data === 0) {
+        await supabaseAdmin.from("agent_project_file_staging").delete()
+          .eq("project_id", hook.project_id).eq("user_id", hook.user_id).eq("import_id", importId);
         if (uploadedPaths.length) await supabaseAdmin.storage.from("builder-project-assets").remove(uploadedPaths);
         await updateHook("conflict", "A local edit occurred during GitHub sync. No remote files were applied.");
         return { conflict: true, reason: "concurrent-local-edit" };
       }
+      projectFilesFinalized = true;
       if (nextAssetRows.length) {
         const { error } = await supabaseAdmin.from("agent_project_assets")
           .upsert(nextAssetRows, { onConflict: "project_id,file_path" });
@@ -228,9 +232,12 @@ export async function handleGitHubPushWebhook(input: {
     } catch (error) {
       await supabaseAdmin.from("agent_project_file_staging").delete()
         .eq("project_id", hook.project_id).eq("user_id", hook.user_id).eq("import_id", importId);
-      if (uploadedPaths.length) await supabaseAdmin.storage.from("builder-project-assets").remove(uploadedPaths);
+      if (!projectFilesFinalized && uploadedPaths.length) await supabaseAdmin.storage.from("builder-project-assets").remove(uploadedPaths);
       throw error;
     }
+    const { data: latest, error: latestError } = await supabaseAdmin.from("agent_projects")
+      .select("file_revision").eq("id", hook.project_id).eq("user_id", hook.user_id).single();
+    if (latestError || !latest) throw new Error("Could not verify the synced project revision.");
     const { error: metadataError } = await supabaseAdmin.from("project_repos").update({
       last_synced_sha: after, last_synced_file_revision: latest.file_revision, updated_at: new Date().toISOString(),
     }).eq("project_id", hook.project_id).eq("user_id", hook.user_id);
