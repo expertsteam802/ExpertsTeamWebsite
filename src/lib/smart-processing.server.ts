@@ -42,7 +42,13 @@ export function compactSmartContents(
   maxTextCharacters = DEFAULT_TEXT_BUDGET,
 ): SmartContent[] {
   if (!contents.length || maxTextCharacters <= 0) return [];
-  const latestUserIndex = contents.findLastIndex((item) => item.role === "user");
+  let latestUserIndex = -1;
+  for (let index = contents.length - 1; index >= 0; index -= 1) {
+    if (contents[index]?.role === "user") {
+      latestUserIndex = index;
+      break;
+    }
+  }
   const latestIndex = latestUserIndex >= 0 ? latestUserIndex : contents.length - 1;
   const latest = contents[latestIndex];
   if (!latest) return [];
