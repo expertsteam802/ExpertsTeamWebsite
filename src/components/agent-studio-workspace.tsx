@@ -228,7 +228,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     queryFn: async () => {
       if (!user) throw new Error("Sign in to open this private project.");
       const { data, error } = await supabase.from("agent_projects")
-        .select("id,name,framework,updated_at,slug,published")
+        .select("id,name,framework,updated_at,slug,published,deployment_url")
         .eq("id", projectId).eq("user_id", user.id).maybeSingle();
       if (error) throw error;
       if (!data) throw new Error("Project not found or you do not have access.");
@@ -982,7 +982,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   // when Chrome suspends a background tab or the network briefly drops.
   useEffect(() => {
     if (!chatTerminalHost.current || !filesReady || !projectLoaded) return;
-    const terminal = new Terminal({ cursorBlink: true, convertEol: false, bellStyle: "none", fontSize: 12, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", scrollback: 10000, scrollSensitivity: 6, fastScrollSensitivity: 20, theme: { background: "#070B14", foreground: "#E2E8F0", cursor: "#3B82F6" } });
+    const terminal = new Terminal({ cursorBlink: true, convertEol: false, fontSize: 12, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", scrollback: 10000, scrollSensitivity: 6, fastScrollSensitivity: 20, theme: { background: "#070B14", foreground: "#E2E8F0", cursor: "#3B82F6" } });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
     terminal.open(chatTerminalHost.current);
