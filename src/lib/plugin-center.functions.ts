@@ -55,6 +55,12 @@ export const updatePluginPermissions = createServerFn({ method: "POST" })
       .select("id,provider").eq("id", data.connectionId).eq("user_id", context.userId).maybeSingle();
     if (connectionError) throw new Error(connectionError.message);
     if (!connection) throw new Error("Plugin connection not found or access has been revoked.");
+    if (data.projectId) {
+      const { data: project, error: projectError } = await db.from("agent_projects")
+        .select("id").eq("id", data.projectId).eq("user_id", context.userId).maybeSingle();
+      if (projectError) throw new Error("Could not verify the selected project permission scope.");
+      if (!project) throw new Error("The selected project is unavailable.");
+    }
     const allowed = PROVIDER_ACTIONS[connection.provider] ?? [];
     const invalid = data.actions.filter((action) => !allowed.includes(action));
     if (invalid.length) throw new Error("Unsupported permission requested: " + invalid.join(", "));
@@ -158,7 +164,7 @@ export const executePluginAction = createServerFn({ method: "POST" })
         ?? (permissionRows ?? []).find((row: any) => row.project_id === null)
       : (permissionRows ?? []).find((row: any) => row.project_id === null);
     if (!permission?.actions?.includes(data.action)) throw new Error("This Agent action is not permitted for the selected project. Enable it in Plugin Center first.");
-    const alwaysConfirm = new Set(["repositories.delete", "tables.drop", "projects.delete", "auth.manage"]);
+    const alwaysConfirm = new Set(["repositories.delete", "tables.drop", "projects.delete", "auth.manage", "domains.manage"]);
     if ((alwaysConfirm.has(data.action) || permission.require_approval_for?.includes(data.action)) && !data.approved) {
       throw new Error("This action requires explicit user approval before it can run.");
     }
