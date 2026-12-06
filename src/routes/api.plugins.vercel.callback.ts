@@ -36,28 +36,66 @@ export const Route = createFileRoute("/api/plugins/vercel/callback")({
       if (!token.installation_id || !token.installation_id.startsWith("icfg_")) {
         throw new Error("Vercel did not return an installation ID. Check that this is the correct Vercel integration callback and reconnect after fixing its configuration.");
       }
-      const profileResponse = await fetch("https://api.vercel.com/v2/user", { headers: { Authorization: "Bearer " + token.access_token, Accept: "application/json" }, signal: AbortSignal.timeout(15000) });
-      if (!profileResponse.ok) throw new Error("Vercel authorized the connection, but account verification failed.");
+      // Never use the deprecated authorization-code token for Vercel API calls.
+      // Mint the supported short-lived installation token immediately.
+      const shortTokenResponse = await fetch("https://api.vercel.com/v2/oauth/access_token", {
+        method: "POST",
+        headers: {
+          Authorization: "Basic " + Buffer.from(clientId + ":" + clientSecret).toString("base64"),
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "application/json",
+        },
+        body: new URLSearchParams({
+          grant_type: "client_credentials",
+          installation_id: token.installation_id,
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const shortToken = await shortTokenResponse.json() as {
+        access_token?: string;
+        token_type?: string;
+        expires_in?: number;
+        installation_id?: string;
+        user_id?: string;
+        team_id?: string | null;
+        scope?: string;
+        error?: { code?: string; message?: string };
+      };
+      if (!shortTokenResponse.ok || !shortToken.access_token) {
+        const code = shortToken.error?.code ?? "";
+        const message = shortToken.error?.message ?? "Vercel could not issue a short-lived installation token.";
+        if (code === "unauthorized_client") {
+          throw new Error("Enable short-lived Access Tokens for the ExpertsTeam integration in Vercel, then reconnect. Vercel rejected the client_credentials grant.");
+        }
+        throw new Error("Vercel installation token setup failed (" + (code || shortTokenResponse.status) + "): " + message);
+      }
+      if (shortToken.installation_id && shortToken.installation_id !== token.installation_id) {
+        throw new Error("Vercel returned a token for a different installation. Please reconnect.");
+      }
+      if (!Number.isFinite(Number(shortToken.expires_in)) || Number(shortToken.expires_in) <= 0) {
+        throw new Error("Vercel returned an invalid short-lived token lifetime.");
+      }
+
+      const profileResponse = await fetch("https://api.vercel.com/v2/user", { headers: { Authorization: "Bearer " + shortToken.access_token, Accept: "application/json" }, signal: AbortSignal.timeout(15000) });
+      if (!profileResponse.ok) throw new Error("Vercel authorized the installation, but account verification failed.");
       const profile = await profileResponse.json() as { user?: { id?: string; username?: string; name?: string; email?: string } };
       const user = profile.user;
       if (!user?.id) throw new Error("Vercel returned an incomplete account profile.");
       const { error } = await supabaseAdmin.rpc("store_plugin_oauth_connection", {
         p_user_id: signed.userId, p_provider: "vercel",
-        p_display_name: (user.name || user.username || "Vercel") + (token.team_id ? " · Team" : " · Personal"),
+        p_display_name: (user.name || user.username || "Vercel") + ((shortToken.team_id ?? token.team_id) ? " · Team" : " · Personal"),
         // Vercel can issue a separate installation for each team/personal account.
         // Key by installation ID so connecting another team never overwrites this grant.
         p_provider_account_id: token.installation_id,
         p_provider_username: user.username ?? user.email ?? user.id,
-        p_scopes: (token.scope || "").split(/[ ,]+/).filter(Boolean),
+        p_scopes: (shortToken.scope || token.scope || "").split(/[ ,]+/).filter(Boolean),
         p_token_payload: {
-          access_token: token.access_token,
-          token_type: token.token_type ?? "Bearer",
-          ...(Number.isFinite(Number(token.expires_in)) && Number(token.expires_in) > 0
-            ? { expires_at: Date.now() + Number(token.expires_in) * 1000 }
-            : {}),
-          team_id: token.team_id ?? null,
+          access_token: shortToken.access_token,
+          token_type: shortToken.token_type ?? "Bearer",
+          expires_at: Date.now() + Number(shortToken.expires_in) * 1000,
+          team_id: shortToken.team_id ?? token.team_id ?? null,
           installation_id: token.installation_id,
-          user_id: token.user_id ?? user.id,
+          user_id: shortToken.user_id ?? token.user_id ?? user.id,
           auth_method: "vercel_client_credentials",
         },
       });
