@@ -27,12 +27,9 @@ function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: s
     try { manifest = JSON.parse(packageFile.bytes.toString("utf8")) as Record<string, unknown>; }
     catch { throw new Error("The project package.json is invalid JSON. Fix it before deploying."); }
   }
-  const scripts = manifest.scripts && typeof manifest.scripts === "object" && !Array.isArray(manifest.scripts)
-    ? { ...(manifest.scripts as Record<string, unknown>) } : {};
-  const dependencies = manifest.dependencies && typeof manifest.dependencies === "object" && !Array.isArray(manifest.dependencies)
-    ? { ...(manifest.dependencies as Record<string, unknown>) } : {};
-  const devDependencies = manifest.devDependencies && typeof manifest.devDependencies === "object" && !Array.isArray(manifest.devDependencies)
-    ? { ...(manifest.devDependencies as Record<string, unknown>) } : {};
+  const scripts = manifest.scripts && typeof manifest.scripts === "object" && !Array.isArray(manifest.scripts) ? { ...(manifest.scripts as Record<string, unknown>) } : {};
+  const dependencies = manifest.dependencies && typeof manifest.dependencies === "object" && !Array.isArray(manifest.dependencies) ? { ...(manifest.dependencies as Record<string, unknown>) } : {};
+  const devDependencies = manifest.devDependencies && typeof manifest.devDependencies === "object" && !Array.isArray(manifest.devDependencies) ? { ...(manifest.devDependencies as Record<string, unknown>) } : {};
   const packageNames = new Set([...Object.keys(dependencies), ...Object.keys(devDependencies)]);
   const paths = new Set(files.map((file) => file.file.toLowerCase()));
   const buildScript = typeof scripts.build === "string" ? scripts.build : "";
@@ -47,13 +44,13 @@ function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: s
   if (hasNext || declared === "nextjs") { framework = "nextjs"; detectedStack = "Next.js"; }
   else if (hasSvelte || declared === "sveltekit") { framework = "sveltekit"; detectedStack = "SvelteKit"; }
   else if (hasTanStack || declared === "tanstack") { detectedStack = "TanStack Start"; }
-  else if (hasVite || declared === "vite" || declared === "vue" || (hasHtmlEntry && (packageNames.has("vue") || packageNames.has("react") || packageNames.has("svelte")))) { framework = "vite"; detectedStack = packageNames.has("vue") || declared === "vue" ? "Vue + Vite" : "Vite"; }
+  else if (hasVite || (declared === "vite" && Boolean(packageFile)) || (declared === "vue" && Boolean(packageFile)) || (hasHtmlEntry && (packageNames.has("vue") || packageNames.has("react") || packageNames.has("svelte")))) { framework = "vite"; detectedStack = packageNames.has("vue") || declared === "vue" ? "Vue + Vite" : "Vite"; }
   else if (declared === "node" || typeof scripts.start === "string") { detectedStack = "Node.js"; }
   else if (hasHtmlEntry) { detectedStack = "HTML/CSS/JavaScript"; }
   const repairs: string[] = [];
-  const hasViteBuild = /(^|[;&| ]|\\b)npx\\s+vite\\s+build\\b|(^|[;&| ]|\\b)vite\\s+build\\b/.test(buildScript);
   if (framework === "vite" && !packageNames.has("vite")) {
-    devDependencies.vite = "^8.1.5";
+    devDependencies.vite = "^6.4.1";
+    packageNames.add("vite");
     repairs.push("Added missing Vite build dependency");
   }
   if (framework === "vite" && !buildScript) {
@@ -64,23 +61,26 @@ function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: s
     scripts.build = "next build";
     repairs.push("Added missing Next.js build script");
   }
-  if (framework === "svelte" && !buildScript && packageNames.has("vite")) {
+  if (framework === "sveltekit" && !buildScript && packageNames.has("vite")) {
     scripts.build = "vite build";
     repairs.push("Added missing SvelteKit build script");
   }
-  if (framework === "vite" && !packageFile) {\n    manifest.name = "expertsteam-app";\n    manifest.private = true;\n    manifest.scripts = scripts;\n    manifest.dependencies = dependencies;\n    manifest.devDependencies = devDependencies;\n    files.push({ file: "package.json", bytes: Buffer.from(JSON.stringify(manifest, null, 2) + "\\n", "utf8") });\n    repairs.push("Created missing package.json for the detected Vite app");\n  } else if (packageFile && (repairs.length > 0 || !manifest.scripts || !manifest.dependencies || !manifest.devDependencies)) {
+  if (framework === "vite" && !packageFile) {
+    manifest.name = "expertsteam-app";
+    manifest.private = true;
+    manifest.scripts = scripts;
+    manifest.dependencies = dependencies;
+    manifest.devDependencies = devDependencies;
+    files.push({ file: "package.json", bytes: Buffer.from(JSON.stringify(manifest, null, 2) + "\n", "utf8") });
+    repairs.push("Created missing package.json for the detected Vite app");
+  } else if (packageFile && (repairs.length > 0 || !manifest.scripts || !manifest.dependencies || !manifest.devDependencies)) {
     manifest.scripts = scripts;
     manifest.dependencies = dependencies;
     manifest.devDependencies = devDependencies;
     packageFile.bytes = Buffer.from(JSON.stringify(manifest, null, 2) + "\n", "utf8");
   }
-  const effectiveBuild = typeof scripts.build === "string" ? scripts.build : undefined;
-  if (framework === "vite" && effectiveBuild && !packageNames.has("vite") && !hasViteBuild) {
-    throw new Error("Vite was detected but the project does not declare Vite. Automatic dependency repair could not be applied.");
-  }
-  return { framework, buildCommand: effectiveBuild, detectedStack, repairs };
+  return { framework, buildCommand: typeof scripts.build === "string" ? scripts.build : undefined, detectedStack, repairs };
 }
-
 async function getVercelBuildDiagnostics(deploymentId: string, token: string, teamQuery: string): Promise<string | null> {
   try {
     const events = await vercelRequest<unknown>(
