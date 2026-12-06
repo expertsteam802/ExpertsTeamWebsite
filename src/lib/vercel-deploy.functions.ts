@@ -159,6 +159,27 @@ async function vercelRequest<T>(
   return body as T;
 }
 
+async function vercelRequestForConnection<T>(
+  url: string,
+  token: string,
+  init: RequestInit,
+  operation: string,
+  userId: string,
+  connectionId: string,
+): Promise<T> {
+  try {
+    return await vercelRequest<T>(url, token, init, operation);
+  } catch (error) {
+    if (error instanceof Error && (/HTTP 401/i.test(error.message) || /invalidToken/i.test(error.message))) {
+      await supabaseAdmin.from("user_plugin_connections")
+        .update({ status: "needs_reauth", updated_at: new Date().toISOString() })
+        .eq("id", connectionId).eq("user_id", userId);
+      throw new Error("Vercel rejected this saved connection token. Reconnect the Vercel installation in Connections.");
+    }
+    throw error;
+  }
+}
+
 async function uploadVercelFile(
   file: DeploymentFile,
   token: string,
@@ -316,7 +337,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
     let vercelProjectId = linked?.vercel_project_id ?? null;
     if (!vercelProjectId) {
       try {
-        const created = await vercelRequest<VercelProject>(
+        const created = await vercelRequestForConnection<VercelProject>(
           "https://api.vercel.com/v10/projects" + teamQuery,
           token,
           {
@@ -346,7 +367,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
         if (!(error instanceof Error) || !/already exists|name.*taken|project.*exists/i.test(error.message)) {
           throw error;
         }
-        const existingProject = await vercelRequest<VercelProject>(
+        const existingProject = await vercelRequestForConnection<VercelProject>(
           "https://api.vercel.com/v9/projects/" + encodeURIComponent(projectName) + teamQuery,
           token,
         );
@@ -369,7 +390,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
     // projectSettings, so this deployment uses the detected build configuration.
     let settingsWarning: string | null = null;
     try {
-      await vercelRequest<unknown>(
+      await vercelRequestForConnection<unknown>(
         "https://api.vercel.com/v9/projects/" + encodeURIComponent(vercelProjectId) + teamQuery,
         token,
         {
@@ -411,7 +432,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
       throw new Error("Vercel supports up to 100 environment variables per deployment request. Remove unused project variables first.");
     }
     if (envEntries.length) {
-      await vercelRequest<unknown>(
+      await vercelRequestForConnection<unknown>(
         "https://api.vercel.com/v10/projects/" + encodeURIComponent(vercelProjectId) + "/env?upsert=true" +
           (teamId ? "&teamId=" + encodeURIComponent(teamId) : ""),
         token,
@@ -440,7 +461,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
       }
       throw error;
     }
-    const deployment = await vercelRequest<VercelDeployment>(
+    const deployment = await vercelRequestForConnection<VercelDeployment>(
       "https://api.vercel.com/v13/deployments" + teamQuery,
       token,
       {
@@ -469,7 +490,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
     let latestDeployment = deployment;
     for (let attempt = 0; attempt < 10 && !["READY", "ERROR", "CANCELED"].includes(readyState); attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 2500));
-      latestDeployment = await vercelRequest<VercelDeployment>(
+      latestDeployment = await vercelRequestForConnection<VercelDeployment>(
         "https://api.vercel.com/v13/deployments/" + encodeURIComponent(deployment.id) + teamQuery,
         token,
         {},
