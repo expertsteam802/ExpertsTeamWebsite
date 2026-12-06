@@ -70,7 +70,7 @@ export const createStripeCreditTopupCheckout = createServerFn({ method: "POST" }
       p_provider: "stripe",
       p_currency: "USD",
       p_amount: data.amount,
-      p_payment_reference: null,
+      p_payment_reference: "",
       p_payment_note: "",
     });
     if (orderError) throw new Error(orderError.message);
