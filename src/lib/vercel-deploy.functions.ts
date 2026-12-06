@@ -227,14 +227,24 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
 
     // Reuse the exact account/team that owns this project's existing Vercel link.
     // Only brand-new links use the user's most recently connected Vercel account.
-    let connectionQuery = context.supabase
-      .from("user_plugin_connections")
-      .select("id,status")
-      .eq("user_id", context.userId)
-      .eq("provider", "vercel");
-    if (linked?.connection_id) connectionQuery = connectionQuery.eq("id", linked.connection_id);
-    else connectionQuery = connectionQuery.eq("status", "connected").order("connected_at", { ascending: false }).limit(1);
-    const { data: connection, error: connectionError } = await connectionQuery.maybeSingle();
+    const connectionResult = linked?.connection_id
+      ? await context.supabase
+        .from("user_plugin_connections")
+        .select("id,status")
+        .eq("user_id", context.userId)
+        .eq("provider", "vercel")
+        .eq("id", linked.connection_id)
+        .maybeSingle()
+      : await context.supabase
+        .from("user_plugin_connections")
+        .select("id,status")
+        .eq("user_id", context.userId)
+        .eq("provider", "vercel")
+        .eq("status", "connected")
+        .order("connected_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+    const { data: connection, error: connectionError } = connectionResult;
     if (connectionError || !connection) {
       throw new Error(linked?.connection_id
         ? "The Vercel account linked to this project is unavailable. Reconnect that Vercel account or relink the project."
