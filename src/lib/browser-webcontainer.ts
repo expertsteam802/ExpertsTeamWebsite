@@ -54,6 +54,10 @@ const runtimeState: RuntimeState =
   import.meta.hot?.data.expertsTeamRuntime ??
   createRuntimeState();
 
+// Older hot-reloaded tabs may retain a runtime object created before preview
+// generations were introduced. Normalize it before any preview lifecycle call.
+if (!Number.isSafeInteger(runtimeState.previewGeneration)) runtimeState.previewGeneration = 0;
+
 if (runtimeWindow) runtimeWindow.__expertsTeamWebContainerRuntime = runtimeState;
 if (import.meta.hot) import.meta.hot.data.expertsTeamRuntime = runtimeState;
 
