@@ -17,6 +17,13 @@ import { runCodingAgent } from "@/lib/agent.functions";
 type TableInfo = { table_schema: string; table_name: string };
 type ColumnInfo = { column_name: string; data_type: string; is_nullable: string; is_primary_key: boolean };
 type RowData = Record<string, unknown>;
+type DatabaseOperationResult = {
+  tables: unknown[];
+  columns: ColumnInfo[];
+  rows: RowData[];
+  primaryKey: string | null;
+  result: unknown;
+};
 
 export function SupabaseDatabasePanel({
   projectRef,
@@ -78,7 +85,7 @@ export function SupabaseDatabasePanel({
     try {
       const result = await runDatabase({
         data: { operation: "rows", projectRef, schema: table.table_schema, table: table.table_name, filter: search },
-      });
+      }) as unknown as DatabaseOperationResult;
       setColumns(result.columns as unknown as ColumnInfo[]);
       setPrimaryKey(result.primaryKey);
       setRows(result.rows as unknown as RowData[]);
@@ -94,7 +101,7 @@ export function SupabaseDatabasePanel({
     if (!projectRef) return;
     setBusy(true);
     try {
-      const result = await runDatabase({ data: { operation: "tables", projectRef } });
+      const result = await runDatabase({ data: { operation: "tables", projectRef } }) as unknown as DatabaseOperationResult;
       const found = result.tables as unknown as TableInfo[];
       setTables(found);
       if (found.length) {
