@@ -7,6 +7,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { loadProjectEnvironment } from "@/lib/project-secrets.server";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 import { getVercelAccessToken } from "@/lib/vercel-token.server";
+import { loadNormalUserProjectFilesFromDrive } from "@/lib/platform-storage.functions";
 
 type VercelProject = { id: string; name: string };
 type VercelDeployment = {
@@ -291,7 +292,15 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
       .slice(0, 80) || "expertsteam-app";
 
     let files: Record<string, string> = {};
-    if (project.file_storage_ready_at) {
+    // Normal user projects use the platform Drive manifest as their source of
+    // truth. Read it before the legacy Supabase tables, otherwise deployments
+    // see an empty file tree even while the workspace correctly displays files.
+    const driveFiles = await loadNormalUserProjectFilesFromDrive({
+      data: { projectId: data.projectId },
+    });
+    if (driveFiles.handled && driveFiles.files) {
+      files = driveFiles.files;
+    } else if (project.file_storage_ready_at) {
       const { data: rows, error } = await context.supabase
         .from("agent_project_files")
         .select("file_path,content")
