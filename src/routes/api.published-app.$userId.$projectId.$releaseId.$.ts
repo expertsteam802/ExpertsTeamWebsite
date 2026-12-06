@@ -49,7 +49,7 @@ export const Route = createFileRoute("/api/published-app/$userId/$projectId/$rel
           return new Response("Not found", { status: 404 });
         }
         const extension = decoded.split(".").pop()?.toLowerCase() || "";
-        return new Response(bytes, { headers: {
+        return new Response(new Blob([Uint8Array.from(bytes).buffer]), { headers: {
           "Content-Type": data.mime_type || MIME[extension] || "application/octet-stream",
           "Content-Length": String(bytes.byteLength),
           "Cache-Control": "public, max-age=300, stale-while-revalidate=3600",
