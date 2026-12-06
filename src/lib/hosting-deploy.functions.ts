@@ -86,7 +86,8 @@ export const deployProjectToNetlify=createServerFn({method:"POST"})
       site=await netlifyRequest<{id:string;name:string;url?:string;ssl_url?:string}>("https://api.netlify.com/api/v1/sites",token,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:projectName})});
     }
     if(!site.id) throw new Error("Netlify did not return a site ID.");
-    if(deployEntries.some(entry=>entry.path.includes("#")||entry.path.includes("?")||entry.path.split("/").some(part=>part===".."||part==="."))) throw new Error("A project file has an unsafe path for Netlify deployment.");\n    const digests=Object.fromEntries(deployEntries.map(entry=>["/"+entry.path,createSha1(entry.bytes)]));
+    if(deployEntries.some(entry=>entry.path.includes("#")||entry.path.includes("?")||entry.path.split("/").some(part=>part===".."||part==="."))) throw new Error("A project file has an unsafe path for Netlify deployment.");
+    const digests=Object.fromEntries(deployEntries.map(entry=>["/"+entry.path,createSha1(entry.bytes)]));
     const deploy=await netlifyRequest<{id:string;required?:string[];state?:string;deploy_url?:string;ssl_url?:string}>(
       "https://api.netlify.com/api/v1/sites/"+encodeURIComponent(site.id)+"/deploys",token,
       {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({files:digests,title:"ExpertsTeam Studio · "+project.name})});
