@@ -1,4 +1,5 @@
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { randomBytes, scryptSync } from "node:crypto";
+import { getRequest } from "@tanstack/react-start/server";
 import { resolve4, resolveCname, resolveTxt } from "node:dns/promises";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -71,28 +72,50 @@ export const getStagingDeployment = createServerFn({ method: "POST" })
     password: z.string().min(1).max(128),
   }).parse(input))
   .handler(async ({ data }) => {
-    const { data: deployment, error: deploymentError } = await supabaseAdmin
-      .from("agent_project_deployments")
-      .select("project_id,deployment_url")
-      .eq("slug", data.slug)
-      .eq("environment", "staging")
-      .eq("status", "success")
-      .eq("is_current", true)
-      .maybeSingle();
-    if (deploymentError || !deployment) throw new Error("The staging app is unavailable or the password is incorrect.");
-    const { data: access, error: accessError } = await supabaseAdmin
-      .from("agent_project_staging_access")
-      .select("password_salt,password_hash")
-      .eq("project_id", deployment.project_id)
-      .maybeSingle();
-    if (accessError || !access) throw new Error("The staging app is unavailable or the password is incorrect.");
-    const provided = scryptSync(data.password, access.password_salt, 64);
-    const expected = Buffer.from(access.password_hash, "hex");
-    if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
+    // Always verify staging passwords through the database RPC. It applies
+    // per-project and per-client-IP throttling and locks repeated failures.
+    // Forward the trusted edge headers so Postgres sees the original visitor IP,
+    // not the shared ExpertsTeam server's outbound address.
+    const request = getRequest();
+    const supabaseUrl = process.env["SUPABASE_URL"] ?? process.env["VITE_SUPABASE_URL"];
+    const serviceKey = process.env["SUPABASE_SERVICE_ROLE_KEY"] ??
+      process.env["SUPABASE_SECRET_KEY"] ?? process.env["SERVICE_ROLE_KEY"];
+    if (!request || !supabaseUrl || !serviceKey) {
       throw new Error("The staging app is unavailable or the password is incorrect.");
     }
-    const { data: project } = await supabaseAdmin.from("agent_projects").select("name").eq("id", deployment.project_id).maybeSingle();
-    return { deploymentUrl: deployment.deployment_url, name: project?.name ?? "Staging app" };
+    const forwardedHeaders = new Headers({
+      apikey: serviceKey,
+      Authorization: "Bearer " + serviceKey,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    });
+    for (const header of ["cf-connecting-ip", "x-real-ip", "x-forwarded-for"]) {
+      const value = request.headers.get(header);
+      if (value) forwardedHeaders.set(header, value);
+    }
+    const verificationResponse = await fetch(
+      new URL("/rest/v1/rpc/verify_agent_project_staging_password", supabaseUrl),
+      {
+        method: "POST",
+        headers: forwardedHeaders,
+        body: JSON.stringify({ p_slug: data.slug, p_password: data.password }),
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+    if (!verificationResponse.ok) {
+      throw new Error("The staging app is unavailable or the password is incorrect.");
+    }
+    const verification = await verificationResponse.json() as {
+      ok?: boolean;
+      url?: string;
+    };
+    if (verification.ok !== true || typeof verification.url !== "string") {
+      throw new Error("The staging app is unavailable or the password is incorrect.");
+    }
+    const { data: project, error: projectError } = await supabaseAdmin.from("agent_projects")
+      .select("name").eq("slug", data.slug).maybeSingle();
+    if (projectError) throw new Error("The staging app is unavailable or the password is incorrect.");
+    return { deploymentUrl: verification.url, name: project?.name ?? "Staging app" };
   });
 
 function normalizeCustomDomain(input: string): string {
