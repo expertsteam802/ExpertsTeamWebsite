@@ -1,4 +1,5 @@
-import { createServerFn } from "@tanstack/react-start";\nimport { createHash } from "node:crypto";
+import { createServerFn } from "@tanstack/react-start";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -107,6 +108,97 @@ export const deployProjectToNetlify=createServerFn({method:"POST"})
     },{onConflict:"project_id"});
     if(saveError) throw new Error("Netlify deployment was created, but the site link could not be saved: "+saveError.message);
     return {url:siteUrl,deployUrl:latest.deploy_url||null,siteId:site.id,state:latest.state||"building",siteName:site.name};
+  });
+
+
+export const deployProjectToGitHubPages=createServerFn({method:"POST"})
+  .middleware([requireSupabaseAuth])
+  .validator((input:unknown)=>z.object({projectId:z.string().uuid()}).parse(input))
+  .handler(async({data,context})=>{
+    const {project,files,binaryAssets}=await loadSavedProjectFiles(context.supabase,data.projectId,context.userId);
+    const {data:link,error:linkError}=await context.supabase.from("project_repos")
+      .select("repo_owner,repo_name,active_branch,default_branch").eq("project_id",data.projectId).eq("user_id",context.userId).maybeSingle();
+    if(linkError||!link) throw new Error("Link a GitHub repository to this project before deploying to GitHub Pages.");
+    const {token}=await getProviderToken(context.supabase,context.userId,"github");
+    const branch=String(link.active_branch||link.default_branch||"main");
+    if(branch.length>255||/[\r\n"\\]/.test(branch)) throw new Error("The linked GitHub branch name is invalid for a Pages workflow.");
+    const owner=String(link.repo_owner),repoName=String(link.repo_name);
+    const packageSource=files["package.json"];
+    let manifest:{scripts?:Record<string,unknown>;devDependencies?:Record<string,unknown>;dependencies?:Record<string,unknown>}={};
+    if(packageSource){try{manifest=JSON.parse(packageSource) as typeof manifest;}catch{throw new Error("package.json contains invalid JSON.");}}
+    const isVite=Boolean(manifest.dependencies?.vite||manifest.devDependencies?.vite||files["vite.config.ts"]||files["vite.config.js"]);
+    const hasBuild=typeof manifest.scripts?.build==="string";
+    const workflow=`name: Deploy ExpertsTeam project to GitHub Pages
+on:
+  push:
+    branches: ["${branch}"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${"$"}{{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+      - name: Setup Node
+        if: hashFiles('package.json') != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        if: hashFiles('package.json') != ''
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+      - name: Build
+        if: hashFiles('package.json') != '' && ${hasBuild ? "true" : "false"}
+        run: ${isVite ? "npm run build -- --base=./" : "npm run build"}
+      - name: Select publish directory
+        id: output
+        run: |
+          if [ -d dist ]; then echo "dir=dist" >> "$GITHUB_OUTPUT"
+          elif [ -d build ]; then echo "dir=build" >> "$GITHUB_OUTPUT"
+          elif [ -d out ]; then echo "dir=out" >> "$GITHUB_OUTPUT"
+          elif [ -d public ]; then echo "dir=public" >> "$GITHUB_OUTPUT"
+          else echo "dir=." >> "$GITHUB_OUTPUT"; fi
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${"$"}{{ steps.output.outputs.dir }}
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+`;
+    await pushToGithub({token,repo:owner+"/"+repoName,files,binaryAssets,message:"Sync project files and prepare GitHub Pages deployment",branch,makePrivate:true});
+    const apiBase="https://api.github.com/repos/"+encodeURIComponent(owner)+"/"+encodeURIComponent(repoName);
+    const headers={Authorization:"Bearer "+token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json","User-Agent":"ExpertsTeam-Studio"};
+    const currentResponse=await fetch(apiBase+"/contents/.github/workflows/deploy.yml?ref="+encodeURIComponent(branch),{headers});
+    if(!currentResponse.ok) throw new Error("GitHub workflow file could not be read after syncing project files.");
+    const current=await currentResponse.json() as {sha?:string};
+    const commitResponse=await fetch(apiBase+"/contents/.github/workflows/deploy.yml",{method:"PUT",headers,body:JSON.stringify({
+      message:"Configure ExpertsTeam GitHub Pages build and deployment",
+      content:Buffer.from(workflow,"utf8").toString("base64"),
+      branch,
+      sha:current.sha,
+    })});
+    if(!commitResponse.ok) throw new Error("GitHub Pages workflow could not be configured: "+(await commitResponse.text()).slice(0,900));
+    const pagesUrl=repoName.toLowerCase()===owner.toLowerCase()+".github.io"?"https://"+owner+".github.io/":"https://"+owner+".github.io/"+repoName+"/";
+    const pagesEndpoint=apiBase+"/pages";
+    const pagesBody=JSON.stringify({build_type:"workflow"});
+    let pagesResponse=await fetch(pagesEndpoint,{method:"PUT",headers,body:pagesBody});
+    if(pagesResponse.status===404) pagesResponse=await fetch(pagesEndpoint,{method:"POST",headers,body:pagesBody});
+    if(!pagesResponse.ok&&pagesResponse.status!==409) throw new Error("GitHub Pages could not be enabled (HTTP "+pagesResponse.status+"): "+(await pagesResponse.text()).slice(0,900)+". Check repository Pages permissions and account plan.");
+    return {url:pagesUrl,workflowUrl:"https://github.com/"+owner+"/"+repoName+"/actions/workflows/deploy.yml",repository:owner+"/"+repoName,branch,state:"building"};
   });
 
 function createSha1(bytes:Buffer):string{
