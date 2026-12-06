@@ -657,9 +657,15 @@ export function ChrisAiChat({
     if (!next) {
       if (voiceStreamFinishedRef.current) {
         setIsSpeaking(false);
+        // Give the output device and speech engine time to go silent before
+        // reopening recognition, preventing the final syllables feeding back.
         window.setTimeout(() => {
-          if (voiceModeRef.current) beginVoiceCapture();
-        }, 250);
+          if (voiceModeRef.current && !window.speechSynthesis.speaking &&
+            !voiceSpeechActiveRef.current && voiceSpeechQueueRef.current.length === 0) {
+            voiceTranscriptRef.current = "";
+            beginVoiceCapture();
+          }
+        }, 1000);
       }
       return;
     }
@@ -682,8 +688,11 @@ export function ChrisAiChat({
     utterance.onend = () => {
       voiceSpeechActiveRef.current = false;
       if (voiceSpeechQueueRef.current.length) drainVoiceSpeechQueue();
-      else if (voiceStreamFinishedRef.current) drainVoiceSpeechQueue();
-      else setIsSpeaking(false);
+      else if (voiceStreamFinishedRef.current) {
+        drainVoiceSpeechQueue();
+      } else {
+        setIsSpeaking(false);
+      }
     };
     utterance.onerror = (event) => {
       voiceSpeechActiveRef.current = false;
@@ -698,6 +707,14 @@ export function ChrisAiChat({
 
   function enqueueVoiceStreamText(text: string, flush = false) {
     if (!voiceModeRef.current || !("speechSynthesis" in window)) return;
+    // Stop any lingering recognition before the first spoken chunk.
+    if (text && recognitionRef.current && !voiceSpeechActiveRef.current) {
+      const activeRecognition = recognitionRef.current;
+      recognitionRef.current = null;
+      voiceTranscriptRef.current = "";
+      activeRecognition.stop();
+      setIsListening(false);
+    }
     voiceSpeechBufferRef.current += text;
     // Speak completed sentences immediately; for long unpunctuated output,
     // release a short phrase at a nearby word boundary instead of waiting.
@@ -1057,7 +1074,10 @@ export function ChrisAiChat({
   }
 
   function beginVoiceCapture() {
-    if (!voiceModeRef.current || recognitionRef.current || send.isPending) return;
+    // Never reopen the microphone while ExpertAI audio is playing or queued.
+    if (!voiceModeRef.current || recognitionRef.current || send.isPending ||
+      voiceSpeechActiveRef.current || voiceSpeechQueueRef.current.length > 0 ||
+      ("speechSynthesis" in window && window.speechSynthesis.speaking)) return;
     const SpeechRecognitionApi = getSpeechRecognitionConstructor();
     if (!SpeechRecognitionApi) {
       stopVoiceConversation();
@@ -1070,6 +1090,8 @@ export function ChrisAiChat({
     recognition.continuous = false;
     recognition.onstart = () => setIsListening(true);
     recognition.onresult = (event) => {
+      // Ignore acoustic echo if the browser delivers a late mic event during TTS.
+      if (voiceSpeechActiveRef.current || ("speechSynthesis" in window && window.speechSynthesis.speaking)) return;
       let finalTranscript = "";
       let interimTranscript = "";
       for (let index = event.resultIndex; index < event.results.length; index += 1) {
@@ -1102,6 +1124,12 @@ export function ChrisAiChat({
       if (recognitionRef.current === recognition) recognitionRef.current = null;
       setIsListening(false);
       if (!voiceModeRef.current) return;
+      // Speech recognition can end as playback starts. Discard anything captured
+      // during playback instead of sending ExpertAI's own spoken words back to it.
+      if (voiceSpeechActiveRef.current || ("speechSynthesis" in window && window.speechSynthesis.speaking)) {
+        voiceTranscriptRef.current = "";
+        return;
+      }
       const transcript = voiceTranscriptRef.current.trim();
       if (transcript) {
         voiceTranscriptRef.current = "";
