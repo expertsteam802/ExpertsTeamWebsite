@@ -54,8 +54,10 @@ begin
     -- Legacy hashes are Node scrypt hashes. Only the trusted server role may
     -- attest that it verified one; public callers cannot bypass password checks.
     v_verified := coalesce(p_legacy_verified, false);
-  else
+  elsif v_access.password_hash like '$2%' then
     v_verified := extensions.crypt(p_password, v_access.password_hash) = v_access.password_hash;
+  else
+    v_verified := false;
   end if;
 
   if v_verified then
