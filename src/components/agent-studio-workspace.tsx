@@ -43,7 +43,10 @@ async function uploadPublishedAppFile(
     });
     return { objectId, storage: "drive" };
   } catch (error) {
-    if (!(error instanceof Error) || error.message !== "PRIVILEGED_STORAGE") throw error;
+    // Google Drive is the preferred platform store, but quota/instance or SDK
+    // failures must not make publishing impossible. The partially uploaded
+    // Drive object is removed by uploadViaDriveChunks before it rejects.
+    console.warn("[Agent Studio] Drive upload unavailable; falling back to Supabase Storage:", error);
   }
   const objectPath = "Published_Apps/" + userId + "/" + projectId + "/" + releaseId + "/" + file.path;
   const { error: uploadError } = await supabase.storage.from("published-apps").upload(objectPath, file.body, {
@@ -504,10 +507,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     const uploadedObjectIds: string[] = [];
     let uploadBearer = "";
     try {
+      if (!user) throw new Error("Sign in to publish this project.");
+      // Persist the exact editor snapshot before either deployment target reads it.
+      await saveProjectFiles(projectId, user.id, files);
       const projectFramework = String(projectQuery.data?.project.framework ?? "").toLowerCase();
       if (["node", "node.js", "nodejs"].includes(projectFramework)) {
-        if (!user) throw new Error("Sign in to deploy this Node.js project.");
-        await saveProjectFiles(projectId, user.id, files);
         const deployed = await deployNodeProject({ data: { projectId, recordDeployment: true } });
         const publicUrl = window.location.origin + "/apps/" + deployed.slug;
         setPreviewUrl(deployed.deploymentUrl);
