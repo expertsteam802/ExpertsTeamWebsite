@@ -147,9 +147,11 @@ async function vercelRequest<T>(
         ? body.message
         : raw.slice(0, 700);
     const code = typeof error.code === "string" ? " [" + error.code + "]" : "";
+    const invalidToken = body.invalidToken === true || error.invalidToken === true;
+    const authMarker = invalidToken ? " [invalidToken]" : "";
     const path = new URL(url).pathname;
     throw new Error(
-      "Vercel " + operation + " failed (HTTP " + response.status + code + ", " +
+      "Vercel " + operation + " failed (HTTP " + response.status + code + authMarker + ", " +
       (init.method ?? "GET").toUpperCase() + " " + path + "): " +
       (message || "Request failed"),
     );
@@ -383,6 +385,12 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
         "save project build settings",
       );
     } catch (error) {
+      if (error instanceof Error && /invalidToken/i.test(error.message)) {
+        await supabaseAdmin.from("user_plugin_connections")
+          .update({ status: "needs_reauth", updated_at: new Date().toISOString() })
+          .eq("id", connection.id).eq("user_id", context.userId);
+        throw new Error("Vercel rejected the saved installation token. Reconnect this Vercel installation in Connections.");
+      }
       if (error instanceof Error && /HTTP 403/i.test(error.message)) {
         settingsWarning =
           "Vercel denied saving persistent dashboard build settings (Project Read/Write permission is required). " +
