@@ -704,8 +704,8 @@ export function ChrisAiChat({
     while (voiceSpeechBufferRef.current.trim()) {
       const sentence = voiceSpeechBufferRef.current.match(/^[\s\S]*?[.!?](?:["')\]]*)\s+/);
       let cut = sentence?.[0].length ?? 0;
-      if (!cut && voiceSpeechBufferRef.current.length >= 96) {
-        const boundary = voiceSpeechBufferRef.current.lastIndexOf(" ", 88);
+      if (!cut && voiceSpeechBufferRef.current.length >= 64) {
+        const boundary = voiceSpeechBufferRef.current.lastIndexOf(" ", 60);
         if (boundary >= 48) cut = boundary + 1;
       }
       if (!cut && flush) cut = voiceSpeechBufferRef.current.length;
