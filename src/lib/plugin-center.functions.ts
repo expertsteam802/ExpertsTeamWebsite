@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { Json } from "@/integrations/supabase/types";
 
 const PROVIDER_ACTIONS: Record<string, string[]> = {
   github: ["repositories.read", "files.read", "files.write", "branches.create", "pull_requests.read", "pull_requests.create", "issues.read", "issues.create", "repositories.delete"],
@@ -172,12 +173,13 @@ export const executePluginAction = createServerFn({ method: "POST" })
     const { data: secret, error: secretError } = await supabaseAdmin.rpc("get_user_plugin_connection_secret", {
       p_connection_id: data.connectionId, p_user_id: context.userId,
     });
-    if (secretError || !secret?.token_payload) throw new Error("The plugin credential is unavailable. Reconnect the account.");
-    const tokenPayload = secret.token_payload as Record<string, unknown>;
+    const secretPayload = secret as unknown as { token_payload?: Record<string, unknown> } | null;
+    if (secretError || !secretPayload?.token_payload) throw new Error("The plugin credential is unavailable. Reconnect the account.");
+    const tokenPayload = secretPayload.token_payload;
     let token = typeof tokenPayload.access_token === "string" ? tokenPayload.access_token : "";
     if (!token) throw new Error("The plugin access token is missing.");
 
-    let result: unknown;
+    let result: Json = null;
     let resource: string | null = null;
     if (connection.provider === "github") {
       const base = "https://api.github.com";
@@ -255,8 +257,8 @@ export const executePluginAction = createServerFn({ method: "POST" })
         token = String(tokenPayload.access_token);
         const { error } = await supabaseAdmin.rpc("store_plugin_oauth_connection", {
           p_user_id: context.userId, p_provider: "supabase", p_display_name: connection.display_name,
-          p_provider_account_id: "management-account", p_provider_username: null,
-          p_scopes: ["projects.read", "database:read", "database:write"], p_token_payload: tokenPayload,
+          p_provider_account_id: "management-account", p_provider_username: "Supabase Management",
+          p_scopes: ["projects.read", "database:read", "database:write"], p_token_payload: tokenPayload as Json,
         });
         if (error) throw new Error("Could not rotate the Supabase OAuth token.");
       }
