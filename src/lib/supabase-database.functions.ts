@@ -117,7 +117,7 @@ async function getSupabaseManagementToken(userId: string, needsWrite: boolean): 
         : "Supabase Management OAuth needs Database Read permission. Enable it on the ExpertsTeam OAuth app, then reconnect Supabase.",
     );
   }
-  return { accessToken: token.access_token, scopes };
+  return { accessToken, scopes };
 }
 
 async function assertSupabaseProjectAccess(accessToken: string, projectRef: string) {
