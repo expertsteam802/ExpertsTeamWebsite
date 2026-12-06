@@ -22,6 +22,7 @@ export type Database = {
           updated_at: string
           views: number
         }
+        ComputedFields: never
         Insert: {
           day: string
           errors?: number
@@ -58,6 +59,7 @@ export type Database = {
           storage_path: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           file_path: string
@@ -102,6 +104,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           file_path: string
           id?: string
@@ -145,6 +148,7 @@ export type Database = {
           status: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           environment: string
@@ -178,16 +182,17 @@ export type Database = {
       agent_project_checkpoints: {
         Row: {
           created_at: string
-          files: Json
+          files: NonNullable<Json>
           id: string
           is_bookmarked: boolean
           name: string
           project_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
-          files: Json
+          files: NonNullable<Json>
           id?: string
           is_bookmarked?: boolean
           name?: string
@@ -196,7 +201,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
-          files?: Json
+          files?: NonNullable<Json>
           id?: string
           is_bookmarked?: boolean
           name?: string
@@ -236,6 +241,7 @@ export type Database = {
           status: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -293,6 +299,7 @@ export type Database = {
           verification_token: string
           verified_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           dns_target: string
@@ -347,6 +354,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           auth_tag: string
           created_at?: string
@@ -388,6 +396,7 @@ export type Database = {
           project_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -423,8 +432,9 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
-          byte_size?: number | null
+          byte_size?: never
           content?: string
           file_path: string
           project_id: string
@@ -432,7 +442,7 @@ export type Database = {
           user_id: string
         }
         Update: {
-          byte_size?: number | null
+          byte_size?: never
           content?: string
           file_path?: string
           project_id?: string
@@ -463,6 +473,7 @@ export type Database = {
           summary: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           error_message?: string | null
@@ -501,25 +512,38 @@ export type Database = {
       }
       agent_project_staging_access: {
         Row: {
+          enabled: boolean
+          failed_attempts: number
+          locked_until: string | null
           password_hash: string
           password_salt: string
           project_id: string
           updated_at: string
           user_id: string
+          window_started_at: string | null
         }
+        ComputedFields: never
         Insert: {
+          enabled?: boolean
+          failed_attempts?: number
+          locked_until?: string | null
           password_hash: string
           password_salt: string
           project_id: string
           updated_at?: string
           user_id: string
+          window_started_at?: string | null
         }
         Update: {
+          enabled?: boolean
+          failed_attempts?: number
+          locked_until?: string | null
           password_hash?: string
           password_salt?: string
           project_id?: string
           updated_at?: string
           user_id?: string
+          window_started_at?: string | null
         }
         Relationships: [
           {
@@ -541,6 +565,7 @@ export type Database = {
           project_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           acknowledged_at?: string | null
           created_at?: string
@@ -585,6 +610,7 @@ export type Database = {
           url: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           checked_at?: string | null
           created_at?: string
@@ -646,6 +672,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           consecutive_failures?: number
           consecutive_successes?: number
@@ -686,19 +713,19 @@ export type Database = {
         Row: {
           cloud_connection_id: string | null
           created_at: string
+          daytona_deployment_account: string | null
           default_branch: string
           deployment_url: string | null
           description: string
-          file_storage_ready_at: string | null
           file_revision: number
-          daytona_deployment_account: string | null
-          files: Json
+          file_storage_ready_at: string | null
+          files: NonNullable<Json>
           framework: string
           github_repo: string | null
           id: string
           last_build_at: string | null
           last_build_status: string
-          messages: Json
+          messages: NonNullable<Json>
           name: string
           published: boolean
           repository_url: string | null
@@ -706,24 +733,25 @@ export type Database = {
           thumbnail_url: string | null
           updated_at: string
           user_id: string
-          workspace_settings: Json
+          workspace_settings: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           cloud_connection_id?: string | null
           created_at?: string
+          daytona_deployment_account?: string | null
           default_branch?: string
           deployment_url?: string | null
           description?: string
-          file_storage_ready_at?: string | null
           file_revision?: number
-          daytona_deployment_account?: string | null
-          files?: Json
+          file_storage_ready_at?: string | null
+          files?: NonNullable<Json>
           framework?: string
           github_repo?: string | null
           id?: string
           last_build_at?: string | null
           last_build_status?: string
-          messages?: Json
+          messages?: NonNullable<Json>
           name?: string
           published?: boolean
           repository_url?: string | null
@@ -731,24 +759,24 @@ export type Database = {
           thumbnail_url?: string | null
           updated_at?: string
           user_id: string
-          workspace_settings?: Json
+          workspace_settings?: NonNullable<Json>
         }
         Update: {
           cloud_connection_id?: string | null
           created_at?: string
+          daytona_deployment_account?: string | null
           default_branch?: string
           deployment_url?: string | null
           description?: string
-          file_storage_ready_at?: string | null
           file_revision?: number
-          daytona_deployment_account?: string | null
-          files?: Json
+          file_storage_ready_at?: string | null
+          files?: NonNullable<Json>
           framework?: string
           github_repo?: string | null
           id?: string
           last_build_at?: string | null
           last_build_status?: string
-          messages?: Json
+          messages?: NonNullable<Json>
           name?: string
           published?: boolean
           repository_url?: string | null
@@ -756,7 +784,7 @@ export type Database = {
           thumbnail_url?: string | null
           updated_at?: string
           user_id?: string
-          workspace_settings?: Json
+          workspace_settings?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -779,6 +807,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           category?: string
           created_at?: string
@@ -801,6 +830,34 @@ export type Database = {
         }
         Relationships: []
       }
+      agent_public_rpc_rate_limits: {
+        Row: {
+          key_hash: string
+          locked_until: string | null
+          request_count: number
+          scope: string
+          updated_at: string
+          window_started_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          key_hash: string
+          locked_until?: string | null
+          request_count?: number
+          scope: string
+          updated_at?: string
+          window_started_at?: string
+        }
+        Update: {
+          key_hash?: string
+          locked_until?: string | null
+          request_count?: number
+          scope?: string
+          updated_at?: string
+          window_started_at?: string
+        }
+        Relationships: []
+      }
       ai_chats: {
         Row: {
           content: string
@@ -810,6 +867,7 @@ export type Database = {
           thread_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -839,6 +897,7 @@ export type Database = {
           source: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           balance_after: number
@@ -872,6 +931,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           code?: string
           created_at?: string
@@ -907,6 +967,7 @@ export type Database = {
           status_code: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           duration_ms?: number
@@ -941,6 +1002,7 @@ export type Database = {
           user_agent: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           event: string
@@ -973,6 +1035,7 @@ export type Database = {
           post_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -1011,6 +1074,7 @@ export type Database = {
           post_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1052,6 +1116,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           created_at?: string
@@ -1093,6 +1158,7 @@ export type Database = {
           media_url: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           caption?: string | null
           created_at?: string
@@ -1130,6 +1196,7 @@ export type Database = {
           subject: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1173,6 +1240,7 @@ export type Database = {
           reviewed_by: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           content_id: string
           content_type: string
@@ -1214,6 +1282,7 @@ export type Database = {
           tracking_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           admin_note?: string | null
           created_at?: string
@@ -1269,6 +1338,7 @@ export type Database = {
           tracking_parameter: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           category?: string
           created_at?: string
@@ -1312,6 +1382,7 @@ export type Database = {
           message: string
           sender_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -1338,6 +1409,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           current_streak?: number
           last_claim_date?: string | null
@@ -1360,6 +1432,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           updated_at?: string
@@ -1378,6 +1451,7 @@ export type Database = {
           created_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -1400,6 +1474,7 @@ export type Database = {
           reward_credits: number
           rewarded_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1441,6 +1516,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           checkout_url?: string | null
@@ -1496,6 +1572,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           credits_per_unit: number
           currency: string
@@ -1536,6 +1613,7 @@ export type Database = {
           storage_path: string
           uploader_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           file_name: string
@@ -1570,16 +1648,17 @@ export type Database = {
           created_at: string
           from_user_id: string
           id: string
-          payload: Json
+          payload: NonNullable<Json>
           signal_type: string
           to_user_id: string
         }
+        ComputedFields: never
         Insert: {
           conversation_id: string
           created_at?: string
           from_user_id: string
           id?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           signal_type: string
           to_user_id: string
         }
@@ -1588,7 +1667,7 @@ export type Database = {
           created_at?: string
           from_user_id?: string
           id?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           signal_type?: string
           to_user_id?: string
         }
@@ -1608,6 +1687,7 @@ export type Database = {
           hidden_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           conversation_id: string
           hidden_at?: string
@@ -1635,6 +1715,7 @@ export type Database = {
           last_read_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           conversation_id: string
           joined_at?: string
@@ -1672,6 +1753,7 @@ export type Database = {
           last_message_at: string
           pair_key: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -1706,6 +1788,7 @@ export type Database = {
           media_path: string | null
           sender_id: string
         }
+        ComputedFields: never
         Insert: {
           body?: string
           conversation_id: string
@@ -1760,6 +1843,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           category?: string
           created_at?: string
@@ -1819,6 +1903,7 @@ export type Database = {
           max_uses: number
           uses: number
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           ai_credits?: number
@@ -1852,6 +1937,7 @@ export type Database = {
           invite_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1898,6 +1984,7 @@ export type Database = {
           updated_at: string
           virtual_amount: number
         }
+        ComputedFields: never
         Insert: {
           country_code?: string | null
           cpa_conversion_id?: string | null
@@ -1965,7 +2052,7 @@ export type Database = {
           offer_id: string | null
           offer_name: string | null
           provider: string
-          raw_event: Json
+          raw_event: NonNullable<Json>
           revenue_usd: number | null
           reversed_amount: number
           reward_credits: number
@@ -1974,6 +2061,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           country_code?: string | null
           created_at?: string
@@ -1984,7 +2072,7 @@ export type Database = {
           offer_id?: string | null
           offer_name?: string | null
           provider: string
-          raw_event?: Json
+          raw_event?: NonNullable<Json>
           revenue_usd?: number | null
           reversed_amount?: number
           reward_credits: number
@@ -2003,7 +2091,7 @@ export type Database = {
           offer_id?: string | null
           offer_name?: string | null
           provider?: string
-          raw_event?: Json
+          raw_event?: NonNullable<Json>
           revenue_usd?: number | null
           reversed_amount?: number
           reward_credits?: number
@@ -2026,6 +2114,7 @@ export type Database = {
           storage_path: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           entry_type?: string
@@ -2050,23 +2139,85 @@ export type Database = {
         }
         Relationships: []
       }
+      platform_storage_objects: {
+        Row: {
+          category: string
+          created_at: string
+          drive_file_id: string | null
+          fallback_bucket: string | null
+          fallback_path: string | null
+          id: string
+          mime_type: string
+          object_path: string
+          owner_user_id: string | null
+          project_id: string | null
+          sha256: string | null
+          size_bytes: number
+          storage_class: string
+          sync_status: string
+          updated_at: string
+          upload_session_url: string | null
+          visibility: string
+        }
+        ComputedFields: never
+        Insert: {
+          category: string
+          created_at?: string
+          drive_file_id?: string | null
+          fallback_bucket?: string | null
+          fallback_path?: string | null
+          id?: string
+          mime_type?: string
+          object_path: string
+          owner_user_id?: string | null
+          project_id?: string | null
+          sha256?: string | null
+          size_bytes?: number
+          storage_class: string
+          sync_status?: string
+          updated_at?: string
+          upload_session_url?: string | null
+          visibility?: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          drive_file_id?: string | null
+          fallback_bucket?: string | null
+          fallback_path?: string | null
+          id?: string
+          mime_type?: string
+          object_path?: string
+          owner_user_id?: string | null
+          project_id?: string | null
+          sha256?: string | null
+          size_bytes?: number
+          storage_class?: string
+          sync_status?: string
+          updated_at?: string
+          upload_session_url?: string | null
+          visibility?: string
+        }
+        Relationships: []
+      }
       plugin_audit_logs: {
         Row: {
           action: string
           connection_id: string | null
           created_at: string
-          details: Json
+          details: NonNullable<Json>
           id: number
           provider: string
           resource: string | null
           success: boolean
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           connection_id?: string | null
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: never
           provider: string
           resource?: string | null
@@ -2077,7 +2228,7 @@ export type Database = {
           action?: string
           connection_id?: string | null
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: never
           provider?: string
           resource?: string | null
@@ -2111,6 +2262,7 @@ export type Database = {
           updated_at: string
           username: string
         }
+        ComputedFields: never
         Insert: {
           ai_credits?: number
           ai_subscribed?: boolean
@@ -2145,6 +2297,117 @@ export type Database = {
         }
         Relationships: []
       }
+      project_github_webhooks: {
+        Row: {
+          auth_tag: string
+          created_at: string
+          encrypted_value: string
+          last_delivery_at: string | null
+          last_delivery_id: string | null
+          last_error: string | null
+          last_status: string | null
+          nonce: string
+          project_id: string
+          repo_name: string
+          repo_owner: string
+          updated_at: string
+          user_id: string
+          webhook_id: number
+        }
+        ComputedFields: never
+        Insert: {
+          auth_tag: string
+          created_at?: string
+          encrypted_value: string
+          last_delivery_at?: string | null
+          last_delivery_id?: string | null
+          last_error?: string | null
+          last_status?: string | null
+          nonce: string
+          project_id: string
+          repo_name: string
+          repo_owner: string
+          updated_at?: string
+          user_id: string
+          webhook_id: number
+        }
+        Update: {
+          auth_tag?: string
+          created_at?: string
+          encrypted_value?: string
+          last_delivery_at?: string | null
+          last_delivery_id?: string | null
+          last_error?: string | null
+          last_status?: string | null
+          nonce?: string
+          project_id?: string
+          repo_name?: string
+          repo_owner?: string
+          updated_at?: string
+          user_id?: string
+          webhook_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_github_webhooks_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "project_repos"
+            referencedColumns: ["project_id"]
+          },
+        ]
+      }
+      project_repos: {
+        Row: {
+          active_branch: string
+          auto_sync_enabled: boolean
+          default_branch: string
+          last_synced_file_revision: number | null
+          last_synced_sha: string | null
+          linked_at: string
+          project_id: string
+          repo_name: string
+          repo_owner: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active_branch?: string
+          auto_sync_enabled?: boolean
+          default_branch?: string
+          last_synced_file_revision?: number | null
+          last_synced_sha?: string | null
+          linked_at?: string
+          project_id: string
+          repo_name: string
+          repo_owner: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          active_branch?: string
+          auto_sync_enabled?: boolean
+          default_branch?: string
+          last_synced_file_revision?: number | null
+          last_synced_sha?: string | null
+          linked_at?: string
+          project_id?: string
+          repo_name?: string
+          repo_owner?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_repos_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "agent_projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       project_requests: {
         Row: {
           admin_note: string | null
@@ -2160,6 +2423,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           admin_note?: string | null
           contact?: string | null
@@ -2198,11 +2462,116 @@ export type Database = {
           },
         ]
       }
+      project_supabase_links: {
+        Row: {
+          linked_at: string
+          plugin_connection_id: string
+          project_id: string
+          project_url: string
+          supabase_project_name: string
+          supabase_project_ref: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          linked_at?: string
+          plugin_connection_id: string
+          project_id: string
+          project_url: string
+          supabase_project_name: string
+          supabase_project_ref: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          linked_at?: string
+          plugin_connection_id?: string
+          project_id?: string
+          project_url?: string
+          supabase_project_name?: string
+          supabase_project_ref?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_supabase_links_plugin_connection_id_fkey"
+            columns: ["plugin_connection_id"]
+            isOneToOne: false
+            referencedRelation: "user_plugin_connections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_supabase_links_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "agent_projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      project_vercel_links: {
+        Row: {
+          connection_id: string
+          last_deployed_at: string | null
+          last_deployment_id: string | null
+          production_url: string | null
+          project_id: string
+          team_id: string | null
+          updated_at: string
+          user_id: string
+          vercel_project_id: string | null
+          vercel_project_name: string
+        }
+        ComputedFields: never
+        Insert: {
+          connection_id: string
+          last_deployed_at?: string | null
+          last_deployment_id?: string | null
+          production_url?: string | null
+          project_id: string
+          team_id?: string | null
+          updated_at?: string
+          user_id: string
+          vercel_project_id?: string | null
+          vercel_project_name: string
+        }
+        Update: {
+          connection_id?: string
+          last_deployed_at?: string | null
+          last_deployment_id?: string | null
+          production_url?: string | null
+          project_id?: string
+          team_id?: string | null
+          updated_at?: string
+          user_id?: string
+          vercel_project_id?: string | null
+          vercel_project_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_vercel_links_connection_id_fkey"
+            columns: ["connection_id"]
+            isOneToOne: false
+            referencedRelation: "user_plugin_connections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_vercel_links_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "agent_projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       "public.community_posts": {
         Row: {
           created_at: string
           id: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: number
@@ -2215,7 +2584,7 @@ export type Database = {
       }
       site_settings: {
         Row: {
-          ad_settings: Json
+          ad_settings: NonNullable<Json>
           ai_free_credits: number
           ai_subscription_credits: number
           ai_subscription_price: number
@@ -2225,7 +2594,7 @@ export type Database = {
           logo_url: string | null
           owner_email: string
           payout_account: string | null
-          site_branding_settings: Json
+          site_branding_settings: NonNullable<Json>
           site_name: string
           subscription_price: number
           subscription_quota_bytes: number
@@ -2233,8 +2602,9 @@ export type Database = {
           updated_at: string
           youtube_url: string
         }
+        ComputedFields: never
         Insert: {
-          ad_settings?: Json
+          ad_settings?: NonNullable<Json>
           ai_free_credits?: number
           ai_subscription_credits?: number
           ai_subscription_price?: number
@@ -2244,7 +2614,7 @@ export type Database = {
           logo_url?: string | null
           owner_email?: string
           payout_account?: string | null
-          site_branding_settings?: Json
+          site_branding_settings?: NonNullable<Json>
           site_name?: string
           subscription_price?: number
           subscription_quota_bytes?: number
@@ -2253,7 +2623,7 @@ export type Database = {
           youtube_url?: string
         }
         Update: {
-          ad_settings?: Json
+          ad_settings?: NonNullable<Json>
           ai_free_credits?: number
           ai_subscription_credits?: number
           ai_subscription_price?: number
@@ -2263,7 +2633,7 @@ export type Database = {
           logo_url?: string | null
           owner_email?: string
           payout_account?: string | null
-          site_branding_settings?: Json
+          site_branding_settings?: NonNullable<Json>
           site_name?: string
           subscription_price?: number
           subscription_quota_bytes?: number
@@ -2289,6 +2659,7 @@ export type Database = {
           updated_at: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           admin_note?: string | null
           budget?: string | null
@@ -2336,6 +2707,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           created_at?: string
@@ -2385,6 +2757,7 @@ export type Database = {
           role: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email?: string | null
@@ -2407,6 +2780,34 @@ export type Database = {
         }
         Relationships: []
       }
+      user_ai_provider_credentials: {
+        Row: {
+          base_url: string | null
+          model: string
+          provider: string
+          secret_id: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          base_url?: string | null
+          model: string
+          provider: string
+          secret_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          base_url?: string | null
+          model?: string
+          provider?: string
+          secret_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_cloud_connections: {
         Row: {
           created_at: string
@@ -2422,6 +2823,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name: string
@@ -2458,6 +2860,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           ai_credits?: number
           updated_at?: string
@@ -2479,6 +2882,7 @@ export type Database = {
           last_used_at: string | null
           provider: string
           provider_account_id: string | null
+          provider_avatar_url: string | null
           provider_username: string | null
           scopes: string[]
           secret_id: string | null
@@ -2486,6 +2890,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           connected_at?: string
           created_at?: string
@@ -2494,6 +2899,7 @@ export type Database = {
           last_used_at?: string | null
           provider: string
           provider_account_id?: string | null
+          provider_avatar_url?: string | null
           provider_username?: string | null
           scopes?: string[]
           secret_id?: string | null
@@ -2509,6 +2915,7 @@ export type Database = {
           last_used_at?: string | null
           provider?: string
           provider_account_id?: string | null
+          provider_avatar_url?: string | null
           provider_username?: string | null
           scopes?: string[]
           secret_id?: string | null
@@ -2528,6 +2935,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           actions?: string[]
           connection_id: string
@@ -2563,6 +2971,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -2584,6 +2993,7 @@ export type Database = {
           viewed_on: string
           viewer_key: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           video_id: string
@@ -2622,6 +3032,7 @@ export type Database = {
           youtube_id: string
           youtube_url: string
         }
+        ComputedFields: never
         Insert: {
           category?: string
           created_at?: string
@@ -2641,6 +3052,7 @@ export type Database = {
           category?: string
           created_at?: string
           description?: string | null
+          enable_code_workspace?: boolean
           id?: string
           player_alignment?: string
           thumbnail_url?: string | null
@@ -2671,6 +3083,7 @@ export type Database = {
           name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           category?: string
           created_at?: string
@@ -2702,6 +3115,7 @@ export type Database = {
           media_size_bytes: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -2747,6 +3161,7 @@ export type Database = {
           role: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           assigned_by?: string | null
           created_at?: string
@@ -2796,10 +3211,23 @@ export type Database = {
         Args: { p_approve: boolean; p_request_id: string }
         Returns: undefined
       }
+      begin_agent_project_file_staging: {
+        Args: { p_project_id: string }
+        Returns: number
+      }
       can_use_guest_ai_credit: { Args: { p_ip_hash: string }; Returns: boolean }
-      claim_daily_credit_streak: { Args: never; Returns: Json }
-      claim_eligible_referral_bonus: { Args: never; Returns: Json }
-      claim_free_ai_credits: { Args: never; Returns: number }
+      claim_daily_credit_streak: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      claim_eligible_referral_bonus: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      claim_free_ai_credits: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       complete_stripe_credit_topup: {
         Args: {
           p_checkout_session_id: string
@@ -2808,7 +3236,17 @@ export type Database = {
         }
         Returns: Json
       }
-      consume_ai_credit: { Args: never; Returns: number }
+      consume_agent_public_rpc_limit: {
+        Args: {
+          p_key_hash: string
+          p_lock_seconds?: number
+          p_max_requests: number
+          p_scope: string
+          p_window_seconds: number
+        }
+        Returns: boolean
+      }
+      consume_ai_credit: { Args: Record<PropertyKey, never>; Returns: number }
       consume_ai_credits: {
         Args: { p_amount: number; p_description?: string }
         Returns: number
@@ -2824,6 +3262,10 @@ export type Database = {
         }
         Returns: Json
       }
+      delete_user_ai_provider_credential: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       delete_user_plugin_connection: {
         Args: { p_connection_id: string; p_user_id: string }
         Returns: boolean
@@ -2832,20 +3274,48 @@ export type Database = {
         Args: { p_connection_id: string }
         Returns: boolean
       }
-      dispatch_agent_project_uptime_checks: { Args: never; Returns: number }
-      begin_agent_project_file_staging: {
-        Args: { p_project_id: string }
+      dispatch_agent_project_uptime_checks: {
+        Args: Record<PropertyKey, never>
         Returns: number
       }
-      finalize_agent_project_file_staging: {
-        Args: { p_import_id: string; p_project_id: string; p_revision: number }
-        Returns: number
-      }
+      finalize_agent_project_file_staging:
+        | {
+            Args: { p_import_id: string; p_project_id: string }
+            Returns: number
+          }
+        | {
+            Args: {
+              p_import_id: string
+              p_project_id: string
+              p_revision: number
+            }
+            Returns: number
+          }
       finalize_agent_project_workspace_staging: {
         Args: { p_import_id: string; p_project_id: string }
         Returns: Json
       }
-      get_my_credit_referral_code: { Args: never; Returns: string }
+      get_my_credit_referral_code: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      get_user_ai_provider_credential: {
+        Args: { p_user_id: string }
+        Returns: {
+          api_key: string
+          base_url: string
+          model: string
+          provider: string
+        }[]
+      }
+      get_user_ai_provider_status: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          model: string
+          provider: string
+          updated_at: string
+        }[]
+      }
       get_user_plugin_connection_secret: {
         Args: { p_connection_id: string; p_user_id: string }
         Returns: Json
@@ -2866,7 +3336,10 @@ export type Database = {
         Returns: boolean
       }
       is_workspace_member: { Args: { _user_id: string }; Returns: boolean }
-      process_agent_project_uptime_responses: { Args: never; Returns: number }
+      process_agent_project_uptime_responses: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       process_cpa_grip_conversion: {
         Args: { p_provider_event_id?: string; p_tracking_id: string }
         Returns: Json
@@ -2933,6 +3406,15 @@ export type Database = {
         Args: { p_deployment_id: string; p_project_id: string }
         Returns: Json
       }
+      save_user_ai_provider_credential: {
+        Args: {
+          p_api_key: string
+          p_base_url: string
+          p_model: string
+          p_provider: string
+        }
+        Returns: Json
+      }
       save_user_supabase_connection: {
         Args: {
           p_display_name: string
@@ -2941,6 +3423,10 @@ export type Database = {
           p_publishable_key: string
           p_secret_key?: string
         }
+        Returns: Json
+      }
+      set_agent_project_staging_password: {
+        Args: { p_password: string; p_project_id: string }
         Returns: Json
       }
       set_agent_project_uptime_settings: {
@@ -2974,6 +3460,18 @@ export type Database = {
       }
       tip_creator_by_username: {
         Args: { p_amount: number; p_message?: string; p_username: string }
+        Returns: Json
+      }
+      verify_agent_project_staging_password: {
+        Args: { p_password: string; p_slug: string }
+        Returns: Json
+      }
+      verify_agent_project_staging_password_server: {
+        Args: {
+          p_legacy_verified?: boolean
+          p_password: string
+          p_slug: string
+        }
         Returns: Json
       }
     }
