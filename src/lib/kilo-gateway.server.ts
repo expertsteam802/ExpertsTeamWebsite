@@ -585,21 +585,21 @@ async function runExpertAiWebSearch(query: string): Promise<string> {
  * This does not depend on the dynamically selected free model supporting tool calls.
  */
 function isBibleResearchQuery(value: string): boolean {
-  return /\\b(?:bible|scripture|biblical|verse|verses|jesus|christ|holy spirit|gospel|psalm|psalms|genesis|exodus|leviticus|numbers|deuteronomy|joshua|judges|ruth|samuel|kings|chronicles|ezra|nehemiah|esther|job|proverbs|ecclesiastes|song of solomon|isaiah|jeremiah|lamentations|ezekiel|daniel|hosea|joel|amos|obadiah|jonah|micah|nahum|habakkuk|zephaniah|haggai|zechariah|malachi|matthew|mark|luke|john|acts|romans|corinthians|galatians|ephesians|philippians|colossians|thessalonians|timothy|titus|philemon|hebrews|james|peter|jude|revelation)\\b/i.test(value);
+  return /\b(?:bible|scripture|biblical|verse|verses|jesus|christ|holy spirit|gospel|psalm|psalms|genesis|exodus|leviticus|numbers|deuteronomy|joshua|judges|ruth|samuel|kings|chronicles|ezra|nehemiah|esther|job|proverbs|ecclesiastes|song of solomon|isaiah|jeremiah|lamentations|ezekiel|daniel|hosea|joel|amos|obadiah|jonah|micah|nahum|habakkuk|zephaniah|haggai|zechariah|malachi|matthew|mark|luke|john|acts|romans|corinthians|galatians|ephesians|philippians|colossians|thessalonians|timothy|titus|philemon|hebrews|james|peter|jude|revelation)\b/i.test(value);
 }
 
 function extractBibleQuery(value: string): string {
-  const reference = value.match(/\\b(?:[1-3]\\s*)?(?:Genesis|Gen|Exodus|Ex|Leviticus|Lev|Numbers|Num|Deuteronomy|Deut|Joshua|Josh|Judges|Judg|Ruth|1\\s*Samuel|2\\s*Samuel|1\\s*Kings|2\\s*Kings|1\\s*Chronicles|2\\s*Chronicles|Ezra|Nehemiah|Esther|Job|Psalms?|Psalm|Proverbs|Prov|Ecclesiastes|Eccl|Song of Solomon|Isaiah|Isa|Jeremiah|Jer|Lamentations|Lam|Ezekiel|Ezek|Daniel|Dan|Hosea|Joel|Amos|Obadiah|Jonah|Micah|Nahum|Habakkuk|Zephaniah|Haggai|Zechariah|Malachi|Matthew|Matt|Mark|Luke|John|Acts|Romans|Rom|1\\s*Corinthians|2\\s*Corinthians|Galatians|Gal|Ephesians|Eph|Philippians|Phil|Colossians|Col|1\\s*Thessalonians|2\\s*Thessalonians|1\\s*Timothy|2\\s*Timothy|Titus|Philemon|Hebrews|Heb|James|Jas|1\\s*Peter|2\\s*Peter|1\\s*John|2\\s*John|3\\s*John|Jude|Revelation|Rev)\\s+\\d+(?::\\d+(?:\\s*[-–]\\s*\\d+)?)?/i);
-  if (reference) return reference[0].replace(/\\s+/g, " ").trim();
-  const about = value.match(/\\b(?:about|regarding|concerning|on)\\s+(.+?)[?.!]*$/i);
+  const reference = value.match(/\b(?:[1-3]\s*)?(?:Genesis|Gen|Exodus|Ex|Leviticus|Lev|Numbers|Num|Deuteronomy|Deut|Joshua|Josh|Judges|Judg|Ruth|1\s*Samuel|2\s*Samuel|1\s*Kings|2\s*Kings|1\s*Chronicles|2\s*Chronicles|Ezra|Nehemiah|Esther|Job|Psalms?|Psalm|Proverbs|Prov|Ecclesiastes|Eccl|Song of Solomon|Isaiah|Isa|Jeremiah|Jer|Lamentations|Lam|Ezekiel|Ezek|Daniel|Dan|Hosea|Joel|Amos|Obadiah|Jonah|Micah|Nahum|Habakkuk|Zephaniah|Haggai|Zechariah|Malachi|Matthew|Matt|Mark|Luke|John|Acts|Romans|Rom|1\s*Corinthians|2\s*Corinthians|Galatians|Gal|Ephesians|Eph|Philippians|Phil|Colossians|Col|1\s*Thessalonians|2\s*Thessalonians|1\s*Timothy|2\s*Timothy|Titus|Philemon|Hebrews|Heb|James|Jas|1\s*Peter|2\s*Peter|1\s*John|2\s*John|3\s*John|Jude|Revelation|Rev)\s+\d+(?::\d+(?:\s*[-–]\s*\d+)?)?/i);
+  if (reference) return reference[0].replace(/\s+/g, " ").trim();
+  const about = value.match(/\b(?:about|regarding|concerning|on)\s+(.+?)[?.!]*$/i);
   if (about?.[1]) return about[1].trim().slice(0, 140);
-  return value.replace(/^(?:please\\s+)?(?:search|find|show|look up)\\s+(?:the\\s+)?(?:bible|scripture|verses?)\\s*/i, "").trim().slice(0, 140) || value.trim().slice(0, 140);
+  return value.replace(/^(?:please\s+)?(?:search|find|show|look up)\s+(?:the\s+)?(?:bible|scripture|verses?)\s*/i, "").trim().slice(0, 140) || value.trim().slice(0, 140);
 }
 
 async function runBibleSearch(query: string): Promise<string> {
   const apiKey = process.env["BIBLE_API_KEY"]?.trim();
   const bibleId = process.env["BIBLE_API_BIBLE_ID"]?.trim() || "de4e12af7f28f599-01";
-  const reference = /\\b(?:[1-3]\\s*)?[A-Za-z ]+\\s+\\d+(?::\\d+(?:\\s*[-–]\\s*\\d+)?)?\\b/.test(query);
+  const reference = /\b(?:[1-3]\s*)?[A-Za-z ]+\s+\d+(?::\d+(?:\s*[-–]\s*\d+)?)?\b/.test(query);
   if (!apiKey) {
     if (!reference) {
       throw new Error("Whole-Bible keyword search needs BIBLE_API_KEY. Add an API.Bible key to the server environment; direct King James Version passage lookup remains available without it.");
