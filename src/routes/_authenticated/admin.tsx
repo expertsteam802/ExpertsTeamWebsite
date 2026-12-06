@@ -441,26 +441,32 @@ function AdminPage() {
             ? root.terminalSettings as Record<string, unknown> : {};
           const saved = terminal.rankRouting && typeof terminal.rankRouting === "object" && !Array.isArray(terminal.rankRouting)
             ? terminal.rankRouting as Record<string, unknown> : {};
-          const defaults = {
+          const ranks = ["creator", "admin", "developer", "member"] as const;
+          const defaults: SettingsForm["terminal_rank_routing"] = {
             creator: { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1", browserEnabled: false, defaultProvider: "daytona1" },
             admin: { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1", browserEnabled: false, defaultProvider: "daytona1" },
             developer: { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1", browserEnabled: false, defaultProvider: "daytona1" },
             member: { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1", browserEnabled: false, defaultProvider: "daytona1" },
           };
-          return Object.fromEntries(Object.entries(defaults).map(([rank, fallback]) => {
+          return ranks.reduce<SettingsForm["terminal_rank_routing"]>((result, rank) => {
+            const fallback = defaults[rank];
             const value = saved[rank] && typeof saved[rank] === "object" && !Array.isArray(saved[rank])
-              ? saved[rank] as Record<string, unknown> : fallback;
+              ? saved[rank] as Record<string, unknown> : {};
             const accounts = Array.isArray(value.accounts)
               ? value.accounts.filter((account): account is string => account === "daytona1" || account === "daytona2")
               : fallback.accounts;
-            const allowed = Array.isArray(value.accounts) ? accounts : fallback.accounts;
-            const preferred = value.defaultAccount === "daytona2" ? "daytona2" : "daytona1";
             const browserEnabled = value.browserEnabled === true;
-            const candidates = [...allowed, ...(browserEnabled ? ["browser"] : [])];
+            const candidates = [...accounts, ...(browserEnabled ? ["browser"] : [])];
+            const preferred = value.defaultAccount === "daytona2" ? "daytona2" : "daytona1";
             const requestedProvider = typeof value.defaultProvider === "string" ? value.defaultProvider : preferred;
-            const defaultProvider = candidates.includes(requestedProvider) ? requestedProvider : (candidates[0] ?? "daytona1");
-            return [rank, { accounts: allowed, defaultAccount: allowed.includes(preferred) ? preferred : (allowed[0] ?? "daytona1"), browserEnabled, defaultProvider }];
-          })) as SettingsForm["terminal_rank_routing"];
+            result[rank] = {
+              accounts,
+              defaultAccount: accounts.includes(preferred) ? preferred : (accounts[0] ?? "daytona1"),
+              browserEnabled,
+              defaultProvider: candidates.includes(requestedProvider) ? requestedProvider : (candidates[0] ?? "daytona1"),
+            };
+            return result;
+          }, {});
         })(),
         builder_max_project_mb: (() => {
           const root = settings.site_branding_settings && typeof settings.site_branding_settings === "object" && !Array.isArray(settings.site_branding_settings)
@@ -604,7 +610,7 @@ function AdminPage() {
       if (!enabledClis.length) throw new Error("Enable at least one terminal CLI.");
       if (!enabledClis.includes(form.terminal_cli_default)) throw new Error("The default CLI must be enabled.");
       const supportedAccounts = ["daytona1", "daytona2"];
-      const rankRouting: SettingsForm["terminal_rank_routing"] = Object.fromEntries(["creator", "admin", "developer", "member"].map((rank) => {
+      const rankRouting = (["creator", "admin", "developer", "member"] as const).reduce<SettingsForm["terminal_rank_routing"]>((result, rank) => {
         const saved = form.terminal_rank_routing[rank] ?? { accounts: supportedAccounts, defaultAccount: "daytona1", browserEnabled: false, defaultProvider: "daytona1" };
         const accounts = saved.accounts.filter((account) => supportedAccounts.includes(account));
         const browserEnabled = saved.browserEnabled === true;
@@ -612,8 +618,9 @@ function AdminPage() {
         const defaultAccount = accounts.includes(saved.defaultAccount) ? saved.defaultAccount : (accounts[0] ?? "daytona1");
         const availableProviders = [...accounts, ...(browserEnabled ? ["browser"] : [])];
         const defaultProvider = availableProviders.includes(saved.defaultProvider) ? saved.defaultProvider : (availableProviders[0] ?? "browser");
-        return [rank, { accounts, defaultAccount, browserEnabled, defaultProvider }];
-      })) as SettingsForm["terminal_rank_routing"];
+        result[rank] = { accounts, defaultAccount, browserEnabled, defaultProvider };
+        return result;
+      }, {});
       if (!Number.isInteger(terminalIdleTimeout) || terminalIdleTimeout < 0 || terminalIdleTimeout > 1440)
         throw new Error("Terminal inactivity timeout must be between 0 and 1,440 minutes.");
       if (!Number.isInteger(freeCredits) || freeCredits < 0 || freeCredits > 100000)
