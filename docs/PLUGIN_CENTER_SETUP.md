@@ -8,7 +8,7 @@ Set these as server-only environment variables on the production host. Never exp
 
 - `APP_URL=https://expertsteam.giize.com`
 - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (or the existing supported Supabase secret-key variable)
-- Optional OAuth credentials if you prefer OAuth over personal/access tokens: `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`, `SUPABASE_OAUTH_CLIENT_ID` and `SUPABASE_OAUTH_CLIENT_SECRET`, plus `VERCEL_INTEGRATION_SLUG`, `VERCEL_INTEGRATION_CLIENT_ID`, and `VERCEL_INTEGRATION_CLIENT_SECRET`.
+- Optional OAuth credentials if you prefer OAuth over personal/access tokens: `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`, `SUPABASE_OAUTH_CLIENT_ID` and `SUPABASE_OAUTH_CLIENT_SECRET`, plus `VERCEL_INTEGRATION_SLUG`, `VERCEL_INTEGRATION_CLIENT_ID`, and `VERCEL_INTEGRATION_CLIENT_SECRET`; Netlify OAuth uses `NETLIFY_OAUTH_CLIENT_ID` and `NETLIFY_OAUTH_CLIENT_SECRET`.
 - Google Drive OAuth: `GOOGLE_DRIVE_OAUTH_CLIENT_ID` and `GOOGLE_DRIVE_OAUTH_CLIENT_SECRET`.
 
 `PLUGIN_OAUTH_STATE_SECRET` and `PROJECT_SECRET_ENCRYPTION_KEY` are optional overrides. If omitted, the server derives their keys from the existing Supabase service-role/secret key, so no extra API credential is required.
@@ -43,6 +43,14 @@ Create a Vercel integration and register this callback URL:
 
 Configure project read/write and deployment creation permissions. The integration slug and client credentials must match the values configured in the server environment.
 
+## Netlify OAuth
+
+Register a Netlify OAuth application in Netlify user settings and configure this exact redirect URI:
+
+`https://expertsteam.giize.com/api/plugins/netlify/callback`
+
+Set the resulting client ID and secret as `NETLIFY_OAUTH_CLIENT_ID` and `NETLIFY_OAUTH_CLIENT_SECRET` in the production server environment. The callback receives the OAuth access token in the URL fragment, forwards it to the server over HTTPS, validates the account against Netlify, and stores it in Supabase Vault.
+
 ## Google Drive OAuth
 
 Create an OAuth 2.0 Client ID of type **Web application** in Google Cloud Console and enable the Google Drive API. Add this exact authorized redirect URI:
@@ -57,12 +65,14 @@ Configure the OAuth consent screen and add the ExpertsTeam account as a test use
 - GitHub: `/api/plugins/github/callback`
 - Supabase: `/api/plugins/supabase/callback`
 - Vercel: `/api/plugins/vercel/callback`
+- Netlify: `/api/plugins/netlify/callback`
 
 ## What the foundation now provides
 
 - GitHub account/repository listing, private repository creation, importing an existing repository into a new Studio project, and manual push/pull synchronization with stale-snapshot protection.
 - Supabase Management OAuth, project listing, project attachment, encrypted public runtime URL/publishable-key environment variables, and preservation of any existing server-side project secret.
 - Vercel OAuth, per-project Vercel project linking, file uploads using Vercel's SHA-1 file API, project environment-variable synchronization, production deployment creation, and deployment-state polling.
+- Netlify OAuth, encrypted per-user credentials, per-project site linking, SHA-1 file-digest deploys, and deployment-state polling for static output. Netlify file-digest deploys publish built files and do not run project build commands; Studio accepts `dist/`, `build/`, or `out/` output, or a root static `index.html` project.
 - Google Drive OAuth connection with encrypted Vault token storage and refresh-token retention. Media upload/download routing is not enabled in this connection-only step.
 - Optional user-owned AI providers: OpenAI, Anthropic, Gemini, OpenRouter, Groq, Together AI, DeepSeek, Mistral, xAI, and custom OpenAI-compatible endpoints. If a user does not connect a provider, the existing ExpertsTeam AI gateway remains the default. When a personal provider fails, ExpertsTeam fallback is allowed only when the user has enough credits; only ExpertsTeam-served requests consume credits.
 
@@ -76,7 +86,7 @@ Configure the OAuth consent screen and add the ExpertsTeam account as a test use
 
 ## Remaining external setup
 
-GitHub, Supabase, and Vercel actions are executable through Plugin Center when the required account permissions are enabled. Netlify, Stripe, and Figma are not currently executable integrations. Google Drive upload, resumable chunk upload, download, and delete routing are implemented through the central platform storage connection; exactly one connected administrator Google Drive account and the Google Drive OAuth client credentials must be configured for this storage path. This is separate from a user's personal GitHub, Supabase, or Vercel connection.
+GitHub, Supabase, Vercel, and Netlify deployment actions are executable when the required account permissions and OAuth credentials are enabled. Stripe and Figma are not currently executable integrations. GitHub Pages deployment requires a linked GitHub repository and static site build output; dynamic server-side applications are not hosted by GitHub Pages. Google Drive upload, resumable chunk upload, download, and delete routing are implemented through the central platform storage connection; exactly one connected administrator Google Drive account and the Google Drive OAuth client credentials must be configured for this storage path. This is separate from a user's personal GitHub, Supabase, or Vercel connection.
 
 ## GitHub automatic synchronization
 
