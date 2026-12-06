@@ -715,7 +715,7 @@ export async function watchBrowserProject(onFileChange: (path: string, contents:
   const directoryWatchers = new Map<string, { close: () => void }>();
   let closed = false;
 
-  let refreshDirectoryWatchers: (() => Promise<void>) | null = null;
+  const refreshDirectoryWatchers: { current: (() => Promise<void>) | null } = { current: null };
 
   const handleChange = (watchPath: string, event: string, filename: unknown) => {
     if (closed || filename == null) return;
@@ -740,7 +740,7 @@ export async function watchBrowserProject(onFileChange: (path: string, contents:
     }
 
     if (watchPath === "" && event === "rename") {
-      if (refreshDirectoryWatchers) void refreshDirectoryWatchers();
+      if (refreshDirectoryWatchers.current) void refreshDirectoryWatchers.current();
     }
 
     void runtime.fs.readFile(rootPath + "/" + path, "utf-8").then((contents) => {
@@ -754,7 +754,7 @@ export async function watchBrowserProject(onFileChange: (path: string, contents:
     });
   };
 
-  refreshDirectoryWatchers = async () => {
+  refreshDirectoryWatchers.current = async () => {
     if (closed) return;
     let entries: Awaited<ReturnType<typeof runtime.fs.readdir>>;
     try {
@@ -787,7 +787,7 @@ export async function watchBrowserProject(onFileChange: (path: string, contents:
   const rootWatcher = runtime.fs.watch(rootPath, (event, filename) => {
     handleChange("", event, filename);
   }) as unknown as { close: () => void };
-  if (refreshDirectoryWatchers) await refreshDirectoryWatchers();
+  if (refreshDirectoryWatchers.current) await refreshDirectoryWatchers.current();
 
   return () => {
     closed = true;
