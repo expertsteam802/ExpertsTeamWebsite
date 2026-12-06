@@ -76,7 +76,7 @@ Configure the OAuth consent screen and add the ExpertsTeam account as a test use
 
 ## Remaining external setup
 
-The code foundation is in place; personal/access tokens can be connected directly in Plugin Center, or you can use the OAuth flows described above. Netlify, Stripe, and Figma remain catalog-only. Google Drive OAuth connection is implemented; media upload/download storage routing is a separate next step and is not enabled yet.
+GitHub, Supabase, and Vercel actions are executable through Plugin Center when the required account permissions are enabled. Netlify, Stripe, and Figma are not currently executable integrations. Google Drive upload, resumable chunk upload, download, and delete routing are implemented through the central platform storage connection; exactly one connected administrator Google Drive account and the Google Drive OAuth client credentials must be configured for this storage path. This is separate from a user's personal GitHub, Supabase, or Vercel connection.
 
 ## GitHub automatic synchronization
 
