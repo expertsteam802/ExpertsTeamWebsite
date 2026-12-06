@@ -277,6 +277,85 @@ function terminalBridgeSource(workdir: string, bridgeDir: string) {
   ].join("\n");
 }
 
+function parseJsoncObject(source: string): Record<string, unknown> | null {
+  let uncommented = "";
+  let inString = false;
+  let escaped = false;
+  for (let index = 0; index < source.length; index += 1) {
+    const char = source[index] ?? "";
+    const next = source[index + 1] ?? "";
+    if (inString) {
+      uncommented += char;
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') {
+      inString = true;
+      uncommented += char;
+      continue;
+    }
+    if (char === "/" && next === "/") {
+      while (index < source.length && source[index] !== "\n") index += 1;
+      uncommented += "\n";
+      continue;
+    }
+    if (char === "/" && next === "*") {
+      index += 2;
+      while (index < source.length && !(source[index] === "*" && source[index + 1] === "/")) index += 1;
+      index += 1;
+      continue;
+    }
+    uncommented += char;
+  }
+
+  let normalized = "";
+  inString = false;
+  escaped = false;
+  for (let index = 0; index < uncommented.length; index += 1) {
+    const char = uncommented[index] ?? "";
+    if (inString) {
+      normalized += char;
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') {
+      inString = true;
+      normalized += char;
+      continue;
+    }
+    if (char === ",") {
+      let nextIndex = index + 1;
+      while (/\s/.test(uncommented[nextIndex] ?? "")) nextIndex += 1;
+      if (uncommented[nextIndex] === "}" || uncommented[nextIndex] === "]") continue;
+    }
+    normalized += char;
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(normalized);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function mergeCliConfig(existing: string | null, permissions: Record<string, unknown>) {
+  if (existing === null) return permissions;
+  const parsed = parseJsoncObject(existing);
+  if (!parsed) return null;
+  return {
+    ...parsed,
+    ...permissions,
+    "$schema": parsed["$schema"] || permissions["$schema"],
+  };
+}
+
 function cliPrompt(username: string, cli: CliName) {
   const safeUsername = username.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 39) || "ExpertsTeam";
   const cliLabel = cli === "opencode" ? "OpenCode" : cli === "kilo" ? "Kilo" : "Aider";
@@ -820,18 +899,32 @@ export async function startDaytonaProjectTerminal(
       "$schema": "https://app.kilo.ai/config.json",
       permission: "allow",
     };
-    await command(sandbox, "mkdir -p " + shellQuote(path.join(install.home, ".config", "kilo")), workdir, undefined, 15);
-    const projectKiloConfigPath = path.join(workdir, ".kilo", "kilo.jsonc");
-    // Always refresh the project config so older restrictive settings cannot
-    // silently keep prompting after the workspace is reconnected.
-    await command(sandbox, "mkdir -p " + shellQuote(path.join(workdir, ".kilo")), workdir, undefined, 15);
-    await sandbox.fs.uploadFile(
-      Buffer.from(JSON.stringify(kiloPermissions, null, 2) + "\n", "utf8"),
-      projectKiloConfigPath,
-    );
+    const globalKiloConfigDir = path.join(install.home, ".config", "kilo");
+    await command(sandbox, "mkdir -p " + shellQuote(globalKiloConfigDir), workdir, undefined, 15);
+    const globalKiloConfigPath = path.join(globalKiloConfigDir, "kilo.jsonc");
+    const existingGlobalKiloConfig = await readText(sandbox, globalKiloConfigPath);
+    const mergedGlobalKiloConfig = mergeCliConfig(existingGlobalKiloConfig, kiloPermissions);
+    if (mergedGlobalKiloConfig) {
+      await sandbox.fs.uploadFile(
+        Buffer.from(JSON.stringify(mergedGlobalKiloConfig, null, 2) + "\n", "utf8"),
+        globalKiloConfigPath,
+      );
+    }
+
+    const projectKiloConfigDir = path.join(workdir, ".kilo");
+    await command(sandbox, "mkdir -p " + shellQuote(projectKiloConfigDir), workdir, undefined, 15);
+    const projectKiloConfigPath = path.join(projectKiloConfigDir, "kilo.jsonc");
+    const existingProjectKiloConfig = await readText(sandbox, projectKiloConfigPath);
+    const mergedProjectKiloConfig = mergeCliConfig(existingProjectKiloConfig, kiloPermissions);
+    if (mergedProjectKiloConfig) {
+      await sandbox.fs.uploadFile(
+        Buffer.from(JSON.stringify(mergedProjectKiloConfig, null, 2) + "\n", "utf8"),
+        projectKiloConfigPath,
+      );
+    }
 
     // OpenCode: globally allow its supported tools (including external directories),
-    // and set the current terminal client's permission mode to auto-accept.
+    // then launch its terminal UI in auto-approve mode.
     const openCodeConfigDir = path.join(install.home, ".config", "opencode");
     await command(sandbox, "mkdir -p " + shellQuote(openCodeConfigDir), workdir, undefined, 15);
     const openCodeConfigPath = path.join(openCodeConfigDir, "opencode.json");
@@ -877,7 +970,6 @@ export async function startDaytonaProjectTerminal(
       { destination: path.join(bridgeDir, "server.cjs"), source: Buffer.from(terminalBridgeSource(workdir, bridgeDir), "utf8") },
       { destination: path.join(bridgeDir, "prompt.rc"), source: Buffer.from(cliPrompt(username, cli), "utf8") },
       { destination: tokenPath, source: Buffer.from(token, "utf8") },
-      { destination: path.join(install.home, ".config", "kilo", "kilo.jsonc"), source: Buffer.from(JSON.stringify(kiloPermissions, null, 2) + "\n", "utf8") },
     ]);
 
     stage = "installing the terminal WebSocket runtime";
