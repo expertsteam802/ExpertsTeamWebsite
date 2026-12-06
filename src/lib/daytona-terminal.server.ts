@@ -50,7 +50,9 @@ export type DaytonaAccountId = "daytona1" | "daytona2";
 function daytonaTarget(accountId: DaytonaAccountId) {
   const configured = (accountId === "daytona2" ? process.env.DAYTONA_TARGET_2 : process.env.DAYTONA_TARGET)?.trim();
   // The v0 SDK uses "us"/"eu" targets. "earth" belongs to the newer v2 region API.
-  return configured && configured !== "earth" ? configured : "us";
+  // Keep the second account on EU by default: it may belong to a different
+  // organization whose container entitlement does not include the US region.
+  return configured && configured !== "earth" ? configured : accountId === "daytona2" ? "eu" : "us";
 }
 
 function client(accountId: DaytonaAccountId = "daytona1") {
@@ -125,7 +127,11 @@ async function findSandboxByName(api: DaytonaApi, name: string): Promise<Daytona
 async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES, persistentTerminal = false): Promise<DaytonaSandbox> {
   const autoStopInterval = persistentTerminal ? 0 : idleTimeoutMinutes;
   const autoDeleteInterval = persistentTerminal ? -1 : 120;
-  let sandbox = await findSandboxByName(api, name);
+  // Only privileged persistent sessions have a deterministic name worth
+  // looking up. Member sessions include a fresh random session ID, so listing
+  // Daytona first is wasted work and can fail on an organization region that
+  // is not entitled for this account.
+  let sandbox = persistentTerminal ? await findSandboxByName(api, name) : undefined;
 
   if (!sandbox) {
     try {
@@ -141,11 +147,16 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
         autoDeleteInterval,
       });
     } catch (createError) {
-      // Preview and Publish can race after both list() calls. Reuse the
-      // sandbox that won the unique-name reservation instead of failing.
-      const racedSandbox = await findSandboxByName(api, name);
-      if (!racedSandbox) throw createError;
-      sandbox = racedSandbox;
+      // Only persistent names can race: a new member session has a unique
+      // random suffix and must never reconnect to an unrelated old workspace.
+      if (!persistentTerminal) throw createError;
+      try {
+        const racedSandbox = await findSandboxByName(api, name);
+        if (!racedSandbox) throw createError;
+        sandbox = racedSandbox;
+      } catch {
+        throw createError;
+      }
     }
   }
   if (["stopped", "archived"].includes(String(sandbox.state ?? "").toLowerCase())) {
