@@ -224,7 +224,7 @@ export function AgentProjectDashboard() {
           const merged = {...starter};
           for(const [path,value] of Object.entries(generated)){if(typeof value==="string") merged[path]=value; else if(value===null) delete merged[path];}
           await saveProjectFiles(data.id,user.id,merged);
-          const assistantMessage = result.message || (result.complete ? "The initial project has been generated." : "The first implementation batch is ready. Continue asking the Agent to finish the remaining work.");
+          const assistantMessage = result.message || ("The first implementation batch is ready. Continue asking the Agent to finish the remaining work.");
           const { error: messageError } = await supabase.from("agent_projects").update({
             messages: [
               { role:"user", content:initialPrompt.trim(), createdAt:new Date().toISOString() },
