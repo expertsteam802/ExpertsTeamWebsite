@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import type { Database } from "@/integrations/supabase/types";
 import { detectAgentFramework } from "@/lib/framework-scaffolds";
 import { pushToGithub } from "./agent.server";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
@@ -461,7 +462,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
         .eq("project_id", data.projectId).eq("user_id", context.userId).eq("import_id", fileImportId);
       throw new Error("Could not load existing binary project assets: " + previousAssetsError.message);
     }
-    const nextAssetRows = [];
+    const nextAssetRows: Database["public"]["Tables"]["agent_project_assets"]["Insert"][] = [];
     const uploadedPaths: string[] = [];
     try {
       for (const asset of pulledBinary) {
