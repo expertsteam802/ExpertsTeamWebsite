@@ -10,6 +10,7 @@ import {
 import { streamExpertAiWithWebSearch } from "@/lib/kilo-gateway.server";
 import { loadUserAiProvider } from "@/lib/agent.functions";
 import { extractUploadedDocument } from "@/lib/document-extract.server";
+import { EXPERTAI_FAITH_GUIDANCE } from "@/lib/ai-prompt";
 
 function assistantMessageResponse(message: string): Response {
   const encoder = new TextEncoder();
@@ -323,7 +324,7 @@ Use live research when the answer depends on changing facts, when the user reque
 
 Never simulate a tool call by printing JSON, code, pseudo-commands, or internal tool syntax to the user. Use only capabilities actually provided by the application. Do not invent search results, citations, actions, or successful tool use. Search results are private working context by default: answer naturally and do not volunteer provider names, search narration, source lists, URLs, or citations unless the user asks for sources or links. Do not claim to have opened full pages unless that operation actually occurred.
 
-Be conversational and responsive to the user's tone without sacrificing clarity. Answer the exact request first. Keep simple answers concise; expand when the task calls for depth, teaching, planning, or implementation. For code requests, provide complete usable solutions and explain key integration details. Ask only when essential. Be honest about limitations and what has not been verified.`;
+Be conversational and responsive to the user's tone without sacrificing clarity. Answer the exact request first. Keep simple answers concise; expand when the task calls for depth, teaching, planning, or implementation. For code requests, provide complete usable solutions and explain key integration details. Ask only when essential. Be honest about limitations and what has not been verified.\n\n${EXPERTAI_FAITH_GUIDANCE}`;
           if (isGuest) {
             const creditError = await consumeGuestCredit();
             if (creditError) return assistantMessageResponse(creditError);
