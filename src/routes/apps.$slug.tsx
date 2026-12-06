@@ -90,15 +90,16 @@ function LiveApp() {
     let cancelled = false;
     setHtmlDocument(null);
     setHtmlError(null);
-    if (!data?.directUrl) return;
+    const directUrl = data?.directUrl;
+    if (!directUrl) return;
 
     // Fetch the published HTML and place it in srcDoc. This avoids browsers
     // treating a mislabelled Storage response as downloadable/plain source.
-    void fetch(data.directUrl, { cache: "no-store" })
+    void fetch(directUrl, { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) throw new Error(`Published HTML returned HTTP ${response.status}`);
         const html = await response.text();
-        const baseUrl = new URL(".", data.directUrl).href;
+        const baseUrl = new URL(".", directUrl).href;
         const baseTag = `<base href="${baseUrl.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}">`;
         const headOpening = /<head\b[^>]*>/i;
         const htmlOpening = /<html\b[^>]*>/i;
