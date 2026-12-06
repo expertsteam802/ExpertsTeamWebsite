@@ -1435,8 +1435,15 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     const failures: string[] = [];
     for (const accountId of configuredAccounts as ("daytona1" | "daytona2")[]) {
       try {
+        const restoreExistingSession = rank === "admin" || rank === "developer" || rank === "creator";
+        const sandboxName = daytonaTerminalSandboxName(
+          context.userId,
+          data.projectId,
+          accountId,
+          restoreExistingSession ? undefined : randomUUID(),
+        );
         const started = await startDaytonaProjectTerminal(
-          daytonaTerminalSandboxName(context.userId, data.projectId, accountId),
+          sandboxName,
           files,
           data.username ?? "ExpertsTeam",
           cli as "kilo" | "opencode" | "aider",
@@ -1444,6 +1451,7 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
           projectEnvironment,
           accountId,
           idleTimeoutMinutes,
+          restoreExistingSession,
         );
         return { ...started, provider: "daytona" as const };
       } catch (error) {
