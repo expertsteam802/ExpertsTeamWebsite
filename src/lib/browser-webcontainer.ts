@@ -236,6 +236,7 @@ function toFileTree(files: BrowserProjectFiles): FileSystemTree {
       const existing = cursor[part];
       if (!existing) cursor[part] = { directory: {} };
       const node = cursor[part];
+      if (!node) throw new Error("Could not create a project directory: " + part);
       if (!("directory" in node)) throw new Error("A project file conflicts with a directory: " + rawPath);
       cursor = node.directory;
     }
