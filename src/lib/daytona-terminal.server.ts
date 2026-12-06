@@ -363,13 +363,15 @@ function mergeOpenCodeV1Permissions(existing: string | null) {
   for (const [agentId, value] of Object.entries(agents)) {
     if (!value || typeof value !== "object" || Array.isArray(value)) continue;
     const current = value as Record<string, unknown>;
-    const { permissions: _v2Permissions, ...rest } = current;
-    agents[agentId] = { ...rest, permission: "allow" };
+    const migratedAgent = { ...current };
+    delete migratedAgent.permissions;
+    agents[agentId] = { ...migratedAgent, permission: "allow" };
   }
 
-  const { permissions: _v2Permissions, ...rest } = parsed;
+  const migratedConfig = { ...parsed };
+  delete migratedConfig.permissions;
   return {
-    ...rest,
+    ...migratedConfig,
     "$schema": parsed["$schema"] || "https://opencode.ai/config.json",
     permission: "allow",
     agents,
