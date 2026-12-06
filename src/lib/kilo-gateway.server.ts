@@ -920,7 +920,8 @@ export async function* streamExpertAiWithWebSearch(
   try {
     if (plan.action === "bible") {
       const query = (plan.query || extractBibleQuery(userText)).slice(0, 140);
-      if (!query) throw new Error("Please provide a Bible reference or topic to search.");\n      toolResult = await runBibleSearch(query);
+      if (!query) throw new Error("Please provide a Bible reference or topic to search.");
+      toolResult = await runBibleSearch(query);
     } else if (plan.action === "calculate") {
       const expression = plan.expression || userText;
       const result = calculateSafe(expression);
