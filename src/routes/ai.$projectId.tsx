@@ -1,18 +1,17 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { AgentStudioWorkspace } from "@/components/agent-studio-workspace";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/ai/$projectId")({
   head: () => ({
     meta: [
       { name: "robots", content: "noindex, nofollow" },
-      { title: "ExpertsTeam — Agent Studio Project" },
-      { name: "description", content: "Private project workspace in ExpertsTeam Agent Studio." },
+      { title: "ExpertsTeam — Agent Studio" },
     ],
   }),
-  component: AgentProjectPage,
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      to: "/agent/$projectName",
+      params: { projectName: params.projectId },
+    });
+  },
+  component: () => null,
 });
-
-function AgentProjectPage() {
-  const { projectId } = Route.useParams();
-  return <AgentStudioWorkspace key={projectId} projectId={projectId} />;
-}
