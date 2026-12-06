@@ -584,8 +584,71 @@ async function runExpertAiWebSearch(query: string): Promise<string> {
  * Performs live search in the server before calling the existing Kilo chat stream.
  * This does not depend on the dynamically selected free model supporting tool calls.
  */
+function isBibleResearchQuery(value: string): boolean {
+  return /\\b(?:bible|scripture|biblical|verse|verses|jesus|christ|holy spirit|gospel|psalm|psalms|genesis|exodus|leviticus|numbers|deuteronomy|joshua|judges|ruth|samuel|kings|chronicles|ezra|nehemiah|esther|job|proverbs|ecclesiastes|song of solomon|isaiah|jeremiah|lamentations|ezekiel|daniel|hosea|joel|amos|obadiah|jonah|micah|nahum|habakkuk|zephaniah|haggai|zechariah|malachi|matthew|mark|luke|john|acts|romans|corinthians|galatians|ephesians|philippians|colossians|thessalonians|timothy|titus|philemon|hebrews|james|peter|jude|revelation)\\b/i.test(value);
+}
+
+function extractBibleQuery(value: string): string {
+  const reference = value.match(/\\b(?:[1-3]\\s*)?(?:Genesis|Gen|Exodus|Ex|Leviticus|Lev|Numbers|Num|Deuteronomy|Deut|Joshua|Josh|Judges|Judg|Ruth|1\\s*Samuel|2\\s*Samuel|1\\s*Kings|2\\s*Kings|1\\s*Chronicles|2\\s*Chronicles|Ezra|Nehemiah|Esther|Job|Psalms?|Psalm|Proverbs|Prov|Ecclesiastes|Eccl|Song of Solomon|Isaiah|Isa|Jeremiah|Jer|Lamentations|Lam|Ezekiel|Ezek|Daniel|Dan|Hosea|Joel|Amos|Obadiah|Jonah|Micah|Nahum|Habakkuk|Zephaniah|Haggai|Zechariah|Malachi|Matthew|Matt|Mark|Luke|John|Acts|Romans|Rom|1\\s*Corinthians|2\\s*Corinthians|Galatians|Gal|Ephesians|Eph|Philippians|Phil|Colossians|Col|1\\s*Thessalonians|2\\s*Thessalonians|1\\s*Timothy|2\\s*Timothy|Titus|Philemon|Hebrews|Heb|James|Jas|1\\s*Peter|2\\s*Peter|1\\s*John|2\\s*John|3\\s*John|Jude|Revelation|Rev)\\s+\\d+(?::\\d+(?:\\s*[-–]\\s*\\d+)?)?/i);
+  if (reference) return reference[0].replace(/\\s+/g, " ").trim();
+  const about = value.match(/\\b(?:about|regarding|concerning|on)\\s+(.+?)[?.!]*$/i);
+  if (about?.[1]) return about[1].trim().slice(0, 140);
+  return value.replace(/^(?:please\\s+)?(?:search|find|show|look up)\\s+(?:the\\s+)?(?:bible|scripture|verses?)\\s*/i, "").trim().slice(0, 140) || value.trim().slice(0, 140);
+}
+
+async function runBibleSearch(query: string): Promise<string> {
+  const apiKey = process.env["BIBLE_API_KEY"]?.trim();
+  const bibleId = process.env["BIBLE_API_BIBLE_ID"]?.trim() || "de4e12af7f28f599-01";
+  const reference = /\\b(?:[1-3]\\s*)?[A-Za-z ]+\\s+\\d+(?::\\d+(?:\\s*[-–]\\s*\\d+)?)?\\b/.test(query);
+  if (!apiKey) {
+    if (!reference) {
+      throw new Error("Whole-Bible keyword search needs BIBLE_API_KEY. Add an API.Bible key to the server environment; direct King James Version passage lookup remains available without it.");
+    }
+    const response = await fetch("https://bible-api.com/" + encodeURIComponent(query) + "?translation=kjv", {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(12000),
+    });
+    const payload = await response.json().catch(() => ({})) as { reference?: string; text?: string; translation_name?: string; error?: string };
+    if (!response.ok || !payload.text) throw new Error(payload.error || "The public King James passage service could not find that reference.");
+    return JSON.stringify({ provider: "Bible passage fallback", translation: payload.translation_name || "King James Version", reference: payload.reference || query, text: payload.text }, null, 2);
+  }
+
+  const url = new URL("https://rest.api.bible/v1/bibles/" + encodeURIComponent(bibleId) + "/search");
+  url.searchParams.set("query", query.slice(0, 140));
+  url.searchParams.set("limit", "10");
+  url.searchParams.set("sort", "relevance");
+  const response = await fetch(url, {
+    headers: { "api-key": apiKey, Accept: "application/json" },
+    signal: AbortSignal.timeout(15000),
+  });
+  const payload = await response.json().catch(() => ({})) as {
+    message?: string;
+    error?: string;
+    data?: {
+      query?: string;
+      total?: number;
+      verses?: Array<{ id?: string; reference?: string; text?: string }>;
+      passages?: Array<{ id?: string; reference?: string; content?: string; copyright?: string }>;
+    };
+  };
+  if (!response.ok) throw new Error(payload.message || payload.error || "API.Bible returned HTTP " + response.status + ".");
+  const data = payload.data ?? {};
+  const verses = (data.verses ?? []).filter((verse) => verse.reference && verse.text).slice(0, 10);
+  const passages = (data.passages ?? []).filter((passage) => passage.reference && passage.content).slice(0, 5);
+  if (!verses.length && !passages.length) throw new Error("No matching Bible verses were found for: " + query);
+  return JSON.stringify({
+    provider: "API.Bible",
+    bibleId,
+    query: data.query || query,
+    totalMatches: data.total ?? verses.length + passages.length,
+    verses: verses.map((verse) => ({ reference: verse.reference, text: verse.text })),
+    passages: passages.map((passage) => ({ reference: passage.reference, content: passage.content, copyright: passage.copyright })),
+    note: "Use the supplied Bible translation and references accurately. Distinguish Scripture from interpretation and retain any required copyright notice.",
+  }, null, 2);
+}
+
 type ResearchPlan = {
-  action: "search" | "calculate" | "weather" | "currency" | "time" | "answer";
+  action: "search" | "calculate" | "weather" | "currency" | "time" | "bible" | "answer";
   query?: string;
   expression?: string;
   location?: string;
@@ -602,7 +665,7 @@ function parseResearchPlan(value: string): ResearchPlan | null {
     if (!candidate) continue;
     try {
       const parsed = JSON.parse(candidate) as Record<string, unknown>;
-      if (!["search", "calculate", "weather", "currency", "time", "answer"].includes(String(parsed.action))) continue;
+      if (!["search", "calculate", "weather", "currency", "time", "bible", "answer"].includes(String(parsed.action))) continue;
       const plan: ResearchPlan = { action: parsed.action as ResearchPlan["action"] };
       for (const key of ["query", "expression", "location", "from", "to", "timezone"] as const) {
         if (typeof parsed[key] === "string" && parsed[key].trim()) plan[key] = parsed[key].trim().slice(0, 300) as never;
@@ -784,9 +847,10 @@ export async function* streamExpertAiWithWebSearch(
   }
   const userText = latestUser.parts.map((part) => part.text ?? "").join("\n").trim();
   const directSearch = explicitResearchRequest(userText);
-  let plan: ResearchPlan = { action: "answer" };
+  const bibleRequest = isBibleResearchQuery(userText);
+  let plan: ResearchPlan = bibleRequest ? { action: "bible", query: extractBibleQuery(userText) } : { action: "answer" };
 
-  if (!shouldSkipResearchPlanner(userText)) {
+  if (!bibleRequest && !shouldSkipResearchPlanner(userText)) {
     try {
       const plannerRequest: GatewayRequest = {
         systemInstruction: {
@@ -794,7 +858,7 @@ export async function* streamExpertAiWithWebSearch(
             text: [
               "You are the private tool-planning layer of a general-purpose assistant.",
               "Read the entire conversation, not only the last message. Resolve follow-ups, pronouns, fragments, corrections and topic continuity.",
-              "Choose one action based on the full context: search for fresh or niche facts; calculate for arithmetic; weather for current weather at a clearly known city; currency for a conversion when amount and both currencies are clear; time for the current date and time in a named timezone or city; otherwise answer.",
+              "Choose one action based on the full context: bible for Bible passages, verse references, Scripture interpretation or biblical-topic searches; search for fresh or niche facts; calculate for arithmetic; weather for current weather at a clearly known city; currency for a conversion when amount and both currencies are clear; time for the current date and time in a named timezone or city; otherwise answer.",
               "Search for current or changing facts, explicit research requests, niche facts that are not reliably known, and factual follow-ups needing fresh evidence. For calculate, provide an arithmetic expression. For weather, provide a location. For currency, provide amount and three-letter ISO currency codes. For time, provide an IANA timezone such as Africa/Kigali or Asia/Tokyo.",
               "Never guess missing location, amount or currency; choose answer if a clarification is required.",
               "If searching, write a complete standalone query that includes the active subject and the specific information requested. Never search an isolated fragment.",
@@ -829,7 +893,7 @@ export async function* streamExpertAiWithWebSearch(
     }
   }
 
-  if (directSearch && plan.action === "answer") plan = { action: "search" };
+  if (bibleRequest) plan = { action: "bible", query: plan.query || extractBibleQuery(userText) };\n  else if (directSearch && plan.action === "answer") plan = { action: "search" };
   if (plan.action === "answer") {
     yield* streamExpertAiText(activeRequest, signal, userProvider);
     return;
@@ -838,7 +902,7 @@ export async function* streamExpertAiWithWebSearch(
   let toolResult = "";
   const toolName = plan.action;
   try {
-    if (plan.action === "calculate") {
+    if (plan.action === "bible") {\n      const query = (plan.query || extractBibleQuery(userText)).slice(0, 140);\n      if (!query) throw new Error("Please provide a Bible reference or topic to search.");\n      toolResult = await runBibleSearch(query);\n    } else if (plan.action === "calculate") {
       const expression = plan.expression || userText;
       const result = calculateSafe(expression);
       toolResult = "Calculator result: " + expression + " = " + result.toLocaleString(undefined, { maximumFractionDigits: 12 });
