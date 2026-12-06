@@ -352,21 +352,36 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
 
     // Persist build settings on the Vercel Project itself, not only on this deployment.
     // This keeps the dashboard configuration correct for future deployments.
-    await vercelRequest<unknown>(
-      "https://api.vercel.com/v6/projects/" + encodeURIComponent(vercelProjectId) + teamQuery,
-      token,
-      {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          framework: deploymentConfig.framework,
-          ...(deploymentConfig.buildCommand ? { buildCommand: deploymentConfig.buildCommand } : {}),
-          ...(deploymentConfig.installCommand ? { installCommand: deploymentConfig.installCommand } : {}),
-          ...(deploymentConfig.outputDirectory ? { outputDirectory: deploymentConfig.outputDirectory } : {}),
-        }),
-      },
-      "save project build settings",
-    );
+    try {
+      await vercelRequest<unknown>(
+        "https://api.vercel.com/v9/projects/" + encodeURIComponent(vercelProjectId) + teamQuery,
+        token,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            framework: deploymentConfig.framework,
+            ...(deploymentConfig.buildCommand ? { buildCommand: deploymentConfig.buildCommand } : {}),
+            ...(deploymentConfig.installCommand ? { installCommand: deploymentConfig.installCommand } : {}),
+            ...(deploymentConfig.outputDirectory ? { outputDirectory: deploymentConfig.outputDirectory } : {}),
+          }),
+        },
+        "save project build settings",
+      );
+    } catch (error) {
+      if (error instanceof Error && /HTTP 403 \[forbidden\]/i.test(error.message)) {
+        const teamHint = teamId
+          ? "The request included the connected Vercel team ID."
+          : "No team ID was returned during OAuth; if this project belongs to a Vercel team, reconnect and authorize the correct team.";
+        throw new Error(
+          error.message +
+          ". Vercel requires the integration's Project scope set to Read/Write for this operation. " +
+          "If you recently changed scopes, accept the pending scope-change confirmation for the installation and reconnect. " +
+          teamHint,
+        );
+      }
+      throw error;
+    }
 
     const environment = await loadProjectEnvironment(
       context.supabase as Parameters<typeof loadProjectEnvironment>[0],
