@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 import { z } from "zod";
 import {
   compactSmartContents,
@@ -185,7 +186,7 @@ export const Route = createFileRoute("/api/ai/stream")({
             guestIpHash = Array.from(new Uint8Array(digest), (byte) =>
               byte.toString(16).padStart(2, "0"),
             ).join("");
-            guestServiceClient = createClient(supabaseUrl, serviceRoleKey, {
+            guestServiceClient = createClient<Database>(supabaseUrl, serviceRoleKey, {
               auth: { persistSession: false, autoRefreshToken: false },
             });
             const { data: canUseCredits, error: guestCheckError } = await guestServiceClient.rpc(
@@ -247,20 +248,22 @@ export const Route = createFileRoute("/api/ai/stream")({
               const match = file.dataUrl.match(/^data:([^;,]+);base64,([\s\S]+)$/);
               if (!match) {
                 parts.push({ text: "[This attachment format could not be read]" });
-              } else if ((file.mimeType || match[1]).startsWith("image/")) {
-                parts.push({
-                  inlineData: {
-                    mimeType: file.mimeType || match[1] || "application/octet-stream",
-                    data: match[2] || "",
-                  },
-                });
+              } else {
+                const mimeType = file.mimeType || match[1] || "application/octet-stream";
+                if (mimeType.startsWith("image/")) {
+                  parts.push({
+                    inlineData: {
+                      mimeType,
+                      data: match[2] || "",
+                    },
+                  });
                 parts.push({
                   text: "Image attachment. Analyze the visible content, text, layout and details. If the image is unclear, say what cannot be determined.",
                 });
-              } else if ((file.mimeType || match[1]).startsWith("audio/")) {
-                parts.push({ text: "Audio-file transcription is not enabled because ExpertAI does not rely on paid transcription APIs. Use the microphone voice input in the chat instead." });
-              } else {
-                try {
+                } else if (mimeType.startsWith("audio/")) {
+                  parts.push({ text: "Audio-file transcription is not enabled because ExpertAI does not rely on paid transcription APIs. Use the microphone voice input in the chat instead." });
+                } else {
+                  try {
                   const extracted = extractUploadedDocument(file.name, file.mimeType || match[1] || "", match[2] || "");
                   const clipped = extracted.length > 60_000
                     ? extracted.slice(0, 30_000) + "\n[Middle of document omitted to fit context]\n" + extracted.slice(-30_000)
