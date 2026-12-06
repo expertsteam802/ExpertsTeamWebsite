@@ -154,7 +154,7 @@ export const connectPluginAccessToken = createServerFn({ method: "POST" })
       p_provider: data.provider,
       p_display_name: displayName,
       p_provider_account_id: providerAccountId,
-      p_provider_username: username,
+      p_provider_username: username ?? providerAccountId,
       p_scopes: ["personal_access_token"],
       p_token_payload: {
         access_token: data.token,
