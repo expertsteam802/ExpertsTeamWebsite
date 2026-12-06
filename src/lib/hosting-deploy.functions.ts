@@ -6,8 +6,6 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { pushToGithub } from "@/lib/agent.server";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 
-type SourceFile = { path: string; content: string };
-
 async function loadSavedProjectFiles(db: any, userId: string, projectId: string) {
   const { data: project, error: projectError } = await db.from("agent_projects")
     .select("id,name,framework,files,file_storage_ready_at").eq("id",projectId).eq("user_id",userId).single();
