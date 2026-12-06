@@ -67,7 +67,7 @@ export const Route = createFileRoute("/api/plugins/google_drive/callback")({
           const { data: saved } = await supabaseAdmin.rpc("get_user_plugin_connection_secret", {
             p_connection_id: existing.id, p_user_id: signed.userId,
           });
-          const savedPayload = saved?.token_payload as Record<string, unknown> | undefined;
+          const savedPayload = (saved as { token_payload?: Record<string, unknown> } | null)?.token_payload;
           if (typeof savedPayload?.refresh_token === "string") refreshToken = savedPayload.refresh_token;
         }
       }
