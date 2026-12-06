@@ -65,7 +65,9 @@ export const deployProjectToNetlify=createServerFn({method:"POST"})
     let manifest:{scripts?:Record<string,unknown>}={};
     if(packageFile){try{manifest=JSON.parse(packageFile) as typeof manifest;}catch{throw new Error("package.json contains invalid JSON.");}}
     const buildOutput=["dist/","build/","out/"].find(prefix=>entries.some(entry=>entry.path.startsWith(prefix)));
-    if(packageFile&&!buildOutput&&typeof manifest.scripts?.build==="string"){
+    const packageNames=new Set([...Object.keys(manifest.dependencies??{}),...Object.keys(manifest.devDependencies??{})]);
+    const needsBuild=typeof manifest.scripts?.build==="string"||["vite","next","@sveltejs/kit","react-scripts","astro","nuxt","@angular/cli"].some(name=>packageNames.has(name));
+    if(packageFile&&needsBuild&&!buildOutput){
       throw new Error("This project needs a production build before Netlify can publish it. Build the project first so its dist/, build/, or out/ output exists, then deploy again. Netlify's file-digest API publishes built files; it does not run your package build.");
     }
     const deployEntries=buildOutput?entries.filter(entry=>entry.path.startsWith(buildOutput)).map(entry=>({...entry,path:entry.path.slice(buildOutput.length)})):entries;
@@ -84,7 +86,7 @@ export const deployProjectToNetlify=createServerFn({method:"POST"})
       site=await netlifyRequest<{id:string;name:string;url?:string;ssl_url?:string}>("https://api.netlify.com/api/v1/sites",token,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:projectName})});
     }
     if(!site.id) throw new Error("Netlify did not return a site ID.");
-    const digests=Object.fromEntries(deployEntries.map(entry=>["/"+entry.path,createSha1(entry.bytes)]));
+    if(deployEntries.some(entry=>entry.path.includes("#")||entry.path.includes("?")||entry.path.split("/").some(part=>part===".."||part==="."))) throw new Error("A project file has an unsafe path for Netlify deployment.");\n    const digests=Object.fromEntries(deployEntries.map(entry=>["/"+entry.path,createSha1(entry.bytes)]));
     const deploy=await netlifyRequest<{id:string;required?:string[];state?:string;deploy_url?:string;ssl_url?:string}>(
       "https://api.netlify.com/api/v1/sites/"+encodeURIComponent(site.id)+"/deploys",token,
       {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({files:digests,title:"ExpertsTeam Studio · "+project.name})});
