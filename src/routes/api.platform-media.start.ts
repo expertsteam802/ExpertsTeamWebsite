@@ -48,6 +48,10 @@ export const Route = createFileRoute("/api/platform-media/start")({
         || !relativePath || relativePath.startsWith("/") || parts.some((part) => !part || part === "." || part === ".." || part.includes("\\"))) {
         return Response.json({ error: "Invalid published release metadata." }, { status: 400 });
       }
+      const { data: project, error: projectError } = await supabaseAdmin.from("agent_projects")
+        .select("id").eq("id", projectId).eq("user_id", auth.user.id).maybeSingle();
+      if (projectError) return Response.json({ error: "Could not verify project ownership." }, { status: 503 });
+      if (!project) return Response.json({ error: "Project not found or access denied." }, { status: 404 });
       objectPath = "Published_Apps/" + auth.user.id + "/" + projectId + "/" + releaseId + "/" + relativePath;
     } else if (scope === "shared") {
       objectPath = "Shared/" + category + "/" + auth.user.id + "/" + crypto.randomUUID() + "-" + fileName;
