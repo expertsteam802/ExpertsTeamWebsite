@@ -100,9 +100,22 @@ function LiveApp() {
         const html = await response.text();
         const baseUrl = new URL(".", data.directUrl).href;
         const baseTag = `<base href="${baseUrl.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}">`;
-        const withBase = /<head\b[^>]*>/i.test(html)
-          ? html.replace(/<head\b[^>]*>/i, (head) => head + baseTag)
-          : baseTag + html;
+        const headOpening = /<head\b[^>]*>/i;
+        const htmlOpening = /<html\b[^>]*>/i;
+        const bodyOpening = /<body\b[^>]*>/i;
+        let withBase: string;
+        if (headOpening.test(html)) {
+          withBase = html.replace(headOpening, (head) => head + baseTag);
+        } else if (htmlOpening.test(html)) {
+          withBase = html.replace(htmlOpening, (htmlTag) => htmlTag + "<head>" + baseTag + "</head>");
+        } else if (bodyOpening.test(html)) {
+          withBase = html.replace(bodyOpening, (body) => "<head>" + baseTag + "</head>" + body);
+        } else {
+          const doctype = /<!doctype\b[^>]*>/i;
+          withBase = doctype.test(html)
+            ? html.replace(doctype, (tag) => tag + "<html><head>" + baseTag + "</head><body>") + "</body></html>"
+            : "<!doctype html><html><head>" + baseTag + "</head><body>" + html + "</body></html>";
+        }
         if (!cancelled) setHtmlDocument(withBase);
       })
       .catch((cause: unknown) => {
