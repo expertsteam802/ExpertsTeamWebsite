@@ -8,11 +8,6 @@ export const Route = createFileRoute("/api/platform-media/register-published")({
     if (!bearer) return Response.json({ error: "Sign in to finish publishing." }, { status: 401 });
     const { data: auth, error: authError } = await supabaseAdmin.auth.getUser(bearer);
     if (authError || !auth.user) return Response.json({ error: "Your session expired. Sign in again." }, { status: 401 });
-    const { data: roles, error: roleError } = await supabaseAdmin.from("user_roles").select("role").eq("user_id", auth.user.id);
-    if (roleError) return Response.json({ error: "Could not verify storage permissions." }, { status: 503 });
-    if (!(roles ?? []).some((row) => row.role === "admin" || row.role === "developer")) {
-      return Response.json({ error: "This registration endpoint is reserved for platform-managed Supabase releases." }, { status: 403 });
-    }
     let body: Record<string, unknown>;
     try { body = await request.json() as Record<string, unknown>; }
     catch { return Response.json({ error: "Invalid published file metadata." }, { status: 400 }); }
@@ -26,6 +21,10 @@ export const Route = createFileRoute("/api/platform-media/register-published")({
       || !relativePath || relativePath.startsWith("/") || parts.some((part) => !part || part === "." || part === ".." || part.includes("\\"))) {
       return Response.json({ error: "Invalid published file path." }, { status: 400 });
     }
+    const { data: project, error: projectError } = await supabaseAdmin.from("agent_projects")
+      .select("id").eq("id", projectId).eq("user_id", auth.user.id).maybeSingle();
+    if (projectError) return Response.json({ error: "Could not verify project ownership." }, { status: 503 });
+    if (!project) return Response.json({ error: "Project not found or access denied." }, { status: 404 });
     if (!Number.isSafeInteger(sizeBytes) || sizeBytes <= 0 || sizeBytes > 50 * 1024 * 1024) {
       return Response.json({ error: "Published files must be 50 MB or smaller." }, { status: 413 });
     }
