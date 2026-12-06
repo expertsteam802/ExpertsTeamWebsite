@@ -159,13 +159,19 @@ async function runManagementQuery(
   }
 }
 
-function rowsFrom(result: QueryResult): Record<string, unknown>[] {
-  if (Array.isArray(result)) return result.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object");
+type DatabaseRow = Record<string, Json | undefined>;
+
+function isDatabaseRow(value: Json): value is DatabaseRow {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function rowsFrom(result: QueryResult): DatabaseRow[] {
+  if (Array.isArray(result)) return result.filter(isDatabaseRow);
   if (result && typeof result === "object" && !Array.isArray(result)) {
-    const object = result as Record<string, unknown>;
-    if (Array.isArray(object.rows)) return object.rows.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object");
-    if (Array.isArray(object.data)) return object.data.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object");
-    if (Array.isArray(object.result)) return object.result.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object");
+    const object = result as Record<string, Json | undefined>;
+    if (Array.isArray(object.rows)) return object.rows.filter(isDatabaseRow);
+    if (Array.isArray(object.data)) return object.data.filter(isDatabaseRow);
+    if (Array.isArray(object.result)) return object.result.filter(isDatabaseRow);
   }
   return [];
 }
@@ -234,7 +240,7 @@ export const manageSupabaseDatabase = createServerFn({ method: "POST" })
 
     if (!data.table) throw new Error("Choose a database table first.");
     const schema = data.schema ?? "public";
-    const table = data.table;
+    const table = data.table ?? "";
     const qualified = quoteIdentifier(schema) + "." + quoteIdentifier(table);
     const columnResult = await runManagementQuery(
       accessToken,
