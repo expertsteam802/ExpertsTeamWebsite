@@ -60,7 +60,7 @@ export const connectSupabaseProject = createServerFn({ method: "POST" })
       p_project_url: url,
       p_project_ref: projectRef,
       p_publishable_key: key,
-      p_secret_key: data.secretKey || null,
+      p_secret_key: data.secretKey || "",
     });
     if (error) throw new Error("The connection was tested but could not be saved securely: " + error.message);
     return saved;
