@@ -178,14 +178,14 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 `;
+    const apiBase="https://api.github.com/repos/"+encodeURIComponent(owner)+"/"+encodeURIComponent(repoName);
+    const headers={Authorization:"Bearer "+token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json","User-Agent":"ExpertsTeam-Studio"};
     const pagesEndpoint=apiBase+"/pages";
     const pagesBody=JSON.stringify({build_type:"workflow"});
     let pagesResponse=await fetch(pagesEndpoint,{method:"PUT",headers,body:pagesBody});
     if(pagesResponse.status===404) pagesResponse=await fetch(pagesEndpoint,{method:"POST",headers,body:pagesBody});
     if(!pagesResponse.ok&&pagesResponse.status!==409) throw new Error("GitHub Pages could not be enabled (HTTP "+pagesResponse.status+"): "+(await pagesResponse.text()).slice(0,900)+". Check repository Pages permissions and account plan.");
     await pushToGithub({token,repo:owner+"/"+repoName,files,binaryAssets,message:"Sync project files and prepare GitHub Pages deployment",branch,makePrivate:true});
-    const apiBase="https://api.github.com/repos/"+encodeURIComponent(owner)+"/"+encodeURIComponent(repoName);
-    const headers={Authorization:"Bearer "+token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json","User-Agent":"ExpertsTeam-Studio"};
     const currentResponse=await fetch(apiBase+"/contents/.github/workflows/deploy.yml?ref="+encodeURIComponent(branch),{headers});
     if(!currentResponse.ok) throw new Error("GitHub workflow file could not be read after syncing project files.");
     const current=await currentResponse.json() as {sha?:string};
