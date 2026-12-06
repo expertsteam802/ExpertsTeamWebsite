@@ -60,6 +60,24 @@ export const beginVercelPluginOAuth = createServerFn({ method: "POST" })
     return { url: url.toString() };
   });
 
+export const beginNetlifyPluginOAuth = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({}).parse(input))
+  .handler(async ({ context }) => {
+    const clientId = process.env["NETLIFY_OAUTH_CLIENT_ID"];
+    if (!clientId || !process.env["NETLIFY_OAUTH_CLIENT_SECRET"]) {
+      throw new Error("Netlify OAuth is not configured. Add NETLIFY_OAUTH_CLIENT_ID and NETLIFY_OAUTH_CLIENT_SECRET to the production server environment.");
+    }
+    const { createPluginOAuthState, pluginOAuthRedirect } = await import("@/lib/plugin-oauth.server");
+    const state = createPluginOAuthState("netlify", context.userId);
+    const url = new URL("https://app.netlify.com/authorize");
+    url.searchParams.set("client_id", clientId);
+    url.searchParams.set("response_type", "token");
+    url.searchParams.set("redirect_uri", pluginOAuthRedirect("netlify"));
+    url.searchParams.set("state", state);
+    return { url: url.toString() };
+  });
+
 export const beginGoogleDrivePluginOAuth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({}).parse(input))
