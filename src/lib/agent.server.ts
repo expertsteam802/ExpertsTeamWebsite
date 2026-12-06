@@ -105,7 +105,7 @@ export function repairMissingStylesheetImports(
       }
     }
   }
-  return files as T;
+  return files;
 }
 
 function getLockedProjectFiles(files: Record<string, string>) {
@@ -282,6 +282,10 @@ export function executeAgentCommands(
         if (hits.length >= 40) break;
       }
       results.push("search_files " + command.query + ":\n" + (hits.join("\n") || "No matches."));
+      continue;
+    }
+    if (command.tool === "plugin_action") {
+      results.push("plugin_action must be handled by the connected plugin runner.");
       continue;
     }
     const filePath = command.path;
