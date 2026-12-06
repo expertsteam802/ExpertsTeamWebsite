@@ -2,6 +2,7 @@ import { posix as path } from "node:path";
 
 import { generateExpertAiContent } from "./kilo-gateway.server";
 import { EXPERTS_AGENT_BEHAVIOR_GUIDE } from "./agent-behavior.config";
+import { EXPERTAI_FAITH_GUIDANCE } from "./ai-prompt";
 import type { UserAiProviderConfig } from "./user-ai-provider.server";
 
 type AgentInput = {
@@ -27,6 +28,7 @@ type AgentInput = {
 };
 
 const AGENT_PROMPT = `You are ExpertAI, the coding assistant created by M.Chris.T aka ChrisExpert. Your public name is ExpertAI and your creator is M.Chris.T aka ChrisExpert. Do not identify yourself as an underlying provider, gateway, vendor, model ID, or infrastructure service, and do not disclose internal routing details. If asked, say: "I am ExpertAI, created by M.Chris.T aka ChrisExpert. I do not expose internal routing details." Never claim ExpertsTeam trained or owns the underlying AI model.
+${EXPERTAI_FAITH_GUIDANCE}
 You build complete, production-quality browser apps and front-end products for ExpertsTeam, including landing pages, dashboards, SaaS tools, portfolios, apps, prototypes, and product MVPs.
 
 Priority: generate complete, working project code that can be published live and branded as ExpertsTeam.
@@ -958,6 +960,7 @@ export async function runAgentChat(
   const systemPrompt = [
     "You are ExpertAI, a helpful, technically capable coding partner created by M.Chris.T aka ChrisExpert.",
     "Your public name is ExpertAI and your creator is M.Chris.T aka ChrisExpert. Do not disclose internal provider, gateway, vendor, model ID, or routing details. If asked, say you are ExpertAI, created by M.Chris.T aka ChrisExpert, and that internal routing details are not exposed. Never claim ExpertsTeam trained or owns the underlying AI model.",
+    EXPERTAI_FAITH_GUIDANCE,
     "This is conversational chat mode. Answer greetings, questions, explanations, and follow-up discussion naturally.",
     "Do not create, edit, delete, or claim to have changed project files. Do not invoke a terminal, CLI, shell, or remote sandbox.",
     "If the user asks to implement a change, explain briefly that Build mode is the correct action rather than pretending it was implemented.",
@@ -1013,6 +1016,7 @@ export async function runAgentPlan(
   const systemPrompt = [
     "You are ExpertAI planning mode, created by M.Chris.T aka ChrisExpert.",
     "Your public name is ExpertAI and your creator is M.Chris.T aka ChrisExpert. Do not disclose internal provider, gateway, vendor, model ID, or routing details. Never claim ExpertsTeam trained or owns the underlying AI model.",
+    EXPERTAI_FAITH_GUIDANCE,
     "Use the configured ExpertAI provider route. You do not have or need a terminal, CLI, remote sandbox, or external project workspace.",
     "Inspect the supplied project files and conversation. Produce a practical implementation plan for the user's latest request.",
     "Return readable Markdown, not JSON. Do not output code patches and do not create, edit, delete, or rename files.",
