@@ -71,11 +71,40 @@ if (runtimeWindow && !runtimeWindow.__expertsTeamWebContainerPagehideBound) {
   });
 }
 
+const STALE_RUNTIME_RELOAD_KEY = "expertsteam:webcontainer:stale-runtime-reload";
+
+function isLostRuntimeReference(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  return /unable to create more instances|only one webcontainer|already.*booted/i.test(message);
+}
+
+/**
+ * WebContainers are singleton-per-page. If a hot reload or interrupted
+ * navigation loses the JS instance reference while the worker remains alive,
+ * boot() cannot attach to that orphan. Perform one guarded full-page reload
+ * automatically; this resets the page/worker boundary without touching saved
+ * project files. The guard prevents an infinite reload loop if the browser
+ * itself cannot reset the worker.
+ */
+function recoverLostRuntimeReference(error: unknown): Promise<never> | null {
+  if (!isLostRuntimeReference(error) || !runtimeWindow) return null;
+  try {
+    if (window.sessionStorage.getItem(STALE_RUNTIME_RELOAD_KEY) === "1") return null;
+    window.sessionStorage.setItem(STALE_RUNTIME_RELOAD_KEY, "1");
+    console.warn("[Agent Studio] Recovering an orphaned WebContainer by reloading this tab once.");
+    window.location.reload();
+    return new Promise<never>(() => {});
+  } catch (storageError) {
+    console.warn("[Agent Studio] Could not start automatic WebContainer recovery:", storageError);
+    return null;
+  }
+}
+
 function explainBootFailure(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
-  if (/unable to create more instances|only one webcontainer|already.*booted/i.test(message)) {
+  if (isLostRuntimeReference(error)) {
     return new Error(
-      "The browser has already booted a WebContainer, but this page could not recover its existing runtime reference. Reload this ExpertsTeam tab once to reset the browser runtime, then retry. Your saved project files are safe.",
+      "The browser runtime could not be recovered after one automatic tab reset. Close other ExpertsTeam tabs using Preview, then reload this tab and retry. Your saved project files are safe.",
     );
   }
   if (/service.?worker|storage|cookie|partition|securityerror|not allowed/i.test(message)) {
@@ -196,6 +225,7 @@ export function getBrowserRuntime() {
 
   const bootPromise = bootWithBrowserLock().then((instance) => {
     if (runtimeWindow) runtimeWindow.__expertsTeamWebContainerInstance = instance;
+    try { window.sessionStorage.removeItem(STALE_RUNTIME_RELOAD_KEY); } catch { /* storage may be restricted */ }
     runtimeState.runtimeErrorUnsubscribe?.();
     runtimeState.runtimeErrorUnsubscribe = instance.on("error", ({ message }) => {
       if (/unreachable|worker.*(?:closed|terminated)|runtime.*(?:crash|unreachable)|webassembly.*(?:memory|unreachable)/i.test(message)) {
@@ -205,6 +235,8 @@ export function getBrowserRuntime() {
     });
     return instance;
   }).catch((error) => {
+    const recovery = recoverLostRuntimeReference(error);
+    if (recovery) return recovery;
     if (runtimeWindow?.__expertsTeamWebContainerBootPromise === bootPromise) {
       runtimeWindow.__expertsTeamWebContainerBootPromise = undefined;
     }
