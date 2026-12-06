@@ -18,6 +18,7 @@ interface RuntimeState {
   runtimeErrorUnsubscribe: (() => void) | null;
   previewStartPromise: Promise<{ url: string; runtime: WebContainer; ports: BrowserPreviewPort[] }> | null;
   previewProjectId: string | null;
+  previewGeneration: number;
   previewResult: { url: string; runtime: WebContainer; ports: BrowserPreviewPort[] } | null;
 }
 
@@ -36,6 +37,7 @@ const createRuntimeState = (): RuntimeState => ({
   runtimeErrorUnsubscribe: null,
   previewStartPromise: null,
   previewProjectId: null,
+  previewGeneration: 0,
   previewResult: null,
 });
 
@@ -109,6 +111,7 @@ export function resetBrowserRuntime() {
   runtimeState.installedDependencySignature = null;
   runtimeState.previewStartPromise = null;
   runtimeState.previewProjectId = null;
+  runtimeState.previewGeneration += 1;
   runtimeState.previewResult = null;
   runtimeState.releaseBrowserLock?.();
   runtimeState.releaseBrowserLock = null;
@@ -400,6 +403,7 @@ async function startBrowserPreviewOnce(
   onOutput?: (chunk: string) => void,
   onPreviewUrl?: (url: string | null) => void,
   onPreviewPorts?: (ports: BrowserPreviewPort[]) => void,
+  generation: number,
 ) {
   const runtimeFiles = { ...files };
   let forceCleanInstall = false;
@@ -604,17 +608,39 @@ async function startBrowserPreviewOnce(
       reject(new Error("The development server did not become ready. Check the terminal output for build errors."));
     }, 120000);
   });
+  if (runtimeState.previewGeneration !== generation || runtimeState.previewProjectId !== projectId) {
+    throw new Error("Preview startup was cancelled because the active project changed.");
+  }
+  let process: WebContainerProcess;
   try {
-    runtimeState.devProcess = await runtime.spawn(commandToRun, args, { cwd: runtime.workdir, env: environment });
+    process = await runtime.spawn(commandToRun, args, { cwd: runtime.workdir, env: environment });
+    if (runtimeState.previewGeneration !== generation || runtimeState.previewProjectId !== projectId) {
+      process.kill();
+      throw new Error("Preview startup was cancelled because the active project changed.");
+    }
+    runtimeState.devProcess = process;
   } catch (error) {
     failReady?.(error instanceof Error ? error : new Error(String(error)));
     await ready.catch(() => undefined);
     throw error;
   }
-  void runtimeState.devProcess.exit.then((code) => {
+  void process.exit.then((code) => {
+    if (runtimeState.devProcess === process) {
+      runtimeState.devProcess = null;
+      if (runtimeState.previewGeneration === generation && runtimeState.previewProjectId === projectId) {
+        runtimeState.previewResult = null;
+        runtimeState.previewStartPromise = null;
+        runtimeState.previewProjectId = null;
+        runtimeState.previewPortUnsubscribe?.();
+        runtimeState.previewPortUnsubscribe = null;
+        onPreviewUrl?.(null);
+        onPreviewPorts?.([]);
+        if (code === 0) onOutput?.("\\r\\nPreview server stopped. Start Preview again to relaunch it.\\r\\n");
+      }
+    }
     if (code !== 0) failReady?.(new Error("The development server exited with code " + code + " before opening a preview. Check its output above."));
   });
-  const reader = runtimeState.devProcess.output.getReader();
+  const reader = process.output.getReader();
   void (async () => {
     try {
       while (true) {
@@ -650,11 +676,16 @@ export async function startBrowserPreview(
     }
   }
   if (runtimeState.previewProjectId && runtimeState.previewProjectId !== projectId) stopBrowserPreview();
+  const generation = runtimeState.previewGeneration + 1;
+  runtimeState.previewGeneration = generation;
   runtimeState.previewProjectId = projectId;
-  const startPromise = startBrowserPreviewOnce(projectId, files, environment, onOutput, onPreviewUrl, onPreviewPorts);
+  const startPromise = startBrowserPreviewOnce(projectId, files, environment, onOutput, onPreviewUrl, onPreviewPorts, generation);
   runtimeState.previewStartPromise = startPromise;
   try {
     const result = await startPromise;
+    if (runtimeState.previewGeneration !== generation || runtimeState.previewProjectId !== projectId || !runtimeState.devProcess) {
+      throw new Error("The preview server stopped before the preview could be attached. Start Preview again.");
+    }
     runtimeState.previewResult = result;
     return result;
   } catch (error) {
@@ -952,8 +983,12 @@ export async function openIndependentBrowserTerminal(
 }
 
 export function stopBrowserPreview() {
+  runtimeState.previewGeneration += 1;
   runtimeState.previewPortUnsubscribe?.();
   runtimeState.previewPortUnsubscribe = null;
   runtimeState.devProcess?.kill();
   runtimeState.devProcess = null;
+  runtimeState.previewStartPromise = null;
+  runtimeState.previewProjectId = null;
+  runtimeState.previewResult = null;
 }
