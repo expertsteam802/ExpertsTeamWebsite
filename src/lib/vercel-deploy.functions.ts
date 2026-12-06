@@ -79,7 +79,7 @@ function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: s
     manifest.devDependencies = devDependencies;
     packageFile.bytes = Buffer.from(JSON.stringify(manifest, null, 2) + "\n", "utf8");
   }
-  return { framework, buildCommand: typeof scripts.build === "string" ? scripts.build : undefined, detectedStack, repairs };
+  return { framework, ...(typeof scripts.build === "string" ? { buildCommand: scripts.build } : {}), detectedStack, repairs };
 }
 async function getVercelBuildDiagnostics(deploymentId: string, token: string, teamQuery: string): Promise<string | null> {
   try {
