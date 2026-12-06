@@ -231,7 +231,7 @@ export function SiteHeader() {
                   ? "Pricing"
                   : item.key === "learn"
                     ? "Learning"
-                    : settings.navigation_labels[item.key] || item.label}
+                    : getNavLabel(item.key, item.label)}
               </Link>
             );
           })}
