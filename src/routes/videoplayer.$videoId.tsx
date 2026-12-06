@@ -98,6 +98,7 @@ function LearningVideoPage() {
             <div className="min-w-0">
               <VideoPlayerDialog
                 videoId={video.youtube_id}
+                recordId={video.id}
                 title={video.title}
                 alignment={video.player_alignment ?? "center"}
                 onClose={() => void navigate({ to: "/videos" })}
