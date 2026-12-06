@@ -81,7 +81,17 @@ export const Route = createFileRoute("/api/plugins/vercel/callback")({
       const profile = await profileResponse.json() as { user?: { id?: string; username?: string; name?: string; email?: string } };
       const user = profile.user;
       if (!user?.id) throw new Error("Vercel returned an incomplete account profile.");
-      const { error } = await supabaseAdmin.rpc("store_plugin_oauth_connection", {
+      // Older ExpertsTeam versions keyed Vercel connections by Vercel user ID.
+      // Keep existing Studio project links attached when upgrading that legacy record
+      // to the new per-installation identity.
+      const { data: legacyConnection } = await supabaseAdmin.from("user_plugin_connections")
+        .select("id")
+        .eq("user_id", signed.userId)
+        .eq("provider", "vercel")
+        .eq("provider_account_id", user.id)
+        .maybeSingle();
+
+      const { data: connectionId, error } = await supabaseAdmin.rpc("store_plugin_oauth_connection", {
         p_user_id: signed.userId, p_provider: "vercel",
         p_display_name: (user.name || user.username || "Vercel") + ((shortToken.team_id ?? token.team_id) ? " · Team" : " · Personal"),
         // Vercel can issue a separate installation for each team/personal account.
@@ -99,7 +109,20 @@ export const Route = createFileRoute("/api/plugins/vercel/callback")({
           auth_method: "vercel_client_credentials",
         },
       });
-      if (error) throw new Error("Could not securely save the Vercel connection: " + error.message);
+      if (error || !connectionId) throw new Error("Could not securely save the Vercel connection: " + (error?.message || "No connection ID was returned."));
+      if (legacyConnection?.id && legacyConnection.id !== connectionId) {
+        let relinkQuery = supabaseAdmin.from("project_vercel_links")
+          .update({ connection_id: connectionId, updated_at: new Date().toISOString() })
+          .eq("user_id", signed.userId)
+          .eq("connection_id", legacyConnection.id);
+        relinkQuery = (shortToken.team_id ?? token.team_id)
+          ? relinkQuery.eq("team_id", shortToken.team_id ?? token.team_id)
+          : relinkQuery.is("team_id", null);
+        const { error: relinkError } = await relinkQuery;
+        if (relinkError) {
+          throw new Error("Vercel is connected, but existing Studio project links could not be moved to this installation. Open each affected project and reconnect its Vercel link.");
+        }
+      }
       return popup(url, { success: true });
     } catch (error) {
       console.error("[Plugin OAuth] Vercel callback failed:", error);
