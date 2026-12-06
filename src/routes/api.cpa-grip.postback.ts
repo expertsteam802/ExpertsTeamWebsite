@@ -16,7 +16,7 @@ function safeSecretMatch(expected: string, provided: string): boolean {
   const right = encoder.encode(provided);
   if (left.length !== right.length || left.length === 0) return false;
   let mismatch = 0;
-  for (let index = 0; index < left.length; index += 1) mismatch |= left[index] ^ right[index];
+  for (let index = 0; index < left.length; index += 1) mismatch |= (left[index] ?? 0) ^ (right[index] ?? 0);
   return mismatch === 0;
 }
 
