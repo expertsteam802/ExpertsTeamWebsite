@@ -160,18 +160,26 @@ async function runManagementQuery(
 }
 
 type DatabaseRow = Record<string, Json | undefined>;
+type DatabaseManagementResult = {
+  tables: DatabaseRow[];
+  columns: DatabaseRow[];
+  rows: DatabaseRow[];
+  primaryKey: string | null;
+  result: Json;
+};
 
-function isDatabaseRow(value: Json): value is DatabaseRow {
+function isDatabaseRow(value: unknown): value is DatabaseRow {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function rowsFrom(result: QueryResult): DatabaseRow[] {
   if (Array.isArray(result)) return result.filter(isDatabaseRow);
   if (result && typeof result === "object" && !Array.isArray(result)) {
-    const object = result as Record<string, Json | undefined>;
-    if (Array.isArray(object.rows)) return object.rows.filter(isDatabaseRow);
-    if (Array.isArray(object.data)) return object.data.filter(isDatabaseRow);
-    if (Array.isArray(object.result)) return object.result.filter(isDatabaseRow);
+    const object = result as Record<string, unknown>;
+    for (const key of ["rows", "data", "result"]) {
+      const candidate = object[key];
+      if (Array.isArray(candidate)) return candidate.filter(isDatabaseRow);
+    }
   }
   return [];
 }
@@ -179,7 +187,7 @@ function rowsFrom(result: QueryResult): DatabaseRow[] {
 export const manageSupabaseDatabase = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => databaseInput.parse(input))
-  .handler(async ({ data, context }) => {
+  .handler(async ({ data, context }): Promise<DatabaseManagementResult> => {
     const write = ["insert", "update", "delete", "migration", "seed", "create_bucket"].includes(data.operation);
     const { accessToken } = await getSupabaseManagementToken(context.userId, write);
     await assertSupabaseProjectAccess(accessToken, data.projectRef);
