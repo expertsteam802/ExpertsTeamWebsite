@@ -81,7 +81,8 @@ function loadMonaco(): Promise<MonacoApi> {
       };
       const existing = document.querySelector<HTMLScriptElement>('script[data-experts-monaco-loader="true"]');
       if (existing) {
-        if (window.require) initialize();
+        const amd = (window as unknown as { require?: MonacoAmdRequire }).require;
+        if (typeof amd === "function") initialize();
         else {
           existing.addEventListener("load", initialize, { once: true });
           existing.addEventListener("error", () => reject(new Error("Could not load Monaco from the CDN.")), { once: true });
