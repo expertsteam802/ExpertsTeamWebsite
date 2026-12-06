@@ -872,7 +872,7 @@ jobs:
 
 /** Low-cost, no-user-credit runtime repair. Returns only changed existing files. */
 export async function runAgentSelfHeal(input: {
-  userProvider?: UserAiProviderConfig;
+  userProvider?: UserAiProviderConfig | undefined;
   error: { message: string; stack?: string | undefined; file?: string | undefined; line?: number | undefined };
   files: Record<string, string>;
 }) {
