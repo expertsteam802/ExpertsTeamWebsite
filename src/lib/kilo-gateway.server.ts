@@ -585,7 +585,7 @@ async function runExpertAiWebSearch(query: string): Promise<string> {
  * This does not depend on the dynamically selected free model supporting tool calls.
  */
 function isBibleResearchQuery(value: string): boolean {
-  return /\b(?:bible|scripture|biblical|verse|verses|jesus|christ|holy spirit|gospel|psalm|psalms|genesis|exodus|leviticus|numbers|deuteronomy|joshua|judges|ruth|samuel|kings|chronicles|ezra|nehemiah|esther|job|proverbs|ecclesiastes|song of solomon|isaiah|jeremiah|lamentations|ezekiel|daniel|hosea|joel|amos|obadiah|jonah|micah|nahum|habakkuk|zephaniah|haggai|zechariah|malachi|matthew|mark|luke|john|acts|romans|corinthians|galatians|ephesians|philippians|colossians|thessalonians|timothy|titus|philemon|hebrews|james|peter|jude|revelation)\b/i.test(value);
+  return /\b(?:bible|scripture|biblical|verse|verses|jesus|christ|christian|god|lord|holy spirit|prayer|faith|salvation|sin|heaven|hell|satan|satanism|occult|spiritual warfare|gospel|psalm|psalms|genesis|exodus|leviticus|numbers|deuteronomy|joshua|judges|ruth|samuel|kings|chronicles|ezra|nehemiah|esther|job|proverbs|ecclesiastes|song of solomon|isaiah|jeremiah|lamentations|ezekiel|daniel|hosea|joel|amos|obadiah|jonah|micah|nahum|habakkuk|zephaniah|haggai|zechariah|malachi|matthew|mark|luke|john|acts|romans|corinthians|galatians|ephesians|philippians|colossians|thessalonians|timothy|titus|philemon|hebrews|james|peter|jude|revelation)\b/i.test(value);
 }
 
 function extractBibleQuery(value: string): string {
