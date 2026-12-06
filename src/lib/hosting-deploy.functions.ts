@@ -169,6 +169,7 @@ jobs:
           elif [ -d build ]; then echo "dir=build" >> "$GITHUB_OUTPUT"
           elif [ -d out ]; then echo "dir=out" >> "$GITHUB_OUTPUT"
           elif [ -d public ]; then echo "dir=public" >> "$GITHUB_OUTPUT"
+          elif [ -f package.json ]; then echo "No static output folder found. Configure a static export or build output (dist/, build/, or out/)." >&2; exit 1
           else echo "dir=." >> "$GITHUB_OUTPUT"; fi
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
