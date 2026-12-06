@@ -4,6 +4,7 @@ import { afterEach, test } from "node:test";
 import { executeAgentCommands, repairMissingStylesheetImports, runAgent, runAgentChat } from "./agent.server";
 import { generateExpertAiContent } from "./kilo-gateway.server";
 import { EXPERTS_AGENT_BEHAVIOR_CONFIG, EXPERTS_AGENT_BEHAVIOR_GUIDE } from "./agent-behavior.config";
+import { EXPERTAI_FAITH_GUIDANCE } from "./ai-prompt";
 import { compactSmartContents, estimateSmartTokens } from "./smart-processing.server";
 
 const originalFetch = globalThis.fetch;
@@ -305,4 +306,13 @@ test("ExpertAI platform guidance directs users to embedded preview controls, nev
   assert.match(EXPERTS_AGENT_BEHAVIOR_GUIDE, /Start preview/);
   assert.match(EXPERTS_AGENT_BEHAVIOR_GUIDE, /Never tell the user to open localhost/i);
   assert.match(EXPERTS_AGENT_BEHAVIOR_CONFIG.runtime.daytona, /separate persistent agent terminal/i);
+});
+
+
+test("ExpertAI applies Christian Bible-informed guidance across its AI experiences", () => {
+  assert.match(EXPERTAI_FAITH_GUIDANCE, /Jesus Christ is Lord/i);
+  assert.match(EXPERTAI_FAITH_GUIDANCE, /Bible/i);
+  assert.match(EXPERTAI_FAITH_GUIDANCE, /Never invent Bible quotations/i);
+  assert.match(EXPERTAI_FAITH_GUIDANCE, /Do not insult, threaten, dehumanize, or discriminate/i);
+  assert.match(EXPERTAI_FAITH_GUIDANCE, /Do not promote Satanism, occult worship/i);
 });

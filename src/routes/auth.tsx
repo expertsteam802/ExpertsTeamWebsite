@@ -55,6 +55,9 @@ function AuthPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
+  const [primaryGoal, setPrimaryGoal] = useState("");
+  const [experienceLevel, setExperienceLevel] = useState("");
+  const [assistanceStyle, setAssistanceStyle] = useState("");
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [authTab, setAuthTab] = useState<"signin" | "signup">("signin");
@@ -93,6 +96,10 @@ function AuthPage() {
       toast.error("Pick a username with at least 3 characters.");
       return;
     }
+    if (!primaryGoal || !experienceLevel || !assistanceStyle) {
+      toast.error("Please answer the three quick questions so we can personalize ExpertsTeam.");
+      return;
+    }
     setBusy(true);
 
     signupFlow.current = true;
@@ -109,6 +116,12 @@ function AuthPage() {
           data: {
             username: username.trim(),
             display_name: username.trim(),
+            onboarding: {
+              primary_goal: primaryGoal,
+              experience_level: experienceLevel,
+              assistance_style: assistanceStyle,
+              completed_at: new Date().toISOString(),
+            },
             ...(new URLSearchParams(window.location.search).get("ref")?.trim()
               ? { referral_code: new URLSearchParams(window.location.search).get("ref")!.trim().toUpperCase() }
               : {}),
@@ -263,6 +276,41 @@ function AuthPage() {
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                 />
+              </div>
+              <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-3">
+                <div>
+                  <p className="text-sm font-semibold">Make ExpertsTeam yours</p>
+                  <p className="text-xs text-muted-foreground">Three quick questions to personalize your experience.</p>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="signup-goal">1. What brings you here?</Label>
+                  <select id="signup-goal" required value={primaryGoal} onChange={(event) => setPrimaryGoal(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+                    <option value="">Choose one</option>
+                    <option value="build_apps">Build websites and apps</option>
+                    <option value="learn">Learn coding and technology</option>
+                    <option value="create">Create content and grow a community</option>
+                    <option value="earn">Complete tasks and earn rewards</option>
+                    <option value="explore">Explore AI and digital tools</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="signup-experience">2. Your experience level?</Label>
+                  <select id="signup-experience" required value={experienceLevel} onChange={(event) => setExperienceLevel(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+                    <option value="">Choose one</option>
+                    <option value="beginner">I'm just starting</option>
+                    <option value="intermediate">I know the basics</option>
+                    <option value="advanced">I'm experienced</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="signup-assistance">3. How should ExpertAI help?</Label>
+                  <select id="signup-assistance" required value={assistanceStyle} onChange={(event) => setAssistanceStyle(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+                    <option value="">Choose one</option>
+                    <option value="step_by_step">Guide me step by step</option>
+                    <option value="build_for_me">Build it for me</option>
+                    <option value="learn_while_building">Teach me while we build</option>
+                  </select>
+                </div>
               </div>
               <div className="space-y-2 rounded-xl border border-border/70 bg-secondary/30 p-3">
                 <Label htmlFor="signup-avatar">
