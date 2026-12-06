@@ -41,7 +41,17 @@ Create a Vercel integration and register this callback URL:
 
 `https://expertsteam.giize.com/api/plugins/vercel/callback`
 
-Configure project read/write and deployment creation permissions. The integration slug and client credentials must match the values configured in the server environment.
+In the Vercel Integration Console, enable these API scopes with the listed access levels:
+
+- **Project — Read/Write** (create projects and update build settings)
+- **Deployment — Read/Write** (create deployments and inspect deployment status)
+- **Project Environment Variables — Read/Write** (sync variables created by this integration)
+- **Current User — Read** (verify the connected Vercel account)
+- **Team — Read** only when team-owned projects are supported/used
+
+The app creates integration-owned project environment variables, so Project Environment Variables is required; Global Project Environment Variables is not needed. Reauthorize/reinstall the integration after changing its permissions so the grant is refreshed. For team-owned resources, API requests must include the correct `teamId`; personal-account resources do not need it. The integration slug and client credentials must match the values configured in the server environment.
+
+If deployment returns HTTP 403, the error now identifies the failed Vercel operation and API path. Check that operation's scope first, then confirm the selected Vercel account/team and installation permissions.
 
 ## Netlify OAuth
 
