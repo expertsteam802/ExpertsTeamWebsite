@@ -162,7 +162,8 @@ export const connectPluginAccessToken = createServerFn({ method: "POST" })
       if (!response.ok || !body.user?.id) {
         throw new Error("Vercel token validation failed: " + (body.error?.message || "Check the token."));
       }
-      providerAccountId = body.user.id;
+      // Keep manually supplied PATs separate from Marketplace OAuth installations.
+      providerAccountId = "personal-access-token:" + body.user.id + ":" + (teamId ?? "personal");
       displayName = body.user.name || body.user.username || "Vercel";
       username = body.user.username ?? null;
     }
