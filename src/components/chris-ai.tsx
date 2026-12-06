@@ -492,6 +492,8 @@ export function ChrisAiChat({
   const voiceSpeechBufferRef = useRef("");
   const voiceStreamFinishedRef = useRef(false);
   const voiceSpeechActiveRef = useRef(false);
+  const voiceCaptureSuppressedRef = useRef(false);
+  const voiceGeneratingRef = useRef(false);
 
   useEffect(() => () => {
     voiceModeRef.current = false;
@@ -661,8 +663,10 @@ export function ChrisAiChat({
         // reopening recognition, preventing the final syllables feeding back.
         window.setTimeout(() => {
           if (voiceModeRef.current && !window.speechSynthesis.speaking &&
-            !voiceSpeechActiveRef.current && voiceSpeechQueueRef.current.length === 0) {
+            !voiceSpeechActiveRef.current && voiceSpeechQueueRef.current.length === 0 &&
+            !voiceGeneratingRef.current) {
             voiceTranscriptRef.current = "";
+            voiceCaptureSuppressedRef.current = false;
             beginVoiceCapture();
           }
         }, 1000);
@@ -709,6 +713,7 @@ export function ChrisAiChat({
     if (!voiceModeRef.current || !("speechSynthesis" in window)) return;
     // Stop any lingering recognition before the first spoken chunk.
     if (text && recognitionRef.current && !voiceSpeechActiveRef.current) {
+      voiceCaptureSuppressedRef.current = true;
       const activeRecognition = recognitionRef.current;
       recognitionRef.current = null;
       voiceTranscriptRef.current = "";
@@ -794,6 +799,7 @@ export function ChrisAiChat({
 
       setStreamingReply("");
       setChatNotice("");
+      voiceGeneratingRef.current = true;
       if (voiceModeRef.current) {
         voiceSpeechQueueRef.current = [];
         voiceSpeechBufferRef.current = "";
@@ -942,12 +948,14 @@ export function ChrisAiChat({
       return reply;
     },
     onSuccess: (reply) => {
+      voiceGeneratingRef.current = false;
       // Voice chat speaks incrementally as stream chunks arrive; do not replay the full answer.
       if (user) void queryClient.invalidateQueries({ queryKey: ["ai-chats", user.id] });
       if (user) void queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", user.id] });
       void queryClient.invalidateQueries({ queryKey: ["profile"] });
     },
     onError: (error: Error) => {
+      voiceGeneratingRef.current = false;
       abortControllerRef.current = null;
       if (streamUpdateTimerRef.current !== null) {
         window.clearInterval(streamUpdateTimerRef.current);
@@ -1075,8 +1083,9 @@ export function ChrisAiChat({
 
   function beginVoiceCapture() {
     // Never reopen the microphone while ExpertAI audio is playing or queued.
-    if (!voiceModeRef.current || recognitionRef.current || send.isPending ||
-      voiceSpeechActiveRef.current || voiceSpeechQueueRef.current.length > 0 ||
+    if (!voiceModeRef.current || recognitionRef.current || voiceGeneratingRef.current ||
+      voiceCaptureSuppressedRef.current || voiceSpeechActiveRef.current ||
+      voiceSpeechQueueRef.current.length > 0 ||
       ("speechSynthesis" in window && window.speechSynthesis.speaking)) return;
     const SpeechRecognitionApi = getSpeechRecognitionConstructor();
     if (!SpeechRecognitionApi) {
@@ -1123,7 +1132,7 @@ export function ChrisAiChat({
     recognition.onend = () => {
       if (recognitionRef.current === recognition) recognitionRef.current = null;
       setIsListening(false);
-      if (!voiceModeRef.current) return;
+      if (!voiceModeRef.current || voiceCaptureSuppressedRef.current || voiceGeneratingRef.current) return;
       // Speech recognition can end as playback starts. Discard anything captured
       // during playback instead of sending ExpertAI's own spoken words back to it.
       if (voiceSpeechActiveRef.current || ("speechSynthesis" in window && window.speechSynthesis.speaking)) {
@@ -1137,7 +1146,7 @@ export function ChrisAiChat({
         sendRef.current({ prompt: transcript });
       } else {
         window.setTimeout(() => {
-          if (voiceModeRef.current) beginVoiceCapture();
+          if (voiceModeRef.current && !voiceCaptureSuppressedRef.current && !voiceGeneratingRef.current) beginVoiceCapture();
         }, 500);
       }
     };
@@ -1167,6 +1176,7 @@ export function ChrisAiChat({
       return;
     }
     voiceTranscriptRef.current = "";
+    voiceCaptureSuppressedRef.current = false;
     voiceModeRef.current = true;
     setIsVoiceMode(true);
     beginVoiceCapture();
