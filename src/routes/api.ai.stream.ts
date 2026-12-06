@@ -245,36 +245,39 @@ export const Route = createFileRoute("/api/ai/stream")({
                     sourceText.slice(-Math.floor(perAttachmentTextBudget * 0.6));
               parts.push({ text });
             } else if (file.dataUrl) {
-              const match = file.dataUrl.match(/^data:([^;,]+);base64,([\s\S]+)$/);
+              const match = file.dataUrl.match(/^data:([^;,]+);base64,([\\s\\S]+)$/);
               if (!match) {
                 parts.push({ text: "[This attachment format could not be read]" });
               } else {
                 const mimeType = file.mimeType || match[1] || "application/octet-stream";
+                const base64Data = match[2] || "";
                 if (mimeType.startsWith("image/")) {
                   parts.push({
-                    inlineData: {
-                      mimeType,
-                      data: match[2] || "",
-                    },
+                    inlineData: { mimeType, data: base64Data },
                   });
-                parts.push({
-                  text: "Image attachment. Analyze the visible content, text, layout and details. If the image is unclear, say what cannot be determined.",
-                });
+                  parts.push({
+                    text: "Image attachment. Analyze the visible content, text, layout and details. If the image is unclear, say what cannot be determined.",
+                  });
                 } else if (mimeType.startsWith("audio/")) {
-                  parts.push({ text: "Audio-file transcription is not enabled because ExpertAI does not rely on paid transcription APIs. Use the microphone voice input in the chat instead." });
+                  parts.push({
+                    text: "Audio-file transcription is not enabled because ExpertAI does not rely on paid transcription APIs. Use the microphone voice input in the chat instead.",
+                  });
                 } else {
                   try {
-                  const extracted = extractUploadedDocument(file.name, file.mimeType || match[1] || "", match[2] || "");
-                  const clipped = extracted.length > 60_000
-                    ? extracted.slice(0, 30_000) + "\n[Middle of document omitted to fit context]\n" + extracted.slice(-30_000)
-                    : extracted;
-                  if (persistedAttachmentContext.join("\n").length < 45_000) {
-                    persistedAttachmentContext.push("Attachment " + file.name + ":\n" + clipped.slice(0, 18_000));
+                    const extracted = extractUploadedDocument(file.name, mimeType, base64Data);
+                    const clipped = extracted.length > 60_000
+                      ? extracted.slice(0, 30_000) + "\\n[Middle of document omitted to fit context]\\n" + extracted.slice(-30_000)
+                      : extracted;
+                    if (persistedAttachmentContext.join("\\n").length < 45_000) {
+                      persistedAttachmentContext.push("Attachment " + file.name + ":\\n" + clipped.slice(0, 18_000));
+                    }
+                    parts.push({ text: "Extracted document content:\\n" + clipped });
+                  } catch (error) {
+                    const message = error instanceof Error ? error.message : "Document extraction failed.";
+                    parts.push({
+                      text: "Document extraction note: " + message + " Ask the user to re-upload the document or provide a clearer scan if necessary.",
+                    });
                   }
-                  parts.push({ text: "Extracted document content:\n" + clipped });
-                } catch (error) {
-                  const message = error instanceof Error ? error.message : "Document extraction failed.";
-                  parts.push({ text: "Document extraction note: " + message + " Ask the user to re-upload the document or provide a clearer scan if necessary." });
                 }
               }
             } else {
