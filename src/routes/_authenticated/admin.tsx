@@ -460,7 +460,7 @@ function AdminPage() {
             const requestedProvider = typeof value.defaultProvider === "string" ? value.defaultProvider : preferred;
             const defaultProvider = candidates.includes(requestedProvider) ? requestedProvider : (candidates[0] ?? "daytona1");
             return [rank, { accounts: allowed, defaultAccount: allowed.includes(preferred) ? preferred : (allowed[0] ?? "daytona1"), browserEnabled, defaultProvider }];
-          }));
+          })) as SettingsForm["terminal_rank_routing"];
         })(),
         builder_max_project_mb: (() => {
           const root = settings.site_branding_settings && typeof settings.site_branding_settings === "object" && !Array.isArray(settings.site_branding_settings)
@@ -644,7 +644,7 @@ function AdminPage() {
             },
             builderLimits,
             siteNavigation: navigationLabels,
-          } as Json,
+          } as NonNullable<Json>,
           youtube_url: form.youtube_url.trim(),
           instagram_url: form.instagram_url.trim(),
           owner_email: form.owner_email.trim(),
