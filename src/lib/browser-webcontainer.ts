@@ -738,15 +738,28 @@ export async function watchBrowserProject(onFileChange: (path: string, contents:
     }
 
     if (watchPath === "" && event === "rename") {
-      const refresh = refreshDirectoryWatchers as unknown as () => Promise<void>;
-      void refresh();
+      const changedDirectoryPath = rootPath + "/" + path;
+      void runtime.fs.readdir(changedDirectoryPath, { withFileTypes: true }).then(() => {
+        if (closed || directoryWatchers.has(path)) return;
+        const watcher = runtime.fs.watch(changedDirectoryPath, { recursive: true }, (nestedEvent, nestedFilename) => {
+          handleChange(path, nestedEvent, nestedFilename);
+        }) as unknown as { close: () => void };
+        directoryWatchers.set(path, watcher);
+      }).catch(() => {
+        const watcher = directoryWatchers.get(path);
+        if (watcher) {
+          watcher.close();
+          directoryWatchers.delete(path);
+        }
+      });
     }
 
     const readFile = runtime.fs.readFile as unknown as (filePath: string, encoding: "utf-8") => Promise<string | Uint8Array>;
     void readFile(rootPath + "/" + path, "utf-8").then((contents) => {
-      if (runtimeState.lastSyncedFiles.get(path) === contents) return;
-      runtimeState.lastSyncedFiles.set(path, contents);
-      onFileChange(path, contents);
+      const textContents = typeof contents === "string" ? contents : new TextDecoder().decode(contents);
+      if (runtimeState.lastSyncedFiles.get(path) === textContents) return;
+      runtimeState.lastSyncedFiles.set(path, textContents);
+      onFileChange(path, textContents);
     }).catch(() => {
       if (!runtimeState.lastSyncedFiles.has(path)) return;
       runtimeState.lastSyncedFiles.delete(path);
