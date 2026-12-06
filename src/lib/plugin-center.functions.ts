@@ -322,7 +322,7 @@ export const executePluginAction = createServerFn({ method: "POST" })
           result = await checkedJson("https://api.vercel.com/v9/projects/" + encodeURIComponent(projectId) + "/domains" + teamQuery, token);
           resource = projectId;
         } else {
-          const validDomain = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/.test(domain);
+          const validDomain = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain);
           if (!validDomain) throw new Error("Enter a valid fully qualified domain name.");
           const method = payload.operation === "remove" ? "DELETE" : "POST";
           if (method === "DELETE") {
