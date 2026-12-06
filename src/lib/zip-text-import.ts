@@ -227,7 +227,9 @@ export async function extractZipTextFiles(blob: Blob): Promise<ZipTextImportResu
   if (!files.length && !assets.length) return { files, assets, skipped };
 
   const allPaths = [...files.map((file) => file.path), ...assets.map((asset) => asset.path)];
-  const firstParts = allPaths[0].split("/");
+  const firstPath = allPaths[0];
+  if (!firstPath) return { files, assets, skipped };
+  const firstParts = firstPath.split("/");
   if (firstParts.length > 1) {
     const commonRoot = firstParts[0];
     if (commonRoot && allPaths.every((filePath) => filePath.startsWith(commonRoot + "/"))) {
