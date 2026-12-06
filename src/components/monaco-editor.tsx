@@ -57,9 +57,9 @@ let monacoLoader: Promise<MonacoApi> | null = null;
 
 function loadMonaco(): Promise<MonacoApi> {
   if (typeof window === "undefined") return Promise.reject(new Error("Monaco is only available in the browser."));
-  if (window.monaco?.editor) return Promise.resolve(window.monaco);
+  if (window.monaco) return Promise.resolve(window.monaco);
   if (!monacoLoader) {
-    monacoLoader = new Promise((resolve, reject) => {
+    monacoLoader = new Promise<MonacoApi>((resolve, reject) => {
       const workerMain = MONACO_BASE + "/base/worker/workerMain.js";
       window.MonacoEnvironment = {
         getWorkerUrl: () => {
@@ -75,7 +75,7 @@ function loadMonaco(): Promise<MonacoApi> {
         }
         amd.config({ paths: { vs: MONACO_BASE } });
         amd(["vs/editor/editor.main"], () => {
-          if (window.monaco?.editor) resolve(window.monaco);
+          if (window.monaco) resolve(window.monaco);
           else reject(new Error("Monaco editor failed to load."));
         });
       };
@@ -100,7 +100,7 @@ function loadMonaco(): Promise<MonacoApi> {
       throw error;
     });
   }
-  return monacoLoader;
+  return monacoLoader ?? Promise.reject(new Error("Monaco loader did not initialize."));
 }
 
 function languageForPath(path: string): string {
