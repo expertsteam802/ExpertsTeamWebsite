@@ -163,7 +163,7 @@ async function runManagementQuery(
   }
 }
 
-type DatabaseRow = Record<string, Json | undefined>;
+type DatabaseRow = Record<string, Json>;
 type DatabaseManagementResult = {
   tables: DatabaseRow[];
   columns: DatabaseRow[];
@@ -172,8 +172,16 @@ type DatabaseManagementResult = {
   result: Json;
 };
 
+function isJsonValue(value: unknown): value is Json {
+  if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") return true;
+  if (Array.isArray(value)) return value.every(isJsonValue);
+  if (typeof value !== "object") return false;
+  return Object.values(value as Record<string, unknown>).every(isJsonValue);
+}
+
 function isDatabaseRow(value: unknown): value is DatabaseRow {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    && Object.values(value as Record<string, unknown>).every(isJsonValue);
 }
 
 function rowsFrom(result: QueryResult): DatabaseRow[] {
