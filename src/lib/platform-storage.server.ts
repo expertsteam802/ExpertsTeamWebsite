@@ -65,19 +65,25 @@ async function ensureFolder(name: string, parent?: string): Promise<string> {
   const q = ["name = '" + name.replace(/\\/g, "\\\\").replace(/'/g, "\\'") + "'", "mimeType = '" + FOLDER + "'", "trashed = false", ...(parent ? ["'" + parent + "' in parents"] : [])].join(" and ");
   const listed = await drive("/files?q=" + encodeURIComponent(q) + "&fields=files(id)&pageSize=5");
   const found = await listed.json() as { files?: Array<{ id: string }> };
-  if (found.files?.[0]?.id) return found.files[0].id;
+  const existingId = found.files?.[0]?.id;
+  if (typeof existingId === "string" && existingId) return existingId;
   const created = await drive("/files?fields=id", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name, mimeType: FOLDER, ...(parent ? { parents: [parent] } : {}) }),
   });
   const result = await created.json() as { id?: string };
-  if (!result.id) throw new Error("Google Drive did not return a folder ID.");
-  return result.id;
+  const createdId = result.id;
+  if (typeof createdId !== "string" || !createdId) throw new Error("Google Drive did not return a folder ID.");
+  return createdId;
 }
 
 async function parentFolder(objectPath: string) {
   let parent = await ensureFolder("ExpertsTeam_Platform");
-  for (const part of objectPath.split("/").filter(Boolean).slice(0, -1)) parent = await ensureFolder(part, parent);
+  for (const part of objectPath.split("/").filter(Boolean).slice(0, -1)) {
+    const nextParent = await ensureFolder(part, parent);
+    if (typeof nextParent !== "string" || !nextParent) throw new Error("Google Drive returned an invalid folder ID.");
+    parent = nextParent;
+  }
   return parent;
 }
 

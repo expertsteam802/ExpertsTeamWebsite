@@ -965,9 +965,7 @@ export async function startDaytonaProjectTerminal(
       openCodeConfigWritten = true;
     }
     if (!openCodeConfigWritten) {
-      const projectOpenCodeDir = path.join(workdir, ".opencode");
-      const projectOpenCodeConfigPath = path.join(projectOpenCodeDir, "opencode.json");
-      await command(sandbox, "mkdir -p " + shellQuote(projectOpenCodeDir), workdir, undefined, 15);
+      const projectOpenCodeConfigPath = path.join(workdir, "opencode.json");
       const existingProjectOpenCodeConfig = await readText(sandbox, projectOpenCodeConfigPath);
       const mergedProjectOpenCodeConfig = mergeOpenCodePermissions(existingProjectOpenCodeConfig);
       if (mergedProjectOpenCodeConfig) {
