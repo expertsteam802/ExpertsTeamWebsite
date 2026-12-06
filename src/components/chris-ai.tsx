@@ -702,7 +702,7 @@ export function ChrisAiChat({
     // Speak completed sentences immediately; for long unpunctuated output,
     // release a short phrase at a nearby word boundary instead of waiting.
     while (voiceSpeechBufferRef.current.trim()) {
-      const sentence = voiceSpeechBufferRef.current.match(/^[\\s\\S]*?[.!?](?:["')\\]]*)\\s+/);
+      const sentence = voiceSpeechBufferRef.current.match(/^[\s\S]*?[.!?](?:["')\]]*)\s+/);
       let cut = sentence?.[0].length ?? 0;
       if (!cut && voiceSpeechBufferRef.current.length >= 96) {
         const boundary = voiceSpeechBufferRef.current.lastIndexOf(" ", 88);
