@@ -855,7 +855,7 @@ export async function* streamExpertAiWithWebSearch(
   const bibleFollowUp = Boolean(
     previousBibleText &&
     userText.length < 120 &&
-    /^(?:and\\s+)?(?:what about|explain|expand|continue|more|why|how|give me more|what does it mean|in context|cross references|cross-reference)\\b/i.test(userText),
+    /^(?:and\s+)?(?:what about|explain|expand|continue|more|why|how|give me more|what does it mean|in context|cross references|cross-reference)\b/i.test(userText),
   );
   const bibleRequest = isBibleResearchQuery(userText) || bibleFollowUp;
   const bibleQuery = isBibleResearchQuery(userText)
