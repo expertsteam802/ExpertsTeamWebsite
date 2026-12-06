@@ -786,7 +786,7 @@ export async function* streamExpertAiWithWebSearch(
   const directSearch = explicitResearchRequest(userText);
   let plan: ResearchPlan = { action: "answer" };
 
-  if (!bibleRequest && !shouldSkipResearchPlanner(userText)) {
+  if (!shouldSkipResearchPlanner(userText)) {
     try {
       const plannerRequest: GatewayRequest = {
         systemInstruction: {
@@ -794,7 +794,7 @@ export async function* streamExpertAiWithWebSearch(
             text: [
               "You are the private tool-planning layer of a general-purpose assistant.",
               "Read the entire conversation, not only the last message. Resolve follow-ups, pronouns, fragments, corrections and topic continuity.",
-              "Choose one action based on the full context: bible for Bible passages, verse references, Scripture interpretation or biblical-topic searches; search for fresh or niche facts; calculate for arithmetic; weather for current weather at a clearly known city; currency for a conversion when amount and both currencies are clear; time for the current date and time in a named timezone or city; otherwise answer.",
+              "Choose one action based on the full context: search for fresh or niche facts; calculate for arithmetic; weather for current weather at a clearly known city; currency for a conversion when amount and both currencies are clear; time for the current date and time in a named timezone or city; otherwise answer. Answer Bible and faith questions directly from your built-in Christian guidance; never invoke a Bible API.",
               "Search for current or changing facts, explicit research requests, niche facts that are not reliably known, and factual follow-ups needing fresh evidence. For calculate, provide an arithmetic expression. For weather, provide a location. For currency, provide amount and three-letter ISO currency codes. For time, provide an IANA timezone such as Africa/Kigali or Asia/Tokyo.",
               "Never guess missing location, amount or currency; choose answer if a clarification is required.",
               "If searching, write a complete standalone query that includes the active subject and the specific information requested. Never search an isolated fragment.",
