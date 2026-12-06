@@ -604,7 +604,7 @@ function AdminPage() {
       if (!enabledClis.length) throw new Error("Enable at least one terminal CLI.");
       if (!enabledClis.includes(form.terminal_cli_default)) throw new Error("The default CLI must be enabled.");
       const supportedAccounts = ["daytona1", "daytona2"];
-      const rankRouting = Object.fromEntries(["creator", "admin", "developer", "member"].map((rank) => {
+      const rankRouting: SettingsForm["terminal_rank_routing"] = Object.fromEntries(["creator", "admin", "developer", "member"].map((rank) => {
         const saved = form.terminal_rank_routing[rank] ?? { accounts: supportedAccounts, defaultAccount: "daytona1", browserEnabled: false, defaultProvider: "daytona1" };
         const accounts = saved.accounts.filter((account) => supportedAccounts.includes(account));
         const browserEnabled = saved.browserEnabled === true;
@@ -613,7 +613,7 @@ function AdminPage() {
         const availableProviders = [...accounts, ...(browserEnabled ? ["browser"] : [])];
         const defaultProvider = availableProviders.includes(saved.defaultProvider) ? saved.defaultProvider : (availableProviders[0] ?? "browser");
         return [rank, { accounts, defaultAccount, browserEnabled, defaultProvider }];
-      }));
+      })) as SettingsForm["terminal_rank_routing"];
       if (!Number.isInteger(terminalIdleTimeout) || terminalIdleTimeout < 0 || terminalIdleTimeout > 1440)
         throw new Error("Terminal inactivity timeout must be between 0 and 1,440 minutes.");
       if (!Number.isInteger(freeCredits) || freeCredits < 0 || freeCredits > 100000)
@@ -1661,7 +1661,7 @@ function AdminPage() {
                           <Label htmlFor={key}>{label}</Label>
                           <Input
                             id={key}
-                            value={form[key]}
+                            value={String(form[key] ?? "")}
                             disabled={key === "owner_email" && !isCreator}
                             placeholder={
                               key === "owner_email"
