@@ -243,6 +243,29 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
       throw new Error("Vercel credential unavailable. Reconnect Vercel.");
     }
     const token = tokenPayload.access_token;
+
+    // Vercel Marketplace integration installation tokens are long-lived. They do
+    // not use the one-hour Sign in with Vercel refresh-token flow. Validate the
+    // saved installation credential before preparing or uploading project files.
+    const accountCheck = await fetch("https://api.vercel.com/v2/user", {
+      headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!accountCheck.ok) {
+      const accountError = await accountCheck.json().catch(() => ({})) as {
+        error?: { message?: string };
+        message?: string;
+      };
+      const detail = accountError.error?.message || accountError.message;
+      if (accountCheck.status === 401 || accountCheck.status === 403) {
+        throw new Error(
+          "Your Vercel integration connection is no longer authorized. Vercel integration tokens are long-lived and do not need routine refresh; this token may have been revoked, the integration uninstalled/disabled, or its access removed. Reinstall/reconnect Vercel in ExpertsTeam, then retry." +
+          (detail ? " Vercel: " + detail : ""),
+        );
+      }
+      throw new Error("Could not verify the saved Vercel connection (HTTP " + accountCheck.status + "). Retry shortly.");
+    }
+
     const teamId = typeof tokenPayload.team_id === "string" ? tokenPayload.team_id : null;
     const teamQuery = teamId ? "?teamId=" + encodeURIComponent(teamId) : "";
     const projectName = project.name
