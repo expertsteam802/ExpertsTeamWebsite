@@ -129,70 +129,117 @@ export const deployProjectToGitHubPages=createServerFn({method:"POST"})
     const packageSource=files["package.json"];
     let manifest:{scripts?:Record<string,unknown>;devDependencies?:Record<string,unknown>;dependencies?:Record<string,unknown>}={};
     if(packageSource){try{manifest=JSON.parse(packageSource) as typeof manifest;}catch{throw new Error("package.json contains invalid JSON.");}}
-    const isVite=Boolean(manifest.dependencies?.vite||manifest.devDependencies?.vite||files["vite.config.ts"]||files["vite.config.js"]);
-    const hasBuild=typeof manifest.scripts?.build==="string";
-    const workflow=`name: Deploy ExpertsTeam project to GitHub Pages
-on:
-  push:
-    branches: ["${branch}"]
-  workflow_dispatch:
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-concurrency:
-  group: pages
-  cancel-in-progress: true
-jobs:
-  build-and-deploy:
-    environment:
-      name: github-pages
-      url: ${"$"}{{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-      - name: Setup Node
-        if: hashFiles('package.json') != ''
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Install dependencies
-        if: hashFiles('package.json') != ''
-        run: |
-          if [ -f package-lock.json ]; then npm ci; else npm install; fi
-      - name: Build
-        if: hashFiles('package.json') != '' && ${hasBuild ? "true" : "false"}
-        run: ${isVite ? "npm run build -- --base=./" : "npm run build"}
-      - name: Select publish directory
-        id: output
-        run: |
-          if [ -d dist ]; then echo "dir=dist" >> "$GITHUB_OUTPUT"
-          elif [ -d build ]; then echo "dir=build" >> "$GITHUB_OUTPUT"
-          elif [ -d out ]; then echo "dir=out" >> "$GITHUB_OUTPUT"
-          elif [ -d public ]; then echo "dir=public" >> "$GITHUB_OUTPUT"
-          elif [ -f package.json ]; then echo "No static output folder found. Configure a static export or build output (dist/, build/, or out/)." >&2; exit 1
-          else echo "dir=." >> "$GITHUB_OUTPUT"; fi
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v4
-        with:
-          path: ${"$"}{{ steps.output.outputs.dir }}
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
-`;
+    const packageNames=new Set([...Object.keys(manifest.dependencies??{}),...Object.keys(manifest.devDependencies??{})]);
+    const viteDetected=packageNames.has("vite")||Object.keys(files).some(path=>/^vite\.config\.[cm]?[jt]sx?$/.test(path));
+    const hasBuildScript=typeof manifest.scripts?.build==="string";
+    const hasRootIndex=typeof files["index.html"]==="string";
+    const hasStaticOutput=["dist/index.html","build/index.html","out/index.html","public/index.html"].some(path=>typeof files[path]==="string");
+    if(!hasBuildScript&&!hasRootIndex&&!hasStaticOutput&&!viteDetected) {
+      throw new Error("This project has no static entry point. GitHub Pages only hosts static files; add an index.html or a static-site build script before deploying.");
+    }
+    const pagesBase=repoName.toLowerCase()===owner.toLowerCase()+".github.io"?"/":"/"+repoName+"/";
+    const workflow=[
+      "name: Deploy ExpertsTeam project to GitHub Pages",
+      "on:",
+      "  push:",
+      "    branches: ["+JSON.stringify(branch)+"]",
+      "  workflow_dispatch:",
+      "permissions:",
+      "  contents: read",
+      "  pages: write",
+      "  id-token: write",
+      "concurrency:",
+      "  group: pages",
+      "  cancel-in-progress: true",
+      "jobs:",
+      "  build-and-deploy:",
+      "    environment:",
+      "      name: github-pages",
+      "      url: \${{ steps.deployment.outputs.page_url }}",
+      "    runs-on: ubuntu-latest",
+      "    steps:",
+      "      - name: Checkout",
+      "        uses: actions/checkout@v4",
+      "      - name: Configure GitHub Pages",
+      "        uses: actions/configure-pages@v5",
+      "      - name: Set up Node",
+      "        if: hashFiles('package.json') != ''",
+      "        uses: actions/setup-node@v4",
+      "        with:",
+      "          node-version: 22",
+      "      - name: Install dependencies and build",
+      "        if: hashFiles('package.json') != ''",
+      "        shell: bash",
+      "        run: |",
+      "          set -euo pipefail",
+      "          if [ -f pnpm-lock.yaml ]; then",
+      "            corepack enable; pnpm install --frozen-lockfile",
+      "          elif [ -f yarn.lock ]; then",
+      "            corepack enable; yarn install --immutable || yarn install --frozen-lockfile",
+      "          elif [ -f bun.lock ] || [ -f bun.lockb ]; then",
+      "            npm install --global bun; bun install --frozen-lockfile",
+      "          else",
+      "            if [ -f package-lock.json ]; then npm ci; else npm install; fi",
+      "          fi",
+      "          HAS_BUILD=$(node -e \"const p=require('./package.json');process.stdout.write(p.scripts?.build?'yes':'no')\")",
+      "          HAS_VITE=$(node -e \"const p=require('./package.json');const d={...p.dependencies,...p.devDependencies};process.stdout.write(d.vite?'yes':'no')\")",
+      "          if [ \"$HAS_BUILD\" = yes ]; then",
+      "            if [ \"$HAS_VITE\" = yes ]; then",
+      "              if [ -f pnpm-lock.yaml ]; then pnpm run build -- --base="+pagesBase,
+      "              elif [ -f yarn.lock ]; then yarn build --base="+pagesBase,
+      "              elif [ -f bun.lock ] || [ -f bun.lockb ]; then bun run build -- --base="+pagesBase,
+      "              else npm run build -- --base="+pagesBase+"; fi",
+      "            else",
+      "              if [ -f pnpm-lock.yaml ]; then pnpm run build",
+      "              elif [ -f yarn.lock ]; then yarn build",
+      "              elif [ -f bun.lock ] || [ -f bun.lockb ]; then bun run build",
+      "              else npm run build; fi",
+      "            fi",
+      "          elif [ \"$HAS_VITE\" = yes ] || [ -f vite.config.js ] || [ -f vite.config.ts ] || [ -f vite.config.mjs ] || [ -f vite.config.mts ]; then",
+      "            npx --yes vite build --base="+pagesBase,
+      "          fi",
+      "      - name: Prepare static site",
+      "        shell: bash",
+      "        run: |",
+      "          set -euo pipefail",
+      "          mkdir -p _site",
+      "          OUTPUT_DIR=''",
+      "          for candidate in dist build out public; do",
+      "            if [ -f \"$candidate/index.html\" ]; then OUTPUT_DIR=\"$candidate\"; break; fi",
+      "          done",
+      "          if [ -n \"$OUTPUT_DIR\" ]; then",
+      "            cp -R \"$OUTPUT_DIR\"/. _site/",
+      "          elif [ -f index.html ]; then",
+      "            rsync -a --exclude='.git' --exclude='.github' --exclude='node_modules' --exclude='_site' --exclude='dist' --exclude='build' --exclude='out' . _site/",
+      "          else",
+      "            echo 'No static index.html was produced. Ensure the build generates dist/, build/, or out/ with index.html. Server-rendered applications need a static export.' >&2",
+      "            exit 1",
+      "          fi",
+      "          if [ -f _site/index.html ] && [ ! -f _site/404.html ]; then cp _site/index.html _site/404.html; fi",
+      "      - name: Upload Pages artifact",
+      "        uses: actions/upload-pages-artifact@v4",
+      "        with:",
+      "          path: _site",
+      "      - name: Deploy to GitHub Pages",
+      "        id: deployment",
+      "        uses: actions/deploy-pages@v4",
+    ].join("\n")+"\n";
     const apiBase="https://api.github.com/repos/"+encodeURIComponent(owner)+"/"+encodeURIComponent(repoName);
     const headers={Authorization:"Bearer "+token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json","User-Agent":"ExpertsTeam-Studio"};
     const pagesEndpoint=apiBase+"/pages";
-    const pagesBody=JSON.stringify({build_type:"workflow"});
-    let pagesResponse=await fetch(pagesEndpoint,{method:"PUT",headers,body:pagesBody});
-    if(pagesResponse.status===404) pagesResponse=await fetch(pagesEndpoint,{method:"POST",headers,body:pagesBody});
-    if(!pagesResponse.ok&&pagesResponse.status!==409) throw new Error("GitHub Pages could not be enabled (HTTP "+pagesResponse.status+"): "+(await pagesResponse.text()).slice(0,900)+". Check repository Pages permissions and account plan.");
+    const pagesCheck=await fetch(pagesEndpoint,{headers});
+    if(pagesCheck.status===404) {
+      const createPages=await fetch(pagesEndpoint,{method:"POST",headers,body:JSON.stringify({build_type:"workflow"})});
+      if(!createPages.ok&&createPages.status!==409) throw new Error("GitHub Pages could not be enabled (HTTP "+createPages.status+"): "+(await createPages.text()).slice(0,900)+". Check Pages and repository administration permissions and whether your GitHub plan supports Pages for this repository.");
+    } else if(!pagesCheck.ok) {
+      throw new Error("GitHub Pages settings could not be checked (HTTP "+pagesCheck.status+"): "+(await pagesCheck.text()).slice(0,700));
+    } else {
+      const updatePages=await fetch(pagesEndpoint,{method:"PUT",headers,body:JSON.stringify({build_type:"workflow"})});
+      if(!updatePages.ok&&updatePages.status!==409) throw new Error("GitHub Pages could not be switched to GitHub Actions (HTTP "+updatePages.status+"): "+(await updatePages.text()).slice(0,900));
+    }
     await pushToGithub({token,repo:owner+"/"+repoName,files,binaryAssets,message:"Sync project files and prepare GitHub Pages deployment",branch,makePrivate:true});
     const currentResponse=await fetch(apiBase+"/contents/.github/workflows/deploy.yml?ref="+encodeURIComponent(branch),{headers});
-    if(!currentResponse.ok) throw new Error("GitHub workflow file could not be read after syncing project files.");
+    if(!currentResponse.ok) throw new Error("GitHub workflow file could not be read after syncing project files: "+(await currentResponse.text()).slice(0,500));
     const current=await currentResponse.json() as {sha?:string};
     const commitResponse=await fetch(apiBase+"/contents/.github/workflows/deploy.yml",{method:"PUT",headers,body:JSON.stringify({
       message:"Configure ExpertsTeam GitHub Pages build and deployment",
@@ -202,7 +249,18 @@ jobs:
     })});
     if(!commitResponse.ok) throw new Error("GitHub Pages workflow could not be configured: "+(await commitResponse.text()).slice(0,900));
     const pagesUrl=repoName.toLowerCase()===owner.toLowerCase()+".github.io"?"https://"+owner+".github.io/":"https://"+owner+".github.io/"+repoName+"/";
-    return {url:pagesUrl,workflowUrl:"https://github.com/"+owner+"/"+repoName+"/actions/workflows/deploy.yml",repository:owner+"/"+repoName,branch,state:"building"};
+    const dispatch=await fetch(apiBase+"/actions/workflows/deploy.yml/dispatches",{method:"POST",headers,body:JSON.stringify({ref:branch})});
+    if(!dispatch.ok) throw new Error("GitHub Pages workflow was saved, but GitHub could not start it (HTTP "+dispatch.status+"): "+(await dispatch.text()).slice(0,800)+". Check the OAuth workflow permission and repository Actions settings.");
+    let workflowRun:any=null;
+    for(let attempt=0;attempt<8;attempt++){
+      await new Promise(resolve=>setTimeout(resolve,1500));
+      const runsResponse=await fetch(apiBase+"/actions/workflows/deploy.yml/runs?branch="+encodeURIComponent(branch)+"&per_page=5",{headers});
+      if(!runsResponse.ok) break;
+      const runs=await runsResponse.json() as {workflow_runs?:Array<any>};
+      workflowRun=(runs.workflow_runs??[]).find(run=>run.event==="workflow_dispatch")??null;
+      if(workflowRun) break;
+    }
+    return {url:pagesUrl,workflowUrl:"https://github.com/"+owner+"/"+repoName+"/actions/workflows/deploy.yml",workflowRunUrl:workflowRun?.html_url||null,workflowRunId:workflowRun?.id||null,repository:owner+"/"+repoName,branch,state:workflowRun?.status==="completed"?(workflowRun.conclusion==="success"?"ready":"error"):(workflowRun?.status||"queued"),conclusion:workflowRun?.conclusion||null,message:workflowRun?.conclusion==="failure"?"GitHub Actions reported a build failure. Open the workflow run to inspect the exact failing step.":null};
   });
 
 function createSha1(bytes:Buffer):string{
