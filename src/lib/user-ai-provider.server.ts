@@ -82,9 +82,10 @@ function inputMessages(request: GatewayRequest): ChatMessage[] {
       return values;
     });
     if (parts.length) {
+      const firstPart = parts[0];
       messages.push({
         role: item.role === "model" ? "assistant" : "user",
-        content: parts.length === 1 && parts[0].type === "text" ? parts[0].text : parts,
+        content: parts.length === 1 && firstPart?.type === "text" ? firstPart.text : parts,
       });
     }
   }

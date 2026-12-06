@@ -449,7 +449,7 @@ function AdminPage() {
             member: { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1", browserEnabled: false, defaultProvider: "daytona1" },
           };
           return ranks.reduce<SettingsForm["terminal_rank_routing"]>((result, rank) => {
-            const fallback = defaults[rank];
+            const fallback = defaults[rank] ?? defaults.member;
             const value = saved[rank] && typeof saved[rank] === "object" && !Array.isArray(saved[rank])
               ? saved[rank] as Record<string, unknown> : {};
             const accounts = Array.isArray(value.accounts)

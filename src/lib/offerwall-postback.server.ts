@@ -73,11 +73,11 @@ async function processEvent(input: {
   userId: string;
   status: EventStatus;
   credits: number;
-  revenue?: number;
-  offerId?: string;
-  offerName?: string;
-  country?: string;
-  ip?: string;
+  revenue?: number | undefined;
+  offerId?: string | undefined;
+  offerName?: string | undefined;
+  country?: string | undefined;
+  ip?: string | undefined;
   raw: Record<string, string | number | null>;
 }): Promise<unknown> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.userId)) {
