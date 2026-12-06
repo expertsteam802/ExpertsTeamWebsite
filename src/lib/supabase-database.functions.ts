@@ -286,7 +286,7 @@ export const manageSupabaseDatabase = createServerFn({ method: "POST" })
       if (!seedRows.length || seedRows.length > 50) throw new Error("Seed data must contain between 1 and 50 rows.");
       if (JSON.stringify(seedRows).length > 100000) throw new Error("Seed data is too large.");
       const allowedColumns = new Set(columns.map((column) => String(column.column_name)));
-      const inserted: Record<string, unknown>[] = [];
+      const inserted: DatabaseRow[] = [];
       for (const row of seedRows) {
         const keys = Object.keys(row);
         if (!keys.length || keys.some((key) => !allowedColumns.has(key))) throw new Error("Seed data contains an empty row or unknown column.");
