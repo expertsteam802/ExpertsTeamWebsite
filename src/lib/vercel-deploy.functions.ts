@@ -33,10 +33,13 @@ function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: s
   const packageNames = new Set([...Object.keys(dependencies), ...Object.keys(devDependencies)]);
   const paths = new Set(files.map((file) => file.file.toLowerCase()));
   const buildScript = typeof scripts.build === "string" ? scripts.build : "";
-  const declared = (declaredFramework || "").toLowerCase();
-  const hasNext = packageNames.has("next") || [...paths].some((p) => /^next\.config\.(js|mjs|ts|cjs)$/.test(p));
-  const hasSvelte = packageNames.has("@sveltejs/kit") || [...paths].some((p) => /^svelte\.config\.(js|mjs|ts)$/.test(p));
-  const hasVite = packageNames.has("vite") || [...paths].some((p) => /^vite\.config\.(js|mjs|ts|mts|cts)$/.test(p));
+  const devScript = typeof scripts.dev === "string" ? scripts.dev : "";
+  const declared = (declaredFramework || "").toLowerCase().replace(/[\\s_+]/g, "-");
+  const hasNext = packageNames.has("next") || [...paths].some((p) => /^next\\.config\\.(js|mjs|ts|cjs)$/.test(p));
+  const hasSvelte = packageNames.has("@sveltejs/kit") || [...paths].some((p) => /^svelte\\.config\\.(js|mjs|ts)$/.test(p));
+  // Detect Vite from scripts too: generated projects often omit the actual dependency.
+  const invokesVite = /(?:^|[\\s&|])(?:npx\\s+)?vite(?:\\s|$)/.test(buildScript) || /(?:^|[\\s&|])(?:npx\\s+)?vite(?:\\s|$)/.test(devScript);
+  const hasVite = packageNames.has("vite") || invokesVite || [...paths].some((p) => /^vite\\.config\\.(js|mjs|ts|mts|cts)$/.test(p));
   const hasTanStack = packageNames.has("@tanstack/react-start");
   const hasHtmlEntry = paths.has("index.html");
   let framework: string | null = null;
@@ -79,7 +82,16 @@ function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: s
     manifest.devDependencies = devDependencies;
     packageFile.bytes = Buffer.from(JSON.stringify(manifest, null, 2) + "\n", "utf8");
   }
-  return { framework, ...(typeof scripts.build === "string" ? { buildCommand: scripts.build } : {}), detectedStack, repairs };
+  const lockFiles = new Set(files.map((file) => file.file.replace(/^\\.\\//, "")));
+  const packageManager = typeof manifest.packageManager === "string" ? manifest.packageManager.toLowerCase() : "";
+  let installCommand: string | undefined;
+  if (packageManager.startsWith("pnpm") || lockFiles.has("pnpm-lock.yaml")) installCommand = "pnpm install --no-frozen-lockfile";
+  else if (packageManager.startsWith("yarn") || lockFiles.has("yarn.lock")) installCommand = "yarn install";
+  else if (packageManager.startsWith("bun") || lockFiles.has("bun.lock") || lockFiles.has("bun.lockb")) installCommand = "bun install";
+  else if (packageFile || framework === "vite") installCommand = "npm install";
+  // Run the package script so the local node_modules/.bin directory is resolved.
+  const buildCommand = typeof scripts.build === "string" ? "npm run build" : undefined;
+  return { framework, ...(buildCommand ? { buildCommand } : {}), ...(installCommand ? { installCommand } : {}), detectedStack, repairs };
 }
 async function getVercelBuildDiagnostics(deploymentId: string, token: string, teamQuery: string): Promise<string | null> {
   try {
@@ -370,6 +382,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
           projectSettings: {
             framework: deploymentConfig.framework,
             ...(deploymentConfig.buildCommand ? { buildCommand: deploymentConfig.buildCommand } : {}),
+            ...(deploymentConfig.installCommand ? { installCommand: deploymentConfig.installCommand } : {}),
           },
         }),
       },
