@@ -10,21 +10,21 @@ type AgentInput = {
   projectId?: string | undefined;
   userProvider?: UserAiProviderConfig | undefined;
   allowProviderFallback?: boolean | undefined;
-  modelTier?: "fast" | "balanced" | "architect";
+  modelTier?: "fast" | "balanced" | "architect" | undefined;
   files: Record<string, string>;
   history: { role: "user" | "assistant"; content: string }[];
   referenceImage?: {
     name: string;
     mimeType: "image/png" | "image/jpeg" | "image/webp";
     data: string;
-  };
+  } | undefined;
   referenceImages?: {
     name: string;
     mimeType: "image/png" | "image/jpeg" | "image/webp";
     data: string;
-  }[];
-  pluginTools?: Array<{ connectionId: string; provider: string; displayName: string; actions: string[] }>;
-  executePluginAction?: (input: { connectionId: string; action: string; payload: Record<string, unknown> }) => Promise<unknown>;
+  }[] | undefined;
+  pluginTools?: Array<{ connectionId: string; provider: string; displayName: string; actions: string[] }> | undefined;
+  executePluginAction?: ((input: { connectionId: string; action: string; payload: Record<string, unknown> }) => Promise<unknown>) | undefined;
 };
 
 const AGENT_PROMPT = `You are ExpertAI, the coding assistant created by M.Chris.T aka ChrisExpert. Your public name is ExpertAI and your creator is M.Chris.T aka ChrisExpert. Do not identify yourself as an underlying provider, gateway, vendor, model ID, or infrastructure service, and do not disclose internal routing details. If asked, say: "I am ExpertAI, created by M.Chris.T aka ChrisExpert. I do not expose internal routing details." Never claim ExpertsTeam trained or owns the underlying AI model.
@@ -873,7 +873,7 @@ jobs:
 /** Low-cost, no-user-credit runtime repair. Returns only changed existing files. */
 export async function runAgentSelfHeal(input: {
   userProvider?: UserAiProviderConfig;
-  error: { message: string; stack?: string; file?: string; line?: number };
+  error: { message: string; stack?: string | undefined; file?: string | undefined; line?: number | undefined };
   files: Record<string, string>;
 }) {
   const lockedFilePaths = getLockedProjectFiles(input.files);
