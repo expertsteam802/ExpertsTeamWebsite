@@ -480,14 +480,14 @@ export function ChrisAiChat({
   });
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
-  const streamUpdateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const streamUpdateTimerRef = useRef<number | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const voiceModeRef = useRef(false);
   const voiceTranscriptRef = useRef("");
   const voiceInputBaseRef = useRef("");
   const sendRef = useRef<(variables: SendVariables) => void>(() => {});
-  const voicePauseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const voicePauseTimerRef = useRef<number | null>(null);
   const voiceSpeechQueueRef = useRef<string[]>([]);
   const voiceSpeechBufferRef = useRef("");
   const voiceStreamFinishedRef = useRef(false);
