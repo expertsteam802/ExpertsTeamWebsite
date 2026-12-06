@@ -58,6 +58,7 @@ function AuthPage() {
   const [primaryGoal, setPrimaryGoal] = useState("");
   const [experienceLevel, setExperienceLevel] = useState("");
   const [assistanceStyle, setAssistanceStyle] = useState("");
+  const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [authTab, setAuthTab] = useState<"signin" | "signup">("signin");
@@ -68,9 +69,47 @@ function AuthPage() {
   } | null>(null);
 
   useEffect(() => {
-    if (!user) return;
-    if (!signupFlow.current) window.location.replace(getPostAuthPath());
+    if (!user || signupFlow.current) return;
+    const onboarding = user.user_metadata?.onboarding;
+    if (
+      !onboarding ||
+      typeof onboarding !== "object" ||
+      !("primary_goal" in onboarding) ||
+      !("experience_level" in onboarding) ||
+      !("assistance_style" in onboarding)
+    ) {
+      setNeedsOnboarding(true);
+      return;
+    }
+    window.location.replace(getPostAuthPath());
   }, [user, navigate, getPostAuthPath]);
+
+  async function completeOnboarding(): Promise<void> {
+    if (!primaryGoal || !experienceLevel || !assistanceStyle) {
+      toast.error("Please answer all three quick questions.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.updateUser({
+        data: {
+          onboarding: {
+            primary_goal: primaryGoal,
+            experience_level: experienceLevel,
+            assistance_style: assistanceStyle,
+            completed_at: new Date().toISOString(),
+          },
+        },
+      });
+      if (error) throw error;
+      setNeedsOnboarding(false);
+      window.location.replace(getPostAuthPath());
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save your preferences. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function signIn(): Promise<void> {
     setBusy(true);
@@ -379,6 +418,53 @@ function AuthPage() {
             }}
           >
             {signupResult?.needsConfirmation ? "Back to sign in" : "Continue to ExpertAI"}
+          </Button>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={needsOnboarding}
+        onOpenChange={(open) => {
+          if (open) setNeedsOnboarding(true);
+        }}
+      >
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Welcome to ExpertsTeam</DialogTitle>
+            <DialogDescription>Answer three quick questions so we can personalize your experience.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="welcome-goal">1. What brings you here?</Label>
+              <select id="welcome-goal" value={primaryGoal} onChange={(event) => setPrimaryGoal(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+                <option value="">Choose one</option>
+                <option value="build_apps">Build websites and apps</option>
+                <option value="learn">Learn coding and technology</option>
+                <option value="create">Create content and grow a community</option>
+                <option value="earn">Complete tasks and earn rewards</option>
+                <option value="explore">Explore AI and digital tools</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="welcome-experience">2. Your experience level?</Label>
+              <select id="welcome-experience" value={experienceLevel} onChange={(event) => setExperienceLevel(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+                <option value="">Choose one</option>
+                <option value="beginner">I'm just starting</option>
+                <option value="intermediate">I know the basics</option>
+                <option value="advanced">I'm experienced</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="welcome-assistance">3. How should ExpertAI help?</Label>
+              <select id="welcome-assistance" value={assistanceStyle} onChange={(event) => setAssistanceStyle(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+                <option value="">Choose one</option>
+                <option value="step_by_step">Guide me step by step</option>
+                <option value="build_for_me">Build it for me</option>
+                <option value="learn_while_building">Teach me while we build</option>
+              </select>
+            </div>
+          </div>
+          <Button className="w-full" onClick={() => void completeOnboarding()} disabled={busy}>
+            {busy ? "Saving..." : "Continue to ExpertsTeam"}
           </Button>
         </DialogContent>
       </Dialog>
