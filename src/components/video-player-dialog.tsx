@@ -27,7 +27,7 @@ type YouTubeApi = {
 declare global {
   interface Window {
     YT?: YouTubeApi;
-    onYouTubeIframeAPIReady: (() => void) | undefined;
+    onYouTubeIframeAPIReady?: () => void;
   }
 }
 
@@ -52,7 +52,7 @@ function loadYouTubeApi(): Promise<YouTubeApi> {
         settled = true;
         window.clearInterval(pollId);
         window.clearTimeout(timeoutId);
-        if (window.onYouTubeIframeAPIReady === handleReady) window.onYouTubeIframeAPIReady = previousCallback;
+        if (window.onYouTubeIframeAPIReady === handleReady) window.onYouTubeIframeAPIReady = previousCallback ?? (() => undefined);
         reject(error);
       }
     };
