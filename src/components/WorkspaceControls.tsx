@@ -11,7 +11,8 @@ import { beginGitHubPluginOAuth, beginSupabasePluginOAuth } from "@/lib/plugin-o
 import { createPrivateGitHubRepositoryForProject, listConnectedGitHubRepositories, syncAgentProjectGitHub } from "@/lib/github-import.functions";
 import { deleteProjectEnvironmentVariable, listProjectEnvironmentKeys, saveProjectEnvironmentVariable } from "@/lib/project-secrets.functions";
 import { addProjectCustomDomain, removeProjectCustomDomain, verifyProjectCustomDomain } from "@/lib/deployment.functions";
-import { deployProjectToVercel } from "@/lib/vercel-deploy.functions";\nimport { deployProjectToGitHubPages, deployProjectToNetlify } from "@/lib/hosting-deploy.functions";
+import { deployProjectToVercel } from "@/lib/vercel-deploy.functions";
+import { deployProjectToGitHubPages, deployProjectToNetlify } from "@/lib/hosting-deploy.functions";
 import { attachOwnSupabaseProject, listOwnSupabaseProjects } from "@/lib/supabase-project-link.functions";
 
 export type WorkspaceModal = "credits" | "db" | "github" | "deploy" | null;
@@ -29,7 +30,10 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
   const [selectedRepo, setSelectedRepo] = useState("");
   const [selectedBranch, setSelectedBranch] = useState("");
   const [busy, setBusy] = useState(false);
-  const [vercelUrl, setVercelUrl] = useState("");\n  const [netlifyUrl, setNetlifyUrl] = useState("");\n  const [githubPagesUrl, setGithubPagesUrl] = useState("");\n  const [githubPagesWorkflowUrl, setGithubPagesWorkflowUrl] = useState("");
+  const [vercelUrl, setVercelUrl] = useState("");
+  const [netlifyUrl, setNetlifyUrl] = useState("");
+  const [githubPagesUrl, setGithubPagesUrl] = useState("");
+  const [githubPagesWorkflowUrl, setGithubPagesWorkflowUrl] = useState("");
   const queryClient = useQueryClient();
   const githubOAuth = useServerFn(beginGitHubPluginOAuth);
   const listRepos = useServerFn(listConnectedGitHubRepositories);
@@ -41,7 +45,9 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
   const deleteSecret = useServerFn(deleteProjectEnvironmentVariable);
   const addDomain = useServerFn(addProjectCustomDomain);
   const verifyDomain = useServerFn(verifyProjectCustomDomain);
-  const deployVercel = useServerFn(deployProjectToVercel);\n  const deployNetlify = useServerFn(deployProjectToNetlify);\n  const deployGitHubPages = useServerFn(deployProjectToGitHubPages);
+  const deployVercel = useServerFn(deployProjectToVercel);
+  const deployNetlify = useServerFn(deployProjectToNetlify);
+  const deployGitHubPages = useServerFn(deployProjectToGitHubPages);
   const listSupabaseProjects = useServerFn(listOwnSupabaseProjects);
   const attachSupabaseProject = useServerFn(attachOwnSupabaseProject);
   const [selectedSupabaseRef, setSelectedSupabaseRef] = useState("");
