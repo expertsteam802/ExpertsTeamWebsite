@@ -740,7 +740,7 @@ export async function watchBrowserProject(onFileChange: (path: string, contents:
     }
 
     if (watchPath === "" && event === "rename") {
-      void refreshDirectoryWatchers.run();
+      void (refreshDirectoryWatchers.run as () => Promise<void>)();
     }
 
     void runtime.fs.readFile(rootPath + "/" + path, "utf-8").then((contents) => {
