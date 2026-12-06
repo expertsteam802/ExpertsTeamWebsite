@@ -85,3 +85,7 @@ $function$;
 
 revoke all on function public.verify_agent_project_staging_password_server(text, text, boolean) from public, anon, authenticated;
 grant execute on function public.verify_agent_project_staging_password_server(text, text, boolean) to service_role;
+-- The older public verifier uses a bcrypt-only format and is no longer used.
+-- Keep staging password checks on the service-only verifier so legacy scrypt
+-- hashes remain compatible and public callers cannot bypass the server check.
+revoke all on function public.verify_agent_project_staging_password(text, text) from public, anon, authenticated;
