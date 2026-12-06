@@ -3,10 +3,10 @@ import { generateExpertAiContent } from "./kilo-gateway.server";
 
 export type AiAttachment = {
   name: string;
-  mimeType?: string;
-  text?: string;
-  dataUrl?: string;
-  size?: number;
+  mimeType?: string | undefined;
+  text?: string | undefined;
+  dataUrl?: string | undefined;
+  size?: number | undefined;
 };
 
 function buildAttachmentSummary(attachments: AiAttachment[] = []) {
