@@ -51,7 +51,7 @@ In the Vercel Integration Console, enable these API scopes with the listed acces
 
 The app creates integration-owned project environment variables, so Project Environment Variables is required; Global Project Environment Variables is not needed. Reauthorize/reinstall the integration after changing its permissions so the grant is refreshed. For team-owned resources, API requests must include the correct `teamId`; personal-account resources do not need it. The integration slug and client credentials must match the values configured in the server environment.
 
-If deployment returns HTTP 403, the error now identifies the failed Vercel operation and API path. Check that operation's scope first, then confirm the selected Vercel account/team and installation permissions.
+Vercel Marketplace integration installation tokens are long-lived and are not the same as Sign in with Vercel OAuth access tokens. Do not run the one-hour access-token/30-day rotating-refresh-token flow for these integration tokens. Store the installation token server-side in Supabase Vault and use it until Vercel or the user revokes/removes/disables the integration or its access. ExpertsTeam validates the saved token against `/v2/user` before deployment uploads so revoked credentials fail early instead of halfway through file transfer. If deployment returns HTTP 403 or `invalidToken: true`, verify the integration is still installed/enabled for the selected personal account or team, the installation still has the required scopes/project access, and the credential has not been revoked (including by Vercel secret scanning). Reinstall/reconnect only when Vercel has actually invalidated the installation token.
 
 ## Netlify OAuth
 
