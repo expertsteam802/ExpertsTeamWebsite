@@ -393,7 +393,7 @@ async function runCommand(
   if (exitCode !== 0) throw new Error(command + " exited with code " + exitCode + ".");
 }
 
-export async function startBrowserPreview(
+async function startBrowserPreviewOnce(
   projectId: string,
   files: BrowserProjectFiles,
   environment: Record<string, string> = {},
