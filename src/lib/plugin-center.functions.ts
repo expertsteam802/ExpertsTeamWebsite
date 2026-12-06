@@ -125,8 +125,9 @@ async function checkedJson(url: string, token: string, init: RequestInit = {}, g
   let body: any = null;
   try { body = text ? JSON.parse(text) : null; } catch { body = { message: text.slice(0, 1000) }; }
   if (!response.ok) {
-    const message = typeof body?.message === "string" ? body.message : "Provider request failed.";
-    throw new Error("Provider API " + response.status + ": " + message);
+    const message = typeof body?.message === "string" ? body.message : typeof body?.error?.message === "string" ? body.error.message : "Provider request failed.";
+    const invalidToken = body?.invalidToken === true || body?.error?.invalidToken === true;
+    throw new Error("Provider API " + response.status + (invalidToken ? " [invalidToken]" : "") + ": " + message);
   }
   return body;
 }
@@ -305,6 +306,7 @@ export const executePluginAction = createServerFn({ method: "POST" })
         throw new Error("This Supabase Management action is not implemented yet.");
       }
     } else if (connection.provider === "vercel") {
+      try {
       const teamId = vercelTeamId;
       const teamQuery = teamId ? "?teamId=" + encodeURIComponent(teamId) : "";
       if (data.action === "projects.read") {
@@ -336,6 +338,15 @@ export const executePluginAction = createServerFn({ method: "POST" })
         }
       } else {
         throw new Error("This Vercel action is not implemented yet.");
+      }
+      } catch (error) {
+        if (error instanceof Error && (/Provider API 401/i.test(error.message) || /invalidToken/i.test(error.message))) {
+          await supabaseAdmin.from("user_plugin_connections")
+            .update({ status: "needs_reauth", updated_at: new Date().toISOString() })
+            .eq("id", data.connectionId).eq("user_id", context.userId);
+          throw new Error("Vercel rejected this saved connection token. Reconnect the Vercel installation in Connections.");
+        }
+        throw error;
       }
     } else {
       throw new Error("This plugin provider does not have an action executor yet.");
