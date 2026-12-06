@@ -79,17 +79,17 @@ function cleanOutput(value: string) {
     .slice(-30_000);
 }
 
-export function daytonaTerminalSandboxName(userId: string, projectId: string, accountId: DaytonaAccountId = "daytona1") {
+export function daytonaTerminalSandboxName(userId: string, projectId: string, accountId: DaytonaAccountId = "daytona1", sessionId?: string) {
   const owner = createHash("sha256").update(userId).digest("hex").slice(0, 12);
   const project = createHash("sha256").update(projectId).digest("hex").slice(0, 12);
   const prefix = accountId === "daytona2" ? "experts-terminal-2-" : "experts-terminal-";
-  // v2 names intentionally avoid legacy ephemeral sandboxes created by earlier builds.
-  return prefix + owner + "-" + project + "-p1";
+  // Admins/developers reuse their named workspace; regular members get a fresh session.
+  return prefix + owner + "-" + project + "-p1" + (sessionId ? "-s" + sessionId.replace(/[^a-f0-9]/gi, "").slice(0, 8) : "");
 }
 export function assertDaytonaTerminalSandboxName(userId: string, name: string, projectId?: string) {
   const owner = createHash("sha256").update(userId).digest("hex").slice(0, 12);
   const project = projectId ? createHash("sha256").update(projectId).digest("hex").slice(0, 12) : "";
-  const current = /^experts-terminal-(?:2-)?([a-f0-9]{12})-([a-f0-9]{12})(?:-p1)?$/i.exec(name);
+  const current = /^experts-terminal-(?:2-)?([a-f0-9]{12})-([a-f0-9]{12})(?:-p1)?(?:-s[a-f0-9]{8})?$/i.exec(name);
   const legacyPrefix = "experts-terminal-" + owner + "-";
   const legacyId = name.startsWith(legacyPrefix) ? name.slice(legacyPrefix.length) : "";
   const legacySession = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(legacyId);
@@ -756,6 +756,7 @@ export async function startDaytonaProjectTerminal(
   projectEnvironment: Record<string, string> = {},
   accountId: DaytonaAccountId = "daytona1",
   idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES,
+  restoreExistingSession = true,
 ) {
   if (Object.keys(sourceFiles).length === 0) {
     throw new Error("Cannot start the CLI with an empty workspace. Reload the saved project files and reconnect.");
@@ -764,7 +765,7 @@ export async function startDaytonaProjectTerminal(
   const { api } = client(accountId);
   let stage = "connecting to your saved Daytona workspace";
   try {
-    const sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, true);
+    const sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, restoreExistingSession);
     const workdir = await workspacePath(sandbox);
     stage = "preparing the project directory";
     await command(sandbox, "mkdir -p " + shellQuote(path.join(workdir, BRIDGE_DIR)), workdir, undefined, 30);
