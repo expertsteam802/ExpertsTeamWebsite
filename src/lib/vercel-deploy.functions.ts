@@ -176,6 +176,12 @@ async function uploadVercelFile(
   });
   if (!response.ok) {
     const message = await response.text();
+    if (response.status === 403 && /"invalidToken"\\s*:\\s*true/i.test(message)) {
+      throw new Error(
+        "Your saved Vercel connection token is invalid or has been revoked. Reconnect Vercel in ExpertsTeam, then retry the deployment. The rejected file was " +
+        file.file + ".",
+      );
+    }
     throw new Error(
       "Vercel could not upload " + file.file + " (HTTP " + response.status + "): " + message.slice(0, 500),
     );
