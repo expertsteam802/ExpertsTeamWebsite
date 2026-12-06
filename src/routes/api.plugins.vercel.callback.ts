@@ -36,7 +36,7 @@ export const Route = createFileRoute("/api/plugins/vercel/callback")({
       const { error } = await supabaseAdmin.rpc("store_plugin_oauth_connection", {
         p_user_id: signed.userId, p_provider: "vercel",
         p_display_name: user.name || user.username || "Vercel",
-        p_provider_account_id: user.id, p_provider_username: user.username ?? user.email ?? null,
+        p_provider_account_id: user.id, p_provider_username: user.username ?? user.email ?? user.id,
         p_scopes: ["projects.read", "projects.write", "deployments.create"],
         p_token_payload: { access_token: token.access_token, token_type: token.token_type ?? "Bearer", team_id: token.team_id ?? null, installation_id: token.installation_id ?? null, user_id: user.id },
       });
