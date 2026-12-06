@@ -715,6 +715,8 @@ export async function watchBrowserProject(onFileChange: (path: string, contents:
   const directoryWatchers = new Map<string, { close: () => void }>();
   let closed = false;
 
+  let refreshDirectoryWatchers: () => Promise<void> = async () => {};
+
   const handleChange = (watchPath: string, event: string, filename: unknown) => {
     if (closed || filename == null) return;
     const rawPath = String(filename).replace(/\\/g, "/").replace(/^\/+/, "");
@@ -752,7 +754,7 @@ export async function watchBrowserProject(onFileChange: (path: string, contents:
     });
   };
 
-  const refreshDirectoryWatchers = async () => {
+  refreshDirectoryWatchers = async () => {
     if (closed) return;
     let entries: Awaited<ReturnType<typeof runtime.fs.readdir>>;
     try {
