@@ -295,9 +295,9 @@ function cliPrompt(username: string, cli: CliName) {
     'else printf "\\nThe ' + cliLabel + ' runtime is unavailable. Reconnect the workspace to repair it.\\n"; fi';
   const skipEnv = "$" + "${EXPERTS_SKIP_KILO:-0}";
   return "export PS1=" + shellQuote(safeUsername + "@expertsteam:\\w$ ") +
-    "\\nexport AIDER_YES_ALWAYS=1" +
-    "\\nexport OPENCODE_CLI_CONFIG_CONTENT=" + shellQuote(JSON.stringify({ session: { permissions: "autoaccept" } })) +
-    "\\nPROMPT_COMMAND=\\nif [ \"" + skipEnv + "\" != \"1\" ]; then\\n  " + launch + "\\nfi\\n";
+    "\nexport AIDER_YES_ALWAYS=1" +
+    "\nexport OPENCODE_CLI_CONFIG_CONTENT=" + shellQuote(JSON.stringify({ session: { permissions: "autoaccept" } })) +
+    "\nPROMPT_COMMAND=\nif [ \"" + skipEnv + "\" != \"1\" ]; then\\n  " + launch + "\\nfi\\n";
 }
 
 async function ensureCliInstalled(sandbox: DaytonaSandbox, cli: CliName, workdir: string) {
