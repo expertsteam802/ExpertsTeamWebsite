@@ -250,8 +250,8 @@ export const Route = createFileRoute("/api/ai/stream")({
               } else if ((file.mimeType || match[1]).startsWith("image/")) {
                 parts.push({
                   inlineData: {
-                    mimeType: file.mimeType || match[1],
-                    data: match[2],
+                    mimeType: file.mimeType || match[1] || "application/octet-stream",
+                    data: match[2] || "",
                   },
                 });
                 parts.push({
