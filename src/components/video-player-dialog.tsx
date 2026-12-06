@@ -97,7 +97,7 @@ type Props = {
   onClose: () => void;
 };
 
-export function VideoPlayerDialog({ videoId, title, alignment = "center", onClose }: Props) {
+export function VideoPlayerDialog({ videoId, recordId, title, alignment = "center", onClose }: Props) {
   const playableVideoId = videoId ? parseYouTubeId(videoId) : null;
   const embedUrl = playableVideoId
     ? youTubeEmbed(playableVideoId) + "&enablejsapi=1&playsinline=1&origin=" + encodeURIComponent(typeof window !== "undefined" ? window.location.origin : "https://expertsteam.giize.com")
@@ -146,9 +146,11 @@ export function VideoPlayerDialog({ videoId, title, alignment = "center", onClos
               setLoading(false);
               if (!countedRef.current) {
                 countedRef.current = true;
-                void supabase.rpc("record_video_view", { p_video_id: playableVideoId }).then(({ error }) => {
-                  if (error) console.error("[Video analytics] Could not record view:", error.message);
-                });
+                if (recordId) {
+                  void supabase.rpc("record_video_view", { p_video_id: recordId }).then(({ error }) => {
+                    if (error) console.error("[Video analytics] Could not record view:", error.message);
+                  });
+                }
               }
             }
           },
