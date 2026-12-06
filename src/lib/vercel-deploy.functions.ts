@@ -119,6 +119,7 @@ async function vercelRequest<T>(
   url: string,
   token: string,
   init: RequestInit = {},
+  operation = "request",
 ): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("Authorization", "Bearer " + token);
@@ -144,7 +145,13 @@ async function vercelRequest<T>(
       : typeof body.message === "string"
         ? body.message
         : raw.slice(0, 700);
-    throw new Error("Vercel API " + response.status + ": " + (message || "Request failed"));
+    const code = typeof error.code === "string" ? " [" + error.code + "]" : "";
+    const path = new URL(url).pathname;
+    throw new Error(
+      "Vercel " + operation + " failed (HTTP " + response.status + code + ", " +
+      (init.method ?? "GET").toUpperCase() + " " + path + "): " +
+      (message || "Request failed"),
+    );
   }
   return body as T;
 }
@@ -346,7 +353,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
     // Persist build settings on the Vercel Project itself, not only on this deployment.
     // This keeps the dashboard configuration correct for future deployments.
     await vercelRequest<unknown>(
-      "https://api.vercel.com/v9/projects/" + encodeURIComponent(vercelProjectId) + teamQuery,
+      "https://api.vercel.com/v6/projects/" + encodeURIComponent(vercelProjectId) + teamQuery,
       token,
       {
         method: "PATCH",
@@ -358,6 +365,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
           ...(deploymentConfig.outputDirectory ? { outputDirectory: deploymentConfig.outputDirectory } : {}),
         }),
       },
+      "save project build settings",
     );
 
     const environment = await loadProjectEnvironment(
@@ -384,6 +392,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
             target: ["production", "preview", "development"],
           }))),
         },
+        "sync project environment variables",
       );
     }
 
@@ -407,6 +416,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
           },
         }),
       },
+      "create production deployment",
     );
 
     const liveUrl = deployment.url.startsWith("http")
@@ -419,6 +429,8 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
       latestDeployment = await vercelRequest<VercelDeployment>(
         "https://api.vercel.com/v13/deployments/" + encodeURIComponent(deployment.id) + teamQuery,
         token,
+        {},
+        "check deployment status",
       );
       readyState = latestDeployment.readyState ?? readyState;
     }
