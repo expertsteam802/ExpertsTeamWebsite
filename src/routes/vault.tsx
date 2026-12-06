@@ -110,7 +110,7 @@ function PersonalVaultPage() {
       let completed = 0;
       let completedBytes = 0;
       const totalBytes = chosen.reduce((total, file) => total + file.size, 0);
-      setUploadProgress({ completed, total: chosen.length, currentName: chosen[0].name, percent: 0 });
+      setUploadProgress({ completed, total: chosen.length, currentName: chosen[0]?.name ?? "", percent: 0 });
       try {
         for (const file of chosen) {
           setUploadProgress({ completed, total: chosen.length, currentName: file.name, percent: totalBytes ? Math.round((completedBytes / totalBytes) * 100) : Math.round((completed / chosen.length) * 100) });
