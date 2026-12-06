@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Activity, Check, Github, HardDrive, LockKeyhole, Plug, ShieldCheck, Triangle } from "lucide-react";
+import { Activity, Check, Github, HardDrive, LockKeyhole, Plug, ShieldCheck, Triangle, Globe } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -10,7 +10,7 @@ import { AiProviderSettings } from "@/components/ai-provider-settings";
 import { PluginAccessTokenSettings } from "@/components/plugin-access-token-settings";
 import { Card } from "@/components/ui/card";
 import { getPluginCenterData, revokePluginConnection, updatePluginPermissions } from "@/lib/plugin-center.functions";
-import { beginGitHubPluginOAuth, beginGoogleDrivePluginOAuth, beginSupabasePluginOAuth, beginVercelPluginOAuth } from "@/lib/plugin-oauth.functions";
+import { beginGitHubPluginOAuth, beginGoogleDrivePluginOAuth, beginNetlifyPluginOAuth, beginSupabasePluginOAuth, beginVercelPluginOAuth } from "@/lib/plugin-oauth.functions";
 
 type PluginConnection = {
   id: string;
@@ -95,7 +95,7 @@ export function PluginCenterPanel() {
   const beginGithub = useServerFn(beginGitHubPluginOAuth);
   const beginSupabase = useServerFn(beginSupabasePluginOAuth);
   const beginVercel = useServerFn(beginVercelPluginOAuth);
-  const beginGoogleDrive = useServerFn(beginGoogleDrivePluginOAuth);
+  const beginGoogleDrive = useServerFn(beginGoogleDrivePluginOAuth);\n  const beginNetlify = useServerFn(beginNetlifyPluginOAuth);
   const [expanded, setExpanded] = useState<string | null>(null);
   const query = useQuery({ queryKey: ["plugin-center"], queryFn: () => getData({ data: {} }) });
   const githubOAuth = useMutation({
@@ -108,7 +108,7 @@ export function PluginCenterPanel() {
     onSuccess: (result) => window.location.assign(result.url),
     onError: (error: Error) => toast.error(error.message),
   });
-  const googleDriveOAuth = useMutation({
+  const netlifyOAuth = useMutation({\n    mutationFn: () => beginNetlify({ data: {} }),\n    onSuccess: (result) => window.location.assign(result.url),\n    onError: (error: Error) => toast.error(error.message),\n  });\n  const googleDriveOAuth = useMutation({
     mutationFn: () => beginGoogleDrive({ data: {} }),
     onSuccess: (result) => window.location.assign(result.url),
     onError: (error: Error) => toast.error(error.message),
@@ -137,7 +137,7 @@ export function PluginCenterPanel() {
     const error = params.get("plugin_error");
     const connected = params.get("plugin_connected");
     if (error) { toast.error(error); params.delete("plugin_error"); window.history.replaceState({}, "", window.location.pathname + (params.size ? "?" + params.toString() : "")); }
-    else if (connected) { toast.success(connected === "github" ? "GitHub connected successfully" : connected === "vercel" ? "Vercel connected successfully" : connected === "google_drive" ? "Google Drive connected successfully" : "Supabase Management connected successfully"); params.delete("plugin_connected"); window.history.replaceState({}, "", window.location.pathname + (params.size ? "?" + params.toString() : "")); }
+    else if (connected) { toast.success(connected === "github" ? "GitHub connected successfully" : connected === "vercel" ? "Vercel connected successfully" : connected === "netlify" ? "Netlify connected successfully" : connected === "google_drive" ? "Google Drive connected successfully" : "Supabase Management connected successfully"); params.delete("plugin_connected"); window.history.replaceState({}, "", window.location.pathname + (params.size ? "?" + params.toString() : "")); }
   }, []);
   const permissions = query.data?.permissions ?? [];
 
@@ -160,6 +160,11 @@ export function PluginCenterPanel() {
           <div className="flex items-center gap-3"><Triangle className="h-6 w-6" /><div><h3 className="font-semibold">Vercel</h3><p className="text-xs text-muted-foreground">Your projects and production deployments</p></div></div>
           <p className="text-xs text-muted-foreground">Authorize your Vercel account to deploy saved Studio projects to your own vercel.app domains.</p>
           <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">OAuth integration</span><Button size="sm" variant="outline" disabled={vercelOAuth.isPending} onClick={() => vercelOAuth.mutate()}>{vercelOAuth.isPending ? "Redirecting…" : "Connect Vercel"}</Button></div>
+        </Card>
+        <Card className="gap-3 p-5">
+          <div className="flex items-center gap-3"><Globe className="h-6 w-6 text-emerald-500" /><div><h3 className="font-semibold">Netlify</h3><p className="text-xs text-muted-foreground">Your sites and static deployments</p></div></div>
+          <p className="text-xs text-muted-foreground">Authorize your Netlify account to publish static build output from your Studio projects to your own Netlify sites.</p>
+          <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">Netlify OAuth</span><Button size="sm" variant="outline" disabled={netlifyOAuth.isPending} onClick={() => netlifyOAuth.mutate()}>{netlifyOAuth.isPending ? "Redirecting…" : "Connect Netlify"}</Button></div>
         </Card>
         <Card className="gap-3 p-5">
           <div className="flex items-center gap-3"><Github className="h-6 w-6" /><div><h3 className="font-semibold">GitHub</h3><p className="text-xs text-muted-foreground">Repositories, branches, commits and pull requests</p></div></div>
