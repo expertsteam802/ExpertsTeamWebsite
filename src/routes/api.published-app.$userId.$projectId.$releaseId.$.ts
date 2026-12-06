@@ -61,7 +61,7 @@ export const Route = createFileRoute("/api/published-app/$userId/$projectId/$rel
         const extension = decoded.split(".").pop()?.toLowerCase() || "";
         const isHtml = extension === "html" || extension === "htm";
         const contentType = isHtml ? "text/html; charset=utf-8" : MIME[extension] || data.mime_type || "application/octet-stream";
-        let body: BodyInit = bytes;
+        let body: BodyInit = new Blob([Uint8Array.from(bytes).buffer]);
         if (isHtml) {
           let html = new TextDecoder().decode(bytes);
           // Keep all published assets on the ExpertsTeam public route instead
