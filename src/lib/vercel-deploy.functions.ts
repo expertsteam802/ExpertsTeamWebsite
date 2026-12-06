@@ -350,8 +350,10 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
       }
     }
 
-    // Persist build settings on the Vercel Project itself, not only on this deployment.
-    // This keeps the dashboard configuration correct for future deployments.
+    // Persist dashboard defaults when permitted, but do not block deployment when
+    // Project Read/Write is unavailable. The deployment request below still carries
+    // projectSettings, so this deployment uses the detected build configuration.
+    let settingsWarning: string | null = null;
     try {
       await vercelRequest<unknown>(
         "https://api.vercel.com/v9/projects/" + encodeURIComponent(vercelProjectId) + teamQuery,
@@ -369,18 +371,14 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
         "save project build settings",
       );
     } catch (error) {
-      if (error instanceof Error && /HTTP 403 \[forbidden\]/i.test(error.message)) {
-        const teamHint = teamId
-          ? "The request included the connected Vercel team ID."
-          : "No team ID was returned during OAuth; if this project belongs to a Vercel team, reconnect and authorize the correct team.";
-        throw new Error(
-          error.message +
-          ". Vercel requires the integration's Project scope set to Read/Write for this operation. " +
-          "If you recently changed scopes, accept the pending scope-change confirmation for the installation and reconnect. " +
-          teamHint,
-        );
+      if (error instanceof Error && /HTTP 403/i.test(error.message)) {
+        settingsWarning =
+          "Vercel denied saving persistent dashboard build settings (Project Read/Write permission is required). " +
+          "This deployment will still use the detected build settings. To save defaults for future deployments, approve Project Read/Write in the Vercel integration and reconnect.";
+        console.warn("[Vercel] " + settingsWarning);
+      } else {
+        throw error;
       }
-      throw error;
     }
 
     const environment = await loadProjectEnvironment(
@@ -492,6 +490,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
       errorMessage: latestDeployment.errorMessage ?? null,
       detectedStack: deploymentConfig.detectedStack,
       automaticRepairs: deploymentConfig.repairs,
+      settingsWarning,
       buildDiagnostics: readyState === "ERROR" ? await getVercelBuildDiagnostics(deployment.id, token, teamQuery) : null,
     };
   });
