@@ -115,10 +115,11 @@ function ExpertBackground() {
       }));
       ctx.save();
       for (let i = 0; i < points.length; i++) {
-        const a = points[i];
+        const point = points[i];
+        if (!point) continue;
         ctx.beginPath();
-        ctx.arc(a.x, a.y, a.radius, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(186, 230, 253, ${a.alpha})`;
+        ctx.arc(point.x, point.y, point.radius, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(186, 230, 253, ${point.alpha})`;
         ctx.fill();
       }
       ctx.restore();
