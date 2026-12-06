@@ -22,6 +22,7 @@ type DaytonaSandbox = {
   state?: string;
   start: (timeout?: number) => Promise<void>;
   stop: () => Promise<void>;
+  delete: (timeout?: number, force?: boolean) => Promise<void>;
   setAutostopInterval?: (interval: number) => Promise<void>;
   setAutoDeleteInterval?: (interval: number) => Promise<void>;
   setPublic?: (isPublic: boolean) => Promise<void>;
