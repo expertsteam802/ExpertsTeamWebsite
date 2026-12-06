@@ -84,12 +84,13 @@ export const Route = createFileRoute("/api/plugins/vercel/callback")({
       // Older ExpertsTeam versions keyed Vercel connections by Vercel user ID.
       // Keep existing Studio project links attached when upgrading that legacy record
       // to the new per-installation identity.
-      const { data: legacyConnection } = await supabaseAdmin.from("user_plugin_connections")
+      const { data: legacyConnection, error: legacyConnectionError } = await supabaseAdmin.from("user_plugin_connections")
         .select("id")
         .eq("user_id", signed.userId)
         .eq("provider", "vercel")
         .eq("provider_account_id", user.id)
         .maybeSingle();
+      if (legacyConnectionError) throw new Error("Could not check existing Vercel project links before reconnecting.");
 
       const { data: connectionId, error } = await supabaseAdmin.rpc("store_plugin_oauth_connection", {
         p_user_id: signed.userId, p_provider: "vercel",
