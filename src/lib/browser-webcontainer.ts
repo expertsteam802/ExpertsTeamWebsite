@@ -399,11 +399,11 @@ async function runCommand(
 async function startBrowserPreviewOnce(
   projectId: string,
   files: BrowserProjectFiles,
+  generation: number,
   environment: Record<string, string> = {},
   onOutput?: (chunk: string) => void,
   onPreviewUrl?: (url: string | null) => void,
   onPreviewPorts?: (ports: BrowserPreviewPort[]) => void,
-  generation: number,
 ) {
   const runtimeFiles = { ...files };
   let forceCleanInstall = false;
@@ -679,7 +679,7 @@ export async function startBrowserPreview(
   const generation = runtimeState.previewGeneration + 1;
   runtimeState.previewGeneration = generation;
   runtimeState.previewProjectId = projectId;
-  const startPromise = startBrowserPreviewOnce(projectId, files, environment, onOutput, onPreviewUrl, onPreviewPorts, generation);
+  const startPromise = startBrowserPreviewOnce(projectId, files, generation, environment, onOutput, onPreviewUrl, onPreviewPorts);
   runtimeState.previewStartPromise = startPromise;
   try {
     const result = await startPromise;
