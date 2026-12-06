@@ -38,7 +38,7 @@ function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: s
   const hasNext = packageNames.has("next") || [...paths].some((p) => /^next\.config\.(js|mjs|ts|cjs)$/.test(p));
   const hasSvelte = packageNames.has("@sveltejs/kit") || [...paths].some((p) => /^svelte\.config\.(js|mjs|ts)$/.test(p));
   // Detect Vite from scripts too: generated projects often omit the actual dependency.
-  const invokesVite = /(?:^|[\\s&|])(?:npx\\s+)?vite(?:\\s|$)/.test(buildScript) || /(?:^|[\\s&|])(?:npx\\s+)?vite(?:\\s|$)/.test(devScript);
+  const invokesVite = /(?:^|[\s&|])(?:npx\s+)?vite(?:\s|$)/.test(buildScript) || /(?:^|[\s&|])(?:npx\s+)?vite(?:\s|$)/.test(devScript);
   const hasVite = packageNames.has("vite") || invokesVite || [...paths].some((p) => /^vite\.config\.(js|mjs|ts|mts|cts)$/.test(p));
   const hasTanStack = packageNames.has("@tanstack/react-start");
   const hasHtmlEntry = paths.has("index.html");
@@ -82,7 +82,7 @@ function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: s
     manifest.devDependencies = devDependencies;
     packageFile.bytes = Buffer.from(JSON.stringify(manifest, null, 2) + "\n", "utf8");
   }
-  const lockFiles = new Set(files.map((file) => file.file.replace(/^\\.\\//, "")));
+  const lockFiles = new Set(files.map((file) => file.file.replace(/^\.\//, "")));
   const packageManager = typeof manifest.packageManager === "string" ? manifest.packageManager.toLowerCase() : "";
   let installCommand: string | undefined;
   if (packageManager.startsWith("pnpm") || lockFiles.has("pnpm-lock.yaml")) installCommand = "pnpm install --no-frozen-lockfile";
