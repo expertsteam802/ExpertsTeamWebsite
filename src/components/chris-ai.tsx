@@ -488,6 +488,10 @@ export function ChrisAiChat({
   const voiceInputBaseRef = useRef("");
   const sendRef = useRef<(variables: SendVariables) => void>(() => {});
   const voicePauseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const voiceSpeechQueueRef = useRef<string[]>([]);
+  const voiceSpeechBufferRef = useRef("");
+  const voiceStreamFinishedRef = useRef(false);
+  const voiceSpeechActiveRef = useRef(false);
 
   useEffect(() => () => {
     voiceModeRef.current = false;
@@ -495,6 +499,9 @@ export function ChrisAiChat({
     abortControllerRef.current?.abort();
     if (streamUpdateTimerRef.current !== null) window.clearInterval(streamUpdateTimerRef.current);
     if (voicePauseTimerRef.current !== null) window.clearTimeout(voicePauseTimerRef.current);
+    voiceSpeechQueueRef.current = [];
+    voiceSpeechBufferRef.current = "";
+    voiceSpeechActiveRef.current = false;
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   }, []);
 
@@ -628,6 +635,95 @@ export function ChrisAiChat({
     container.scrollTop = container.scrollHeight;
   }, [streamingReply]);
 
+
+  function getExpertAiVoice() {
+    const voices = window.speechSynthesis.getVoices();
+    const language = (navigator.language || "en-US").toLowerCase().split("-")[0];
+    const matching = voices.filter((voice) => voice.lang.toLowerCase().startsWith(language));
+    const pool = matching.length ? matching : voices;
+    return pool.slice().sort((left, right) => {
+      const score = (voice: SpeechSynthesisVoice) =>
+        (voice.default ? -3 : 0) +
+        (/natural|neural|premium|enhanced/i.test(voice.name) ? 5 : 0) +
+        (/google|microsoft|samantha|aria/i.test(voice.name) ? 2 : 0) +
+        (voice.localService ? 1 : 0);
+      return score(right) - score(left);
+    })[0];
+  }
+
+  function drainVoiceSpeechQueue() {
+    if (!voiceModeRef.current || voiceSpeechActiveRef.current || !("speechSynthesis" in window)) return;
+    const next = voiceSpeechQueueRef.current.shift();
+    if (!next) {
+      if (voiceStreamFinishedRef.current) {
+        setIsSpeaking(false);
+        window.setTimeout(() => {
+          if (voiceModeRef.current) beginVoiceCapture();
+        }, 250);
+      }
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(next);
+    const voice = getExpertAiVoice();
+    if (voice) {
+      utterance.voice = voice;
+      utterance.lang = voice.lang;
+    } else {
+      utterance.lang = navigator.language || "en-US";
+    }
+    // ExpertAI Signature: a slightly warmer, lower and quicker delivery than
+    // the browser's default narrator, while staying clear at conversational speed.
+    utterance.pitch = 0.86;
+    utterance.rate = 1.08;
+    utterance.onstart = () => {
+      voiceSpeechActiveRef.current = true;
+      setIsSpeaking(true);
+    };
+    utterance.onend = () => {
+      voiceSpeechActiveRef.current = false;
+      if (voiceSpeechQueueRef.current.length) drainVoiceSpeechQueue();
+      else if (voiceStreamFinishedRef.current) drainVoiceSpeechQueue();
+      else setIsSpeaking(false);
+    };
+    utterance.onerror = (event) => {
+      voiceSpeechActiveRef.current = false;
+      setIsSpeaking(false);
+      if (event.error !== "canceled" && event.error !== "interrupted") {
+        stopVoiceConversation("The ExpertAI voice playback was interrupted. You can restart voice chat.");
+      }
+    };
+    window.speechSynthesis.resume();
+    window.speechSynthesis.speak(utterance);
+  }
+
+  function enqueueVoiceStreamText(text: string, flush = false) {
+    if (!voiceModeRef.current || !("speechSynthesis" in window)) return;
+    voiceSpeechBufferRef.current += text;
+    // Speak completed sentences immediately; for long unpunctuated output,
+    // release a short phrase at a nearby word boundary instead of waiting.
+    while (voiceSpeechBufferRef.current.trim()) {
+      const sentence = voiceSpeechBufferRef.current.match(/^[\\s\\S]*?[.!?](?:["')\\]]*)\\s+/);
+      let cut = sentence?.[0].length ?? 0;
+      if (!cut && voiceSpeechBufferRef.current.length >= 96) {
+        const boundary = voiceSpeechBufferRef.current.lastIndexOf(" ", 88);
+        if (boundary >= 48) cut = boundary + 1;
+      }
+      if (!cut && flush) cut = voiceSpeechBufferRef.current.length;
+      if (!cut) break;
+      const phrase = voiceSpeechBufferRef.current.slice(0, cut).trim();
+      voiceSpeechBufferRef.current = voiceSpeechBufferRef.current.slice(cut);
+      if (phrase) voiceSpeechQueueRef.current.push(phrase);
+    }
+    drainVoiceSpeechQueue();
+  }
+
+  function finishVoiceStream() {
+    if (!voiceModeRef.current) return;
+    enqueueVoiceStreamText("", true);
+    voiceStreamFinishedRef.current = true;
+    drainVoiceSpeechQueue();
+  }
+
   const send = useMutation({
     mutationFn: async ({ prompt, historyOverride, saveUserMessage = true }: SendVariables) => {
       const activeThreadId = threadId ?? crypto.randomUUID();
@@ -681,6 +777,13 @@ export function ChrisAiChat({
 
       setStreamingReply("");
       setChatNotice("");
+      if (voiceModeRef.current) {
+        voiceSpeechQueueRef.current = [];
+        voiceSpeechBufferRef.current = "";
+        voiceStreamFinishedRef.current = false;
+        voiceSpeechActiveRef.current = false;
+        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      }
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (user) {
         const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
@@ -743,7 +846,10 @@ export function ChrisAiChat({
             ?.filter((part) => !part.thought)
             .map((part) => part.text ?? "")
             .join("") ?? "";
-        if (text) streamedText += text;
+        if (text) {
+          streamedText += text;
+          if (voiceModeRef.current) enqueueVoiceStreamText(text);
+        }
       };
       while (true) {
         const { value, done } = await reader.read();
@@ -755,6 +861,7 @@ export function ChrisAiChat({
       }
       buffer += decoder.decode();
       if (buffer.trim()) await consumeEvent(buffer);
+      if (voiceModeRef.current) finishVoiceStream();
       // Let the character renderer catch up with the live provider stream
       // before finalizing; never replace the in-progress bubble with a full block.
       while (visibleCharacters < streamedText.length) {
@@ -818,7 +925,7 @@ export function ChrisAiChat({
       return reply;
     },
     onSuccess: (reply) => {
-      if (voiceModeRef.current && reply) speakResponse(reply);
+      // Voice chat speaks incrementally as stream chunks arrive; do not replay the full answer.
       if (user) void queryClient.invalidateQueries({ queryKey: ["ai-chats", user.id] });
       if (user) void queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", user.id] });
       void queryClient.invalidateQueries({ queryKey: ["profile"] });
@@ -830,6 +937,11 @@ export function ChrisAiChat({
         streamUpdateTimerRef.current = null;
       }
       setStreamingReply("");
+      voiceSpeechQueueRef.current = [];
+      voiceSpeechBufferRef.current = "";
+      voiceStreamFinishedRef.current = true;
+      voiceSpeechActiveRef.current = false;
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
       if (error.name !== "AbortError") setChatNotice(error.message);
       if (voiceModeRef.current) {
         toast.error("ExpertAI couldn't complete that voice turn. Listening will resume.");
@@ -936,6 +1048,10 @@ export function ChrisAiChat({
     voiceTranscriptRef.current = "";
     setIsListening(false);
     setIsSpeaking(false);
+    voiceSpeechQueueRef.current = [];
+    voiceSpeechBufferRef.current = "";
+    voiceStreamFinishedRef.current = true;
+    voiceSpeechActiveRef.current = false;
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     if (message) toast.message(message);
   }
