@@ -45,6 +45,18 @@ export async function getVercelAccessToken(
     throw new Error("The encrypted Vercel installation details are unavailable. Reconnect Vercel.");
   }
 
+  // A user-supplied Vercel personal access token is a separate supported
+  // connection method. It is used as provided and is never sent to the
+  // integration client_credentials endpoint.
+  if (payload.auth_method === "personal_access_token") {
+    const personalToken = typeof payload.access_token === "string" ? payload.access_token : "";
+    if (!personalToken) throw new Error("The saved Vercel personal access token is missing. Update it in Connections.");
+    return {
+      token: personalToken,
+      teamId: typeof payload.team_id === "string" ? payload.team_id : null,
+    };
+  }
+
   const installationId = typeof payload.installation_id === "string" ? payload.installation_id : "";
   if (!installationId.startsWith("icfg_")) {
     throw new Error("This Vercel connection predates installation-token support. Reconnect Vercel once to securely update it.");
