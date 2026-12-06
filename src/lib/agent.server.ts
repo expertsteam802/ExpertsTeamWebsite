@@ -7,9 +7,9 @@ import type { UserAiProviderConfig } from "./user-ai-provider.server";
 
 type AgentInput = {
   prompt: string;
-  projectId?: string;
-  userProvider?: UserAiProviderConfig;
-  allowProviderFallback?: boolean;
+  projectId?: string | undefined;
+  userProvider?: UserAiProviderConfig | undefined;
+  allowProviderFallback?: boolean | undefined;
   modelTier?: "fast" | "balanced" | "architect";
   files: Record<string, string>;
   history: { role: "user" | "assistant"; content: string }[];
@@ -205,7 +205,7 @@ export type AgentCommand =
   | { tool: "plugin_action"; connectionId: string; action: string; payload: Record<string, unknown> };
 
 function parseAgentFiles(text: string): {
-  message?: string;
+  message?: string | undefined;
   files: Record<string, string | null>;
   commands: AgentCommand[];
   complete: boolean;
@@ -546,7 +546,7 @@ export async function runAgent(
         const lockNote = blockedLockedFiles.size
           ? " AI changes were skipped for locked files: " + [...blockedLockedFiles].join(", ") + "."
           : "";
-        return { message: latestMessage + lockNote, files: repairMissingStylesheetImports(completedFiles), providerUsed };
+        return { message: (latestMessage ?? "") + lockNote, files: repairMissingStylesheetImports(completedFiles), providerUsed };
       }
       if (candidate?.finishReason === "MAX_TOKENS") {
         maxFilesPerRound = 1;
@@ -628,8 +628,8 @@ export async function pushToGithub({
   if (repoParts.length < 1 || repoParts.length > 2 || repoParts.some((part) => !/^[A-Za-z0-9_.-]{1,100}$/.test(part))) {
     throw new Error("Choose a GitHub repository as owner/name.");
   }
-  const owner = repoParts.length === 2 ? repoParts[0] : login;
-  const repository = repoParts.length === 2 ? repoParts[1] : repoParts[0];
+  const owner = repoParts.length === 2 ? repoParts[0]! : login;
+  const repository = repoParts.length === 2 ? repoParts[1]! : repoParts[0]!;
   const repoApi = api + "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository);
 
   let repoInfo: { default_branch?: string };

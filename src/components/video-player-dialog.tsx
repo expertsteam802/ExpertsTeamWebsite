@@ -27,7 +27,7 @@ type YouTubeApi = {
 declare global {
   interface Window {
     YT?: YouTubeApi;
-    onYouTubeIframeAPIReady?: () => void;
+    onYouTubeIframeAPIReady: (() => void) | undefined;
   }
 }
 

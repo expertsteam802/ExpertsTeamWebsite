@@ -309,7 +309,7 @@ function stripWebHtml(html: string): string {
   ).trim().slice(0, 14000);
 }
 
-type FreeSearchResult = { title: string; url: string; snippet: string; published?: string };
+type FreeSearchResult = { title: string; url: string; snippet: string; published?: string | undefined };
 
 let cachedSearxInstances: string[] = [];
 let cachedSearxInstancesAt = 0;
@@ -480,7 +480,7 @@ async function runWikipediaSearch(query: string): Promise<string> {
       title: item.title!,
       url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(item.title!.replace(/ /g, "_")),
       snippet: stripWebHtml(item.snippet ?? ""),
-      published: item.timestamp,
+      ...(item.timestamp ? { published: item.timestamp } : {}),
     }));
   if (!results.length) throw new Error("Wikipedia did not return matching articles.");
   console.info("[ExpertAI web search] Retrieved", results.length, "results from Wikipedia.");
@@ -778,6 +778,10 @@ export async function* streamExpertAiWithWebSearch(
   }
 
   const latestUser = activeRequest.contents[lastUserIndex];
+  if (!latestUser || latestUser.role !== "user") {
+    yield "Please send a message so I can help.";
+    return;
+  }
   const userText = latestUser.parts.map((part) => part.text ?? "").join("\n").trim();
   const directSearch = explicitResearchRequest(userText);
   let plan: ResearchPlan = { action: "answer" };
