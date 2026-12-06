@@ -17,7 +17,7 @@ type VercelDeployment = {
 
 type DeploymentFile = { file: string; bytes: Buffer };
 
-type DetectedDeploymentConfig = { framework: string | null; buildCommand?: string; installCommand?: string; detectedStack: string; repairs: string[] };
+type DetectedDeploymentConfig = { framework: string | null; buildCommand?: string; installCommand?: string; outputDirectory?: string; detectedStack: string; repairs: string[] };
 
 function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: string | null): DetectedDeploymentConfig {
   const byPath = new Map(files.map((file) => [file.file.replace(/^\.\//, ""), file]));
@@ -46,7 +46,7 @@ function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: s
   let detectedStack = "static";
   if (hasNext || declared === "nextjs") { framework = "nextjs"; detectedStack = "Next.js"; }
   else if (hasSvelte || declared === "sveltekit") { framework = "sveltekit"; detectedStack = "SvelteKit"; }
-  else if (hasTanStack || declared === "tanstack") { detectedStack = "TanStack Start"; }
+  else if (hasTanStack || declared === "tanstack" || declared === "tanstack-start") { framework = "tanstack-start"; detectedStack = "TanStack Start"; }
   else if (hasVite || (declared === "vite" && Boolean(packageFile)) || (declared === "vue" && Boolean(packageFile)) || (hasHtmlEntry && (packageNames.has("vue") || packageNames.has("react") || packageNames.has("svelte")))) { framework = "vite"; detectedStack = packageNames.has("vue") || declared === "vue" ? "Vue + Vite" : "Vite"; }
   else if (declared === "node" || typeof scripts.start === "string") { detectedStack = "Node.js"; }
   else if (hasHtmlEntry) { detectedStack = "HTML/CSS/JavaScript"; }
@@ -91,7 +91,7 @@ function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: s
   else if (packageFile || framework === "vite") installCommand = "npm install";
   // Run the package script so the local node_modules/.bin directory is resolved.
   const buildCommand = typeof scripts.build === "string" ? "npm run build" : undefined;
-  return { framework, ...(buildCommand ? { buildCommand } : {}), ...(installCommand ? { installCommand } : {}), detectedStack, repairs };
+  return { framework, ...(buildCommand ? { buildCommand } : {}), ...(installCommand ? { installCommand } : {}), ...(framework === "vite" ? { outputDirectory: "dist" } : {}), detectedStack, repairs };
 }
 async function getVercelBuildDiagnostics(deploymentId: string, token: string, teamQuery: string): Promise<string | null> {
   try {
@@ -304,6 +304,9 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
             body: JSON.stringify({
               name: projectName,
               framework: deploymentConfig.framework,
+              ...(deploymentConfig.buildCommand ? { buildCommand: deploymentConfig.buildCommand } : {}),
+              ...(deploymentConfig.installCommand ? { installCommand: deploymentConfig.installCommand } : {}),
+              ...(deploymentConfig.outputDirectory ? { outputDirectory: deploymentConfig.outputDirectory } : {}),
             }),
           },
         );
@@ -339,6 +342,23 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
         if (saveLinkError) throw new Error("Could not link the existing Vercel project: " + saveLinkError.message);
       }
     }
+
+    // Persist build settings on the Vercel Project itself, not only on this deployment.
+    // This keeps the dashboard configuration correct for future deployments.
+    await vercelRequest<unknown>(
+      "https://api.vercel.com/v9/projects/" + encodeURIComponent(vercelProjectId) + teamQuery,
+      token,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          framework: deploymentConfig.framework,
+          ...(deploymentConfig.buildCommand ? { buildCommand: deploymentConfig.buildCommand } : {}),
+          ...(deploymentConfig.installCommand ? { installCommand: deploymentConfig.installCommand } : {}),
+          ...(deploymentConfig.outputDirectory ? { outputDirectory: deploymentConfig.outputDirectory } : {}),
+        }),
+      },
+    );
 
     const environment = await loadProjectEnvironment(
       context.supabase as Parameters<typeof loadProjectEnvironment>[0],
@@ -383,6 +403,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
             framework: deploymentConfig.framework,
             ...(deploymentConfig.buildCommand ? { buildCommand: deploymentConfig.buildCommand } : {}),
             ...(deploymentConfig.installCommand ? { installCommand: deploymentConfig.installCommand } : {}),
+            ...(deploymentConfig.outputDirectory ? { outputDirectory: deploymentConfig.outputDirectory } : {}),
           },
         }),
       },
