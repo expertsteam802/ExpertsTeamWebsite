@@ -715,7 +715,37 @@ export async function watchBrowserProject(onFileChange: (path: string, contents:
   const directoryWatchers = new Map<string, { close: () => void }>();
   let closed = false;
 
-  const handleChange = (watchPath: string, event: string, filename: unknown) => {
+  let handleChange: (watchPath: string, event: string, filename: unknown) => void = () => {};
+
+  async function refreshDirectoryWatchers(): Promise<void> {
+    if (closed) return;
+    let entries: Awaited<ReturnType<typeof runtime.fs.readdir>>;
+    try {
+      entries = await runtime.fs.readdir(rootPath, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    const currentDirectories = new Set<string>();
+    for (const entry of entries) {
+      const rawName = typeof entry.name === "string"
+        ? entry.name
+        : new TextDecoder().decode(entry.name);
+      if (!entry.isDirectory() || ignoredRuntimeDirectories.has(rawName)) continue;
+      currentDirectories.add(rawName);
+      if (directoryWatchers.has(rawName)) continue;
+      const watcher = runtime.fs.watch(rootPath + "/" + rawName, { recursive: true }, (event, filename) => {
+        handleChange(rawName, event, filename);
+      }) as unknown as { close: () => void };
+      directoryWatchers.set(rawName, watcher);
+    }
+    for (const [name, watcher] of directoryWatchers) {
+      if (currentDirectories.has(name)) continue;
+      watcher.close();
+      directoryWatchers.delete(name);
+    }
+  }
+
+  handleChange = (watchPath: string, event: string, filename: unknown) => {
     if (closed || filename == null) return;
     const rawPath = String(filename).replace(/\\/g, "/").replace(/^\/+/, "");
     const relativePath = watchPath
@@ -766,34 +796,6 @@ export async function watchBrowserProject(onFileChange: (path: string, contents:
       onFileChange(path, null);
     });
   };
-
-  async function refreshDirectoryWatchers(): Promise<void> {
-    if (closed) return;
-    let entries: Awaited<ReturnType<typeof runtime.fs.readdir>>;
-    try {
-      entries = await runtime.fs.readdir(rootPath, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    const currentDirectories = new Set<string>();
-    for (const entry of entries) {
-      const rawName = typeof entry.name === "string"
-        ? entry.name
-        : new TextDecoder().decode(entry.name);
-      if (!entry.isDirectory() || ignoredRuntimeDirectories.has(rawName)) continue;
-      currentDirectories.add(rawName);
-      if (directoryWatchers.has(rawName)) continue;
-      const watcher = runtime.fs.watch(rootPath + "/" + rawName, { recursive: true }, (event, filename) => {
-        handleChange(rawName, event, filename);
-      }) as unknown as { close: () => void };
-      directoryWatchers.set(rawName, watcher);
-    }
-    for (const [name, watcher] of directoryWatchers) {
-      if (currentDirectories.has(name)) continue;
-      watcher.close();
-      directoryWatchers.delete(name);
-    }
-  }
 
   // Watch root-level files without recursively subscribing to dependency
   // folders, then attach recursive watchers only to real project directories.
