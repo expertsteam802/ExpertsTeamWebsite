@@ -156,8 +156,12 @@ export async function getVercelAccessToken(
     p_user_id: userId,
     p_token_payload: nextPayload as Json,
   });
-  if (saveError || !saved) {
-    console.error("[Vercel] Short-lived token cache could not be persisted:", saveError?.message ?? "Connection was removed while renewing its token.");
+  if (saveError) {
+    console.error("[Vercel] Short-lived token cache could not be persisted:", saveError.message);
+    throw new Error("Vercel issued a temporary token, but ExpertsTeam could not securely save it. No Vercel action was started; retry shortly.");
+  }
+  if (!saved) {
+    throw new Error("This Vercel connection was disconnected while its token was renewing. Reconnect before continuing.");
   }
 
   return {
