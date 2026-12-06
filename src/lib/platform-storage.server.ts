@@ -16,7 +16,7 @@ async function getPlatformConnection() {
     .select("id,user_id,provider_account_id,provider_username")
     .eq("provider", "google_drive").eq("status", "connected").in("user_id", ids);
   if (error) throw new Error("Could not locate the central Google Drive connection.");
-  if (data?.length !== 1) throw new Error("Central storage requires exactly one connected administrator Google Drive account.");
+  if (data?.length !== 1 || !data[0]) throw new Error("Central storage requires exactly one connected administrator Google Drive account.");
   return data[0];
 }
 
@@ -26,7 +26,7 @@ async function accessToken() {
     p_connection_id: connection.id, p_user_id: connection.user_id,
   });
   if (error) throw new Error("Could not read the encrypted Drive credential.");
-  const saved = data?.token_payload as TokenPayload | undefined;
+  const saved = (data as unknown as { token_payload?: TokenPayload } | null)?.token_payload;
   if (!saved?.refresh_token) throw new Error("Central Drive refresh token is missing. The platform administrator must reconnect Drive.");
   if (saved.access_token && saved.expires_at && saved.expires_at > Date.now() + 120_000) return saved.access_token;
   const clientId = process.env["GOOGLE_DRIVE_OAUTH_CLIENT_ID"];
@@ -42,7 +42,7 @@ async function accessToken() {
   const { error: persistError } = await supabaseAdmin.rpc("store_plugin_oauth_connection", {
     p_user_id: connection.user_id, p_provider: "google_drive",
     p_display_name: connection.provider_username || "ExpertsTeam Drive",
-    p_provider_account_id: connection.provider_account_id, p_provider_username: connection.provider_username,
+    p_provider_account_id: connection.provider_account_id, p_provider_username: connection.provider_username ?? "ExpertsTeam Drive",
     p_scopes: ["openid", "email", "profile", "https://www.googleapis.com/auth/drive.file"],
     p_token_payload: { ...saved, access_token: next.access_token, refresh_token: saved.refresh_token, expires_at: Date.now() + (next.expires_in ?? 3600) * 1000 },
   });
@@ -106,7 +106,7 @@ export async function uploadPlatformDriveFile(input: {
     ]);
     response = await fetch(UPLOAD + "?uploadType=multipart&fields=id", {
       method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "multipart/related; boundary=" + boundary },
-      body, signal: AbortSignal.timeout(120_000),
+      body: new Blob([Uint8Array.from(body).buffer]), signal: AbortSignal.timeout(120_000),
     });
   } else {
     const started = await fetch(UPLOAD + "?uploadType=resumable&fields=id", {
@@ -116,7 +116,7 @@ export async function uploadPlatformDriveFile(input: {
     if (!started.ok) throw new Error("Could not start Drive upload (" + started.status + ").");
     const session = started.headers.get("location");
     if (!session) throw new Error("Google Drive did not return a resumable upload session.");
-    response = await fetch(session, { method: "PUT", headers: { "Content-Type": input.mimeType, "Content-Length": String(bytes.byteLength) }, body: bytes, signal: AbortSignal.timeout(300_000) });
+    response = await fetch(session, { method: "PUT", headers: { "Content-Type": input.mimeType, "Content-Length": String(bytes.byteLength) }, body: new Blob([Uint8Array.from(bytes).buffer]), signal: AbortSignal.timeout(300_000) });
   }
   if (!response.ok) throw new Error("Google Drive upload failed (" + response.status + "): " + (await response.text()).slice(0, 400));
   const result = await response.json() as { id?: string };
@@ -210,7 +210,7 @@ export async function uploadPlatformDriveChunk(input: {
       "Content-Length": String(input.bytes.byteLength),
       "Content-Range": input.contentRange,
     },
-    body: input.bytes,
+    body: new Blob([Uint8Array.from(input.bytes).buffer]),
     signal: AbortSignal.timeout(120_000),
   });
   if (response.status === 308) {
