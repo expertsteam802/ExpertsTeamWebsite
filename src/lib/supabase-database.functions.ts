@@ -276,7 +276,7 @@ export const manageSupabaseDatabase = createServerFn({ method: "POST" })
     const primaryKey = primaryKeys.length === 1 ? primaryKeys[0] : null;
 
     if (data.operation === "rows") {
-      const filter = data.filter.trim();
+      const filter = data.filter?.trim() ?? "";
       const result = await runManagementQuery(
         accessToken,
         projectRef,
