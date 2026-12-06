@@ -76,10 +76,22 @@ export const listConnectedGitHubRepositories = createServerFn({ method: "GET" })
   .validator((input: unknown) => z.object({}).parse(input))
   .handler(async ({ context }) => {
     const token = await getGitHubToken(context.userId);
-    const repositories = await githubRequest<GitHubRepository[]>(
-      "/user/repos?sort=updated&direction=desc&per_page=100&visibility=all&affiliation=owner,collaborator,organization_member",
-      token,
-    );
+    const repositories: GitHubRepository[] = [];
+    // GitHub paginates /user/repos at 100 records. Read subsequent pages so
+    // private, organization and collaborator repositories are not silently
+    // omitted from the import picker.
+    for (let page = 1; page <= 20; page += 1) {
+      const batch = await githubRequest<GitHubRepository[]>(
+        "/user/repos?sort=updated&direction=desc&per_page=100&page=" + page +
+          "&visibility=all&affiliation=owner,collaborator,organization_member",
+        token,
+      );
+      repositories.push(...batch);
+      if (batch.length < 100) break;
+      if (page === 20) {
+        throw new Error("GitHub returned more than 2,000 repositories. Narrow the list in GitHub before importing.");
+      }
+    }
     return repositories.map((repo) => ({
       id: repo.id,
       name: repo.name,
