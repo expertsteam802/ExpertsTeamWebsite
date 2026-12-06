@@ -66,7 +66,7 @@ async function uploadVercelFile(
       "Content-Length": String(file.bytes.byteLength),
       "x-vercel-digest": sha,
     },
-    body: file.bytes,
+    body: new Blob([Uint8Array.from(file.bytes).buffer]),
     signal: AbortSignal.timeout(60000),
   });
   if (!response.ok) {
