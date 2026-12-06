@@ -130,11 +130,11 @@ export const deployProjectToGitHubPages=createServerFn({method:"POST"})
     let manifest:{scripts?:Record<string,unknown>;devDependencies?:Record<string,unknown>;dependencies?:Record<string,unknown>}={};
     if(packageSource){try{manifest=JSON.parse(packageSource) as typeof manifest;}catch{throw new Error("package.json contains invalid JSON.");}}
     const packageNames=new Set([...Object.keys(manifest.dependencies??{}),...Object.keys(manifest.devDependencies??{})]);
-    const viteDetected=packageNames.has("vite")||Object.keys(files).some(path=>/^vite\\.config\\.[cm]?[jt]sx?$/.test(path));
+    const viteDetected=packageNames.has("vite")||Object.keys(files).some(path=>/^vite\.config\.[cm]?[jt]sx?$/.test(path));
     if(viteDetected) {
       manifest.scripts={...(manifest.scripts??{}),build:typeof manifest.scripts?.build==="string"?manifest.scripts.build:"vite build"};
       if(!packageNames.has("vite")) manifest.devDependencies={...(manifest.devDependencies??{}),vite:"latest"};
-      files["package.json"]=JSON.stringify(manifest,null,2)+"\\n";
+      files["package.json"]=JSON.stringify(manifest,null,2)+"\n";
     }
     const hasBuildScript=typeof manifest.scripts?.build==="string";
     const hasRootIndex=typeof files["index.html"]==="string";
