@@ -45,7 +45,7 @@ function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: s
   let framework: string | null = null;
   let detectedStack = "static";
   if (hasNext || declared === "nextjs") { framework = "nextjs"; detectedStack = "Next.js"; }
-  else if (hasSvelte || declared === "sveltekit") { framework = "svelte"; detectedStack = "SvelteKit"; }
+  else if (hasSvelte || declared === "sveltekit") { framework = "sveltekit"; detectedStack = "SvelteKit"; }
   else if (hasTanStack || declared === "tanstack") { detectedStack = "TanStack Start"; }
   else if (hasVite || declared === "vite" || declared === "vue" || (hasHtmlEntry && (packageNames.has("vue") || packageNames.has("react") || packageNames.has("svelte")))) { framework = "vite"; detectedStack = packageNames.has("vue") || declared === "vue" ? "Vue + Vite" : "Vite"; }
   else if (declared === "node" || typeof scripts.start === "string") { detectedStack = "Node.js"; }
@@ -68,7 +68,7 @@ function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: s
     scripts.build = "vite build";
     repairs.push("Added missing SvelteKit build script");
   }
-  if (packageFile && (repairs.length > 0 || !manifest.scripts || !manifest.dependencies || !manifest.devDependencies)) {
+  if (framework === "vite" && !packageFile) {\n    manifest.name = "expertsteam-app";\n    manifest.private = true;\n    manifest.scripts = scripts;\n    manifest.dependencies = dependencies;\n    manifest.devDependencies = devDependencies;\n    files.push({ file: "package.json", bytes: Buffer.from(JSON.stringify(manifest, null, 2) + "\\n", "utf8") });\n    repairs.push("Created missing package.json for the detected Vite app");\n  } else if (packageFile && (repairs.length > 0 || !manifest.scripts || !manifest.dependencies || !manifest.devDependencies)) {
     manifest.scripts = scripts;
     manifest.dependencies = dependencies;
     manifest.devDependencies = devDependencies;
