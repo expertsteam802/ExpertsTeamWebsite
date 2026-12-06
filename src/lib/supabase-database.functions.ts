@@ -178,7 +178,7 @@ function databaseRows(value: unknown): DatabaseRow[] {
   for (const item of value) {
     if (item === null || typeof item !== "object" || Array.isArray(item)) continue;
     const entries = Object.entries(item as Record<string, unknown>)
-      .filter((entry): entry is [string, Exclude<unknown, undefined>] => entry[1] !== undefined);
+      .filter(([, cell]) => cell !== undefined);
     rows.push(Object.fromEntries(entries) as DatabaseRow);
   }
   return rows;
@@ -188,7 +188,9 @@ function rowsFrom(result: QueryResult): DatabaseRow[] {
   if (Array.isArray(result)) return databaseRows(result);
   if (result === null || typeof result !== "object") return [];
   const object = result as Record<string, unknown>;
-  return databaseRows(object.rows) || databaseRows(object.data) || databaseRows(object.result);
+  if (Array.isArray(object.rows)) return databaseRows(object.rows);
+  if (Array.isArray(object.data)) return databaseRows(object.data);
+  return databaseRows(object.result);
 }
 
 export const manageSupabaseDatabase = createServerFn({ method: "POST" })
