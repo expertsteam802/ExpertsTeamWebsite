@@ -30,7 +30,9 @@ function parseSupabaseProjectUrl(raw: string) {
   if (!match) {
     throw new Error("For now, connect a standard *.supabase.co project URL. Custom domains are not supported yet.");
   }
-  return { url: url.origin, projectRef: match[1] };
+  const projectRef = match[1];
+  if (!projectRef) throw new Error("The Supabase Project URL is missing its project reference.");
+  return { url: url.origin, projectRef };
 }
 
 export const connectSupabaseProject = createServerFn({ method: "POST" })
