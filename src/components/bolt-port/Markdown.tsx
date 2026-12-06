@@ -20,7 +20,7 @@ function inline(content: string): ReactNode[] {
       return <em key={index}>{token.slice(1, -1)}</em>;
     }
     const link = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(token);
-    if (link) return <a key={index} href={link[2]} target="_blank" rel="noreferrer" className="text-sky-300 underline decoration-sky-300/40 underline-offset-2 hover:text-sky-200">{link[1]}</a>;
+    if (link) return <a key={index} href={link[2] ?? "#"} target="_blank" rel="noreferrer" className="text-sky-300 underline decoration-sky-300/40 underline-offset-2 hover:text-sky-200">{link[1] ?? ""}</a>;
     return token;
   });
 }
@@ -71,21 +71,21 @@ export function BoltMarkdown({ content }: { content: string }) {
     const heading = /^(#{1,3})\s+(.+)$/.exec(line);
     if (heading) {
       flushParagraph();
-      const level = heading[1].length;
+      const level = (heading[1] ?? "#").length;
       const className = level === 1 ? "text-[16px]" : level === 2 ? "text-[14px]" : "text-[12px]";
-      blocks.push(<h3 key={`h-${blocks.length}`} className={`font-semibold text-[#f4f4f5] ${className}`}>{inline(heading[2])}</h3>);
+      blocks.push(<h3 key={`h-${blocks.length}`} className={`font-semibold text-[#f4f4f5] ${className}`}>{inline(heading[2] ?? "")}</h3>);
       continue;
     }
     const bullet = /^\s*[-*+]\s+(.+)$/.exec(line);
     if (bullet) {
       flushParagraph();
-      blocks.push(<div key={`li-${blocks.length}`} className="flex gap-2 pl-1 text-[12px] leading-[1.7] text-[#dedee2]"><span className="text-sky-300">•</span><span>{inline(bullet[1])}</span></div>);
+      blocks.push(<div key={`li-${blocks.length}`} className="flex gap-2 pl-1 text-[12px] leading-[1.7] text-[#dedee2]"><span className="text-sky-300">•</span><span>{inline(bullet[1] ?? "")}</span></div>);
       continue;
     }
     const quote = /^>\s?(.*)$/.exec(line);
     if (quote) {
       flushParagraph();
-      blocks.push(<blockquote key={`q-${blocks.length}`} className="border-l-2 border-sky-300/40 pl-3 text-[12px] italic leading-[1.7] text-[#a1a1aa]">{inline(quote[1])}</blockquote>);
+      blocks.push(<blockquote key={`q-${blocks.length}`} className="border-l-2 border-sky-300/40 pl-3 text-[12px] italic leading-[1.7] text-[#a1a1aa]">{inline(quote[1] ?? "")}</blockquote>);
       continue;
     }
     paragraph.push(line);
