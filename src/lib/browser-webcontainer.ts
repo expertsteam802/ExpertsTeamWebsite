@@ -43,8 +43,8 @@ const createRuntimeState = (): RuntimeState => ({
 
 type RuntimeWindow = Window & {
   __expertsTeamWebContainerRuntime?: RuntimeState;
-  __expertsTeamWebContainerInstance?: WebContainer;
-  __expertsTeamWebContainerBootPromise?: Promise<WebContainer>;
+  __expertsTeamWebContainerInstance?: WebContainer | undefined;
+  __expertsTeamWebContainerBootPromise?: Promise<WebContainer> | undefined;
   __expertsTeamWebContainerPagehideBound?: boolean;
 };
 
@@ -239,7 +239,9 @@ function toFileTree(files: BrowserProjectFiles): FileSystemTree {
       if (!("directory" in node)) throw new Error("A project file conflicts with a directory: " + rawPath);
       cursor = node.directory;
     }
-    cursor[parts[parts.length - 1]] = { file: { contents } };
+    const fileName = parts.at(-1);
+    if (!fileName) throw new Error("The project contains an invalid file path: " + rawPath);
+    cursor[fileName] = { file: { contents } };
   }
   return tree;
 }

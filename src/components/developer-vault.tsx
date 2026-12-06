@@ -127,15 +127,17 @@ export function DeveloperVault() {
           "The shared Developer Vault blocks real environment files, credentials and private keys. Store secrets in your private Personal Vault instead.",
         );
       }
+      const firstFile = files[0];
+      if (!firstFile) throw new Error("Choose at least one file before uploading.");
       const projectId = kind === "project" ? crypto.randomUUID() : null;
-      const firstRelative = (files[0] as File & { webkitRelativePath?: string }).webkitRelativePath || files[0].name;
+      const firstRelative = (firstFile as File & { webkitRelativePath?: string }).webkitRelativePath || firstFile.name;
       const firstParts = firstRelative.replace(/\\/g, "/").split("/").filter(Boolean);
       const projectRoot = kind === "project" ? firstParts[0] : "";
-      const groupName = (kind === "project" ? (projectRoot || "Developer project") : (files.length === 1 ? files[0].name : "Shared files")).slice(0, 180);
+      const groupName = (kind === "project" ? (projectRoot || "Developer project") : (files.length === 1 ? firstFile.name : "Shared files")).slice(0, 180);
       let completed = 0;
       let completedBytes = 0;
       const totalBytes = files.reduce((total, file) => total + file.size, 0);
-      setProgress({ completed, total: files.length, currentName: files[0].name, percent: 0 });
+      setProgress({ completed, total: files.length, currentName: firstFile.name, percent: 0 });
       try {
         for (const file of files) {
           setProgress({
