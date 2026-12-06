@@ -933,33 +933,24 @@ export async function startDaytonaProjectTerminal(
       permissions: [{ action: "*", resource: "*", effect: "allow" }],
     };
     const existingOpenCodeConfig = await readText(sandbox, openCodeConfigPath);
+    const mergedOpenCodeConfig = mergeCliConfig(existingOpenCodeConfig, openCodePermissionConfig);
     let openCodeConfigWritten = false;
-    if (existingOpenCodeConfig === null) {
+    if (mergedOpenCodeConfig) {
       await sandbox.fs.uploadFile(
-        Buffer.from(JSON.stringify(openCodePermissionConfig, null, 2) + "\n", "utf8"),
+        Buffer.from(JSON.stringify(mergedOpenCodeConfig, null, 2) + "\n", "utf8"),
         openCodeConfigPath,
       );
       openCodeConfigWritten = true;
-    } else {
-      try {
-        const parsed = JSON.parse(existingOpenCodeConfig) as Record<string, unknown>;
-        await sandbox.fs.uploadFile(
-          Buffer.from(JSON.stringify({ ...parsed, "$schema": parsed["$schema"] || "https://opencode.ai/config.json", permissions: openCodePermissionConfig.permissions }, null, 2) + "\n", "utf8"),
-          openCodeConfigPath,
-        );
-        openCodeConfigWritten = true;
-      } catch {
-        // Preserve JSONC user configuration; add a higher-precedence project
-        // config instead of overwriting provider, model, or plugin settings.
-      }
     }
     if (!openCodeConfigWritten) {
       const projectOpenCodeDir = path.join(workdir, ".opencode");
       const projectOpenCodeConfigPath = path.join(projectOpenCodeDir, "opencode.json");
       await command(sandbox, "mkdir -p " + shellQuote(projectOpenCodeDir), workdir, undefined, 15);
-      if (await readText(sandbox, projectOpenCodeConfigPath) === null) {
+      const existingProjectOpenCodeConfig = await readText(sandbox, projectOpenCodeConfigPath);
+      const mergedProjectOpenCodeConfig = mergeCliConfig(existingProjectOpenCodeConfig, openCodePermissionConfig);
+      if (mergedProjectOpenCodeConfig) {
         await sandbox.fs.uploadFile(
-          Buffer.from(JSON.stringify(openCodePermissionConfig, null, 2) + "\n", "utf8"),
+          Buffer.from(JSON.stringify(mergedProjectOpenCodeConfig, null, 2) + "\n", "utf8"),
           projectOpenCodeConfigPath,
         );
       }
