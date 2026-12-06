@@ -270,7 +270,7 @@ export const manageSupabaseDatabase = createServerFn({ method: "POST" })
     const columns = rowsFrom(columnResult);
     if (!columns.length) throw new Error("The selected table could not be found or has no visible columns.");
     const primaryKeys = columns.filter((column) => column.is_primary_key === true).map((column) => String(column.column_name));
-    const primaryKey = primaryKeys.length === 1 ? (primaryKeys[0] ?? null) : null;
+    const primaryKey: string | null = primaryKeys.length === 1 ? String(primaryKeys[0] ?? "") || null : null;
 
     if (data.operation === "rows") {
       const filter = data.filter?.trim() ?? "";
