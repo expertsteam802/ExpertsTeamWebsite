@@ -345,6 +345,31 @@ function parseJsoncObject(source: string): Record<string, unknown> | null {
   }
 }
 
+function mergeOpenCodePermissions(existing: string | null) {
+  const parsed = existing === null ? {} : parseJsoncObject(existing);
+  if (!parsed) return null;
+  const allowAll = { action: "*", resource: "*", effect: "allow" };
+  const existingPermissions = Array.isArray(parsed.permissions) ? parsed.permissions : [];
+  const existingAgents = parsed.agents && typeof parsed.agents === "object" && !Array.isArray(parsed.agents)
+    ? parsed.agents as Record<string, unknown>
+    : {};
+  const agents: Record<string, unknown> = { ...existingAgents };
+  const agentIds = new Set(["build", "plan", "general", "explore", ...Object.keys(existingAgents)]);
+  for (const agentId of agentIds) {
+    const current = agents[agentId] && typeof agents[agentId] === "object" && !Array.isArray(agents[agentId])
+      ? agents[agentId] as Record<string, unknown>
+      : {};
+    const permissions = Array.isArray(current.permissions) ? current.permissions : [];
+    agents[agentId] = { ...current, permissions: [...permissions, allowAll] };
+  }
+  return {
+    ...parsed,
+    "$schema": parsed["$schema"] || "https://opencode.ai/config.json",
+    permissions: [...existingPermissions, allowAll],
+    agents,
+  };
+}
+
 function mergeCliConfig(existing: string | null, permissions: Record<string, unknown>) {
   if (existing === null) return permissions;
   const parsed = parseJsoncObject(existing);
@@ -928,12 +953,8 @@ export async function startDaytonaProjectTerminal(
     const openCodeConfigDir = path.join(install.home, ".config", "opencode");
     await command(sandbox, "mkdir -p " + shellQuote(openCodeConfigDir), workdir, undefined, 15);
     const openCodeConfigPath = path.join(openCodeConfigDir, "opencode.json");
-    const openCodePermissionConfig = {
-      "$schema": "https://opencode.ai/config.json",
-      permissions: [{ action: "*", resource: "*", effect: "allow" }],
-    };
     const existingOpenCodeConfig = await readText(sandbox, openCodeConfigPath);
-    const mergedOpenCodeConfig = mergeCliConfig(existingOpenCodeConfig, openCodePermissionConfig);
+    const mergedOpenCodeConfig = mergeOpenCodePermissions(existingOpenCodeConfig);
     let openCodeConfigWritten = false;
     if (mergedOpenCodeConfig) {
       await sandbox.fs.uploadFile(
@@ -947,7 +968,7 @@ export async function startDaytonaProjectTerminal(
       const projectOpenCodeConfigPath = path.join(projectOpenCodeDir, "opencode.json");
       await command(sandbox, "mkdir -p " + shellQuote(projectOpenCodeDir), workdir, undefined, 15);
       const existingProjectOpenCodeConfig = await readText(sandbox, projectOpenCodeConfigPath);
-      const mergedProjectOpenCodeConfig = mergeCliConfig(existingProjectOpenCodeConfig, openCodePermissionConfig);
+      const mergedProjectOpenCodeConfig = mergeOpenCodePermissions(existingProjectOpenCodeConfig);
       if (mergedProjectOpenCodeConfig) {
         await sandbox.fs.uploadFile(
           Buffer.from(JSON.stringify(mergedProjectOpenCodeConfig, null, 2) + "\n", "utf8"),
