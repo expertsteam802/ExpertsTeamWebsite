@@ -56,7 +56,7 @@ export const deployProjectToNetlify=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
   .validator((input:unknown)=>z.object({projectId:z.string().uuid()}).parse(input))
   .handler(async({data,context})=>{
-    const {project,files,binaryAssets}=await loadSavedProjectFiles(context.supabase,data.projectId,context.userId);
+    const {files,binaryAssets}=await loadSavedProjectFiles(context.supabase,data.projectId,context.userId);
     const entries:Array<{path:string;bytes:Buffer}>=[
       ...Object.entries(files).map(([path,content])=>({path,bytes:Buffer.from(content,"utf8")})),
       ...binaryAssets.map(asset=>({path:asset.path,bytes:asset.buffer})),
@@ -136,7 +136,7 @@ export const deployProjectToGitHubPages=createServerFn({method:"POST"})
       if(!packageNames.has("vite")) manifest.devDependencies={...(manifest.devDependencies??{}),vite:"latest"};
       files["package.json"]=JSON.stringify(manifest,null,2)+"\n";
     }
-    const hasBuildScript=typeof manifest.scripts?.build==="string";
+    const hasBuildScript=typeof manifest.scripts?.build==="string"||typeof manifest.scripts?.generate==="string";
     const hasRootIndex=typeof files["index.html"]==="string";
     const hasStaticOutput=["dist/index.html","build/index.html","out/index.html","public/index.html"].some(path=>typeof files[path]==="string");
     if(!hasBuildScript&&!hasRootIndex&&!hasStaticOutput&&!viteDetected) {
@@ -180,15 +180,15 @@ export const deployProjectToGitHubPages=createServerFn({method:"POST"})
       "          if [ -f pnpm-lock.yaml ]; then",
       "            corepack enable; pnpm install --frozen-lockfile || pnpm install",
       "          elif [ -f yarn.lock ]; then",
-      "            corepack enable; yarn install --immutable || yarn install --frozen-lockfile",
+      "            corepack enable; yarn install --immutable || yarn install --frozen-lockfile || yarn install",
       "          elif [ -f bun.lock ] || [ -f bun.lockb ]; then",
       "            npm install --global bun; bun install --frozen-lockfile || bun install",
       "          else",
       "            if [ -f package-lock.json ]; then npm ci || npm install; else npm install; fi",
       "          fi",
-      "          HAS_BUILD=$(node -e \"const p=require('./package.json');process.stdout.write(p.scripts?.build?'yes':'no')\")",
+      "          HAS_BUILD=$(node -e \"const p=require('./package.json');process.stdout.write(p.scripts?.build?'build':p.scripts?.generate?'generate':'no')\")",
       "          HAS_VITE=$(node -e \"const p=require('./package.json');const d={...p.dependencies,...p.devDependencies};process.stdout.write(d.vite?'yes':'no')\")",
-      "          if [ \"$HAS_BUILD\" = yes ]; then",
+      "          if [ \"$HAS_BUILD\" = build ]; then",
       "            if [ \"$HAS_VITE\" = yes ]; then",
       "              if [ -f pnpm-lock.yaml ]; then pnpm run build -- --base="+pagesBase,
       "              elif [ -f yarn.lock ]; then yarn build --base="+pagesBase,
@@ -200,7 +200,12 @@ export const deployProjectToGitHubPages=createServerFn({method:"POST"})
       "              elif [ -f bun.lock ] || [ -f bun.lockb ]; then bun run build",
       "              else npm run build; fi",
       "            fi",
-      "          elif [ \"$HAS_VITE\" = yes ] || [ -f vite.config.js ] || [ -f vite.config.ts ] || [ -f vite.config.mjs ] || [ -f vite.config.mts ]; then",
+      "          elif [ \"$HAS_BUILD\" = generate ]; then",
+      "            if [ -f pnpm-lock.yaml ]; then pnpm run generate",
+      "            elif [ -f yarn.lock ]; then yarn generate",
+      "            elif [ -f bun.lock ] || [ -f bun.lockb ]; then bun run generate",
+      "            else npm run generate; fi",
+"          elif [ \"$HAS_VITE\" = yes ] || [ -f vite.config.js ] || [ -f vite.config.ts ] || [ -f vite.config.mjs ] || [ -f vite.config.mts ]; then",
       "            npx --yes vite build --base="+pagesBase,
       "          fi",
       "      - name: Prepare static site",
@@ -209,10 +214,14 @@ export const deployProjectToGitHubPages=createServerFn({method:"POST"})
       "          set -euo pipefail",
       "          mkdir -p _site",
       "          OUTPUT_DIR=''",
-      "          for candidate in dist build out public; do",
+      "          for candidate in dist build out public .output/public; do",
       "            if [ -f \"$candidate/index.html\" ]; then OUTPUT_DIR=\"$candidate\"; break; fi",
       "          done",
-      "          if [ -n \"$OUTPUT_DIR\" ]; then",
+      "          if [ -z \"$OUTPUT_DIR\" ] && [ -d dist ]; then",
+      "            NESTED_INDEX=$(find dist -mindepth 2 -maxdepth 5 -name index.html -print -quit)",
+      "            if [ -n \"$NESTED_INDEX\" ]; then OUTPUT_DIR=$(dirname \"$NESTED_INDEX\"); fi",
+      "          fi",
+"          if [ -n \"$OUTPUT_DIR\" ]; then",
       "            cp -R \"$OUTPUT_DIR\"/. _site/",
       "          elif [ -f index.html ]; then",
       "            rsync -a --exclude='.git' --exclude='.github' --exclude='node_modules' --exclude='_site' --exclude='dist' --exclude='build' --exclude='out' . _site/",
