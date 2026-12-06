@@ -98,10 +98,12 @@ export const getStagingDeployment = createServerFn({ method: "POST" })
 
     const forwardedHeaders = new Headers({
       apikey: serviceKey,
-      Authorization: "Bearer " + serviceKey,
       "Content-Type": "application/json",
       Accept: "application/json",
     });
+    if (!serviceKey.startsWith("sb_secret_") && !serviceKey.startsWith("sb_publishable_")) {
+      forwardedHeaders.set("Authorization", "Bearer " + serviceKey);
+    }
     for (const header of ["cf-connecting-ip", "x-real-ip", "x-forwarded-for"]) {
       const value = request.headers.get(header);
       if (value) forwardedHeaders.set(header, value);
