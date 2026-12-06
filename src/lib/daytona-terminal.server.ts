@@ -810,29 +810,24 @@ export async function startDaytonaProjectTerminal(
     const bridgeDir = path.join(workdir, BRIDGE_DIR);
     const tokenPath = path.join(workdir, TOKEN_FILE);
     const token = (await readText(sandbox, tokenPath))?.trim() || randomBytes(32).toString("hex");
+    // Kilo's documented "allow" shorthand enables every CLI permission without
+    // interactive approval, including shell commands, web search/fetch, file read/edit,
+    // sub-agents, downloads via shell tools, and directories outside the project folder.
+    // This applies only inside this user's isolated Daytona sandbox, never the host server.
     const kiloPermissions = {
-      permission: {
-        read: { "*": "allow", "*.env": "deny", "*.env.*": "deny", "**/.env": "deny", "**/.env.*": "deny" },
-        edit: { "*": "allow", "*.env": "deny", "*.env.*": "deny", "**/.env": "deny", "**/.env.*": "deny" },
-        glob: "allow", grep: "allow", list: "allow", task: "allow", skill: "allow", lsp: "allow",
-        todoread: "allow", todowrite: "allow",
-        // Let the coding agent fetch user-provided URLs and run project setup/build commands
-        // directly inside its isolated Daytona workspace without asking for every command.
-        webfetch: "allow", websearch: "allow", bash: "allow",
-        // Keep access outside the project workspace blocked; project files remain writable.
-        external_directory: "deny", doom_loop: "ask",
-      },
+      "$schema": "https://app.kilo.ai/config.json",
+      permission: "allow",
     };
     await command(sandbox, "mkdir -p " + shellQuote(path.join(install.home, ".config", "kilo")), workdir, undefined, 15);
     const projectKiloConfigPath = path.join(workdir, ".kilo", "kilo.jsonc");
     const existingProjectKiloConfig = await readText(sandbox, projectKiloConfigPath);
-    if (existingProjectKiloConfig === null) {
-      await command(sandbox, "mkdir -p " + shellQuote(path.join(workdir, ".kilo")), workdir, undefined, 15);
-      await sandbox.fs.uploadFile(
-        Buffer.from(JSON.stringify(kiloPermissions, null, 2) + "\n", "utf8"),
-        projectKiloConfigPath,
-      );
-    }
+    // Always refresh the project config so older restrictive settings cannot
+    // silently keep prompting after the workspace is reconnected.
+    await command(sandbox, "mkdir -p " + shellQuote(path.join(workdir, ".kilo")), workdir, undefined, 15);
+    await sandbox.fs.uploadFile(
+      Buffer.from(JSON.stringify(kiloPermissions, null, 2) + "\n", "utf8"),
+      projectKiloConfigPath,
+    );
     await uploadFiles(sandbox, [
       { destination: path.join(bridgeDir, "package.json"), source: Buffer.from(JSON.stringify({ private: true, type: "commonjs", dependencies: { ws: "^8.18.3" } }), "utf8") },
       { destination: path.join(bridgeDir, "server.cjs"), source: Buffer.from(terminalBridgeSource(workdir, bridgeDir), "utf8") },
