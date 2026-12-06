@@ -6,6 +6,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { loadProjectEnvironment } from "@/lib/project-secrets.server";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
+import { getVercelAccessToken } from "@/lib/vercel-token.server";
 
 type VercelProject = { id: string; name: string };
 type VercelDeployment = {
@@ -216,57 +217,39 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
       .single();
     if (projectError || !project) throw new Error("Project not found.");
 
-    const { data: connection, error: connectionError } = await context.supabase
-      .from("user_plugin_connections")
-      .select("id")
+    const { data: linked, error: linkReadError } = await supabaseAdmin
+      .from("project_vercel_links")
+      .select("connection_id,vercel_project_id,vercel_project_name,team_id")
+      .eq("project_id", data.projectId)
       .eq("user_id", context.userId)
-      .eq("provider", "vercel")
-      .eq("status", "connected")
-      .order("connected_at", { ascending: false })
-      .limit(1)
       .maybeSingle();
+    if (linkReadError) throw new Error("Could not load the linked Vercel project.");
+
+    // Reuse the exact account/team that owns this project's existing Vercel link.
+    // Only brand-new links use the user's most recently connected Vercel account.
+    let connectionQuery = context.supabase
+      .from("user_plugin_connections")
+      .select("id,status")
+      .eq("user_id", context.userId)
+      .eq("provider", "vercel");
+    if (linked?.connection_id) connectionQuery = connectionQuery.eq("id", linked.connection_id);
+    else connectionQuery = connectionQuery.eq("status", "connected").order("connected_at", { ascending: false }).limit(1);
+    const { data: connection, error: connectionError } = await connectionQuery.maybeSingle();
     if (connectionError || !connection) {
-      throw new Error("Connect your Vercel account in Connections first.");
+      throw new Error(linked?.connection_id
+        ? "The Vercel account linked to this project is unavailable. Reconnect that Vercel account or relink the project."
+        : "Connect your Vercel account in Connections first.");
+    }
+    if (connection.status !== "connected") {
+      throw new Error("The Vercel account linked to this project needs authorization again. Reconnect it in Connections.");
     }
 
-    const { data: secret, error: secretError } = await supabaseAdmin.rpc(
-      "get_user_plugin_connection_secret",
-      { p_connection_id: connection.id, p_user_id: context.userId },
-    );
-    const secretRecord = secret && typeof secret === "object" && !Array.isArray(secret)
-      ? secret as Record<string, unknown>
-      : {};
-    const tokenPayload = secretRecord.token_payload && typeof secretRecord.token_payload === "object"
-      ? secretRecord.token_payload as Record<string, unknown>
-      : {};
-    if (secretError || typeof tokenPayload.access_token !== "string") {
-      throw new Error("Vercel credential unavailable. Reconnect Vercel.");
-    }
-    const token = tokenPayload.access_token;
-
-    // Vercel Marketplace integration installation tokens are long-lived. They do
-    // not use the one-hour Sign in with Vercel refresh-token flow. Validate the
-    // saved installation credential before preparing or uploading project files.
-    const accountCheck = await fetch("https://api.vercel.com/v2/user", {
-      headers: { Authorization: "Bearer " + token, Accept: "application/json" },
-      signal: AbortSignal.timeout(15000),
-    });
-    if (!accountCheck.ok) {
-      const accountError = await accountCheck.json().catch(() => ({})) as {
-        error?: { message?: string };
-        message?: string;
-      };
-      const detail = accountError.error?.message || accountError.message;
-      if (accountCheck.status === 401 || accountCheck.status === 403) {
-        throw new Error(
-          "Your Vercel integration connection is no longer authorized. Vercel integration tokens are long-lived and do not need routine refresh; this token may have been revoked, the integration uninstalled/disabled, or its access removed. Reinstall/reconnect Vercel in ExpertsTeam, then retry." +
-          (detail ? " Vercel: " + detail : ""),
-        );
-      }
-      throw new Error("Could not verify the saved Vercel connection (HTTP " + accountCheck.status + "). Retry shortly.");
-    }
-
-    const teamId = typeof tokenPayload.team_id === "string" ? tokenPayload.team_id : null;
+    // Vercel now recommends one-hour installation tokens. Mint/cache them per
+    // installation with client_credentials; never rely on the deprecated
+    // long-lived authorization-code token or Sign in with Vercel refresh tokens.
+    const credentials = await getVercelAccessToken(context.userId, connection.id);
+    const token = credentials.token;
+    const teamId = credentials.teamId ?? linked?.team_id ?? null;
     const teamQuery = teamId ? "?teamId=" + encodeURIComponent(teamId) : "";
     const projectName = project.name
       .toLowerCase()
@@ -317,16 +300,6 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
     if (deploymentFiles.length > 1000 || totalBytes > 45_000_000) {
       throw new Error("Deployment exceeds the current safe upload limit (1,000 files / 45 MB).");
     }
-
-    let linked: { vercel_project_id: string | null; vercel_project_name: string } | null = null;
-    const { data: existing, error: linkReadError } = await supabaseAdmin
-      .from("project_vercel_links")
-      .select("vercel_project_id,vercel_project_name")
-      .eq("project_id", data.projectId)
-      .eq("user_id", context.userId)
-      .maybeSingle();
-    if (linkReadError) throw new Error("Could not load the linked Vercel project.");
-    linked = existing;
 
     let vercelProjectId = linked?.vercel_project_id ?? null;
     if (!vercelProjectId) {
@@ -438,7 +411,17 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
       );
     }
 
-    const uploadedFiles = await uploadInBatches(deploymentFiles, token, teamQuery);
+    let uploadedFiles: Array<{ file: string; sha: string; size: number }>;
+    try {
+      uploadedFiles = await uploadInBatches(deploymentFiles, token, teamQuery);
+    } catch (error) {
+      if (error instanceof Error && /"invalidToken"\\s*:\\s*true/i.test(error.message)) {
+        await supabaseAdmin.from("user_plugin_connections")
+          .update({ status: "needs_reauth", updated_at: new Date().toISOString() })
+          .eq("id", connection.id).eq("user_id", context.userId);
+      }
+      throw error;
+    }
     const deployment = await vercelRequest<VercelDeployment>(
       "https://api.vercel.com/v13/deployments" + teamQuery,
       token,
