@@ -34,12 +34,12 @@ function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: s
   const paths = new Set(files.map((file) => file.file.toLowerCase()));
   const buildScript = typeof scripts.build === "string" ? scripts.build : "";
   const devScript = typeof scripts.dev === "string" ? scripts.dev : "";
-  const declared = (declaredFramework || "").toLowerCase().replace(/[\\s_+]/g, "-");
-  const hasNext = packageNames.has("next") || [...paths].some((p) => /^next\\.config\\.(js|mjs|ts|cjs)$/.test(p));
-  const hasSvelte = packageNames.has("@sveltejs/kit") || [...paths].some((p) => /^svelte\\.config\\.(js|mjs|ts)$/.test(p));
+  const declared = (declaredFramework || "").toLowerCase().replace(/[\s_+]/g, "-");
+  const hasNext = packageNames.has("next") || [...paths].some((p) => /^next\.config\.(js|mjs|ts|cjs)$/.test(p));
+  const hasSvelte = packageNames.has("@sveltejs/kit") || [...paths].some((p) => /^svelte\.config\.(js|mjs|ts)$/.test(p));
   // Detect Vite from scripts too: generated projects often omit the actual dependency.
   const invokesVite = /(?:^|[\\s&|])(?:npx\\s+)?vite(?:\\s|$)/.test(buildScript) || /(?:^|[\\s&|])(?:npx\\s+)?vite(?:\\s|$)/.test(devScript);
-  const hasVite = packageNames.has("vite") || invokesVite || [...paths].some((p) => /^vite\\.config\\.(js|mjs|ts|mts|cts)$/.test(p));
+  const hasVite = packageNames.has("vite") || invokesVite || [...paths].some((p) => /^vite\.config\.(js|mjs|ts|mts|cts)$/.test(p));
   const hasTanStack = packageNames.has("@tanstack/react-start");
   const hasHtmlEntry = paths.has("index.html");
   let framework: string | null = null;
