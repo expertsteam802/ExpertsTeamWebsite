@@ -34,7 +34,6 @@ export async function askChrisAi(
     history?: { role: string; content: string }[];
     attachments?: AiAttachment[];
   },
-  apiKey?: string,
 ): Promise<{ reply: string }> {
   const cleanPrompt = prompt.trim();
   if (!cleanPrompt) throw new Error("Please type a message first.");
@@ -64,7 +63,6 @@ export async function askChrisAi(
         maxOutputTokens: mode === "workspace" ? 16384 : 8192,
       },
     },
-    apiKey,
   );
 
   const candidate = json.candidates?.[0];
