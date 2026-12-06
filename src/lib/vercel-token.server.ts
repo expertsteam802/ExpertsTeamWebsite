@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import type { Json } from "@/integrations/supabase/types";
 
 type VercelTokenResponse = {
   access_token?: string;
@@ -120,7 +121,7 @@ export async function getVercelAccessToken(
     p_provider_account_id: connection.provider_account_id,
     p_provider_username: connection.provider_username ?? connection.provider_account_id,
     p_scopes: connection.scopes ?? [],
-    p_token_payload: nextPayload,
+    p_token_payload: nextPayload as Json,
   });
   if (saveError) {
     console.error("[Vercel] Short-lived token cache could not be persisted:", saveError.message);
