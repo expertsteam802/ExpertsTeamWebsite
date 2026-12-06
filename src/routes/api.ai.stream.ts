@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { z } from "zod";
 import {
@@ -158,7 +158,7 @@ export const Route = createFileRoute("/api/ai/stream")({
             );
           }
 
-          let guestServiceClient: ReturnType<typeof createClient> | null = null;
+          let guestServiceClient: SupabaseClient<Database> | null = null;
           let guestIpHash = "";
           if (isGuest) {
             const serviceRoleKey =
@@ -186,10 +186,11 @@ export const Route = createFileRoute("/api/ai/stream")({
             guestIpHash = Array.from(new Uint8Array(digest), (byte) =>
               byte.toString(16).padStart(2, "0"),
             ).join("");
-            guestServiceClient = createClient<Database>(supabaseUrl, serviceRoleKey, {
+            const guestClient = createClient<Database>(supabaseUrl, serviceRoleKey, {
               auth: { persistSession: false, autoRefreshToken: false },
             });
-            const { data: canUseCredits, error: guestCheckError } = await guestServiceClient.rpc(
+            guestServiceClient = guestClient;
+            const { data: canUseCredits, error: guestCheckError } = await guestClient.rpc(
               "can_use_guest_ai_credit",
               { p_ip_hash: guestIpHash },
             );
