@@ -54,7 +54,7 @@ export function SiteHeader() {
   const activeClass = "et-nav-tab et-nav-active";
   const idleClass = "et-nav-tab";
   const getNavLabel = (key: string, fallback: string) => {
-    const labels = settings.navigation_labels as Record<string, unknown>;
+    const labels = settings.navigation_labels && typeof settings.navigation_labels === "object" ? settings.navigation_labels as Record<string, unknown> : {};
     const label = labels[key];
     return typeof label === "string" && label.trim() ? label : fallback;
   };
