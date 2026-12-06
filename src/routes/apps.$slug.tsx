@@ -37,23 +37,24 @@ function getPublicStorageUrl(deploymentUrl: string): string | null {
 
     const markerIndex = deployment.pathname.indexOf(marker);
     const encodedObjectPath = deployment.pathname.slice(markerIndex + marker.length);
-    const objectPath = encodedObjectPath
+    const pathSegments = encodedObjectPath
       .split("/")
       .filter(Boolean)
-      .map((segment) => decodeURIComponent(segment))
-      .join("/");
-
+      .map((segment) => decodeURIComponent(segment));
+    // Older releases stored the deployment directory rather than index.html.
+    // Resolve directory URLs to the app entry point instead of requesting a
+    // Storage "folder" object (which returns HTTP 400).
+    if (pathSegments.length === 3) pathSegments.push("index.html");
     if (
-      !objectPath ||
-      objectPath.split("/").length < 4 ||
-      objectPath.split("/").some((segment) =>
+      pathSegments.length < 4 ||
+      pathSegments.some((segment) =>
         !segment || segment === "." || segment === ".." || segment.includes("/") ||
         segment.includes(String.fromCharCode(92)) || segment.includes(String.fromCharCode(0))
       )
     ) {
       return null;
     }
-
+    const objectPath = pathSegments.join("/");
     return supabase.storage.from("published-apps").getPublicUrl(objectPath).data.publicUrl;
   } catch {
     return null;
