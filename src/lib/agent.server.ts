@@ -224,8 +224,9 @@ function parseAgentFiles(text: string): {
       if (command.tool === "plugin_action" && (typeof command.connectionId !== "string" || !/^[0-9a-f-]{36}$/i.test(command.connectionId) || typeof command.action !== "string" || command.action.length > 80 || !command.payload || typeof command.payload !== "object" || Array.isArray(command.payload))) {
         throw new Error("Invalid Agent plugin action command.");
       }
-      if ("path" in command && (!isSafeProjectPath(command.path) || isSensitiveProjectPath(command.path))) {
-        throw new Error("Invalid file path (unsafe or sensitive): " + command.path);
+      const commandPath = (command as { path?: string }).path;
+      if (typeof commandPath === "string" && (!isSafeProjectPath(commandPath) || isSensitiveProjectPath(commandPath))) {
+        throw new Error("Invalid file path (unsafe or sensitive): " + commandPath);
       }
       if (command.tool === "write_file" && (typeof command.content !== "string" || Buffer.byteLength(command.content, "utf8") > 2_000_000)) {
         throw new Error("Invalid content for agent write_file command.");
