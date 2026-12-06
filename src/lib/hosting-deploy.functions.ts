@@ -123,14 +123,19 @@ export const deployProjectToGitHubPages=createServerFn({method:"POST"})
       .select("repo_owner,repo_name,active_branch,default_branch").eq("project_id",data.projectId).eq("user_id",context.userId).maybeSingle();
     if(linkError||!link) throw new Error("Link a GitHub repository to this project before deploying to GitHub Pages.");
     const {token}=await getProviderToken(context.supabase,context.userId,"github");
-    const branch=String(link.active_branch||link.default_branch||"main");
+    const branch=String(link.default_branch||link.active_branch||"main");
     if(branch.length>255||/[\r\n"\\]/.test(branch)) throw new Error("The linked GitHub branch name is invalid for a Pages workflow.");
     const owner=String(link.repo_owner),repoName=String(link.repo_name);
     const packageSource=files["package.json"];
     let manifest:{scripts?:Record<string,unknown>;devDependencies?:Record<string,unknown>;dependencies?:Record<string,unknown>}={};
     if(packageSource){try{manifest=JSON.parse(packageSource) as typeof manifest;}catch{throw new Error("package.json contains invalid JSON.");}}
     const packageNames=new Set([...Object.keys(manifest.dependencies??{}),...Object.keys(manifest.devDependencies??{})]);
-    const viteDetected=packageNames.has("vite")||Object.keys(files).some(path=>/^vite\.config\.[cm]?[jt]sx?$/.test(path));
+    const viteDetected=packageNames.has("vite")||Object.keys(files).some(path=>/^vite\\.config\\.[cm]?[jt]sx?$/.test(path));
+    if(viteDetected) {
+      manifest.scripts={...(manifest.scripts??{}),build:typeof manifest.scripts?.build==="string"?manifest.scripts.build:"vite build"};
+      if(!packageNames.has("vite")) manifest.devDependencies={...(manifest.devDependencies??{}),vite:"latest"};
+      files["package.json"]=JSON.stringify(manifest,null,2)+"\\n";
+    }
     const hasBuildScript=typeof manifest.scripts?.build==="string";
     const hasRootIndex=typeof files["index.html"]==="string";
     const hasStaticOutput=["dist/index.html","build/index.html","out/index.html","public/index.html"].some(path=>typeof files[path]==="string");
