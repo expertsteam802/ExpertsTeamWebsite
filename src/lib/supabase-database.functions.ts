@@ -104,6 +104,8 @@ async function getSupabaseManagementToken(userId: string, needsWrite: boolean): 
     if (error) throw new Error("The refreshed Supabase token could not be stored securely: " + error.message);
   }
 
+  const accessToken = token.access_token;
+  if (!accessToken) throw new Error("The Supabase Management access token is unavailable. Reconnect Supabase.");
   const scopes = token.scope?.split(/\s+/).filter(Boolean) ?? connection.scopes ?? [];
   const normalized = new Set(scopes.map((scope) => scope.toLowerCase()));
   const hasRead = normalized.has("database:read") || normalized.has("database:write") || normalized.has("database_read") || normalized.has("database_write");
