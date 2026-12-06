@@ -44,9 +44,6 @@ async function getSupabaseManagementToken(userId: string, needsWrite: boolean): 
   if (!connection) throw new Error("Connect Supabase Management under Connections & Integrations first.");
   const providerAccountId = connection.provider_account_id;
   if (!providerAccountId) throw new Error("The connected Supabase account is missing its provider account ID. Reconnect Supabase.");
-  const projectRef = typeof data.projectRef === "string" ? data.projectRef : "";
-  if (!projectRef) throw new Error("Choose a Supabase project before running this database action.");
-
   const readSecret = supabaseAdmin.rpc as unknown as (
     name: string,
     args: Record<string, unknown>,
@@ -62,7 +59,8 @@ async function getSupabaseManagementToken(userId: string, needsWrite: boolean): 
   if (!token.access_token) throw new Error("The Supabase OAuth token is incomplete. Reconnect Supabase.");
 
   if (token.expires_at && token.expires_at < Date.now() + 60_000) {
-    if (!token.refresh_token) throw new Error("Your Supabase Management session expired. Reconnect Supabase.");
+    const refreshToken = token.refresh_token;
+    if (!refreshToken) throw new Error("Your Supabase Management session expired. Reconnect Supabase.");
     const clientId = process.env["SUPABASE_OAUTH_CLIENT_ID"];
     const clientSecret = process.env["SUPABASE_OAUTH_CLIENT_SECRET"];
     if (!clientId || !clientSecret) throw new Error("Supabase OAuth server credentials are not configured.");
@@ -73,7 +71,7 @@ async function getSupabaseManagementToken(userId: string, needsWrite: boolean): 
         Accept: "application/json",
         Authorization: "Basic " + Buffer.from(clientId + ":" + clientSecret).toString("base64"),
       },
-      body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: token.refresh_token }),
+      body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken }),
       signal: AbortSignal.timeout(15000),
     });
     const refreshed = await refreshResponse.json() as {
@@ -192,6 +190,8 @@ export const manageSupabaseDatabase = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => databaseInput.parse(input))
   .handler(async ({ data, context }): Promise<DatabaseManagementResult> => {
+    const projectRef = typeof data.projectRef === "string" ? data.projectRef : "";
+    if (!projectRef) throw new Error("Choose a Supabase project before running this database action.");
     const write = ["insert", "update", "delete", "migration", "seed", "create_bucket"].includes(data.operation);
     const { accessToken } = await getSupabaseManagementToken(context.userId, write);
     await assertSupabaseProjectAccess(accessToken, projectRef);
