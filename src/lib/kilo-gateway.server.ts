@@ -765,7 +765,13 @@ export async function* streamExpertAiWithWebSearch(
   userProvider?: UserAiProviderConfig,
 ): AsyncGenerator<string> {
   const activeRequest = compactSmartRequest(request);
-  const lastUserIndex = activeRequest.contents.findLastIndex((item) => item.role === "user");
+  let lastUserIndex = -1;
+  for (let index = activeRequest.contents.length - 1; index >= 0; index -= 1) {
+    if (activeRequest.contents[index]?.role === "user") {
+      lastUserIndex = index;
+      break;
+    }
+  }
   if (lastUserIndex < 0) {
     yield "Please send a message so I can help.";
     return;
