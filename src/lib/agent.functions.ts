@@ -446,7 +446,7 @@ export const importGitHubProject = createServerFn({ method: "POST" })
             if (!entry.path || !entry.type) continue;
             const fullPath = next.prefix ? next.prefix + "/" + entry.path : entry.path;
             if (entry.type === "tree" && entry.sha) pending.push({ sha: entry.sha, prefix: fullPath });
-            else if (entry.type === "blob") expanded.push({ path: fullPath, type: "blob", size: entry.size });
+            else if (entry.type === "blob") expanded.push({ path: fullPath, type: "blob", ...(entry.size !== undefined ? { size: entry.size } : {}) });
           }
         }
       };
@@ -475,9 +475,9 @@ export const importGitHubProject = createServerFn({ method: "POST" })
     const secretName =
       /^(?:\.env(?:$|\.(?!.*(?:example|sample|template)$).*)|\.npmrc|\.netrc|\.pypirc|id_rsa|id_ed25519|credentials?(?:\..*)?|secrets?(?:\..*)?)$/i;
     const candidates = (repositoryTree)
-      .filter((entry) => entry.type === "blob" && typeof entry.path === "string")
+      .filter((entry): entry is typeof entry & { path: string } => entry.type === "blob" && typeof entry.path === "string")
       .filter((entry) => {
-        const path = entry.path!;
+        const path = entry.path;
         const segments = path.split("/");
         const filename = segments.at(-1) ?? "";
         return (
@@ -1129,10 +1129,11 @@ export const pushProjectToGithub = createServerFn({ method: "POST" })
     try {
       const { pushToGithub } = await import("./agent.server");
       const pushed = await pushToGithub({
-        token, repo: data.repo, files, binaryAssets, branch: data.branch, expectedBaseSha,
+        token, repo: data.repo, files, binaryAssets, ...(requestedBranch ? { branch: requestedBranch } : {}), expectedBaseSha,
         message: data.message || "feat: update project from ExpertsTeam", makePrivate: data.makePrivate,
       });
       const [owner, repository] = data.repo.split("/");
+      if (!owner || !repository) throw new Error("The GitHub repository name is invalid.");
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const db = context.supabase as any;
       const { data: syncedProject, error: syncedProjectError } = await db.from("agent_projects")
