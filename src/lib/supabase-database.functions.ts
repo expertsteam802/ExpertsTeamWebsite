@@ -44,6 +44,8 @@ async function getSupabaseManagementToken(userId: string, needsWrite: boolean): 
   if (!connection) throw new Error("Connect Supabase Management under Connections & Integrations first.");
   const providerAccountId = connection.provider_account_id;
   if (!providerAccountId) throw new Error("The connected Supabase account is missing its provider account ID. Reconnect Supabase.");
+  const projectRef = typeof data.projectRef === "string" ? data.projectRef : "";
+  if (!projectRef) throw new Error("Choose a Supabase project before running this database action.");
 
   const readSecret = supabaseAdmin.rpc as unknown as (
     name: string,
@@ -95,7 +97,7 @@ async function getSupabaseManagementToken(userId: string, needsWrite: boolean): 
     const { error } = await storeSecret("store_plugin_oauth_connection", {
       p_user_id: userId,
       p_provider: "supabase",
-      p_display_name: connection.display_name,
+      p_display_name: connection.display_name ?? "Supabase Management",
       p_provider_account_id: providerAccountId,
       p_provider_username: connection.provider_username ?? providerAccountId,
       p_scopes: scopes,
@@ -192,12 +194,12 @@ export const manageSupabaseDatabase = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<DatabaseManagementResult> => {
     const write = ["insert", "update", "delete", "migration", "seed", "create_bucket"].includes(data.operation);
     const { accessToken } = await getSupabaseManagementToken(context.userId, write);
-    await assertSupabaseProjectAccess(accessToken, data.projectRef);
+    await assertSupabaseProjectAccess(accessToken, projectRef);
 
     if (data.operation === "buckets") {
       const result = await runManagementQuery(
         accessToken,
-        data.projectRef,
+        projectRef,
         "select id,name,public,file_size_limit,allowed_mime_types from storage.buckets order by name",
       );
       return { tables: [], columns: [], rows: rowsFrom(result), primaryKey: null, result };
