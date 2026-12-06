@@ -95,7 +95,8 @@ export function PluginCenterPanel() {
   const beginGithub = useServerFn(beginGitHubPluginOAuth);
   const beginSupabase = useServerFn(beginSupabasePluginOAuth);
   const beginVercel = useServerFn(beginVercelPluginOAuth);
-  const beginGoogleDrive = useServerFn(beginGoogleDrivePluginOAuth);\n  const beginNetlify = useServerFn(beginNetlifyPluginOAuth);
+  const beginGoogleDrive = useServerFn(beginGoogleDrivePluginOAuth);
+  const beginNetlify = useServerFn(beginNetlifyPluginOAuth);
   const [expanded, setExpanded] = useState<string | null>(null);
   const query = useQuery({ queryKey: ["plugin-center"], queryFn: () => getData({ data: {} }) });
   const githubOAuth = useMutation({
@@ -108,7 +109,12 @@ export function PluginCenterPanel() {
     onSuccess: (result) => window.location.assign(result.url),
     onError: (error: Error) => toast.error(error.message),
   });
-  const netlifyOAuth = useMutation({\n    mutationFn: () => beginNetlify({ data: {} }),\n    onSuccess: (result) => window.location.assign(result.url),\n    onError: (error: Error) => toast.error(error.message),\n  });\n  const googleDriveOAuth = useMutation({
+  const netlifyOAuth = useMutation({
+    mutationFn: () => beginNetlify({ data: {} }),
+    onSuccess: (result) => window.location.assign(result.url),
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const googleDriveOAuth = useMutation({
     mutationFn: () => beginGoogleDrive({ data: {} }),
     onSuccess: (result) => window.location.assign(result.url),
     onError: (error: Error) => toast.error(error.message),
