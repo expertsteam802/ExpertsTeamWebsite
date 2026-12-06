@@ -92,6 +92,7 @@ function playerErrorMessage(code: number) {
 
 type Props = {
   videoId: string | null;
+  recordId?: string;
   title: string;
   alignment?: "left" | "center" | "right";
   onClose: () => void;
