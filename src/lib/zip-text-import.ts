@@ -47,7 +47,7 @@ function safeArchivePath(rawPath: string): string | null {
   if (!parts.length || parts.some((part) => part === "..")) return null;
   if (parts.some((part) => SKIPPED_DIRECTORIES.has(part.toLowerCase()))) return null;
   const safe = parts.join("/");
-  const basename = parts[parts.length - 1].toLowerCase();
+  const basename = (parts.at(-1) ?? "").toLowerCase();
   if (
     basename === ".env" ||
     (basename.startsWith(".env.") && basename !== ".env.example" && basename !== ".env.template") ||
@@ -230,7 +230,7 @@ export async function extractZipTextFiles(blob: Blob): Promise<ZipTextImportResu
   const firstParts = allPaths[0].split("/");
   if (firstParts.length > 1) {
     const commonRoot = firstParts[0];
-    if (allPaths.every((filePath) => filePath.startsWith(commonRoot + "/"))) {
+    if (commonRoot && allPaths.every((filePath) => filePath.startsWith(commonRoot + "/"))) {
       for (const file of files) file.path = file.path.slice(commonRoot.length + 1);
       for (const asset of assets) asset.path = asset.path.slice(commonRoot.length + 1);
     }
