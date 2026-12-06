@@ -713,6 +713,10 @@ export async function watchBrowserProject(onFileChange: (path: string, contents:
   const runtime = await getBrowserRuntime();
   const rootPath = runtime.workdir;
   const directoryWatchers = new Map<string, { close: () => void }>();
+  const closeWatcher = (watcher: unknown) => {
+    const close = (watcher as { close?: unknown } | null)?.close;
+    if (typeof close === "function") close.call(watcher);
+  };
   let closed = false;
 
   let handleChange: (watchPath: string, event: string, filename: unknown) => void = () => {};
@@ -740,7 +744,7 @@ export async function watchBrowserProject(onFileChange: (path: string, contents:
     }
     for (const [name, watcher] of directoryWatchers) {
       if (currentDirectories.has(name)) continue;
-      watcher.close();
+      closeWatcher(watcher);
       directoryWatchers.delete(name);
     }
   }
@@ -806,8 +810,8 @@ export async function watchBrowserProject(onFileChange: (path: string, contents:
 
   return () => {
     closed = true;
-    rootWatcher.close();
-    for (const watcher of directoryWatchers.values()) watcher.close();
+    closeWatcher(rootWatcher);
+    for (const watcher of directoryWatchers.values()) closeWatcher(watcher);
     directoryWatchers.clear();
   };
 }
