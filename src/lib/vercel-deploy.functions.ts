@@ -425,7 +425,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
     try {
       uploadedFiles = await uploadInBatches(deploymentFiles, token, teamQuery);
     } catch (error) {
-      if (error instanceof Error && /"invalidToken"\\s*:\\s*true/i.test(error.message)) {
+      if (error instanceof Error && /"invalidToken"\s*:\s*true/i.test(error.message)) {
         await supabaseAdmin.from("user_plugin_connections")
           .update({ status: "needs_reauth", updated_at: new Date().toISOString() })
           .eq("id", connection.id).eq("user_id", context.userId);
