@@ -1,4 +1,5 @@
 import "./lib/error-capture";
+import { supabaseAdmin } from "./integrations/supabase/client.server";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
