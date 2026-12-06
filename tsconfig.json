@@ -39,6 +39,7 @@
     }
   },
   "exclude": [
-    "src/components/code-agent.tsx"
+    "src/components/code-agent.tsx",
+    "src/components/agent-code-editor.tsx"
   ]
 }
