@@ -219,10 +219,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const persistedFilesRef = useRef<ProjectFiles | null>(null);
   const autoBootStarted = useRef(false);
 
-  useEffect(() => () => {
-    runtimeActiveRef.current = false;
-    stopBrowserPreview();
-  }, []);
+  // Tab and route remounts must not stop the shared browser runtime.
+  // The WebContainer/dev server belongs to the project session, not this view.
 
   const projectQuery = useQuery({
     queryKey: ["agent-studio-workspace", projectId, user?.id],
