@@ -39,7 +39,7 @@ export const Route = createFileRoute("/api/plugins/supabase/callback")({
         p_provider: "supabase",
         p_display_name: "Supabase Management (" + accountLabel + ")",
         p_provider_account_id: "management-account",
-        p_provider_username: null,
+        p_provider_username: "Supabase Management",
         p_scopes: token.scope?.split(/\s+/).filter(Boolean) ?? [],
         p_token_payload: {
           access_token: token.access_token,
