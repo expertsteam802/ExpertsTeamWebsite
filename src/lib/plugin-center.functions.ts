@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Json } from "@/integrations/supabase/types";
+import { getVercelAccessToken } from "@/lib/vercel-token.server";
 
 const PROVIDER_ACTIONS: Record<string, string[]> = {
   github: ["repositories.read", "files.read", "files.write", "branches.create", "pull_requests.read", "pull_requests.create", "issues.read", "issues.create", "repositories.delete"],
@@ -177,7 +178,14 @@ export const executePluginAction = createServerFn({ method: "POST" })
     if (secretError || !secretPayload?.token_payload) throw new Error("The plugin credential is unavailable. Reconnect the account.");
     const tokenPayload = secretPayload.token_payload;
     let token = typeof tokenPayload.access_token === "string" ? tokenPayload.access_token : "";
-    if (!token) throw new Error("The plugin access token is missing.");
+    let vercelTeamId = typeof tokenPayload.team_id === "string" ? tokenPayload.team_id : null;
+    if (connection.provider === "vercel") {
+      const credentials = await getVercelAccessToken(context.userId, data.connectionId);
+      token = credentials.token;
+      vercelTeamId = credentials.teamId;
+    } else if (!token) {
+      throw new Error("The plugin access token is missing.");
+    }
 
     let result: Json = null;
     let resource: string | null = null;
@@ -297,7 +305,7 @@ export const executePluginAction = createServerFn({ method: "POST" })
         throw new Error("This Supabase Management action is not implemented yet.");
       }
     } else if (connection.provider === "vercel") {
-      const teamId = typeof tokenPayload.team_id === "string" ? tokenPayload.team_id : null;
+      const teamId = vercelTeamId;
       const teamQuery = teamId ? "?teamId=" + encodeURIComponent(teamId) : "";
       if (data.action === "projects.read") {
         result = await checkedJson("https://api.vercel.com/v9/projects" + teamQuery, token);
