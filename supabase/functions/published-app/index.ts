@@ -123,9 +123,8 @@ Deno.serve(async (request: Request) => {
     SUPABASE_URL.replace(/\/$/, "") +
     "/storage/v1/object/published-apps/" +
     path.split("/").map(encodeURIComponent).join("/");
-  const storageUrlFor = (path: string) => SERVICE_ROLE_KEY
-    ? authenticatedStorageUrl(path)
-    : makeStorageUrl(path);
+  const storageUrlFor = (path: string) =>
+    SERVICE_ROLE_KEY ? authenticatedStorageUrl(path) : makeStorageUrl(path);
 
   // Older publishers stored files under Published_Apps/, while the original
   // edge function used the unprefixed user/project/release path. Support both
@@ -134,9 +133,8 @@ Deno.serve(async (request: Request) => {
   const candidates = requestedObjectPath.startsWith("Published_Apps/")
     ? [requestedObjectPath]
     : [requestedObjectPath, "Published_Apps/" + requestedObjectPath];
-  const objectPaths = segments.length === 3
-    ? candidates.map((candidate) => candidate + "/index.html")
-    : candidates;
+  const objectPaths =
+    segments.length === 3 ? candidates.map((candidate) => candidate + "/index.html") : candidates;
   let objectPath = objectPaths[0]!;
   let upstream = await fetch(storageUrlFor(objectPath), {
     method: request.method,
