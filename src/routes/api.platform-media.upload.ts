@@ -32,7 +32,7 @@ export const Route = createFileRoute("/api/platform-media/upload")({
     }
     if (!(file instanceof File)) return Response.json({ error: "Choose a file to upload." }, { status: 400 });
     if (file.size > MAX_BYTES) return Response.json({ error: "Files must be 200MB or smaller." }, { status: 413 });
-    const allowed = MIME_BY_CATEGORY[category] ?? MIME_BY_CATEGORY.resource;
+    const allowed = MIME_BY_CATEGORY[category] ?? MIME_BY_CATEGORY.resource ?? [];
     const type = file.type || "application/octet-stream";
     if (!allowed.some((prefix) => prefix.endsWith("/") ? type.startsWith(prefix) : type === prefix)) {
       return Response.json({ error: "This file type is not supported for the selected category." }, { status: 415 });
