@@ -888,7 +888,7 @@ export async function startDaytonaProjectTerminal(
   }
 
   const { api } = client(accountId);
-  let stage = "connecting to your saved Daytona workspace";
+  let stage = restoreExistingSession ? "checking for your saved Daytona workspace" : "creating a fresh Daytona workspace";
   try {
     const sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, restoreExistingSession);
     const workdir = await workspacePath(sandbox);
