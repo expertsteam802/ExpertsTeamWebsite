@@ -36,3 +36,10 @@ jobs:
         run: npm run build
       - name: Type-check TypeScript
         run: npx tsc --noEmit
+      - name: Print TypeScript error context
+        if: failure()
+        run: |
+          echo "browser-webcontainer.ts"
+          nl -ba src/lib/browser-webcontainer.ts | sed -n '738,748p'
+          echo "supabase-database.functions.ts"
+          nl -ba src/lib/supabase-database.functions.ts | sed -n '174,184p'
