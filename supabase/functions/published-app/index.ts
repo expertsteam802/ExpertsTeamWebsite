@@ -80,13 +80,15 @@ Deno.serve(async (request: Request) => {
 
   let segments: string[];
   try {
-    segments = encodedPath.split("/").map((part) => decodeURIComponent(part));
+    const encodedSegments = encodedPath.split("/");
+    if (encodedSegments.at(-1) === "") encodedSegments.pop();
+    segments = encodedSegments.map((part) => decodeURIComponent(part));
   } catch {
     return new Response("Invalid path", { status: 400 });
   }
 
   if (
-    segments.length < 4 ||
+    segments.length < 3 ||
     segments.some(
       (part) =>
         !part ||
@@ -101,7 +103,6 @@ Deno.serve(async (request: Request) => {
   }
 
   const extension = (path: string) => path.split("/").pop()?.split(".").pop()?.toLowerCase() ?? "";
-  let objectPath = segments.join("/");
   const makeStorageUrl = (path: string) =>
     (SUPABASE_URL.endsWith("/") ? SUPABASE_URL.slice(0, -1) : SUPABASE_URL) +
     STORAGE_PREFIX +
@@ -113,30 +114,59 @@ Deno.serve(async (request: Request) => {
   const storageHeaders = new Headers(requestHeaders);
   if (SERVICE_ROLE_KEY) {
     storageHeaders.set("apikey", SERVICE_ROLE_KEY);
-    storageHeaders.set("Authorization", "Bearer " + SERVICE_ROLE_KEY);
+    if (!SERVICE_ROLE_KEY.startsWith("sb_secret_")) {
+      storageHeaders.set("Authorization", "Bearer " + SERVICE_ROLE_KEY);
+    }
   }
 
   const authenticatedStorageUrl = (path: string) =>
     SUPABASE_URL.replace(/\/$/, "") +
     "/storage/v1/object/published-apps/" +
     path.split("/").map(encodeURIComponent).join("/");
-  const storageUrl = SERVICE_ROLE_KEY
-    ? authenticatedStorageUrl(objectPath)
-    : makeStorageUrl(objectPath);
-  let upstream = await fetch(storageUrl, {
+  const storageUrlFor = (path: string) => SERVICE_ROLE_KEY
+    ? authenticatedStorageUrl(path)
+    : makeStorageUrl(path);
+
+  // Older publishers stored files under Published_Apps/, while the original
+  // edge function used the unprefixed user/project/release path. Support both
+  // layouts so existing public links keep working after storage migrations.
+  const requestedObjectPath = segments.join("/");
+  const candidates = requestedObjectPath.startsWith("Published_Apps/")
+    ? [requestedObjectPath]
+    : [requestedObjectPath, "Published_Apps/" + requestedObjectPath];
+  const objectPaths = segments.length === 3
+    ? candidates.map((candidate) => candidate + "/index.html")
+    : candidates;
+  let objectPath = objectPaths[0]!;
+  let upstream = await fetch(storageUrlFor(objectPath), {
     method: request.method,
     headers: storageHeaders,
   });
-
-  if (upstream.status === 404 && !extension(objectPath)) {
-    objectPath = segments.slice(0, 3).concat("index.html").join("/");
-    const fallbackUrl = SERVICE_ROLE_KEY
-      ? authenticatedStorageUrl(objectPath)
-      : makeStorageUrl(objectPath);
-    upstream = await fetch(fallbackUrl, {
+  for (const candidate of objectPaths.slice(1)) {
+    if (upstream.status !== 404) break;
+    objectPath = candidate;
+    upstream = await fetch(storageUrlFor(objectPath), {
       method: request.method,
       headers: storageHeaders,
     });
+  }
+
+  if (upstream.status === 404 && !extension(objectPath) && segments.length > 3) {
+    const rootCandidates = segments.slice(0, 3).join("/");
+    const fallbackPaths = [
+      rootCandidates + "/index.html",
+      "Published_Apps/" + rootCandidates + "/index.html",
+    ];
+    for (const candidate of fallbackPaths) {
+      upstream = await fetch(storageUrlFor(candidate), {
+        method: request.method,
+        headers: storageHeaders,
+      });
+      if (upstream.status !== 404) {
+        objectPath = candidate;
+        break;
+      }
+    }
   }
 
   if (!upstream.ok) {
