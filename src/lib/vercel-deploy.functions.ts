@@ -49,7 +49,7 @@ function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: s
   else if (hasHtmlEntry) { detectedStack = "HTML/CSS/JavaScript"; }
   const repairs: string[] = [];
   if (framework === "vite" && !packageNames.has("vite")) {
-    devDependencies.vite = "^6.4.1";
+    devDependencies.vite = "^8.1.5";
     packageNames.add("vite");
     repairs.push("Added missing Vite build dependency");
   }
@@ -94,7 +94,7 @@ async function getVercelBuildDiagnostics(deploymentId: string, token: string, te
       if (typeof row === "string") return row;
       if (!row || typeof row !== "object") return "";
       const item = row as Record<string, unknown>;
-      return [item.text, item.payload, item.message, item.type].filter((value) => typeof value === "string").join(" ");
+      return [item.text, typeof item.payload === "string" ? item.payload : item.payload && typeof item.payload === "object" ? JSON.stringify(item.payload) : "", item.message, item.type].filter((value) => typeof value === "string" && value.length > 0).join(" ");
     }).filter(Boolean);
     return lines.slice(-35).join("\n").slice(-12000) || null;
   } catch (error) {
