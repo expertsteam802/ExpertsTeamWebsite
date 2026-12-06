@@ -81,19 +81,33 @@ export async function getVercelAccessToken(
     throw new Error("Vercel token renewal is not configured. Add the Vercel integration client ID and secret to the server environment.");
   }
 
-  const response = await fetch("https://api.vercel.com/v2/oauth/access_token", {
-    method: "POST",
-    headers: {
-      Authorization: "Basic " + Buffer.from(clientId + ":" + clientSecret).toString("base64"),
-      "Content-Type": "application/x-www-form-urlencoded",
-      Accept: "application/json",
-    },
-    body: new URLSearchParams({
-      grant_type: "client_credentials",
-      installation_id: installationId,
-    }),
-    signal: AbortSignal.timeout(15000),
-  });
+  const useStillValidToken = () => cachedToken && Number.isFinite(expiresAt) && expiresAt > Date.now()
+    ? {
+      token: cachedToken,
+      teamId: typeof payload.team_id === "string" ? payload.team_id : null,
+    }
+    : null;
+
+  let response: Response;
+  try {
+    response = await fetch("https://api.vercel.com/v2/oauth/access_token", {
+      method: "POST",
+      headers: {
+        Authorization: "Basic " + Buffer.from(clientId + ":" + clientSecret).toString("base64"),
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json",
+      },
+      body: new URLSearchParams({
+        grant_type: "client_credentials",
+        installation_id: installationId,
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    const fallback = useStillValidToken();
+    if (fallback) return fallback;
+    throw new Error("Vercel's token service is temporarily unreachable. Your connection is saved; retry in a moment.");
+  }
   const refreshed = await response.json().catch(() => ({})) as VercelTokenResponse;
   if (!response.ok || typeof refreshed.access_token !== "string" || !refreshed.access_token) {
     const code = refreshed.error?.code ?? "";
@@ -107,8 +121,16 @@ export async function getVercelAccessToken(
     if (code === "invalid_client" || response.status === 401) {
       throw new Error("Vercel rejected ExpertsTeam's integration credentials. The site administrator must check the Vercel integration client ID and secret.");
     }
-    if (response.status === 429) {
-      throw new Error("Vercel is temporarily rate-limiting token requests. Your connection is still saved; wait briefly and retry.");
+    if (code === "unauthorized_client") {
+      throw new Error("Vercel has not enabled short-lived Access Tokens for this integration. Enable the Access Tokens setting in the Vercel Integration Console.");
+    }
+    if (response.status === 429 || response.status >= 500) {
+      const fallback = useStillValidToken();
+      if (fallback) return fallback;
+      if (response.status === 429) {
+        throw new Error("Vercel is temporarily rate-limiting token requests. Your connection is still saved; wait briefly and retry.");
+      }
+      throw new Error("Vercel's token service is temporarily unavailable (HTTP " + response.status + "). Your connection is still saved; retry shortly.");
     }
     throw new Error("Could not renew the temporary Vercel access token (HTTP " + response.status + "): " + message);
   }
