@@ -172,28 +172,23 @@ type DatabaseManagementResult = {
   result: Json;
 };
 
-function isJsonValue(value: unknown): value is Json {
-  if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") return true;
-  if (Array.isArray(value)) return value.every(isJsonValue);
-  if (typeof value !== "object") return false;
-  return Object.values(value as Record<string, unknown>).every(isJsonValue);
-}
-
-function isDatabaseRow(value: unknown): value is DatabaseRow {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    && Object.values(value as Record<string, unknown>).every(isJsonValue);
+function databaseRows(value: unknown): DatabaseRow[] {
+  if (!Array.isArray(value)) return [];
+  const rows: DatabaseRow[] = [];
+  for (const item of value) {
+    if (item === null || typeof item !== "object" || Array.isArray(item)) continue;
+    const entries = Object.entries(item as Record<string, unknown>)
+      .filter((entry): entry is [string, Exclude<unknown, undefined>] => entry[1] !== undefined);
+    rows.push(Object.fromEntries(entries) as DatabaseRow);
+  }
+  return rows;
 }
 
 function rowsFrom(result: QueryResult): DatabaseRow[] {
-  if (Array.isArray(result)) return result.filter(isDatabaseRow);
-  if (result && typeof result === "object" && !Array.isArray(result)) {
-    const object = result as Record<string, unknown>;
-    for (const key of ["rows", "data", "result"]) {
-      const candidate = object[key];
-      if (Array.isArray(candidate)) return candidate.filter(isDatabaseRow);
-    }
-  }
-  return [];
+  if (Array.isArray(result)) return databaseRows(result);
+  if (result === null || typeof result !== "object") return [];
+  const object = result as Record<string, unknown>;
+  return databaseRows(object.rows) || databaseRows(object.data) || databaseRows(object.result);
 }
 
 export const manageSupabaseDatabase = createServerFn({ method: "POST" })
