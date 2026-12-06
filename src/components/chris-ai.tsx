@@ -1596,7 +1596,13 @@ export function ChrisAiChat({
                         aria-label="Regenerate response"
                         disabled={send.isPending}
                         onClick={() => {
-                          const priorUserIndex = messages.slice(0, messageIndex).findLastIndex((item) => item.role === "user");
+                          let priorUserIndex = -1;
+                          for (let index = messageIndex - 1; index >= 0; index -= 1) {
+                            if (messages[index]?.role === "user") {
+                              priorUserIndex = index;
+                              break;
+                            }
+                          }
                           if (priorUserIndex < 0) return;
                           const priorUser = messages[priorUserIndex];
                           if (!priorUser) return;
