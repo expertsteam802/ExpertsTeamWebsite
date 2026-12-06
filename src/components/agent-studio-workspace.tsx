@@ -29,7 +29,7 @@ import "@xterm/xterm/css/xterm.css";
 
 type ProjectFiles = Record<string, string>;
 async function uploadPublishedAppFile(
-  file: { path: string; body: Blob },
+  file: { path: string; body: Blob; size: number; contentType: string },
   token: string,
   projectId: string,
   releaseId: string,
@@ -751,6 +751,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       // root-relative HTML/CSS asset references to that release directory.
       for (let index = 0; index < publishedFiles.length; index++) {
         const file = publishedFiles[index];
+        if (!file) continue;
         if (file.contentType !== "text/html" && file.contentType !== "text/css") continue;
         let source = await file.body.text();
         source = source
