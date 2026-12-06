@@ -713,6 +713,12 @@ export async function watchBrowserProject(onFileChange: (path: string, contents:
   const runtime = await getBrowserRuntime();
   const rootPath = runtime.workdir;
   const directoryWatchers = new Map<string, { close: () => void }>();
+  type BrowserFsWatchCallback = (event: string, filename: string | Uint8Array | null) => void;
+  const watchFs = runtime.fs.watch as unknown as (
+    path: string,
+    optionsOrListener: { recursive?: boolean } | BrowserFsWatchCallback,
+    listener?: BrowserFsWatchCallback,
+  ) => { close: () => void };
   const closeWatcher = (watcher: unknown) => {
     const close = (watcher as { close?: unknown } | null)?.close;
     if (typeof close === "function") close.call(watcher);
@@ -737,7 +743,7 @@ export async function watchBrowserProject(onFileChange: (path: string, contents:
       if (!entry.isDirectory() || ignoredRuntimeDirectories.has(rawName)) continue;
       currentDirectories.add(rawName);
       if (directoryWatchers.has(rawName)) continue;
-      const watcher = runtime.fs.watch(rootPath + "/" + rawName, { recursive: true }, (event, filename) => {
+      const watcher = watchFs(rootPath + "/" + rawName, { recursive: true }, (event, filename) => {
         handleChange(rawName, event, filename);
       }) as unknown as { close: () => void };
       directoryWatchers.set(rawName, watcher);
@@ -775,7 +781,7 @@ export async function watchBrowserProject(onFileChange: (path: string, contents:
       const changedDirectoryPath = rootPath + "/" + path;
       void runtime.fs.readdir(changedDirectoryPath, { withFileTypes: true }).then(() => {
         if (closed || directoryWatchers.has(path)) return;
-        const watcher = runtime.fs.watch(changedDirectoryPath, { recursive: true }, (nestedEvent, nestedFilename) => {
+        const watcher = watchFs(changedDirectoryPath, { recursive: true }, (nestedEvent, nestedFilename) => {
           handleChange(path, nestedEvent, nestedFilename);
         }) as unknown as { close: () => void };
         directoryWatchers.set(path, watcher);
@@ -803,7 +809,7 @@ export async function watchBrowserProject(onFileChange: (path: string, contents:
 
   // Watch root-level files without recursively subscribing to dependency
   // folders, then attach recursive watchers only to real project directories.
-  const rootWatcher = runtime.fs.watch(rootPath, (event, filename) => {
+  const rootWatcher = watchFs(rootPath, (event, filename) => {
     handleChange("", event, filename);
   }) as unknown as { close: () => void };
   await refreshDirectoryWatchers();
