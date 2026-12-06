@@ -73,9 +73,9 @@ Rules:
  * If the app already has a stylesheet (commonly /style.css), wire the missing
  * entry stylesheet to it instead of silently dropping the app's styling.
  */
-export function repairMissingStylesheetImports<T extends Record<string, string | null>>(
-  sourceFiles: T,
-): T {
+export function repairMissingStylesheetImports(
+  sourceFiles: Record<string, string | null>,
+): Record<string, string | null> {
   const files = { ...sourceFiles } as Record<string, string | null>;
   const importPattern =
     /\bimport\s+(?:[^"'\n;]*?\s+from\s*)?["'](\.{1,2}\/[^"']+\.css(?:\?[^"']*)?)["']/g;
