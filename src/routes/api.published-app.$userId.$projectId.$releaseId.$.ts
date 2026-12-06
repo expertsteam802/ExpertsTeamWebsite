@@ -19,6 +19,7 @@ const PUBLIC_APP_CORS_HEADERS = {
   "Access-Control-Allow-Headers": "*",
   "Access-Control-Max-Age": "86400",
   "Cross-Origin-Resource-Policy": "cross-origin",
+  "Content-Security-Policy": "frame-ancestors *",
 };
 
 export const Route = createFileRoute("/api/published-app/$userId/$projectId/$releaseId/$")({
@@ -58,14 +59,34 @@ export const Route = createFileRoute("/api/published-app/$userId/$projectId/$rel
           return new Response("Not found", { status: 404 });
         }
         const extension = decoded.split(".").pop()?.toLowerCase() || "";
-        const contentType = MIME[extension] || data.mime_type || "application/octet-stream";
-        return new Response(new Blob([Uint8Array.from(bytes).buffer]), { headers: {
+        const isHtml = extension === "html" || extension === "htm";
+        const contentType = isHtml ? "text/html; charset=utf-8" : MIME[extension] || data.mime_type || "application/octet-stream";
+        let body: BodyInit = bytes;
+        if (isHtml) {
+          let html = new TextDecoder().decode(bytes);
+          // Keep all published assets on the ExpertsTeam public route instead
+          // of exposing the underlying Supabase Storage URL in user websites.
+          html = html.replaceAll(
+            "/storage/v1/object/public/published-apps/",
+            "/api/published-app/" + userId + "/" + projectId + "/" + releaseId + "/",
+          );
+          if (!html.includes('data-expertsteam-published-badge="true"')) {
+            const badge = `<a data-expertsteam-published-badge="true" href="https://expertsteam.giize.com/ai" target="_blank" rel="noopener noreferrer" aria-label="Built with ExpertsTeam — build your own app" style="position:fixed;right:16px;bottom:16px;z-index:2147483647;display:inline-flex;align-items:center;gap:9px;padding:10px 14px;border:1px solid rgba(103,232,249,.28);border-radius:999px;background:rgba(2,6,23,.94);color:#fff;font:600 12px/1.2 system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;text-decoration:none;box-shadow:0 12px 36px rgba(2,6,23,.28);backdrop-filter:blur(12px)"><span style="display:inline-flex;width:24px;height:24px;align-items:center;justify-content:center;border-radius:50%;background:rgba(34,211,238,.16);color:#a5f3fc">⚡</span><span>Built with ExpertsTeam</span><span style="color:#a5f3fc">· Build yours</span></a>`;
+            html = /<\\/body\\s*>/i.test(html)
+              ? html.replace(/<\\/body\\s*>/i, badge + "</body>")
+              : html + badge;
+          }
+          body = html;
+        }
+        const headers = new Headers({
           ...PUBLIC_APP_CORS_HEADERS,
           "Content-Type": contentType,
-          "Content-Length": String(bytes.byteLength),
           "Cache-Control": "public, max-age=300, stale-while-revalidate=3600",
           "X-Content-Type-Options": "nosniff",
-        } });
+          "Content-Disposition": "inline",
+        });
+        if (!isHtml) headers.set("Content-Length", String(bytes.byteLength));
+        return new Response(body, { headers });
       } catch {
         return new Response("Published file unavailable", { status: 503, headers: { "Cache-Control": "no-store" } });
       }
