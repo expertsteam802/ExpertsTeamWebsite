@@ -17,6 +17,92 @@ type VercelDeployment = {
 
 type DeploymentFile = { file: string; bytes: Buffer };
 
+type DetectedDeploymentConfig = { framework: string | null; buildCommand?: string; installCommand?: string; detectedStack: string; repairs: string[] };
+
+function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: string | null): DetectedDeploymentConfig {
+  const byPath = new Map(files.map((file) => [file.file.replace(/^\.\//, ""), file]));
+  const packageFile = byPath.get("package.json");
+  let manifest: Record<string, unknown> = {};
+  if (packageFile) {
+    try { manifest = JSON.parse(packageFile.bytes.toString("utf8")) as Record<string, unknown>; }
+    catch { throw new Error("The project package.json is invalid JSON. Fix it before deploying."); }
+  }
+  const scripts = manifest.scripts && typeof manifest.scripts === "object" && !Array.isArray(manifest.scripts)
+    ? { ...(manifest.scripts as Record<string, unknown>) } : {};
+  const dependencies = manifest.dependencies && typeof manifest.dependencies === "object" && !Array.isArray(manifest.dependencies)
+    ? { ...(manifest.dependencies as Record<string, unknown>) } : {};
+  const devDependencies = manifest.devDependencies && typeof manifest.devDependencies === "object" && !Array.isArray(manifest.devDependencies)
+    ? { ...(manifest.devDependencies as Record<string, unknown>) } : {};
+  const packageNames = new Set([...Object.keys(dependencies), ...Object.keys(devDependencies)]);
+  const paths = new Set(files.map((file) => file.file.toLowerCase()));
+  const buildScript = typeof scripts.build === "string" ? scripts.build : "";
+  const declared = (declaredFramework || "").toLowerCase();
+  const hasNext = packageNames.has("next") || [...paths].some((p) => /^next\.config\.(js|mjs|ts|cjs)$/.test(p));
+  const hasSvelte = packageNames.has("@sveltejs/kit") || [...paths].some((p) => /^svelte\.config\.(js|mjs|ts)$/.test(p));
+  const hasVite = packageNames.has("vite") || [...paths].some((p) => /^vite\.config\.(js|mjs|ts|mts|cts)$/.test(p));
+  const hasTanStack = packageNames.has("@tanstack/react-start");
+  const hasHtmlEntry = paths.has("index.html");
+  let framework: string | null = null;
+  let detectedStack = "static";
+  if (hasNext || declared === "nextjs") { framework = "nextjs"; detectedStack = "Next.js"; }
+  else if (hasSvelte || declared === "sveltekit") { framework = "svelte"; detectedStack = "SvelteKit"; }
+  else if (hasTanStack || declared === "tanstack") { detectedStack = "TanStack Start"; }
+  else if (hasVite || declared === "vite" || declared === "vue" || (hasHtmlEntry && (packageNames.has("vue") || packageNames.has("react") || packageNames.has("svelte")))) { framework = "vite"; detectedStack = packageNames.has("vue") || declared === "vue" ? "Vue + Vite" : "Vite"; }
+  else if (declared === "node" || typeof scripts.start === "string") { detectedStack = "Node.js"; }
+  else if (hasHtmlEntry) { detectedStack = "HTML/CSS/JavaScript"; }
+  const repairs: string[] = [];
+  const hasViteBuild = /(^|[;&| ]|\\b)npx\\s+vite\\s+build\\b|(^|[;&| ]|\\b)vite\\s+build\\b/.test(buildScript);
+  if (framework === "vite" && !packageNames.has("vite")) {
+    devDependencies.vite = "^8.1.5";
+    repairs.push("Added missing Vite build dependency");
+  }
+  if (framework === "vite" && !buildScript) {
+    scripts.build = "vite build";
+    repairs.push("Added missing Vite build script");
+  }
+  if (framework === "nextjs" && !buildScript && packageNames.has("next")) {
+    scripts.build = "next build";
+    repairs.push("Added missing Next.js build script");
+  }
+  if (framework === "svelte" && !buildScript && packageNames.has("vite")) {
+    scripts.build = "vite build";
+    repairs.push("Added missing SvelteKit build script");
+  }
+  if (packageFile && (repairs.length > 0 || !manifest.scripts || !manifest.dependencies || !manifest.devDependencies)) {
+    manifest.scripts = scripts;
+    manifest.dependencies = dependencies;
+    manifest.devDependencies = devDependencies;
+    packageFile.bytes = Buffer.from(JSON.stringify(manifest, null, 2) + "\n", "utf8");
+  }
+  const effectiveBuild = typeof scripts.build === "string" ? scripts.build : undefined;
+  if (framework === "vite" && effectiveBuild && !packageNames.has("vite") && !hasViteBuild) {
+    throw new Error("Vite was detected but the project does not declare Vite. Automatic dependency repair could not be applied.");
+  }
+  return { framework, buildCommand: effectiveBuild, detectedStack, repairs };
+}
+
+async function getVercelBuildDiagnostics(deploymentId: string, token: string, teamQuery: string): Promise<string | null> {
+  try {
+    const events = await vercelRequest<unknown>(
+      "https://api.vercel.com/v3/deployments/" + encodeURIComponent(deploymentId) + "/events?limit=100&direction=backward&builds=1" +
+        (teamQuery ? "&" + teamQuery.slice(1) : ""),
+      token,
+    );
+    const rows = Array.isArray(events) ? events : events && typeof events === "object" && Array.isArray((events as Record<string, unknown>).events)
+      ? (events as Record<string, unknown>).events as unknown[] : [];
+    const lines = rows.map((row) => {
+      if (typeof row === "string") return row;
+      if (!row || typeof row !== "object") return "";
+      const item = row as Record<string, unknown>;
+      return [item.text, item.payload, item.message, item.type].filter((value) => typeof value === "string").join(" ");
+    }).filter(Boolean);
+    return lines.slice(-35).join("\n").slice(-12000) || null;
+  } catch (error) {
+    console.warn("[Vercel] Could not retrieve build diagnostics:", error);
+    return null;
+  }
+}
+
 async function vercelRequest<T>(
   url: string,
   token: string,
@@ -178,6 +264,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
     }
 
     if (!deploymentFiles.length) throw new Error("This project has no deployable files.");
+    const deploymentConfig = detectAndRepairDeployment(deploymentFiles, String(project.framework ?? ""));
     const totalBytes = deploymentFiles.reduce((total, file) => total + file.bytes.byteLength, 0);
     if (deploymentFiles.length > 1000 || totalBytes > 45_000_000) {
       throw new Error("Deployment exceeds the current safe upload limit (1,000 files / 45 MB).");
@@ -204,11 +291,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               name: projectName,
-              framework: project.framework === "nextjs"
-                ? "nextjs"
-                : project.framework === "vite"
-                  ? "vite"
-                  : null,
+              framework: deploymentConfig.framework,
             }),
           },
         );
@@ -285,11 +368,8 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
           target: "production",
           files: uploadedFiles,
           projectSettings: {
-            framework: project.framework === "nextjs"
-              ? "nextjs"
-              : project.framework === "vite"
-                ? "vite"
-                : null,
+            framework: deploymentConfig.framework,
+            ...(deploymentConfig.buildCommand ? { buildCommand: deploymentConfig.buildCommand } : {}),
           },
         }),
       },
@@ -349,5 +429,8 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
       fileCount: deploymentFiles.length,
       environmentVariableCount: envEntries.length,
       errorMessage: latestDeployment.errorMessage ?? null,
+      detectedStack: deploymentConfig.detectedStack,
+      automaticRepairs: deploymentConfig.repairs,
+      buildDiagnostics: readyState === "ERROR" ? await getVercelBuildDiagnostics(deployment.id, token, teamQuery) : null,
     };
   });
