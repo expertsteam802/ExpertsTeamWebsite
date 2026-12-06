@@ -215,7 +215,7 @@ export const manageSupabaseDatabase = createServerFn({ method: "POST" })
       }
       const result = await runManagementQuery(
         accessToken,
-        data.projectRef,
+        projectRef,
         "insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types) values ($1,$1,$2,$3,$4::text[]) on conflict (id) do update set public=excluded.public,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types returning id,name,public,file_size_limit,allowed_mime_types",
         [bucketName, data.bucketPublic, data.bucketFileSizeLimit, data.bucketMimeTypes],
         true,
@@ -237,14 +237,14 @@ export const manageSupabaseDatabase = createServerFn({ method: "POST" })
         /\b(?:USING|WITH\s+CHECK)\s*\(\s*(?:true|1\s*=\s*1)\s*\)/i.test(statement)
       );
       if (permissivePolicy) throw new Error("Permissive RLS policies such as USING (true) or WITH CHECK (true) are blocked. Scope policies to the authenticated user or intended role.");
-      const result = await runManagementQuery(accessToken, data.projectRef, sql, [], true);
+      const result = await runManagementQuery(accessToken, projectRef, sql, [], true);
       return { tables: [], columns: [], rows: [], primaryKey: null, result };
     }
 
     if (data.operation === "tables") {
       const result = await runManagementQuery(
         accessToken,
-        data.projectRef,
+        projectRef,
         "select table_schema, table_name from information_schema.tables where table_type = 'BASE TABLE' and table_schema not in ('pg_catalog','information_schema','auth','storage','vault','extensions','realtime','supabase_functions','graphql') order by table_schema, table_name",
       );
       return { tables: rowsFrom(result), columns: [], rows: [], primaryKey: null, result };
@@ -256,7 +256,7 @@ export const manageSupabaseDatabase = createServerFn({ method: "POST" })
     const qualified = quoteIdentifier(schema) + "." + quoteIdentifier(table);
     const columnResult = await runManagementQuery(
       accessToken,
-      data.projectRef,
+      projectRef,
       "select c.column_name, c.data_type, c.is_nullable, exists (select 1 from information_schema.table_constraints tc join information_schema.key_column_usage ku on ku.constraint_name = tc.constraint_name and ku.constraint_schema = tc.constraint_schema where tc.constraint_type = 'PRIMARY KEY' and tc.table_schema = c.table_schema and tc.table_name = c.table_name and ku.column_name = c.column_name) as is_primary_key from information_schema.columns c where c.table_schema = $1 and c.table_name = $2 order by c.ordinal_position",
       [schema, table],
     );
@@ -269,7 +269,7 @@ export const manageSupabaseDatabase = createServerFn({ method: "POST" })
       const filter = data.filter.trim();
       const result = await runManagementQuery(
         accessToken,
-        data.projectRef,
+        projectRef,
         "select * from " + qualified + " as t" + (filter ? " where to_jsonb(t)::text ilike $1" : "") + " limit 100",
         filter ? ["%" + filter + "%"] : [],
       );
@@ -296,7 +296,7 @@ export const manageSupabaseDatabase = createServerFn({ method: "POST" })
         if (!keys.length || keys.some((key) => !allowedColumns.has(key))) throw new Error("Seed data contains an empty row or unknown column.");
         const result = await runManagementQuery(
           accessToken,
-          data.projectRef,
+          projectRef,
           "insert into " + qualified + " (" + keys.map(quoteIdentifier).join(", ") + ") values (" + keys.map((_, index) => "$" + (index + 1)).join(", ") + ") returning *",
           keys.map((key) => row[key]),
           true,
@@ -309,7 +309,7 @@ export const manageSupabaseDatabase = createServerFn({ method: "POST" })
     if (data.operation === "insert") {
       const result = await runManagementQuery(
         accessToken,
-        data.projectRef,
+        projectRef,
         "insert into " + qualified + " (" + keys.map(quoteIdentifier).join(", ") + ") values (" + keys.map((_, index) => "$" + (index + 1)).join(", ") + ") returning *",
         keys.map((key) => values[key]),
         true,
@@ -326,7 +326,7 @@ export const manageSupabaseDatabase = createServerFn({ method: "POST" })
       parameters.push(data.primaryKeyValue);
       const result = await runManagementQuery(
         accessToken,
-        data.projectRef,
+        projectRef,
         "update " + qualified + " set " + keys.map((key, index) => quoteIdentifier(key) + " = $" + (index + 1)).join(", ") + " where " + quoteIdentifier(primaryKey) + " = $" + (keys.length + 1) + " returning *",
         parameters,
         true,
@@ -336,7 +336,7 @@ export const manageSupabaseDatabase = createServerFn({ method: "POST" })
 
     const result = await runManagementQuery(
       accessToken,
-      data.projectRef,
+      projectRef,
       "delete from " + qualified + " where " + quoteIdentifier(primaryKey) + " = $1 returning *",
       [data.primaryKeyValue],
       true,
