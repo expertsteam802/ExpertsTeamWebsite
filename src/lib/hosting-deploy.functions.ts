@@ -56,7 +56,7 @@ export const deployProjectToNetlify=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
   .validator((input:unknown)=>z.object({projectId:z.string().uuid()}).parse(input))
   .handler(async({data,context})=>{
-    const {files,binaryAssets}=await loadSavedProjectFiles(context.supabase,data.projectId,context.userId);
+    const {project,files,binaryAssets}=await loadSavedProjectFiles(context.supabase,data.projectId,context.userId);
     const entries:Array<{path:string;bytes:Buffer}>=[
       ...Object.entries(files).map(([path,content])=>({path,bytes:Buffer.from(content,"utf8")})),
       ...binaryAssets.map(asset=>({path:asset.path,bytes:asset.buffer})),
@@ -118,7 +118,7 @@ export const deployProjectToGitHubPages=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
   .validator((input:unknown)=>z.object({projectId:z.string().uuid()}).parse(input))
   .handler(async({data,context})=>{
-    const {project,files,binaryAssets}=await loadSavedProjectFiles(context.supabase,data.projectId,context.userId);
+    const {files,binaryAssets}=await loadSavedProjectFiles(context.supabase,data.projectId,context.userId);
     const {data:link,error:linkError}=await context.supabase.from("project_repos")
       .select("repo_owner,repo_name,active_branch,default_branch").eq("project_id",data.projectId).eq("user_id",context.userId).maybeSingle();
     if(linkError||!link) throw new Error("Link a GitHub repository to this project before deploying to GitHub Pages.");
@@ -138,7 +138,7 @@ export const deployProjectToGitHubPages=createServerFn({method:"POST"})
     }
     const hasBuildScript=typeof manifest.scripts?.build==="string"||typeof manifest.scripts?.generate==="string";
     const hasRootIndex=typeof files["index.html"]==="string";
-    const hasStaticOutput=["dist/index.html","build/index.html","out/index.html","public/index.html"].some(path=>typeof files[path]==="string");
+    const hasStaticOutput=["dist/index.html","build/index.html","out/index.html","public/index.html",".output/public/index.html"].some(path=>typeof files[path]==="string");
     if(!hasBuildScript&&!hasRootIndex&&!hasStaticOutput&&!viteDetected) {
       throw new Error("This project has no static entry point. GitHub Pages only hosts static files; add an index.html or a static-site build script before deploying.");
     }
