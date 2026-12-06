@@ -1,3 +1,10 @@
+const INTERNAL_RUNTIME_FILES = new Set([
+  ".bash_logout", ".bashrc", ".bash_profile", ".bash_history",
+  ".profile", ".zshrc", ".zprofile", ".zlogin", ".zlogout", ".zsh_history",
+  ".lesshst", ".wget-hsts", ".python_history", ".node_repl_history",
+  ".selected_editor", ".sudo_as_admin_successful",
+]);
+
 const INTERNAL_RUNTIME_DIRECTORIES = new Set([
   ".git", ".local", ".daytona", ".opencode", ".kilo", ".kilocode", ".config",
   ".npm", ".cache", ".turbo", ".vite", ".parcel-cache", ".svelte-kit", ".next",
@@ -14,7 +21,9 @@ const INTERNAL_RUNTIME_DIRECTORIES = new Set([
  */
 export function isInternalRuntimeProjectPath(filePath: string): boolean {
   const normalized = filePath.replace(/\\/g, "/");
-  return normalized.split("/").some((part) =>
+  const parts = normalized.split("/").filter(Boolean);
+  const fileName = parts.at(-1) ?? "";
+  return INTERNAL_RUNTIME_FILES.has(fileName) || parts.some((part) =>
     INTERNAL_RUNTIME_DIRECTORIES.has(part) || part.startsWith(".experts-"),
   );
 }
