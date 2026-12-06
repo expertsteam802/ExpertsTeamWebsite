@@ -42,6 +42,8 @@ async function getSupabaseManagementToken(userId: string, needsWrite: boolean): 
     .maybeSingle();
   if (connectionError) throw new Error("Could not read the Supabase OAuth connection: " + connectionError.message);
   if (!connection) throw new Error("Connect Supabase Management under Connections & Integrations first.");
+  const providerAccountId = connection.provider_account_id;
+  if (!providerAccountId) throw new Error("The connected Supabase account is missing its provider account ID. Reconnect Supabase.");
 
   const readSecret = supabaseAdmin.rpc as unknown as (
     name: string,
@@ -94,8 +96,8 @@ async function getSupabaseManagementToken(userId: string, needsWrite: boolean): 
       p_user_id: userId,
       p_provider: "supabase",
       p_display_name: connection.display_name,
-      p_provider_account_id: connection.provider_account_id,
-      p_provider_username: connection.provider_username ?? connection.provider_account_id,
+      p_provider_account_id: providerAccountId,
+      p_provider_username: connection.provider_username ?? providerAccountId,
       p_scopes: scopes,
       p_token_payload: token,
     });
