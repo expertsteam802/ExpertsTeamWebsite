@@ -97,12 +97,15 @@ function withWebContainerIsolationHeaders(response: Response, request: Request):
     pathname.startsWith("/ai/") ||
     pathname === "/agent" ||
     pathname.startsWith("/agent/");
-  const contentType = response.headers.get("content-type") ?? "";
-  if (!isStudioRoute || !contentType.toLowerCase().includes("text/html")) return response;
+  if (!isStudioRoute) return response;
 
+  // Apply isolation to every Studio response. Some server adapters stream
+  // the HTML shell before Content-Type is populated for this wrapper.
   const headers = new Headers(response.headers);
   headers.set("Cross-Origin-Embedder-Policy", "credentialless");
   headers.set("Cross-Origin-Opener-Policy", "same-origin");
+  // Do not reuse a cached pre-isolation document after this deployment.
+  headers.set("Cache-Control", "private, no-store, max-age=0, must-revalidate");
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
