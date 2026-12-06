@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import type { Json } from "@/integrations/supabase/types";
 
 const identifier = z.string().min(1).max(63).regex(/^[A-Za-z_][A-Za-z0-9_]*$/);
 const databaseInput = z.object({
@@ -22,7 +23,7 @@ const databaseInput = z.object({
 });
 
 type ManagementToken = { accessToken: string; scopes: string[] };
-type QueryResult = unknown;
+type QueryResult = Json;
 
 function quoteIdentifier(value: string) {
   if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(value)) throw new Error("Invalid database identifier.");
@@ -94,7 +95,7 @@ async function getSupabaseManagementToken(userId: string, needsWrite: boolean): 
       p_provider: "supabase",
       p_display_name: connection.display_name,
       p_provider_account_id: connection.provider_account_id,
-      p_provider_username: connection.provider_username,
+      p_provider_username: connection.provider_username ?? connection.provider_account_id,
       p_scopes: scopes,
       p_token_payload: token,
     });
@@ -152,7 +153,7 @@ async function runManagementQuery(
   if (!response.ok) throw new Error("Supabase database query failed (HTTP " + response.status + "): " + body.slice(0, 1200));
   if (!body) return [];
   try {
-    return JSON.parse(body) as QueryResult;
+    return JSON.parse(body) as Json;
   } catch {
     return body;
   }
@@ -232,7 +233,7 @@ export const manageSupabaseDatabase = createServerFn({ method: "POST" })
     }
 
     if (!data.table) throw new Error("Choose a database table first.");
-    const schema = data.schema;
+    const schema = data.schema ?? "public";
     const table = data.table;
     const qualified = quoteIdentifier(schema) + "." + quoteIdentifier(table);
     const columnResult = await runManagementQuery(
