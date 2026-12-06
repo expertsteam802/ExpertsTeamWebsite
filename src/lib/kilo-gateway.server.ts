@@ -908,7 +908,8 @@ export async function* streamExpertAiWithWebSearch(
     }
   }
 
-  if (bibleRequest) plan = { action: "bible", query: plan.query || bibleQuery };\n  else if (directSearch && plan.action === "answer") plan = { action: "search" };
+  if (bibleRequest) plan = { action: "bible", query: plan.query || bibleQuery };
+  else if (directSearch && plan.action === "answer") plan = { action: "search" };
   if (plan.action === "answer") {
     yield* streamExpertAiText(activeRequest, signal, userProvider);
     return;
@@ -917,7 +918,10 @@ export async function* streamExpertAiWithWebSearch(
   let toolResult = "";
   const toolName = plan.action;
   try {
-    if (plan.action === "bible") {\n      const query = (plan.query || extractBibleQuery(userText)).slice(0, 140);\n      if (!query) throw new Error("Please provide a Bible reference or topic to search.");\n      toolResult = await runBibleSearch(query);\n    } else if (plan.action === "calculate") {
+    if (plan.action === "bible") {
+      const query = (plan.query || extractBibleQuery(userText)).slice(0, 140);
+      if (!query) throw new Error("Please provide a Bible reference or topic to search.");\n      toolResult = await runBibleSearch(query);
+    } else if (plan.action === "calculate") {
       const expression = plan.expression || userText;
       const result = calculateSafe(expression);
       toolResult = "Calculator result: " + expression + " = " + result.toLocaleString(undefined, { maximumFractionDigits: 12 });
