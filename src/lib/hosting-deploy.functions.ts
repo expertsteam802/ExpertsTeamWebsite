@@ -72,14 +72,15 @@ export const deployProjectToNetlify=createServerFn({method:"POST"})
     if(deployEntries.length>1000||deployEntries.reduce((n,item)=>n+item.bytes.length,0)>45_000_000) throw new Error("Netlify deployment exceeds the safe limit (1,000 files / 45 MB).");
     const {token,connectionId}=await getProviderToken(context.supabase,context.userId,"netlify");
     const projectName=String(project.name||"expertsteam-app").toLowerCase().replace(/[^a-z0-9-]+/g,"-").replace(/^-+|-+$/g,"").slice(0,55)||"expertsteam-app";
-    const {data:link,error:linkError}=await supabaseAdmin.from("project_netlify_links").select("netlify_site_id,netlify_site_name,site_url")
+    const adminDb=supabaseAdmin as any;
+    const {data:link,error:linkError}=await adminDb.from("project_netlify_links").select("netlify_site_id,netlify_site_name,site_url")
       .eq("project_id",data.projectId).eq("user_id",context.userId).maybeSingle();
     if(linkError) throw new Error("Could not load the linked Netlify site.");
     let site:{id:string;name:string;url?:string;ssl_url?:string};
     if(link?.netlify_site_id){
       site=await netlifyRequest<{id:string;name:string;url?:string;ssl_url?:string}>("https://api.netlify.com/api/v1/sites/"+encodeURIComponent(link.netlify_site_id),token);
     }else{
-      site=await netlifyRequest("https://api.netlify.com/api/v1/sites",token,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:projectName})});
+      site=await netlifyRequest<{id:string;name:string;url?:string;ssl_url?:string}>("https://api.netlify.com/api/v1/sites",token,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:projectName})});
     }
     if(!site.id) throw new Error("Netlify did not return a site ID.");
     const digests=Object.fromEntries(deployEntries.map(entry=>["/"+entry.path,createSha1(entry.bytes)]));
@@ -100,7 +101,7 @@ export const deployProjectToNetlify=createServerFn({method:"POST"})
       latest=await netlifyRequest<{id:string;state?:string;deploy_url?:string;ssl_url?:string}>("https://api.netlify.com/api/v1/deploys/"+encodeURIComponent(deploy.id),token);
     }
     const siteUrl=latest.deploy_url||latest.ssl_url||site.ssl_url||site.url||"";
-    const {error:saveError}=await supabaseAdmin.from("project_netlify_links").upsert({
+    const {error:saveError}=await adminDb.from("project_netlify_links").upsert({
       project_id:data.projectId,user_id:context.userId,connection_id:connectionId,netlify_site_id:site.id,
       netlify_site_name:site.name,site_url:siteUrl,updated_at:new Date().toISOString()
     },{onConflict:"project_id"});
@@ -177,6 +178,11 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 `;
+    const pagesEndpoint=apiBase+"/pages";
+    const pagesBody=JSON.stringify({build_type:"workflow"});
+    let pagesResponse=await fetch(pagesEndpoint,{method:"PUT",headers,body:pagesBody});
+    if(pagesResponse.status===404) pagesResponse=await fetch(pagesEndpoint,{method:"POST",headers,body:pagesBody});
+    if(!pagesResponse.ok&&pagesResponse.status!==409) throw new Error("GitHub Pages could not be enabled (HTTP "+pagesResponse.status+"): "+(await pagesResponse.text()).slice(0,900)+". Check repository Pages permissions and account plan.");
     await pushToGithub({token,repo:owner+"/"+repoName,files,binaryAssets,message:"Sync project files and prepare GitHub Pages deployment",branch,makePrivate:true});
     const apiBase="https://api.github.com/repos/"+encodeURIComponent(owner)+"/"+encodeURIComponent(repoName);
     const headers={Authorization:"Bearer "+token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json","User-Agent":"ExpertsTeam-Studio"};
@@ -191,21 +197,9 @@ jobs:
     })});
     if(!commitResponse.ok) throw new Error("GitHub Pages workflow could not be configured: "+(await commitResponse.text()).slice(0,900));
     const pagesUrl=repoName.toLowerCase()===owner.toLowerCase()+".github.io"?"https://"+owner+".github.io/":"https://"+owner+".github.io/"+repoName+"/";
-    const pagesEndpoint=apiBase+"/pages";
-    const pagesBody=JSON.stringify({build_type:"workflow"});
-    let pagesResponse=await fetch(pagesEndpoint,{method:"PUT",headers,body:pagesBody});
-    if(pagesResponse.status===404) pagesResponse=await fetch(pagesEndpoint,{method:"POST",headers,body:pagesBody});
-    if(!pagesResponse.ok&&pagesResponse.status!==409) throw new Error("GitHub Pages could not be enabled (HTTP "+pagesResponse.status+"): "+(await pagesResponse.text()).slice(0,900)+". Check repository Pages permissions and account plan.");
     return {url:pagesUrl,workflowUrl:"https://github.com/"+owner+"/"+repoName+"/actions/workflows/deploy.yml",repository:owner+"/"+repoName,branch,state:"building"};
   });
 
 function createSha1(bytes:Buffer):string{
-  return requireSha1(bytes);
-}
-function requireSha1(bytes:Buffer):string{
-  // Web Crypto is not available in every Node server runtime used by the app; use the Node crypto module.
-  return createHashSha1(bytes);
-}
-function createHashSha1(bytes:Buffer):string{
   return createHash("sha1").update(bytes).digest("hex");
 }
