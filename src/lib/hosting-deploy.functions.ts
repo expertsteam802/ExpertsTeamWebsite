@@ -62,7 +62,7 @@ export const deployProjectToNetlify=createServerFn({method:"POST"})
       ...binaryAssets.map(asset=>({path:asset.path,bytes:asset.buffer})),
     ];
     const packageFile=files["package.json"];
-    let manifest:{scripts?:Record<string,unknown>}={};
+    let manifest:{scripts?:Record<string,unknown>;dependencies?:Record<string,unknown>;devDependencies?:Record<string,unknown>}={};
     if(packageFile){try{manifest=JSON.parse(packageFile) as typeof manifest;}catch{throw new Error("package.json contains invalid JSON.");}}
     const buildOutput=["dist/","build/","out/"].find(prefix=>entries.some(entry=>entry.path.startsWith(prefix)));
     const packageNames=new Set([...Object.keys(manifest.dependencies??{}),...Object.keys(manifest.devDependencies??{})]);
