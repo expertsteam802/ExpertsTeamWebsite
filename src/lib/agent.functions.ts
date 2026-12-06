@@ -786,7 +786,7 @@ async function resolveGitHubAccessToken(
       p_connection_id: connection.id,
       p_user_id: userId,
     });
-    const payload = secret?.token_payload as Record<string, unknown> | undefined;
+    const payload = (secret as unknown as { token_payload?: Record<string, unknown> } | null)?.token_payload;
     const token = typeof payload?.access_token === "string" ? payload.access_token : "";
     if (!secretError && token) return token;
     if (!suppliedToken) throw new Error("The connected GitHub credential is unavailable. Reconnect GitHub in Plugin Center.");
@@ -1395,7 +1395,7 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     };
     const savedRouting = terminal.rankRouting && typeof terminal.rankRouting === "object" && !Array.isArray(terminal.rankRouting)
       ? terminal.rankRouting as Record<string, unknown> : {};
-    const rawPolicy = savedRouting[rank] && typeof savedRouting[rank] === "object" && !Array.isArray(savedRouting[rank])
+    const rawPolicy: Record<string, unknown> = savedRouting[rank] && typeof savedRouting[rank] === "object" && !Array.isArray(savedRouting[rank])
       ? savedRouting[rank] as Record<string, unknown> : defaultRouting[rank as keyof typeof defaultRouting];
     const requestedAccounts = Array.isArray(rawPolicy.accounts)
       ? rawPolicy.accounts.filter((value): value is string => value === "daytona1" || value === "daytona2")
@@ -1489,7 +1489,15 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
         .eq("project_id", data.projectId).eq("user_id", context.userId);
       if (previousAssetsError) throw new Error("Could not load existing project assets: " + previousAssetsError.message);
       const previousByPath = new Map((previousAssets ?? []).map((asset) => [asset.file_path, asset]));
-      const nextAssetRows = [];
+      const nextAssetRows: Array<{
+        project_id: string;
+        user_id: string;
+        file_path: string;
+        storage_path: string;
+        mime_type: string;
+        size_bytes: number;
+        sha256: string;
+      }> = [];
       const uploadedStoragePaths: string[] = [];
       const uploadedDrivePaths: string[] = [];
       const { uploadPlatformDriveFile, deletePlatformDriveFile } = await import("./platform-storage.server");
