@@ -782,7 +782,7 @@ export async function watchBrowserProject(onFileChange: (path: string, contents:
       }).catch(() => {
         const watcher = directoryWatchers.get(path);
         if (watcher) {
-          watcher.close();
+          closeWatcher(watcher);
           directoryWatchers.delete(path);
         }
       });
