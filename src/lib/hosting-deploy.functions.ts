@@ -263,18 +263,27 @@ export const deployProjectToGitHubPages=createServerFn({method:"POST"})
     })});
     if(!commitResponse.ok) throw new Error("GitHub Pages workflow could not be configured: "+(await commitResponse.text()).slice(0,900));
     const pagesUrl=repoName.toLowerCase()===owner.toLowerCase()+".github.io"?"https://"+owner+".github.io/":"https://"+owner+".github.io/"+repoName+"/";
+    const dispatchStartedAt=Date.now();
     const dispatch=await fetch(apiBase+"/actions/workflows/deploy.yml/dispatches",{method:"POST",headers,body:JSON.stringify({ref:branch})});
     if(!dispatch.ok) throw new Error("GitHub Pages workflow was saved, but GitHub could not start it (HTTP "+dispatch.status+"): "+(await dispatch.text()).slice(0,800)+". Check the OAuth workflow permission and repository Actions settings.");
     let workflowRun:any=null;
-    for(let attempt=0;attempt<8;attempt++){
+    for(let attempt=0;attempt<12;attempt++){
       await new Promise(resolve=>setTimeout(resolve,1500));
       const runsResponse=await fetch(apiBase+"/actions/workflows/deploy.yml/runs?branch="+encodeURIComponent(branch)+"&per_page=5",{headers});
       if(!runsResponse.ok) break;
       const runs=await runsResponse.json() as {workflow_runs?:Array<any>};
-      workflowRun=(runs.workflow_runs??[]).find(run=>run.event==="workflow_dispatch")??null;
-      if(workflowRun) break;
+      workflowRun=(runs.workflow_runs??[]).find(run=>run.event==="workflow_dispatch"&&Date.parse(String(run.created_at||""))>=dispatchStartedAt-5000)??null;
+      if(workflowRun?.status==="completed") break;
     }
-    return {url:pagesUrl,workflowUrl:"https://github.com/"+owner+"/"+repoName+"/actions/workflows/deploy.yml",workflowRunUrl:workflowRun?.html_url||null,workflowRunId:workflowRun?.id||null,repository:owner+"/"+repoName,branch,state:workflowRun?.status==="completed"?(workflowRun.conclusion==="success"?"ready":"error"):(workflowRun?.status||"queued"),conclusion:workflowRun?.conclusion||null,message:workflowRun?.conclusion==="failure"?"GitHub Actions reported a build failure. Open the workflow run to inspect the exact failing step.":null};
+    let failureStep:string|null=null;
+    if(workflowRun?.status==="completed"&&workflowRun?.conclusion!=="success"&&workflowRun?.id){
+      const jobsResponse=await fetch(apiBase+"/actions/runs/"+workflowRun.id+"/jobs",{headers});
+      if(jobsResponse.ok){
+        const jobs=await jobsResponse.json() as {jobs?:Array<{steps?:Array<{name?:string;conclusion?:string}>}>};
+        failureStep=jobs.jobs?.flatMap(job=>job.steps??[]).find(step=>step.conclusion==="failure")?.name||null;
+      }
+    }
+    return {url:pagesUrl,workflowUrl:"https://github.com/"+owner+"/"+repoName+"/actions/workflows/deploy.yml",workflowRunUrl:workflowRun?.html_url||null,workflowRunId:workflowRun?.id||null,repository:owner+"/"+repoName,branch,state:workflowRun?.status==="completed"?(workflowRun.conclusion==="success"?"ready":"error"):(workflowRun?.status||"queued"),conclusion:workflowRun?.conclusion||null,failureStep,message:workflowRun?.conclusion==="failure"?"GitHub Actions failed"+(failureStep?" at "+failureStep:"")+". Open the workflow run for full logs.":null};
   });
 
 function createSha1(bytes:Buffer):string{
