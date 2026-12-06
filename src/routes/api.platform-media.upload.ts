@@ -46,6 +46,10 @@ export const Route = createFileRoute("/api/platform-media/upload")({
       if (category !== "app" || !/^[0-9a-f-]{36}$/i.test(projectId) || !/^[a-zA-Z0-9-]{8,80}$/.test(releaseId)) {
         return Response.json({ error: "Invalid published release metadata." }, { status: 400 });
       }
+      const { data: project, error: projectError } = await supabaseAdmin.from("agent_projects")
+        .select("id").eq("id", projectId).eq("user_id", auth.user.id).maybeSingle();
+      if (projectError) return Response.json({ error: "Could not verify project ownership." }, { status: 503 });
+      if (!project) return Response.json({ error: "Project not found or access denied." }, { status: 404 });
       const cleanPath = relativePath.replace(/\\/g, "/");
       const parts = cleanPath.split("/");
       if (!cleanPath || cleanPath.startsWith("/") || parts.some((part) => !part || part === "." || part === ".." || part.includes("\\"))) {
