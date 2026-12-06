@@ -13,8 +13,17 @@ const MIME: Record<string, string> = {
   wasm: "application/wasm", txt: "text/plain; charset=utf-8", xml: "application/xml",
 };
 
+const PUBLIC_APP_CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+  "Access-Control-Allow-Headers": "*",
+  "Access-Control-Max-Age": "86400",
+  "Cross-Origin-Resource-Policy": "cross-origin",
+};
+
 export const Route = createFileRoute("/api/published-app/$userId/$projectId/$releaseId/$")({
   server: { handlers: {
+    OPTIONS: async () => new Response(null, { status: 204, headers: PUBLIC_APP_CORS_HEADERS }),
     GET: async ({ params }) => {
       const { userId, projectId, releaseId } = params;
       const relativePath = params._splat || "index.html";
@@ -49,12 +58,13 @@ export const Route = createFileRoute("/api/published-app/$userId/$projectId/$rel
           return new Response("Not found", { status: 404 });
         }
         const extension = decoded.split(".").pop()?.toLowerCase() || "";
+        const contentType = MIME[extension] || data.mime_type || "application/octet-stream";
         return new Response(new Blob([Uint8Array.from(bytes).buffer]), { headers: {
-          "Content-Type": data.mime_type || MIME[extension] || "application/octet-stream",
+          ...PUBLIC_APP_CORS_HEADERS,
+          "Content-Type": contentType,
           "Content-Length": String(bytes.byteLength),
           "Cache-Control": "public, max-age=300, stale-while-revalidate=3600",
           "X-Content-Type-Options": "nosniff",
-          "Cross-Origin-Resource-Policy": "cross-origin",
         } });
       } catch {
         return new Response("Published file unavailable", { status: 503, headers: { "Cache-Control": "no-store" } });
