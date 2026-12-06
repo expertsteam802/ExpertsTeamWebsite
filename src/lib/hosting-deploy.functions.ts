@@ -78,7 +78,7 @@ export const deployProjectToNetlify=createServerFn({method:"POST"})
     if(linkError) throw new Error("Could not load the linked Netlify site.");
     let site:{id:string;name:string;url?:string;ssl_url?:string};
     if(link?.netlify_site_id){
-      site=await netlifyRequest("https://api.netlify.com/api/v1/sites/"+encodeURIComponent(link.netlify_site_id),token);
+      site=await netlifyRequest<{id:string;name:string;url?:string;ssl_url?:string}>("https://api.netlify.com/api/v1/sites/"+encodeURIComponent(link.netlify_site_id),token);
     }else{
       site=await netlifyRequest("https://api.netlify.com/api/v1/sites",token,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:projectName})});
     }
@@ -98,7 +98,7 @@ export const deployProjectToNetlify=createServerFn({method:"POST"})
     let latest=deploy;
     for(let attempt=0;attempt<12&&!["ready","error"].includes(String(latest.state));attempt++){
       await new Promise(resolve=>setTimeout(resolve,2000));
-      latest=await netlifyRequest("https://api.netlify.com/api/v1/deploys/"+encodeURIComponent(deploy.id),token);
+      latest=await netlifyRequest<{id:string;state?:string;deploy_url?:string;ssl_url?:string}>("https://api.netlify.com/api/v1/deploys/"+encodeURIComponent(deploy.id),token);
     }
     const siteUrl=latest.deploy_url||latest.ssl_url||site.ssl_url||site.url||"";
     const {error:saveError}=await supabaseAdmin.from("project_netlify_links").upsert({
