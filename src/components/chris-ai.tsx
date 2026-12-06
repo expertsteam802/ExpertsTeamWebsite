@@ -1322,7 +1322,6 @@ export function ChrisAiChat({
   function newChat() {
     setAttachments([]);
     setChatLimitUnlocked(false);
-    setChatUnlockAdOpened(false);
     if (user) {
       setThreadId(crypto.randomUUID());
       void queryClient.invalidateQueries({ queryKey: ["ai-chats", user.id] });
