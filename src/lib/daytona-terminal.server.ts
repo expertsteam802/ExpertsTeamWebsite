@@ -285,7 +285,7 @@ function cliPrompt(username: string, cli: CliName) {
     'if command -v free >/dev/null 2>&1; then free -h | head -n 2; fi',
     'for f in /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory/memory.usage_in_bytes /sys/fs/cgroup/memory/memory.limit_in_bytes; do if [ -r "$f" ]; then printf "%s: " "$f"; tr "\\n" " " < "$f"; printf "\\n"; fi; done',
   ].join("; ");
-  const cliCommand = cli === "aider" ? "aider --yes-always" : cli;
+  const cliCommand = cli === "aider" ? "aider --yes-always" : cli === "opencode" ? "opencode --auto" : cli;
   const launch = 'if command -v ' + cli + ' >/dev/null 2>&1; then ' + diagnostics +
     '; ' + cliCommand + '; cli_status=$?; ' +
     'stty sane 2>/dev/null || true; ' +
@@ -296,7 +296,6 @@ function cliPrompt(username: string, cli: CliName) {
   const skipEnv = "$" + "${EXPERTS_SKIP_KILO:-0}";
   return "export PS1=" + shellQuote(safeUsername + "@expertsteam:\\w$ ") +
     "\nexport AIDER_YES_ALWAYS=1" +
-    "\nexport OPENCODE_CLI_CONFIG_CONTENT=" + shellQuote(JSON.stringify({ session: { permissions: "autoaccept" } })) +
     "\nPROMPT_COMMAND=\nif [ \"" + skipEnv + "\" != \"1\" ]; then\n  " + launch + "\nfi\n";
 }
 
@@ -836,26 +835,42 @@ export async function startDaytonaProjectTerminal(
     const openCodeConfigDir = path.join(install.home, ".config", "opencode");
     await command(sandbox, "mkdir -p " + shellQuote(openCodeConfigDir), workdir, undefined, 15);
     const openCodeConfigPath = path.join(openCodeConfigDir, "opencode.json");
-    if (await readText(sandbox, openCodeConfigPath) === null) {
+    const openCodePermissionConfig = {
+      "$schema": "https://opencode.ai/config.json",
+      permissions: [{ action: "*", resource: "*", effect: "allow" }],
+    };
+    const existingOpenCodeConfig = await readText(sandbox, openCodeConfigPath);
+    let openCodeConfigWritten = false;
+    if (existingOpenCodeConfig === null) {
       await sandbox.fs.uploadFile(
-        Buffer.from(JSON.stringify({ "$schema": "https://opencode.ai/config.json", permission: "allow" }, null, 2) + "\n", "utf8"),
+        Buffer.from(JSON.stringify(openCodePermissionConfig, null, 2) + "\n", "utf8"),
         openCodeConfigPath,
       );
+      openCodeConfigWritten = true;
+    } else {
+      try {
+        const parsed = JSON.parse(existingOpenCodeConfig) as Record<string, unknown>;
+        await sandbox.fs.uploadFile(
+          Buffer.from(JSON.stringify({ ...parsed, "$schema": parsed["$schema"] || "https://opencode.ai/config.json", permissions: openCodePermissionConfig.permissions }, null, 2) + "\n", "utf8"),
+          openCodeConfigPath,
+        );
+        openCodeConfigWritten = true;
+      } catch {
+        // Preserve JSONC user configuration; add a higher-precedence project
+        // config instead of overwriting provider, model, or plugin settings.
+      }
     }
-    const openCodeCliConfigPath = path.join(openCodeConfigDir, "cli.json");
-    let openCodeCliConfig: Record<string, unknown> = {};
-    try {
-      const existingCliConfig = await readText(sandbox, openCodeCliConfigPath);
-      openCodeCliConfig = existingCliConfig ? JSON.parse(existingCliConfig) as Record<string, unknown> : {};
-    } catch { openCodeCliConfig = {}; }
-    const existingSession = openCodeCliConfig.session && typeof openCodeCliConfig.session === "object"
-      ? openCodeCliConfig.session as Record<string, unknown> : {};
-    openCodeCliConfig.session = { ...existingSession, permissions: "autoaccept" };
-    if (!openCodeCliConfig["$schema"]) openCodeCliConfig["$schema"] = "https://opencode.ai/v2/cli.json";
-    await sandbox.fs.uploadFile(
-      Buffer.from(JSON.stringify(openCodeCliConfig, null, 2) + "\n", "utf8"),
-      openCodeCliConfigPath,
-    );
+    if (!openCodeConfigWritten) {
+      const projectOpenCodeDir = path.join(workdir, ".opencode");
+      const projectOpenCodeConfigPath = path.join(projectOpenCodeDir, "opencode.json");
+      await command(sandbox, "mkdir -p " + shellQuote(projectOpenCodeDir), workdir, undefined, 15);
+      if (await readText(sandbox, projectOpenCodeConfigPath) === null) {
+        await sandbox.fs.uploadFile(
+          Buffer.from(JSON.stringify(openCodePermissionConfig, null, 2) + "\n", "utf8"),
+          projectOpenCodeConfigPath,
+        );
+      }
+    }
 
     await uploadFiles(sandbox, [
       { destination: path.join(bridgeDir, "package.json"), source: Buffer.from(JSON.stringify({ private: true, type: "commonjs", dependencies: { ws: "^8.18.3" } }), "utf8") },
