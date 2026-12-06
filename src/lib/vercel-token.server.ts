@@ -60,6 +60,9 @@ export async function getVercelAccessToken(
 
   const installationId = typeof payload.installation_id === "string" ? payload.installation_id : "";
   if (!installationId.startsWith("icfg_")) {
+    await supabaseAdmin.from("user_plugin_connections")
+      .update({ status: "needs_reauth", updated_at: new Date().toISOString() })
+      .eq("id", connectionId).eq("user_id", userId);
     throw new Error("This Vercel connection predates installation-token support. Reconnect Vercel once to securely update it.");
   }
 
