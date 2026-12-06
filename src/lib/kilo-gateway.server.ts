@@ -847,8 +847,23 @@ export async function* streamExpertAiWithWebSearch(
   }
   const userText = latestUser.parts.map((part) => part.text ?? "").join("\n").trim();
   const directSearch = explicitResearchRequest(userText);
-  const bibleRequest = isBibleResearchQuery(userText);
-  let plan: ResearchPlan = bibleRequest ? { action: "bible", query: extractBibleQuery(userText) } : { action: "answer" };
+  const previousBibleText = activeRequest.contents.slice(0, lastUserIndex)
+    .filter((item) => item.role === "user")
+    .map((item) => item.parts.map((part) => part.text ?? "").join(" ").trim())
+    .reverse()
+    .find((value) => isBibleResearchQuery(value));
+  const bibleFollowUp = Boolean(
+    previousBibleText &&
+    userText.length < 120 &&
+    /^(?:and\\s+)?(?:what about|explain|expand|continue|more|why|how|give me more|what does it mean|in context|cross references|cross-reference)\\b/i.test(userText),
+  );
+  const bibleRequest = isBibleResearchQuery(userText) || bibleFollowUp;
+  const bibleQuery = isBibleResearchQuery(userText)
+    ? extractBibleQuery(userText)
+    : previousBibleText
+      ? extractBibleQuery(previousBibleText)
+      : extractBibleQuery(userText);
+  let plan: ResearchPlan = bibleRequest ? { action: "bible", query: bibleQuery } : { action: "answer" };
 
   if (!bibleRequest && !shouldSkipResearchPlanner(userText)) {
     try {
@@ -893,7 +908,7 @@ export async function* streamExpertAiWithWebSearch(
     }
   }
 
-  if (bibleRequest) plan = { action: "bible", query: plan.query || extractBibleQuery(userText) };\n  else if (directSearch && plan.action === "answer") plan = { action: "search" };
+  if (bibleRequest) plan = { action: "bible", query: plan.query || bibleQuery };\n  else if (directSearch && plan.action === "answer") plan = { action: "search" };
   if (plan.action === "answer") {
     yield* streamExpertAiText(activeRequest, signal, userProvider);
     return;
