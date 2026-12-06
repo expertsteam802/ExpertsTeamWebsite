@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
 export type PluginOAuthState = {
-  provider: "github" | "supabase" | "vercel" | "google_drive";
+  provider: "github" | "supabase" | "vercel" | "netlify" | "google_drive";
   userId: string;
   issuedAt: number;
   nonce: string;
@@ -69,7 +69,7 @@ export function supabaseOAuthChallenge(verifier: string): string {
   return createHash("sha256").update(verifier).digest("base64url");
 }
 
-export function pluginOAuthRedirect(provider: "github" | "supabase" | "vercel" | "google_drive"): string {
+export function pluginOAuthRedirect(provider: "github" | "supabase" | "vercel" | "netlify" | "google_drive"): string {
   const base = (process.env["APP_URL"] || "https://expertsteam.giize.com").replace(/\/$/, "");
   return base + "/api/plugins/" + provider + "/callback";
 }
