@@ -738,10 +738,12 @@ export async function watchBrowserProject(onFileChange: (path: string, contents:
     }
 
     if (watchPath === "" && event === "rename") {
-      void refreshDirectoryWatchers();
+      const refresh = refreshDirectoryWatchers as unknown as () => Promise<void>;
+      void refresh();
     }
 
-    void runtime.fs.readFile(rootPath + "/" + path, "utf-8").then((contents) => {
+    const readFile = runtime.fs.readFile as unknown as (filePath: string, encoding: "utf-8") => Promise<string | Uint8Array>;
+    void readFile(rootPath + "/" + path, "utf-8").then((contents) => {
       if (runtimeState.lastSyncedFiles.get(path) === contents) return;
       runtimeState.lastSyncedFiles.set(path, contents);
       onFileChange(path, contents);
