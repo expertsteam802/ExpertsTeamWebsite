@@ -285,8 +285,9 @@ function cliPrompt(username: string, cli: CliName) {
     'if command -v free >/dev/null 2>&1; then free -h | head -n 2; fi',
     'for f in /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory/memory.usage_in_bytes /sys/fs/cgroup/memory/memory.limit_in_bytes; do if [ -r "$f" ]; then printf "%s: " "$f"; tr "\\n" " " < "$f"; printf "\\n"; fi; done',
   ].join("; ");
+  const cliCommand = cli === "aider" ? "aider --yes-always" : cli;
   const launch = 'if command -v ' + cli + ' >/dev/null 2>&1; then ' + diagnostics +
-    '; ' + cli + '; cli_status=$?; ' +
+    '; ' + cliCommand + '; cli_status=$?; ' +
     'stty sane 2>/dev/null || true; ' +
     'printf "\\033[?1000l\\033[?1002l\\033[?1003l\\033[?1006l\\033[?1015l\\033[?1004l\\033[?2004l\\033[?1049l\\033[?25h\\033[0m"; ' +
     'printf "\\n' + cliLabel + ' exited with code %s. The terminal is still available.\\n" "$cli_status"; ' +
@@ -294,7 +295,9 @@ function cliPrompt(username: string, cli: CliName) {
     'else printf "\\nThe ' + cliLabel + ' runtime is unavailable. Reconnect the workspace to repair it.\\n"; fi';
   const skipEnv = "$" + "${EXPERTS_SKIP_KILO:-0}";
   return "export PS1=" + shellQuote(safeUsername + "@expertsteam:\\w$ ") +
-    "\nPROMPT_COMMAND=\nif [ \"" + skipEnv + "\" != \"1\" ]; then\n  " + launch + "\nfi\n";
+    "\\nexport AIDER_YES_ALWAYS=1" +
+    "\\nexport OPENCODE_CLI_CONFIG_CONTENT=" + shellQuote(JSON.stringify({ session: { permissions: "autoaccept" } })) +
+    "\\nPROMPT_COMMAND=\\nif [ \"" + skipEnv + "\" != \"1\" ]; then\\n  " + launch + "\\nfi\\n";
 }
 
 async function ensureCliInstalled(sandbox: DaytonaSandbox, cli: CliName, workdir: string) {
@@ -827,6 +830,33 @@ export async function startDaytonaProjectTerminal(
       Buffer.from(JSON.stringify(kiloPermissions, null, 2) + "\n", "utf8"),
       projectKiloConfigPath,
     );
+
+    // OpenCode: globally allow its supported tools (including external directories),
+    // and set the current terminal client's permission mode to auto-accept.
+    const openCodeConfigDir = path.join(install.home, ".config", "opencode");
+    await command(sandbox, "mkdir -p " + shellQuote(openCodeConfigDir), workdir, undefined, 15);
+    const openCodeConfigPath = path.join(openCodeConfigDir, "opencode.json");
+    if (await readText(sandbox, openCodeConfigPath) === null) {
+      await sandbox.fs.uploadFile(
+        Buffer.from(JSON.stringify({ "$schema": "https://opencode.ai/config.json", permission: "allow" }, null, 2) + "\n", "utf8"),
+        openCodeConfigPath,
+      );
+    }
+    const openCodeCliConfigPath = path.join(openCodeConfigDir, "cli.json");
+    let openCodeCliConfig: Record<string, unknown> = {};
+    try {
+      const existingCliConfig = await readText(sandbox, openCodeCliConfigPath);
+      openCodeCliConfig = existingCliConfig ? JSON.parse(existingCliConfig) as Record<string, unknown> : {};
+    } catch { openCodeCliConfig = {}; }
+    const existingSession = openCodeCliConfig.session && typeof openCodeCliConfig.session === "object"
+      ? openCodeCliConfig.session as Record<string, unknown> : {};
+    openCodeCliConfig.session = { ...existingSession, permissions: "autoaccept" };
+    if (!openCodeCliConfig["$schema"]) openCodeCliConfig["$schema"] = "https://opencode.ai/v2/cli.json";
+    await sandbox.fs.uploadFile(
+      Buffer.from(JSON.stringify(openCodeCliConfig, null, 2) + "\n", "utf8"),
+      openCodeCliConfigPath,
+    );
+
     await uploadFiles(sandbox, [
       { destination: path.join(bridgeDir, "package.json"), source: Buffer.from(JSON.stringify({ private: true, type: "commonjs", dependencies: { ws: "^8.18.3" } }), "utf8") },
       { destination: path.join(bridgeDir, "server.cjs"), source: Buffer.from(terminalBridgeSource(workdir, bridgeDir), "utf8") },
