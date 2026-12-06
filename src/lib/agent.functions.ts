@@ -1641,7 +1641,7 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
     );
     if (!configuredAccounts.length) throw new Error("No Daytona account assigned to your rank is configured on the server.");
 
-    const { startDaytonaProjectPreview, stopDaytonaProjectPreview } = await import("./daytona-terminal.server");
+    const { startDaytonaProjectPreview, deleteDaytonaProjectPreview } = await import("./daytona-terminal.server");
     const failures: string[] = [];
     let server: Awaited<ReturnType<typeof startDaytonaProjectPreview>> | null = null;
     let selectedAccount: "daytona1" | "daytona2" | null = null;
@@ -1655,7 +1655,7 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
         break;
       } catch (error) {
         failures.push(accountId + ": " + (error instanceof Error ? error.message : String(error)));
-        await stopDaytonaProjectPreview(data.projectId, accountId).catch(() => undefined);
+        await deleteDaytonaProjectPreview(data.projectId, accountId).catch(() => undefined);
       }
     }
     if (!server || !selectedAccount) throw new Error("All Daytona accounts assigned to your rank failed. " + failures.join(" | "));
@@ -1664,7 +1664,7 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
       .update({ daytona_deployment_account: selectedAccount })
       .eq("id", data.projectId).eq("user_id", context.userId);
     if (accountUpdateError) {
-      await stopDaytonaProjectPreview(data.projectId, selectedAccount).catch(() => undefined);
+      await deleteDaytonaProjectPreview(data.projectId, selectedAccount).catch(() => undefined);
       throw new Error("The Node.js server started, but its Daytona account assignment could not be saved: " + accountUpdateError.message);
     }
 
@@ -1682,14 +1682,14 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
         p_file_count: Object.keys(files).length + binaryAssets.length,
       });
       if (recordError) {
-        await stopDaytonaProjectPreview(data.projectId, selectedAccount).catch(() => undefined);
+        await deleteDaytonaProjectPreview(data.projectId, selectedAccount).catch(() => undefined);
         await context.supabase.from("agent_projects").update({ daytona_deployment_account: project.daytona_deployment_account ?? null }).eq("id", data.projectId).eq("user_id", context.userId);
         throw new Error("The Node.js server is running, but its production deployment could not be recorded: " + recordError.message);
       }
     }
     const previousAccount = project.daytona_deployment_account === "daytona2" ? "daytona2" : "daytona1";
     if (previousAccount !== selectedAccount) {
-      await stopDaytonaProjectPreview(data.projectId, previousAccount).catch((error) =>
+      await deleteDaytonaProjectPreview(data.projectId, previousAccount).catch((error) =>
         console.warn("[Agent Studio] Previous Node.js Daytona account cleanup failed:", error)
       );
     }
@@ -1706,8 +1706,8 @@ export const stopNodeProjectDeployment = createServerFn({ method: "POST" })
     if (error || !project) throw new Error("Project not found or access denied.");
     if (!["node", "node.js", "nodejs"].includes(String(project.framework).toLowerCase())) return { stopped: true, skipped: true };
     const accountId = project.daytona_deployment_account === "daytona2" ? "daytona2" : "daytona1";
-    const { stopDaytonaProjectPreview } = await import("./daytona-terminal.server");
-    const result = await stopDaytonaProjectPreview(data.projectId, accountId);
+    const { deleteDaytonaProjectPreview } = await import("./daytona-terminal.server");
+    const result = await deleteDaytonaProjectPreview(data.projectId, accountId);
     const { error: clearError } = await context.supabase.from("agent_projects")
       .update({ daytona_deployment_account: null }).eq("id", data.projectId).eq("user_id", context.userId);
     if (clearError) throw new Error("Node.js server stopped, but its Daytona account assignment could not be cleared: " + clearError.message);
