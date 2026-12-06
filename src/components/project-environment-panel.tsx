@@ -97,7 +97,7 @@ export function ProjectEnvironmentPanel({
             </div>
             {variables.isLoading ? <p className="text-sm text-muted-foreground">Loading saved variable names…</p>
               : variables.isError ? <p className="text-sm text-destructive">Could not load variables. Check the project migration and encryption configuration.</p>
-              : variables.data?.variables.length ? variables.data.variables.map((item) => (
+              : variables.data?.variables.length ? variables.data.variables.map((item: { key: string }) => (
                 <div key={item.key} className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2">
                   <div className="min-w-0"><p className="truncate font-mono text-xs font-semibold">{item.key}</p><p className="text-[11px] text-muted-foreground">Encrypted · value hidden</p></div>
                   <Button type="button" size="icon" variant="ghost" aria-label={"Delete " + item.key} onClick={() => remove.mutate(item.key)} disabled={remove.isPending}><Trash2 className="h-4 w-4 text-destructive" /></Button>
