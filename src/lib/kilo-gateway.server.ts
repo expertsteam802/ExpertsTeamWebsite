@@ -783,6 +783,13 @@ export async function* streamExpertAiWithWebSearch(
     return;
   }
   const userText = latestUser.parts.map((part) => part.text ?? "").join("\n").trim();
+  const faithQuestion = /\b(?:bible|scripture|biblical|verse|verses|jesus|christ|christian|god|lord|holy spirit|prayer|faith|salvation|sin|heaven|hell|gospel|psalm|psalms|genesis|exodus|matthew|mark|luke|john|acts|romans|corinthians|revelation)\b/i.test(userText);
+  if (faithQuestion) {
+    // Bible and Christian questions use ExpertAI's built-in knowledge and faith
+    // instructions. They do not invoke a Bible API or external search provider.
+    yield* streamExpertAiText(activeRequest, signal, userProvider);
+    return;
+  }
   const directSearch = explicitResearchRequest(userText);
   let plan: ResearchPlan = { action: "answer" };
 
