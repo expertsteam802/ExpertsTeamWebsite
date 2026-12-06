@@ -81,7 +81,7 @@ export async function getVercelAccessToken(
     throw new Error("Vercel token renewal is not configured. Add the Vercel integration client ID and secret to the server environment.");
   }
 
-  const useStillValidToken = () => cachedToken && Number.isFinite(expiresAt) && expiresAt > Date.now()
+  const getStillValidToken = () => cachedToken && Number.isFinite(expiresAt) && expiresAt > Date.now()
     ? {
       token: cachedToken,
       teamId: typeof payload.team_id === "string" ? payload.team_id : null,
@@ -104,7 +104,7 @@ export async function getVercelAccessToken(
       signal: AbortSignal.timeout(15000),
     });
   } catch {
-    const fallback = useStillValidToken();
+    const fallback = getStillValidToken();
     if (fallback) return fallback;
     throw new Error("Vercel's token service is temporarily unreachable. Your connection is saved; retry in a moment.");
   }
@@ -125,7 +125,7 @@ export async function getVercelAccessToken(
       throw new Error("Vercel has not enabled short-lived Access Tokens for this integration. Enable the Access Tokens setting in the Vercel Integration Console.");
     }
     if (response.status === 429 || response.status >= 500) {
-      const fallback = useStillValidToken();
+      const fallback = getStillValidToken();
       if (fallback) return fallback;
       if (response.status === 429) {
         throw new Error("Vercel is temporarily rate-limiting token requests. Your connection is still saved; wait briefly and retry.");
