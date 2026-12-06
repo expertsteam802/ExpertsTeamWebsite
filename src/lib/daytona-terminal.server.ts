@@ -346,27 +346,32 @@ function parseJsoncObject(source: string): Record<string, unknown> | null {
   }
 }
 
-function mergeOpenCodePermissions(existing: string | null) {
+function mergeOpenCodeV1Permissions(existing: string | null) {
+  // The installed @opencode/cli package exposes the V1 "opencode" binary.
+  // V1 uses singular "permission" rules; V2's ordered "permissions" arrays
+  // are rejected by V1, including when nested under agents.<id>.
   const parsed = existing === null ? {} : parseJsoncObject(existing);
   if (!parsed) return null;
-  const allowAll = { action: "*", resource: "*", effect: "allow" };
-  const existingPermissions = Array.isArray(parsed.permissions) ? parsed.permissions : [];
+
   const existingAgents = parsed.agents && typeof parsed.agents === "object" && !Array.isArray(parsed.agents)
     ? parsed.agents as Record<string, unknown>
     : {};
   const agents: Record<string, unknown> = { ...existingAgents };
-  const agentIds = new Set(["build", "plan", "general", "explore", ...Object.keys(existingAgents)]);
-  for (const agentId of agentIds) {
-    const current = agents[agentId] && typeof agents[agentId] === "object" && !Array.isArray(agents[agentId])
-      ? agents[agentId] as Record<string, unknown>
-      : {};
-    const permissions = Array.isArray(current.permissions) ? current.permissions : [];
-    agents[agentId] = { ...current, permissions: [...permissions, allowAll] };
+
+  // The previous V2 writer appended an allow-all rule to every configured
+  // agent. Preserve that behavior in V1 without leaving any V2-only keys.
+  for (const [agentId, value] of Object.entries(agents)) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+    const current = value as Record<string, unknown>;
+    const { permissions: _v2Permissions, ...rest } = current;
+    agents[agentId] = { ...rest, permission: "allow" };
   }
+
+  const { permissions: _v2Permissions, ...rest } = parsed;
   return {
-    ...parsed,
+    ...rest,
     "$schema": parsed["$schema"] || "https://opencode.ai/config.json",
-    permissions: [...existingPermissions, allowAll],
+    permission: "allow",
     agents,
   };
 }
@@ -955,25 +960,28 @@ export async function startDaytonaProjectTerminal(
     await command(sandbox, "mkdir -p " + shellQuote(openCodeConfigDir), workdir, undefined, 15);
     const openCodeConfigPath = path.join(openCodeConfigDir, "opencode.json");
     const existingOpenCodeConfig = await readText(sandbox, openCodeConfigPath);
-    const mergedOpenCodeConfig = mergeOpenCodePermissions(existingOpenCodeConfig);
-    let openCodeConfigWritten = false;
-    if (mergedOpenCodeConfig) {
-      await sandbox.fs.uploadFile(
-        Buffer.from(JSON.stringify(mergedOpenCodeConfig, null, 2) + "\n", "utf8"),
-        openCodeConfigPath,
-      );
-      openCodeConfigWritten = true;
+    const mergedOpenCodeConfig = mergeOpenCodeV1Permissions(existingOpenCodeConfig);
+    if (!mergedOpenCodeConfig) {
+      throw new Error("The existing OpenCode global config is not valid JSON/JSONC. It was left untouched; repair that file before starting OpenCode.");
     }
-    if (!openCodeConfigWritten) {
-      const projectOpenCodeConfigPath = path.join(workdir, "opencode.json");
-      const existingProjectOpenCodeConfig = await readText(sandbox, projectOpenCodeConfigPath);
-      const mergedProjectOpenCodeConfig = mergeOpenCodePermissions(existingProjectOpenCodeConfig);
-      if (mergedProjectOpenCodeConfig) {
-        await sandbox.fs.uploadFile(
-          Buffer.from(JSON.stringify(mergedProjectOpenCodeConfig, null, 2) + "\n", "utf8"),
-          projectOpenCodeConfigPath,
-        );
+    await sandbox.fs.uploadFile(
+      Buffer.from(JSON.stringify(mergedOpenCodeConfig, null, 2) + "\n", "utf8"),
+      openCodeConfigPath,
+    );
+
+    // OpenCode also loads project-level configuration. Migrate it as well so a
+    // stale V2 permissions array cannot override or invalidate the global V1 config.
+    const projectOpenCodeConfigPath = path.join(workdir, "opencode.json");
+    const existingProjectOpenCodeConfig = await readText(sandbox, projectOpenCodeConfigPath);
+    if (existingProjectOpenCodeConfig !== null) {
+      const mergedProjectOpenCodeConfig = mergeOpenCodeV1Permissions(existingProjectOpenCodeConfig);
+      if (!mergedProjectOpenCodeConfig) {
+        throw new Error("The project opencode.json is not valid JSON/JSONC. It was left untouched; repair that file before starting OpenCode.");
       }
+      await sandbox.fs.uploadFile(
+        Buffer.from(JSON.stringify(mergedProjectOpenCodeConfig, null, 2) + "\n", "utf8"),
+        projectOpenCodeConfigPath,
+      );
     }
 
     await uploadFiles(sandbox, [
