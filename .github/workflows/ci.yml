@@ -32,7 +32,7 @@ jobs:
         run: npm test
       - name: Check lint
         run: npm run lint
-      - name: Type-check TypeScript
-        run: npx tsc --noEmit
       - name: Build production app
         run: npm run build
+      - name: Type-check TypeScript
+        run: npx tsc --noEmit
