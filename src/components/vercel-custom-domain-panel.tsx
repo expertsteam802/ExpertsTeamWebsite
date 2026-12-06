@@ -42,8 +42,8 @@ export function VercelCustomDomainPanel({ projectId }: { projectId: string }) {
       const response = await runAction({ data: {
         connectionId: connectionId!, projectId, action: "domains.read",
         payload: { projectId: link!.vercel_project_id },
-      } });
-      const result = response.result as { domains?: VercelDomain[] };
+      } }) as unknown as { result?: { domains?: VercelDomain[] } };
+      const result = response.result;
       return Array.isArray(result?.domains) ? result.domains : [];
     },
   });
