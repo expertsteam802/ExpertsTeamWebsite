@@ -3320,6 +3320,10 @@ export type Database = {
         Args: { p_connection_id: string; p_user_id: string }
         Returns: Json
       }
+      update_user_plugin_connection_token_payload: {
+        Args: { p_connection_id: string; p_user_id: string; p_token_payload: Json }
+        Returns: boolean
+      }
       get_user_plugin_oauth_secret: {
         Args: { p_provider: string; p_user_id: string }
         Returns: Json
