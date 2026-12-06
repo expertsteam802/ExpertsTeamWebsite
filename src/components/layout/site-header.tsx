@@ -53,6 +53,11 @@ export function SiteHeader() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const activeClass = "et-nav-tab et-nav-active";
   const idleClass = "et-nav-tab";
+  const getNavLabel = (key: string, fallback: string) => {
+    const labels = settings.navigation_labels as Record<string, unknown>;
+    const label = labels[key];
+    return typeof label === "string" && label.trim() ? label : fallback;
+  };
   const isActive = (to: string, exact = false) =>
     exact ? pathname === to : pathname === to || pathname.startsWith(to + "/");
 
@@ -113,7 +118,7 @@ export function SiteHeader() {
                     ? "Pricing"
                     : item.key === "learn"
                       ? "Learning"
-                      : settings.navigation_labels[item.key] || item.label}
+                      : getNavLabel(item.key, item.label)}
                 </span>
               </Link>
             );
