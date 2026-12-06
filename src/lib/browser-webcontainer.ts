@@ -560,7 +560,7 @@ async function startBrowserPreviewOnce(
 
   let readyTimer = 0;
   let activePreviewPort: number | null = null;
-  let failReady: ((error: Error) => void) | null = null;
+  const readyController: { fail: (error: Error) => void } = { fail: () => {} };
   const availablePorts = new Map<number, BrowserPreviewPort>();
   const publishPorts = () => onPreviewPorts?.(
     [...availablePorts.values()].sort((left, right) => left.port - right.port),
@@ -571,7 +571,7 @@ async function startBrowserPreviewOnce(
       unsubscribeReady();
       unsubscribeError();
     };
-    failReady = (error) => { cleanup(); reject(error); };
+    readyController.fail = (error) => { cleanup(); reject(error); };
     const unsubscribeReady = runtime.on("server-ready", (port, url) => {
       activePreviewPort = port;
       const known = availablePorts.get(port);
@@ -624,7 +624,7 @@ async function startBrowserPreviewOnce(
     }
     runtimeState.devProcess = process;
   } catch (error) {
-    failReady?.(error instanceof Error ? error : new Error(String(error)));
+    readyController.fail(error instanceof Error ? error : new Error(String(error)));
     await ready.catch(() => undefined);
     throw error;
   }
@@ -642,7 +642,7 @@ async function startBrowserPreviewOnce(
         if (code === 0) onOutput?.("\\r\\nPreview server stopped. Start Preview again to relaunch it.\\r\\n");
       }
     }
-    if (code !== 0) failReady?.(new Error("The development server exited with code " + code + " before opening a preview. Check its output above."));
+    if (code !== 0) readyController.fail(new Error("The development server exited with code " + code + " before opening a preview. Check its output above."));
   });
   const reader = process.output.getReader();
   void (async () => {
