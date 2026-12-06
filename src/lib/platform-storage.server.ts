@@ -17,8 +17,10 @@ async function getPlatformConnection() {
     .eq("provider", "google_drive").eq("status", "connected").in("user_id", ids);
   if (error) throw new Error("Could not locate the central Google Drive connection.");
   if (data?.length !== 1 || !data[0]) throw new Error("Central storage requires exactly one connected administrator Google Drive account.");
-  if (!data[0].provider_account_id) throw new Error("The connected Google Drive account is missing its provider account ID. Reconnect Drive.");
-  return data[0];
+  const connection = data[0];
+  const providerAccountId = connection.provider_account_id;
+  if (!providerAccountId) throw new Error("The connected Google Drive account is missing its provider account ID. Reconnect Drive.");
+  return { ...connection, provider_account_id: providerAccountId };
 }
 
 async function accessToken() {
