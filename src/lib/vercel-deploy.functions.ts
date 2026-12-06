@@ -351,6 +351,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
               ...(deploymentConfig.outputDirectory ? { outputDirectory: deploymentConfig.outputDirectory } : {}),
             }),
           },
+          "create project", context.userId, connection.id,
         );
         vercelProjectId = created.id;
         const { error } = await supabaseAdmin.from("project_vercel_links").upsert({
@@ -370,6 +371,8 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
         const existingProject = await vercelRequestForConnection<VercelProject>(
           "https://api.vercel.com/v9/projects/" + encodeURIComponent(projectName) + teamQuery,
           token,
+          {},
+          "find existing project", context.userId, connection.id,
         );
         vercelProjectId = existingProject.id;
         const { error: saveLinkError } = await supabaseAdmin.from("project_vercel_links").upsert({
@@ -404,6 +407,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
           }),
         },
         "save project build settings",
+        context.userId, connection.id,
       );
     } catch (error) {
       if (error instanceof Error && /invalidToken/i.test(error.message)) {
@@ -447,6 +451,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
           }))),
         },
         "sync project environment variables",
+        context.userId, connection.id,
       );
     }
 
@@ -454,7 +459,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
     try {
       uploadedFiles = await uploadInBatches(deploymentFiles, token, teamQuery);
     } catch (error) {
-      if (error instanceof Error && /"invalidToken"\s*:\s*true/i.test(error.message)) {
+      if (error instanceof Error && (/"invalidToken"\s*:\s*true/i.test(error.message) || /HTTP 401/i.test(error.message))) {
         await supabaseAdmin.from("user_plugin_connections")
           .update({ status: "needs_reauth", updated_at: new Date().toISOString() })
           .eq("id", connection.id).eq("user_id", context.userId);
@@ -481,6 +486,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
         }),
       },
       "create production deployment",
+      context.userId, connection.id,
     );
 
     const liveUrl = deployment.url.startsWith("http")
@@ -495,6 +501,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
         token,
         {},
         "check deployment status",
+        context.userId, connection.id,
       );
       readyState = latestDeployment.readyState ?? readyState;
     }
