@@ -100,8 +100,8 @@ function LiveApp() {
         const html = await response.text();
         const baseUrl = new URL(".", data.directUrl).href;
         const baseTag = `<base href="${baseUrl.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}">`;
-        const withBase = /<head\\b[^>]*>/i.test(html)
-          ? html.replace(/<head\\b[^>]*>/i, (head) => head + baseTag)
+        const withBase = /<head\b[^>]*>/i.test(html)
+          ? html.replace(/<head\b[^>]*>/i, (head) => head + baseTag)
           : baseTag + html;
         if (!cancelled) setHtmlDocument(withBase);
       })
