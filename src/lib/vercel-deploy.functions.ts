@@ -7,7 +7,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { loadProjectEnvironment } from "@/lib/project-secrets.server";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 import { getVercelAccessToken } from "@/lib/vercel-token.server";
-import { loadNormalUserProjectFilesFromDrive } from "@/lib/platform-storage.functions";
+import { loadNormalUserProjectBinaryAssetsFromDrive, loadNormalUserProjectFilesFromDrive } from "@/lib/platform-storage.functions";
 
 type VercelProject = { id: string; name: string };
 type VercelDeployment = {
@@ -312,30 +312,53 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
       files = (project.files ?? {}) as Record<string, string>;
     }
 
-    const { data: assets, error: assetError } = await context.supabase
-      .from("agent_project_assets")
-      .select("file_path,storage_path")
-      .eq("project_id", data.projectId)
-      .eq("user_id", context.userId);
-    if (assetError) throw new Error("Could not load project assets: " + assetError.message);
-
-    const deploymentFiles: DeploymentFile[] = Object.entries(files)
-      .filter(([path]) => !isInternalRuntimeProjectPath(path))
-      .filter(([path]) => !path.startsWith(".git/") && !path.startsWith(".env"))
-      .map(([file, content]) => ({ file, bytes: Buffer.from(content, "utf8") }));
-
-    for (const asset of assets ?? []) {
-      if (isInternalRuntimeProjectPath(asset.file_path) || asset.file_path.startsWith(".git/")) continue;
-      const { data: blob, error } = await supabaseAdmin.storage
-        .from("builder-project-assets")
-        .download(asset.storage_path);
-      if (error || !blob) throw new Error("Could not load asset " + asset.file_path);
-      deploymentFiles.push({
-        file: asset.file_path,
-        bytes: Buffer.from(await blob.arrayBuffer()),
-      });
+    const deploymentFileMap = new Map<string, DeploymentFile>();
+    for (const [path, content] of Object.entries(files)) {
+      if (isInternalRuntimeProjectPath(path) || path.startsWith(".git/") || path.startsWith(".env")) continue;
+      const normalizedPath = path.replace(/^\.\//, "").replace(/\\/g, "/");
+      if (!normalizedPath || normalizedPath.startsWith("/") || normalizedPath.split("/").some((part) => !part || part === "." || part === "..")) continue;
+      deploymentFileMap.set(normalizedPath, { file: normalizedPath, bytes: Buffer.from(content, "utf8") });
     }
 
+    // Normal-user binary assets live in platform Drive, not the Supabase
+    // Storage bucket. Use the same loader as project restore so images, audio,
+    // fonts, and game data files are included in the deployment.
+    const driveAssets = await loadNormalUserProjectBinaryAssetsFromDrive({
+      data: { projectId: data.projectId },
+    });
+    if (driveAssets.handled) {
+      for (const asset of driveAssets.assets) {
+        if (isInternalRuntimeProjectPath(asset.filePath)) continue;
+        const normalizedPath = asset.filePath.replace(/^\.\//, "").replace(/\\/g, "/");
+        if (!normalizedPath || normalizedPath.startsWith("/") || normalizedPath.split("/").some((part) => !part || part === "." || part === "..")) continue;
+        deploymentFileMap.set(normalizedPath, {
+          file: normalizedPath,
+          bytes: Buffer.from(asset.base64, "base64"),
+        });
+      }
+    } else {
+      const { data: assets, error: assetError } = await context.supabase
+        .from("agent_project_assets")
+        .select("file_path,storage_path")
+        .eq("project_id", data.projectId)
+        .eq("user_id", context.userId);
+      if (assetError) throw new Error("Could not load project assets: " + assetError.message);
+      for (const asset of assets ?? []) {
+        if (isInternalRuntimeProjectPath(asset.file_path)) continue;
+        const normalizedPath = asset.file_path.replace(/^\.\//, "").replace(/\\/g, "/");
+        if (!normalizedPath || normalizedPath.startsWith("/") || normalizedPath.split("/").some((part) => !part || part === "." || part === "..")) continue;
+        const { data: blob, error } = await supabaseAdmin.storage
+          .from("builder-project-assets")
+          .download(asset.storage_path);
+        if (error || !blob) throw new Error("Could not load asset " + asset.file_path);
+        deploymentFileMap.set(normalizedPath, {
+          file: normalizedPath,
+          bytes: Buffer.from(await blob.arrayBuffer()),
+        });
+      }
+    }
+
+    const deploymentFiles = [...deploymentFileMap.values()];
     if (!deploymentFiles.length) throw new Error("This project has no deployable files.");
     const deploymentConfig = detectAndRepairDeployment(deploymentFiles, String(project.framework ?? ""));
     const totalBytes = deploymentFiles.reduce((total, file) => total + file.bytes.byteLength, 0);
