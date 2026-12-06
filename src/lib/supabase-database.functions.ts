@@ -247,8 +247,8 @@ export const manageSupabaseDatabase = createServerFn({ method: "POST" })
     }
 
     if (!data.table) throw new Error("Choose a database table first.");
-    const schema = data.schema ?? "public";
-    const table = data.table ?? "";
+    const schema: string = data.schema ?? "public";
+    const table: string = data.table ?? "";
     const qualified = quoteIdentifier(schema) + "." + quoteIdentifier(table);
     const columnResult = await runManagementQuery(
       accessToken,
