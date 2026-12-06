@@ -820,7 +820,6 @@ export async function startDaytonaProjectTerminal(
     };
     await command(sandbox, "mkdir -p " + shellQuote(path.join(install.home, ".config", "kilo")), workdir, undefined, 15);
     const projectKiloConfigPath = path.join(workdir, ".kilo", "kilo.jsonc");
-    const existingProjectKiloConfig = await readText(sandbox, projectKiloConfigPath);
     // Always refresh the project config so older restrictive settings cannot
     // silently keep prompting after the workspace is reconnected.
     await command(sandbox, "mkdir -p " + shellQuote(path.join(workdir, ".kilo")), workdir, undefined, 15);
