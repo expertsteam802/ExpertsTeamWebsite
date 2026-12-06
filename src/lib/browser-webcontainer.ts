@@ -16,6 +16,9 @@ interface RuntimeState {
   installedDependencySignature: string | null;
   releaseBrowserLock: (() => void) | null;
   runtimeErrorUnsubscribe: (() => void) | null;
+  previewStartPromise: Promise<{ url: string; runtime: WebContainer; ports: BrowserPreviewPort[] }> | null;
+  previewProjectId: string | null;
+  previewResult: { url: string; runtime: WebContainer; ports: BrowserPreviewPort[] } | null;
 }
 
 const createRuntimeState = (): RuntimeState => ({
@@ -31,6 +34,9 @@ const createRuntimeState = (): RuntimeState => ({
   installedDependencySignature: null,
   releaseBrowserLock: null,
   runtimeErrorUnsubscribe: null,
+  previewStartPromise: null,
+  previewProjectId: null,
+  previewResult: null,
 });
 
 type RuntimeWindow = Window & {
@@ -101,6 +107,9 @@ export function resetBrowserRuntime() {
   runtimeState.lastSyncedFiles.clear();
   runtimeState.syncQueue = Promise.resolve();
   runtimeState.installedDependencySignature = null;
+  runtimeState.previewStartPromise = null;
+  runtimeState.previewProjectId = null;
+  runtimeState.previewResult = null;
   runtimeState.releaseBrowserLock?.();
   runtimeState.releaseBrowserLock = null;
 }
@@ -621,6 +630,40 @@ export async function startBrowserPreview(
   return { url, runtime, ports: [...availablePorts.values()].sort((left, right) => left.port - right.port) };
 }
 
+export async function startBrowserPreview(
+  projectId: string, files: BrowserProjectFiles, environment: Record<string, string> = {},
+  onOutput?: (chunk: string) => void, onPreviewUrl?: (url: string | null) => void,
+  onPreviewPorts?: (ports: BrowserPreviewPort[]) => void,
+) {
+  if (runtimeState.previewProjectId === projectId) {
+    if (runtimeState.previewResult && runtimeState.devProcess) {
+      onPreviewUrl?.(runtimeState.previewResult.url);
+      onPreviewPorts?.(runtimeState.previewResult.ports);
+      onOutput?.("Project runtime is already running; reusing the existing installation and dev server.\\r\\n");
+      return runtimeState.previewResult;
+    }
+    if (runtimeState.previewStartPromise) {
+      onOutput?.("Project runtime is still starting in the background; waiting for the existing installation.\\r\\n");
+      const result = await runtimeState.previewStartPromise;
+      onPreviewUrl?.(result.url); onPreviewPorts?.(result.ports);
+      return result;
+    }
+  }
+  if (runtimeState.previewProjectId && runtimeState.previewProjectId !== projectId) stopBrowserPreview();
+  runtimeState.previewProjectId = projectId;
+  const startPromise = startBrowserPreviewOnce(projectId, files, environment, onOutput, onPreviewUrl, onPreviewPorts);
+  runtimeState.previewStartPromise = startPromise;
+  try {
+    const result = await startPromise;
+    runtimeState.previewResult = result;
+    return result;
+  } catch (error) {
+    if (runtimeState.previewStartPromise === startPromise) {
+      runtimeState.previewStartPromise = null; runtimeState.previewProjectId = null; runtimeState.previewResult = null;
+    }
+    throw error;
+  }
+}
 
 const ignoredRuntimeDirectories = new Set([
   "node_modules", ".git", ".local", ".daytona", ".config", ".kilo", ".kilocode", ".opencode", "sessions", "dist", "build", "out", ".next", ".vercel",
