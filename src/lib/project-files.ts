@@ -21,10 +21,17 @@ async function readProjectFileRows(projectId: string) {
 }
 
 export async function loadProjectFiles(projectId: string, skipDrive = false): Promise<ProjectFiles> {
+  const loadDriveFallback = async (): Promise<ProjectFiles | null> => {
+    const driveResult = await (await import("@/lib/platform-storage.functions"))
+      .loadNormalUserProjectFilesFromDrive({ data: { projectId } });
+    return driveResult.handled && driveResult.files ? driveResult.files : null;
+  };
+
   if (!skipDrive) {
-    const driveResult = await (await import("@/lib/platform-storage.functions")).loadNormalUserProjectFilesFromDrive({ data: { projectId } });
-    if (driveResult.handled && driveResult.files) return driveResult.files;
+    const driveFiles = await loadDriveFallback();
+    if (driveFiles) return driveFiles;
   }
+
   const { data: project, error: projectError } = await supabase
     .from("agent_projects")
     .select("file_storage_ready_at")
@@ -32,10 +39,10 @@ export async function loadProjectFiles(projectId: string, skipDrive = false): Pr
     .maybeSingle();
   if (projectError) throw projectError;
 
-  // A null readiness marker means a migration or multi-batch save has not
-  // finished. The JSON snapshot is deliberately retained until every file
-  // row is written, so use it as the recovery source instead of showing an
-  // empty project or a partially-written file tree.
+  // Creator workspaces prefer their owner-scoped Supabase snapshot, but some
+  // existing user projects still have their only copy in Drive. Try Drive
+  // only when the Supabase snapshot has no usable rows, so Creator edits stay
+  // authoritative without hiding legacy Drive-backed projects.
   if (!project?.file_storage_ready_at) {
     const { data: legacy, error: legacyError } = await supabase
       .from("agent_projects")
@@ -54,15 +61,24 @@ export async function loadProjectFiles(projectId: string, skipDrive = false): Pr
         : {};
     if (Object.keys(recoveredSnapshot).length) return recoveredSnapshot;
 
-    // If the legacy JSON snapshot has already been cleared but a previous
-    // migration or interrupted deployment left file rows behind, recover
-    // from those rows rather than treating the workspace as empty.
     const recoveredRows = await readProjectFileRows(projectId);
-    return Object.fromEntries(recoveredRows.filter((row) => !isInternalRuntimeProjectPath(row.file_path)).map((row) => [row.file_path, row.content]));
+    if (recoveredRows.length) {
+      return Object.fromEntries(recoveredRows
+        .filter((row) => !isInternalRuntimeProjectPath(row.file_path))
+        .map((row) => [row.file_path, row.content]));
+    }
+    if (skipDrive) return (await loadDriveFallback()) ?? {};
+    return {};
   }
 
   const rows = await readProjectFileRows(projectId);
-  return Object.fromEntries(rows.filter((row) => !isInternalRuntimeProjectPath(row.file_path)).map((row) => [row.file_path, row.content]));
+  if (rows.length) {
+    return Object.fromEntries(rows
+      .filter((row) => !isInternalRuntimeProjectPath(row.file_path))
+      .map((row) => [row.file_path, row.content]));
+  }
+  if (skipDrive) return (await loadDriveFallback()) ?? {};
+  return {};
 }
 
 export async function saveProjectFile(projectId: string, userId: string, filePath: string, content: string) {
