@@ -17,6 +17,57 @@ const DESTRUCTIVE_ACTIONS = new Set([
   "environment.write", "domains.manage", "auth.manage", "webhooks.manage",
 ]);
 
+async function refreshConnectionHealth(connection: any, userId: string, supabaseAdmin: any, db: any) {
+  const endpoints: Record<string, string> = {
+    github: "https://api.github.com/user",
+    netlify: "https://api.netlify.com/api/v1/user",
+    supabase: "https://api.supabase.com/v1/projects",
+  };
+  const endpoint = endpoints[connection.provider];
+  if (!endpoint) return connection;
+
+  let nextStatus = connection.status;
+  try {
+    const { data, error } = await supabaseAdmin.rpc("get_user_plugin_connection_secret", {
+      p_connection_id: connection.id,
+      p_user_id: userId,
+    });
+    const payload = data as { token_payload?: { access_token?: unknown } } | null;
+    const token = payload?.token_payload?.access_token;
+    if (error || typeof token !== "string" || !token) {
+      nextStatus = "needs_reauth";
+    } else {
+      const response = await fetch(endpoint, {
+        headers: {
+          Authorization: "Bearer " + token,
+          Accept: connection.provider === "github" ? "application/vnd.github+json" : "application/json",
+          ...(connection.provider === "github" ? {
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "ExpertsTeam-Connection-Health",
+          } : {}),
+        },
+        signal: AbortSignal.timeout(10000),
+      });
+      // A 401 means revoked/expired. A 403 may be a scope issue, not expiry.
+      if (response.status === 401) nextStatus = "needs_reauth";
+      else if (response.ok) nextStatus = "connected";
+    }
+  } catch {
+    // Provider outages are not evidence that a credential expired.
+    return connection;
+  }
+
+  if (nextStatus !== connection.status) {
+    const { error } = await db.from("user_plugin_connections")
+      .update({ status: nextStatus })
+      .eq("id", connection.id)
+      .eq("user_id", userId);
+    if (error) console.warn("[Plugin Center] Could not update connection health:", error.message);
+    return { ...connection, status: nextStatus };
+  }
+  return connection;
+}
+
 export const getPluginCenterData = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({}).parse(input))
@@ -36,8 +87,14 @@ export const getPluginCenterData = createServerFn({ method: "GET" })
     for (const result of [connections, permissions, audit]) {
       if (result.error) throw new Error("Could not load plugin center: " + result.error.message);
     }
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const checkedConnections = await Promise.all(
+      (connections.data ?? []).map((connection: any) =>
+        refreshConnectionHealth(connection, context.userId, supabaseAdmin, db),
+      ),
+    );
     return {
-      connections: connections.data ?? [],
+      connections: checkedConnections,
       permissions: permissions.data ?? [],
       audit: audit.data ?? [],
       catalog: Object.entries(PROVIDER_ACTIONS).map(([provider, actions]) => ({ provider, actions })),
