@@ -6,7 +6,7 @@ import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 export default defineConfig({
   // The wrapper's default Nitro build targets Cloudflare. Netlify's official
   // TanStack Start plugin owns the server build and emits Netlify Functions.
-  // @ts-expect-error The wrapper supports this runtime option before its public type exposes it.
+  // Disable the wrapper's default Cloudflare Nitro build for Netlify.
   nitro: false,
   tanstackStart: {
     server: { entry: "server" },
