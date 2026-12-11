@@ -38,8 +38,16 @@ async function loadSavedProjectFiles(db: any, ownerUserId: string, projectId: st
       .select("file_path,content").eq("project_id", projectId).eq("user_id", ownerUserId);
     if (error) throw new Error("Could not load saved project files: " + error.message);
     files = Object.fromEntries((data ?? []).map((row: any) => [row.file_path, row.content]));
+    if (!Object.keys(files).length) {
+      const driveFallback = await loadNormalUserProjectFilesFromDrive({ data: { projectId } });
+      if (driveFallback.handled && driveFallback.files) files = driveFallback.files;
+    }
   } else {
     files = (project.files ?? {}) as Record<string, string>;
+    if (!Object.keys(files).length) {
+      const driveFallback = await loadNormalUserProjectFilesFromDrive({ data: { projectId } });
+      if (driveFallback.handled && driveFallback.files) files = driveFallback.files;
+    }
   }
 
   const binaryAssets: Array<{ path: string; buffer: Buffer }> = [];
