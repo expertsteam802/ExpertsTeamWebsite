@@ -70,12 +70,17 @@ function metadataSummary(metadata: Record<string, unknown> | null) {
   return parts.join(" · ");
 }
 
+const listPlatformActivity = supabase.rpc as unknown as (
+  name: "admin_list_platform_activity",
+  args: { p_before: string | null; p_before_id: string | null; p_limit: number },
+) => Promise<{ data: ActivityRow[] | null; error: { message: string } | null }>;
+
 export function PlatformActivityPanel() {
   const activity = useInfiniteQuery({
     queryKey: ["admin", "platform-activity"],
     initialPageParam: null as ActivityCursor,
     queryFn: async ({ pageParam }) => {
-      const { data, error } = await (supabase as any).rpc("admin_list_platform_activity", {
+      const { data, error } = await listPlatformActivity("admin_list_platform_activity", {
         p_before: pageParam?.created_at ?? null,
         p_before_id: pageParam?.id ?? null,
         p_limit: PAGE_SIZE,
