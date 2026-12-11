@@ -639,6 +639,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       return () => window.clearTimeout(timer);
     } catch (error) {
       console.warn("[Agent Studio] Could not restore the pending preview after isolation navigation:", error);
+      return undefined;
     }
   }, [filesReady, openPreview, projectId, projectQuery.data, user]);
 
