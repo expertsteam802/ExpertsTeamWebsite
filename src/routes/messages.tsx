@@ -863,7 +863,7 @@ function MessagesPage() {
             </p>
             <p className="mt-2 inline-flex items-center gap-2 text-xs font-medium text-emerald-600 dark:text-emerald-400">
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              {onlineIds.length} {onlineIds.length === 1 ? "developer" : "developers"} active now
+              {onlineIds.length} {onlineIds.length === 1 ? "member" : "members"} active now
             </p>
           </div>
           <Button
