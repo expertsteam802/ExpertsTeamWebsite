@@ -30,6 +30,12 @@ type GitHubConnection = {
   scopes: string[] | null;
 };
 
+function jsonScalar(value: unknown): string | number | null | undefined {
+  return typeof value === "string" || typeof value === "number" || value === null
+    ? value
+    : undefined;
+}
+
 function timestamp(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) {
     return value < 10_000_000_000 ? value * 1000 : value;
@@ -157,19 +163,29 @@ async function refreshGitHubToken(
   const accessExpiry =
     typeof refreshed.expires_in === "number"
       ? new Date(now + refreshed.expires_in * 1000).toISOString()
-      : payload.expires_at;
+      : jsonScalar(payload.expires_at);
   const refreshExpiry =
     typeof refreshed.refresh_token_expires_in === "number"
       ? new Date(now + refreshed.refresh_token_expires_in * 1000).toISOString()
-      : payload.refresh_token_expires_at;
+      : jsonScalar(payload.refresh_token_expires_at);
+  const tokenType =
+    typeof refreshed.token_type === "string"
+      ? refreshed.token_type
+      : typeof payload.token_type === "string"
+        ? payload.token_type
+        : "bearer";
+  const scope =
+    typeof refreshed.scope === "string"
+      ? refreshed.scope
+      : typeof payload.scope === "string"
+        ? payload.scope
+        : undefined;
 
   const nextPayload = {
     access_token: refreshed.access_token,
     refresh_token: refreshed.refresh_token ?? refreshToken,
-    token_type: refreshed.token_type ?? payload.token_type ?? "bearer",
-    ...(refreshed.scope || payload.scope
-      ? { scope: refreshed.scope ?? payload.scope }
-      : {}),
+    token_type: tokenType,
+    ...(scope ? { scope } : {}),
     ...(typeof refreshed.expires_in === "number"
       ? { expires_in: refreshed.expires_in }
       : typeof payload.expires_in === "number"
