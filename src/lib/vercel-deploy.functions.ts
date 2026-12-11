@@ -322,13 +322,20 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
     if (driveFiles.handled && driveFiles.files) {
       files = driveFiles.files;
     } else if (project.file_storage_ready_at) {
-      const { data: rows, error } = await context.supabase
-        .from("agent_project_files")
-        .select("file_path,content")
-        .eq("project_id", data.projectId)
-        .eq("user_id", ownerUserId);
-      if (error) throw new Error("Could not load saved source files: " + error.message);
-      files = Object.fromEntries((rows ?? []).map((row) => [row.file_path, row.content]));
+      const rows: { file_path: string; content: string }[] = [];
+      for (let offset = 0; ; offset += 500) {
+        const { data: page, error } = await context.supabase
+          .from("agent_project_files")
+          .select("file_path,content")
+          .eq("project_id", data.projectId)
+          .eq("user_id", ownerUserId)
+          .order("file_path", { ascending: true })
+          .range(offset, offset + 499);
+        if (error) throw new Error("Could not load saved source files: " + error.message);
+        rows.push(...(page ?? []));
+        if (!page || page.length < 500) break;
+      }
+      files = Object.fromEntries(rows.map((row) => [row.file_path, row.content]));
     } else {
       files = (project.files ?? {}) as Record<string, string>;
     }
