@@ -166,6 +166,15 @@ function MessagesPage() {
   const recipient = otherMember?.profiles ?? null;
   const activeConversationId = activeConversation?.id ?? null;
 
+  // Keep the selected conversation in the URL so global notifications can
+  // reliably suppress alerts for the chat currently open on screen.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (activeConversationId) url.searchParams.set("conversation", activeConversationId);
+    else url.searchParams.delete("conversation");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }, [activeConversationId]);
+
   async function sendCallSignal(
     signal_type: "offer" | "answer" | "ice" | "hangup" | "reject",
     payload: object = {},
@@ -716,10 +725,14 @@ function MessagesPage() {
       });
       if (error) throw error;
     },
-    onSuccess: () => {
+    onSuccess: (_result, conversationId) => {
+      // Remove the chat from cached inbox data immediately; do not briefly
+      // render it again while the hidden-conversation query is refetching.
+      queryClient.setQueryData<Conversation[]>([
+        "direct-conversations", user?.id,
+      ], (current) => current?.filter((conversation) => conversation.id !== conversationId));
       setActiveId(null);
       setMobileChatOpen(false);
-      window.history.replaceState({}, "", "/messages");
       window.dispatchEvent(new Event("expertsteam-inbox-changed"));
       void queryClient.invalidateQueries({ queryKey: ["direct-conversations", user?.id] });
       void queryClient.invalidateQueries({ queryKey: ["direct-message-previews", user?.id] });
