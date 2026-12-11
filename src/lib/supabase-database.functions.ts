@@ -80,12 +80,14 @@ async function getSupabaseManagementToken(userId: string, needsWrite: boolean): 
     if (!refreshResponse.ok || !refreshed.access_token) {
       throw new Error(refreshed.message || refreshed.error || "Supabase OAuth refresh failed. Reconnect Supabase.");
     }
+    const nextRefreshToken = refreshed.refresh_token ?? token.refresh_token;
+    const nextScope = refreshed.scope ?? token.scope;
     token = {
       access_token: refreshed.access_token,
-      refresh_token: refreshed.refresh_token ?? token.refresh_token,
+      ...(nextRefreshToken !== undefined ? { refresh_token: nextRefreshToken } : {}),
       expires_at: refreshed.expires_in ? Date.now() + refreshed.expires_in * 1000 : null,
       token_type: refreshed.token_type ?? "Bearer",
-      scope: refreshed.scope ?? token.scope,
+      ...(nextScope !== undefined ? { scope: nextScope } : {}),
     };
     const scopes = token.scope?.split(/\s+/).filter(Boolean) ?? connection.scopes ?? [];
     const storeSecret = supabaseAdmin.rpc as unknown as (
