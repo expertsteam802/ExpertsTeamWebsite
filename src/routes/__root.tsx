@@ -13,6 +13,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Bot } from "lucide-react";
 
 import { SiteTextEditor } from "@/components/site-text-editor";
+import { GlobalMessageNotifications } from "@/components/global-message-notifications";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/hooks/use-auth";
 import { ThemeProvider } from "@/hooks/use-theme";
@@ -349,6 +350,7 @@ function RootContent() {
     <>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
+      <GlobalMessageNotifications />
       <Toaster richColors position="top-center" />
       {currentPathname !== "/ai" && <SiteTextEditor />}
 
