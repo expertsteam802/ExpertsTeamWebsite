@@ -33,6 +33,7 @@ export function ExpertAiLiveVoice({
   const pendingDelegationsRef = useRef<string[]>([]);
   const pendingDelegationTimerRef = useRef<number | null>(null);
   const standbyTimerRef = useRef<number | null>(null);
+  const outputTranscriptTimerRef = useRef<number | null>(null);
   const linesRef = useRef<TranscriptLine[]>([]);
   const closedRef = useRef(false);
   const accessTokenRef = useRef("");
@@ -84,6 +85,10 @@ export function ExpertAiLiveVoice({
     if (standbyTimerRef.current !== null) {
       window.clearTimeout(standbyTimerRef.current);
       standbyTimerRef.current = null;
+    }
+    if (outputTranscriptTimerRef.current !== null) {
+      window.clearTimeout(outputTranscriptTimerRef.current);
+      outputTranscriptTimerRef.current = null;
     }
     channelRef.current?.close();
     channelRef.current = null;
@@ -138,6 +143,7 @@ export function ExpertAiLiveVoice({
     delegationAbortRef.current?.abort();
     if (pendingDelegationTimerRef.current !== null) window.clearTimeout(pendingDelegationTimerRef.current);
     if (standbyTimerRef.current !== null) window.clearTimeout(standbyTimerRef.current);
+    if (outputTranscriptTimerRef.current !== null) window.clearTimeout(outputTranscriptTimerRef.current);
     channelRef.current?.close();
     peerRef.current?.close();
     microphoneRef.current?.getTracks().forEach((track) => track.stop());
@@ -385,6 +391,10 @@ export function ExpertAiLiveVoice({
           }
           if (!inputTranscriptRef.current) {
             lastUserPromptRef.current = "";
+            if (outputTranscriptTimerRef.current !== null) {
+              window.clearTimeout(outputTranscriptTimerRef.current);
+              outputTranscriptTimerRef.current = null;
+            }
             if (outputTranscriptRef.current.trim()) flushOutputTranscript();
           }
           const delta = typeof event.delta === "string" ? event.delta : "";
@@ -400,6 +410,12 @@ export function ExpertAiLiveVoice({
           outputTranscriptRef.current += delta;
           setOutputDraft(outputTranscriptRef.current);
           setStatus("speaking");
+          if (outputTranscriptTimerRef.current !== null) window.clearTimeout(outputTranscriptTimerRef.current);
+          outputTranscriptTimerRef.current = window.setTimeout(() => {
+            outputTranscriptTimerRef.current = null;
+            flushOutputTranscript();
+            setStatus("listening");
+          }, 1600);
           return;
         }
         if (type === "session.input_transcript.done" || type === "session.input_transcript.completed") {
@@ -410,6 +426,10 @@ export function ExpertAiLiveVoice({
           return;
         }
         if (type === "session.output_transcript.done" || type === "session.output_transcript.completed") {
+          if (outputTranscriptTimerRef.current !== null) {
+            window.clearTimeout(outputTranscriptTimerRef.current);
+            outputTranscriptTimerRef.current = null;
+          }
           if (typeof event.transcript === "string") outputTranscriptRef.current = event.transcript;
           flushOutputTranscript();
           lastUserPromptRef.current = "";
