@@ -92,12 +92,12 @@ function inputMessages(request: GatewayRequest): ChatMessage[] {
   return messages;
 }
 
-async function requestJson(url: URL, headers: HeadersInit, body: unknown): Promise<JsonRecord> {
+async function requestJson(url: URL, headers: HeadersInit, body: unknown, signal?: AbortSignal): Promise<JsonRecord> {
   const response = await fetch(url, {
     method: "POST",
     headers,
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(90000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(90000)]) : AbortSignal.timeout(90000),
   });
   const raw = await response.text();
   let parsed: JsonRecord = {};
@@ -123,6 +123,7 @@ function imageDataUrl(value: string) {
 export async function generateWithUserAiProvider(
   request: GatewayRequest,
   config: UserAiProviderConfig,
+  signal?: AbortSignal,
 ): Promise<GatewayResponse> {
   const endpoint = safeEndpoint(config.provider, config.baseUrl);
   const messages = inputMessages(request);
@@ -157,6 +158,7 @@ export async function generateWithUserAiProvider(
         "anthropic-version": "2023-06-01",
       },
       { model: config.model, max_tokens: maxTokens, system, messages: conversation },
+      signal,
     );
     answer = asArray(data.content)
       .map(asRecord)
@@ -193,6 +195,7 @@ export async function generateWithUserAiProvider(
             : {}),
         },
       },
+      signal,
     );
     const candidate = asRecord(asArray(data.candidates)[0]);
     const candidateContent = asRecord(candidate.content);
@@ -211,6 +214,7 @@ export async function generateWithUserAiProvider(
           ? { response_format: { type: "json_object" } }
           : {}),
       },
+      signal,
     );
     const choice = asRecord(asArray(data.choices)[0]);
     const message = asRecord(choice.message);
