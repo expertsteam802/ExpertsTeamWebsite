@@ -217,7 +217,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [runtimeReady, setRuntimeReady] = useState(false);
   const [terminalConnected, setTerminalConnected] = useState(false);
   const [terminalError, setTerminalError] = useState(false);
-  const [terminalProvider, setTerminalProvider] = useState<"daytona" | "">("");
   const [daytonaSandboxName, setDaytonaSandboxName] = useState<string | null>(null);
   const hydratedRef = useRef("");
   const persistedFilesRef = useRef<ProjectFiles | null>(null);
@@ -394,7 +393,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       });
     }, 180);
     return () => window.clearTimeout(timer);
-  }, [files, binaryAssets, projectId, terminalProvider]);
+  }, [files, binaryAssets, projectId]);
 
   useEffect(() => {
     if (!previewHtml) return;
@@ -1175,7 +1174,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (disposed) return;
       session = startedSession;
       session = startedSession;
-      setTerminalProvider("daytona");
       setDaytonaSandboxName(startedSession.sandboxName);
       connectSocket();
     }).catch((error) => {
