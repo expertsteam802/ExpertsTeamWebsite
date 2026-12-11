@@ -11,7 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { loadProjectBinaryAssets, loadProjectFiles, saveProjectFiles } from "@/lib/project-files";
 import { uploadViaDriveChunks } from "@/lib/upload";
 import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles, refreshAgentTerminal } from "@/lib/agent.functions";
-import { getBrowserRuntime, resetBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, startBrowserPreview, syncBrowserProject, watchBrowserProject, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
+import { getBrowserRuntime, resetBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, watchBrowserProject, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
 import CodeMirror from "@uiw/react-codemirror";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { javascript } from "@codemirror/lang-javascript";
@@ -551,6 +551,17 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         setFiles(sourceFiles);
         setSaveStatus("saved");
       }
+      if (!hasPackageDevServer(sourceFiles)) {
+        stopBrowserPreview();
+        runtimeActiveRef.current = false;
+        setPreviewHtml(buildStaticPreviewDocument(sourceFiles, binaryAssets));
+        setPreviewUrl("");
+        setPreviewPorts([]);
+        setSelectedPreviewPort(null);
+        setRuntimeOutput("Static HTML preview is ready.");
+        return true;
+      }
+      setPreviewHtml("");
       const publicEnvironment = await getProjectPublicEnvironment({ data: { projectId } });
       const result = await startBrowserPreview(
         projectId,
