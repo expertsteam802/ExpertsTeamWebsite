@@ -445,7 +445,7 @@ async function startBrowserPreviewOnce(
   onPreviewPorts?: (ports: BrowserPreviewPort[]) => void,
 ) {
   const runtimeFiles = { ...files };
-  let forceCleanInstall = false;
+  let useVite6RuntimeFallback = false;
   // Vite 8 uses Rolldown. Its WASI fallback can exhaust WebContainer's
   // WebAssembly memory and fail before the preview server starts. Use the
   // WebContainer-compatible Vite 6/esbuild toolchain inside the isolated
@@ -462,10 +462,7 @@ async function startBrowserPreviewOnce(
       if (viteSection && /^(?:\^|~|>=)?\s*8(?:\.|$)/.test(viteVersion)) {
         manifest[viteSection]!.vite = "^6.4.6";
         runtimeFiles["package.json"] = JSON.stringify(manifest, null, 2) + "\n";
-        for (const lockfile of ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock"]) {
-          delete runtimeFiles[lockfile];
-        }
-        forceCleanInstall = true;
+        useVite6RuntimeFallback = true;
         onOutput?.("\r\nVite 8/Rolldown detected. Using Vite 6 in the WebContainer runtime to avoid WASI memory exhaustion; your saved project files are unchanged.\r\n");
       }
     } catch {
@@ -482,10 +479,6 @@ async function startBrowserPreviewOnce(
   }
   await syncBrowserProject(projectId, runtimeFiles);
   const runtime = await getBrowserRuntime();
-  if (forceCleanInstall) {
-    await runtime.fs.rm(runtime.workdir + "/node_modules", { recursive: true, force: true });
-    runtimeState.installedDependencySignature = null;
-  }
   runtimeState.previewPortUnsubscribe?.();
   runtimeState.previewPortUnsubscribe = null;
   runtimeState.devProcess?.kill();
@@ -563,13 +556,19 @@ async function startBrowserPreviewOnce(
       const packageManagerVersion = packageJson.packageManager?.split("@")[1] ?? "";
       const yarnMajor = Number.parseInt(packageManagerVersion.split(".")[0] ?? "", 10);
       const isYarnBerry = Boolean(files[".yarnrc.yml"]) || (Number.isFinite(yarnMajor) && yarnMajor >= 2);
-      const installArgs = packageManagerCommand === "pnpm"
-        ? ["install", ...(hasPnpmLock ? ["--frozen-lockfile"] : [])]
-        : packageManagerCommand === "yarn"
-          ? ["install", ...(hasYarnLock ? [isYarnBerry ? "--immutable" : "--frozen-lockfile"] : [])]
-          : hasNpmLock
-            ? ["ci", "--no-audit", "--no-fund", "--no-progress", "--no-color"]
-            : ["install", "--no-audit", "--no-fund", "--no-progress", "--no-color"];
+      const installArgs = useVite6RuntimeFallback
+        ? packageManagerCommand === "pnpm"
+          ? ["install", "--no-frozen-lockfile"]
+          : packageManagerCommand === "yarn"
+            ? ["install", ...(isYarnBerry ? ["--no-immutable"] : [])]
+            : ["install", "--no-audit", "--no-fund", "--no-progress", "--no-color"]
+        : packageManagerCommand === "pnpm"
+          ? ["install", ...(hasPnpmLock ? ["--frozen-lockfile"] : [])]
+          : packageManagerCommand === "yarn"
+            ? ["install", ...(hasYarnLock ? [isYarnBerry ? "--immutable" : "--frozen-lockfile"] : [])]
+            : hasNpmLock
+              ? ["ci", "--no-audit", "--no-fund", "--no-progress", "--no-color"]
+              : ["install", "--no-audit", "--no-fund", "--no-progress", "--no-color"];
       onOutput?.("\r\nInstalling project dependencies with " + packageManagerCommand + "…\r\n");
       onOutput?.("Project directory: " + runtime.workdir + "\r\n");
       onOutput?.("Verified package.json in the exact npm working directory. Starting dependency installation…\r\n");
