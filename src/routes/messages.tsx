@@ -764,7 +764,7 @@ function MessagesPage() {
         queryClient.invalidateQueries({ queryKey: ["direct-hidden-conversations", user.id] }),
         queryClient.invalidateQueries({ queryKey: ["direct-conversations", user.id] }),
       ]);
-      setActiveId(conversation.id);
+      setActiveId(conversationId);
       setMobileChatOpen(true);
       setPeopleOpen(false);
       setSearch("");
