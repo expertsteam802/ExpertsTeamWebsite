@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -22,7 +23,7 @@ type GitHubRepository = {
   owner: { login: string; avatar_url: string };
 };
 
-async function resolveProjectOwner(supabase: any, viewerUserId: string, projectId: string): Promise<string> {
+async function resolveProjectOwner(supabase: SupabaseClient<Database>, viewerUserId: string, projectId: string): Promise<string> {
   const { data: project, error } = await supabase.from("agent_projects")
     .select("id,user_id").eq("id", projectId).maybeSingle();
   if (error || !project) throw new Error("Project not found or access denied.");
