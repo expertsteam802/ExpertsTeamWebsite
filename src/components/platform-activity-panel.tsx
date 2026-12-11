@@ -88,7 +88,10 @@ type PlatformActivityArgs = {
 
 async function listPlatformActivity(args: PlatformActivityArgs, userId?: string | null) {
   // Keep rpc invoked as a SupabaseClient method. Detaching it loses the method binding.
-  const result = userId\n    ? await supabase.rpc("creator_list_member_activity" as never, { p_user_id: userId, ...args } as never)\n    : await supabase.rpc("admin_list_platform_activity" as never, args as never);\n  return result as unknown as {
+  const result = userId
+    ? await supabase.rpc("creator_list_member_activity" as never, { p_user_id: userId, ...args } as never)
+    : await supabase.rpc("admin_list_platform_activity" as never, args as never);
+  return result as unknown as {
     data: ActivityRow[] | null;
     error: { message: string } | null;
   };
