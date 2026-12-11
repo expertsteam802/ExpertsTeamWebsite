@@ -620,8 +620,12 @@ function shouldSkipResearchPlanner(userText: string): boolean {
   const value = userText.trim();
   if (!value) return true;
   if (/^(hi|hello|hey|yo|sup|bro|broo|brother|dude|man|mate|lol|haha|hehe|thanks|thank you|good morning|good afternoon|good evening|how are you|what'?s up|ok|okay|yes|yeah|yep|no|nope|continue|next|done)[.!?\s]*$/i.test(value)) return true;
-  if (/^(write|draft|compose|rewrite|edit|polish|translate|summarize|make up|invent|brainstorm|generate|create a story|tell me a joke|code|write code|debug|fix this code|build|make a website|teach|teach me|help me learn)\b/i.test(value)) return true;
-  return false;
+
+  // Keep the extra planning round-trip for tasks that actually need live
+  // information or a deterministic utility. Ordinary knowledge questions,
+  // explanations, follow-ups and creative requests go straight to chat.
+  const needsUtility = /\b(weather|forecast|temperature|time in|current time|local time|timezone|convert\s+\d|exchange rate|currency conversion|\d+(?:\.\d+)?\s*(?:usd|eur|gbp|rwf|jpy|cad|aud)\s+(?:to|in)\s+[a-z]{3}|calculate|compute|work out|what is\s+\d[\d.,()\s]*[+*/%^-])/i.test(value);
+  return !explicitResearchRequest(value) && !needsUtility;
 }
 
 function explicitResearchRequest(userText: string): boolean {
