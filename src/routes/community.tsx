@@ -867,43 +867,34 @@ function PostCard({
       if (!userId) throw new Error("Sign in to message or call this developer.");
       if (post.user_id === userId) throw new Error("This is your own profile.");
       const pairKey = [userId, post.user_id].sort().join(":");
-      const { data: existing, error: lookupError } = await supabase
+      const { data: matches, error: lookupError } = await supabase
         .from("direct_conversations")
-        .select("id")
-        .eq("pair_key", pairKey)
-        .maybeSingle();
+        .select("id,pair_key,created_at")
+        .like("pair_key", pairKey + "%")
+        .order("created_at", { ascending: false })
+        .limit(25);
       if (lookupError) throw lookupError;
-      let conversation = existing;
+      const { data: hiddenRows, error: hiddenError } = await supabase
+        .from("direct_conversation_hidden")
+        .select("conversation_id")
+        .eq("user_id", userId);
+      if (hiddenError) throw hiddenError;
+      const hiddenIds = new Set((hiddenRows ?? []).map((row) => row.conversation_id));
+      let conversation = (matches ?? []).find((item) => !hiddenIds.has(item.id)) ?? null;
       if (!conversation) {
         const created = await supabase
           .from("direct_conversations")
-          .insert({ pair_key: pairKey, created_by: userId })
+          .insert({ pair_key: pairKey + ":" + crypto.randomUUID(), created_by: userId })
           .select("id")
           .single();
-        if (created.error) {
-          if (created.error.code !== "23505") throw created.error;
-          const retry = await supabase
-            .from("direct_conversations")
-            .select("id")
-            .eq("pair_key", pairKey)
-            .single();
-          if (retry.error) throw retry.error;
-          conversation = retry.data;
-        } else {
-          conversation = created.data;
-        }
+        if (created.error) throw created.error;
+        conversation = created.data;
         const { error: memberError } = await supabase.from("direct_conversation_members").insert([
           { conversation_id: conversation.id, user_id: userId },
           { conversation_id: conversation.id, user_id: post.user_id },
         ]);
-        if (memberError && memberError.code !== "23505") throw memberError;
+        if (memberError) throw memberError;
       }
-      const { error: restoreError } = await supabase
-        .from("direct_conversation_hidden")
-        .delete()
-        .eq("conversation_id", conversation.id)
-        .eq("user_id", userId);
-      if (restoreError) throw restoreError;
       return conversation.id;
     },
     onSuccess: (conversationId) => {
