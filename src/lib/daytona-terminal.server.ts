@@ -117,6 +117,7 @@ export async function getDaytonaProjectPortForwardUrl(sandboxName: string, port:
     throw new Error("Choose a valid TCP port between 1 and 65535.");
   }
   const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(sandboxName), sandboxName);
+  if (!sandbox) throw new Error("Your saved Daytona workspace could not be found.");
   if (["stopped", "archived"].includes(String(sandbox.state ?? "").toLowerCase())) {
     await sandbox.start(120);
   }
