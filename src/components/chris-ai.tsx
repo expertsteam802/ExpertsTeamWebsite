@@ -187,7 +187,7 @@ function MessageBody({ content, animateCharacters = false }: { content: string; 
           const heading = line.match(/^(#{1,4})\s+(.+)$/);
           if (heading) {
             flushParagraph(); flushList();
-            blocks.push(<h3 key={`h-${blocks.length}`} className="font-semibold leading-snug">{renderInline(heading[2])}</h3>);
+            blocks.push(<h3 key={`h-${blocks.length}`} className="font-semibold leading-snug">{renderInline(heading[2] ?? "")}</h3>);
             continue;
           }
           if (/^[-*_]{3,}$/.test(line)) { flushParagraph(); flushList(); blocks.push(<hr key={`hr-${blocks.length}`} className="border-border" />); continue; }
@@ -642,7 +642,7 @@ export function ChrisAiChat({
 
   function getExpertAiVoice() {
     const voices = window.speechSynthesis.getVoices();
-    const language = (navigator.language || "en-US").toLowerCase().split("-")[0];
+    const language = (navigator.language || "en-US").toLowerCase().split("-")[0] ?? "en";
     const matching = voices.filter((voice) => voice.lang.toLowerCase().startsWith(language));
     const pool = matching.length ? matching : voices;
     return pool.slice().sort((left, right) => {
