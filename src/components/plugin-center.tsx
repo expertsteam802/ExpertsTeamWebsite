@@ -146,33 +146,33 @@ export function PluginCenterPanel() {
 
 
       <div className="grid gap-3 md:grid-cols-2">
-        {availableProviders.github && (
+        {(availableProviders.github || connections.some((item) => item.provider === "github")) && (
           <Card className="gap-3 p-5">
             <div className="flex items-center gap-3"><Github className="h-6 w-6" /><div><h3 className="font-semibold">GitHub</h3><p className="text-xs text-muted-foreground">Repositories, branches and code changes</p></div></div>
             <p className="text-xs text-muted-foreground">Connect the GitHub account used by your ExpertAI projects.</p>
             <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
               <span className="text-xs text-muted-foreground">Account access</span>
-              {connections.some((item) => item.provider === "github" && item.status === "connected") ? <span className="text-xs font-medium text-emerald-600">Connected</span> : <Button size="sm" variant="outline" disabled={githubOAuth.isPending} onClick={() => githubOAuth.mutate()}>{githubOAuth.isPending ? "Redirecting…" : connections.some((item) => item.provider === "github") ? "Reconnect GitHub" : "Connect GitHub"}</Button>}
+              {connections.some((item) => item.provider === "github" && item.status === "connected") ? <span className="text-xs font-medium text-emerald-600">Connected</span> : <Button size="sm" variant="outline" disabled={githubOAuth.isPending || !availableProviders.github} onClick={() => githubOAuth.mutate()}>{githubOAuth.isPending ? "Redirecting…" : !availableProviders.github ? "OAuth unavailable" : connections.some((item) => item.provider === "github") ? "Reconnect GitHub" : "Connect GitHub"}</Button>}
             </div>
           </Card>
         )}
-        {availableProviders.netlify && (
+        {(availableProviders.netlify || connections.some((item) => item.provider === "netlify")) && (
           <Card className="gap-3 p-5">
             <div className="flex items-center gap-3"><Globe className="h-6 w-6 text-emerald-500" /><div><h3 className="font-semibold">Netlify</h3><p className="text-xs text-muted-foreground">Sites and production deployments</p></div></div>
             <p className="text-xs text-muted-foreground">Connect the account used to publish your ExpertAI projects.</p>
             <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
               <span className="text-xs text-muted-foreground">Account access</span>
-              {connections.some((item) => item.provider === "netlify" && item.status === "connected") ? <span className="text-xs font-medium text-emerald-600">Connected</span> : <Button size="sm" variant="outline" disabled={netlifyOAuth.isPending} onClick={() => netlifyOAuth.mutate()}>{netlifyOAuth.isPending ? "Redirecting…" : connections.some((item) => item.provider === "netlify") ? "Reconnect Netlify" : "Connect Netlify"}</Button>}
+              {connections.some((item) => item.provider === "netlify" && item.status === "connected") ? <span className="text-xs font-medium text-emerald-600">Connected</span> : <Button size="sm" variant="outline" disabled={netlifyOAuth.isPending || !availableProviders.netlify} onClick={() => netlifyOAuth.mutate()}>{netlifyOAuth.isPending ? "Redirecting…" : !availableProviders.netlify ? "OAuth unavailable" : connections.some((item) => item.provider === "netlify") ? "Reconnect Netlify" : "Connect Netlify"}</Button>}
             </div>
           </Card>
         )}
-        {availableProviders.supabase && (
+        {(availableProviders.supabase || connections.some((item) => item.provider === "supabase")) && (
           <Card className="gap-3 p-5">
             <div className="flex items-center gap-3"><ShieldCheck className="h-6 w-6 text-emerald-500" /><div><h3 className="font-semibold">Supabase</h3><p className="text-xs text-muted-foreground">Projects, databases and Auth</p></div></div>
             <p className="text-xs text-muted-foreground">Connect the Supabase account used to manage your app backend.</p>
             <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
               <span className="text-xs text-muted-foreground">Account access</span>
-              {connections.some((item) => item.provider === "supabase" && item.status === "connected") ? <span className="text-xs font-medium text-emerald-600">Connected</span> : <Button size="sm" variant="outline" disabled={supabaseOAuth.isPending} onClick={() => supabaseOAuth.mutate()}>{supabaseOAuth.isPending ? "Redirecting…" : connections.some((item) => item.provider === "supabase") ? "Reconnect Supabase" : "Connect Supabase"}</Button>}
+              {connections.some((item) => item.provider === "supabase" && item.status === "connected") ? <span className="text-xs font-medium text-emerald-600">Connected</span> : <Button size="sm" variant="outline" disabled={supabaseOAuth.isPending || !availableProviders.supabase} onClick={() => supabaseOAuth.mutate()}>{supabaseOAuth.isPending ? "Redirecting…" : !availableProviders.supabase ? "OAuth unavailable" : connections.some((item) => item.provider === "supabase") ? "Reconnect Supabase" : "Connect Supabase"}</Button>}
             </div>
           </Card>
         )}
@@ -187,10 +187,10 @@ export function PluginCenterPanel() {
           const actions = catalog.find((item: any) => item.provider === connection.provider)?.actions ?? [];
           return <div key={connection.id} className="rounded-xl border border-border p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">{connection.provider_avatar_url ? <img src={connection.provider_avatar_url} alt="" referrerPolicy="no-referrer" className="h-10 w-10 rounded-full border border-border object-cover" /> : <div className="rounded-lg bg-primary/10 p-2"><Activity className="h-4 w-4 text-primary" /></div>}<div><p className="text-sm font-semibold">{connection.display_name}</p><p className="text-xs text-muted-foreground">{connection.provider === "google_drive" ? "Google Drive" : connection.provider}{connection.provider_username ? " · " + connection.provider_username : ""} · {connection.status === "connected" ? "Active" : connection.status === "needs_reauth" ? "Reconnect required" : connection.status}</p></div></div>
-              <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => setExpanded(expanded === connection.id ? null : connection.id)}>{expanded === connection.id ? "Close permissions" : "Manage permissions"}</Button><Button size="sm" variant="destructive" disabled={revokeMutation.isPending} onClick={() => { if (window.confirm("Disconnect this account from ExpertsTeam? Its saved credential and project links using this connection will be removed. This does not uninstall ExpertsTeam from the provider's dashboard.")) revokeMutation.mutate(connection.id); }}>Disconnect</Button></div>
+              <div className="flex items-center gap-3">{connection.provider_avatar_url ? <img src={connection.provider_avatar_url} alt="" referrerPolicy="no-referrer" className="h-10 w-10 rounded-full border border-border object-cover" /> : <div className="rounded-lg bg-primary/10 p-2"><Activity className="h-4 w-4 text-primary" /></div>}<div><p className="text-sm font-semibold">{connection.display_name}</p><p className="text-xs text-muted-foreground">{connection.provider === "supabase" ? "Supabase" : connection.provider === "netlify" ? "Netlify" : "GitHub"}{connection.provider_username ? " · " + connection.provider_username : ""} · {connection.status === "connected" ? "Active" : connection.status === "needs_reauth" ? "Reconnect required" : connection.status}</p></div></div>
+              <div className="flex gap-2">{actions.length > 0 && <Button size="sm" variant="outline" onClick={() => setExpanded(expanded === connection.id ? null : connection.id)}>{expanded === connection.id ? "Close permissions" : "Manage permissions"}</Button>}<Button size="sm" variant="destructive" disabled={revokeMutation.isPending} onClick={() => { if (window.confirm("Disconnect this account from ExpertsTeam? Its saved credential and project links using this connection will be removed. This does not uninstall ExpertsTeam from the provider's dashboard.")) revokeMutation.mutate(connection.id); }}>Disconnect</Button></div>
             </div>
-            {expanded === connection.id && <PermissionEditor connection={connection} actions={actions} savedActions={saved} saving={saveMutation.isPending} onSave={(next) => saveMutation.mutate({ connectionId: connection.id, actions: next })} />}
+            {expanded === connection.id && actions.length > 0 && <PermissionEditor connection={connection} actions={actions} savedActions={saved} saving={saveMutation.isPending} onSave={(next) => saveMutation.mutate({ connectionId: connection.id, actions: next })} />}
           </div>;
         })}
       </Card>
