@@ -5,6 +5,8 @@ type GitHubOAuthPayload = {
   refresh_token?: unknown;
   expires_at?: unknown;
   refresh_token_expires_at?: unknown;
+  expires_in?: unknown;
+  refresh_token_expires_in?: unknown;
   token_type?: unknown;
   scope?: unknown;
 };
@@ -20,8 +22,18 @@ type GitHubTokenResponse = {
   error_description?: string;
 };
 
+type GitHubConnection = {
+  id: string;
+  provider_account_id: string | null;
+  provider_username: string | null;
+  display_name: string;
+  scopes: string[] | null;
+};
+
 function timestamp(value: unknown): number | null {
-  if (typeof value === "number" && Number.isFinite(value)) return value < 10_000_000_000 ? value * 1000 : value;
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value < 10_000_000_000 ? value * 1000 : value;
+  }
   if (typeof value === "string" && value.trim()) {
     const parsed = Date.parse(value);
     return Number.isFinite(parsed) ? parsed : null;
@@ -30,9 +42,21 @@ function timestamp(value: unknown): number | null {
 }
 
 async function markGitHubNeedsReauth(userId: string, connectionId: string): Promise<void> {
-  await supabaseAdmin.from("user_plugin_connections")
+  await supabaseAdmin
+    .from("user_plugin_connections")
     .update({ status: "needs_reauth", updated_at: new Date().toISOString() })
-    .eq("id", connectionId).eq("user_id", userId).eq("provider", "github");
+    .eq("id", connectionId)
+    .eq("user_id", userId)
+    .eq("provider", "github");
+}
+
+async function readGitHubOAuthPayload(userId: string): Promise<GitHubOAuthPayload | null> {
+  const { data, error } = await supabaseAdmin.rpc("get_user_plugin_oauth_secret", {
+    p_user_id: userId,
+    p_provider: "github",
+  });
+  if (error) throw new Error("Could not read your saved GitHub credential: " + error.message);
+  return data as GitHubOAuthPayload | null;
 }
 
 async function verifyGitHubToken(token: string): Promise<Response> {
@@ -47,9 +71,48 @@ async function verifyGitHubToken(token: string): Promise<Response> {
   });
 }
 
+async function handleRefreshFailure(
+  userId: string,
+  connection: GitHubConnection,
+  originalPayload: GitHubOAuthPayload,
+  reason: string,
+): Promise<never> {
+  // GitHub refresh tokens are single-use. Two serverless requests can race:
+  // one rotates the token while the other receives bad_refresh_token. Re-read
+  // Vault before changing connection state so the losing request cannot mark
+  // the newly refreshed connection as expired.
+  const latestPayload = await readGitHubOAuthPayload(userId);
+  const latestToken =
+    typeof latestPayload?.access_token === "string" ? latestPayload.access_token : "";
+  if (!latestToken) {
+    await markGitHubNeedsReauth(userId, connection.id);
+    throw new Error("Your GitHub authorization expired. Reconnect GitHub to continue.");
+  }
+
+  const originalToken =
+    typeof originalPayload.access_token === "string" ? originalPayload.access_token : "";
+  const tokenWasRotated =
+    latestToken !== originalToken ||
+    (typeof latestPayload?.refresh_token === "string" &&
+      latestPayload.refresh_token !== originalPayload.refresh_token);
+
+  const validation = await verifyGitHubToken(latestToken);
+  if (validation.ok) {
+    if (tokenWasRotated) return latestToken as never;
+    // The access token can remain valid briefly even if renewal failed. Do not
+    // falsely mark the account disconnected; let a later request retry renewal.
+    throw new Error("GitHub could not renew its authorization right now. Try again shortly.");
+  }
+  if (validation.status === 401) {
+    await markGitHubNeedsReauth(userId, connection.id);
+    throw new Error("Your GitHub authorization expired or was revoked. Reconnect GitHub and try again.");
+  }
+  throw new Error("GitHub could not verify the saved authorization right now. Try again shortly. (" + reason + ")");
+}
+
 async function refreshGitHubToken(
   userId: string,
-  connection: { id: string; provider_account_id: string | null; provider_username: string | null; display_name: string; scopes: string[] | null },
+  connection: GitHubConnection,
   payload: GitHubOAuthPayload,
 ): Promise<string> {
   const refreshToken = typeof payload.refresh_token === "string" ? payload.refresh_token : "";
@@ -60,40 +123,65 @@ async function refreshGitHubToken(
     throw new Error("Your GitHub authorization expired and has no refresh token. Reconnect GitHub once to restore automatic renewal.");
   }
 
-  const response = await fetch("https://github.com/login/oauth/access_token", {
-    method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      client_id: clientId,
-      client_secret: clientSecret,
-      grant_type: "refresh_token",
-      refresh_token: refreshToken,
-    }),
-    signal: AbortSignal.timeout(15000),
-  });
+  let response: Response;
+  try {
+    response = await fetch("https://github.com/login/oauth/access_token", {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        grant_type: "refresh_token",
+        refresh_token: refreshToken,
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    throw new Error("GitHub token renewal is temporarily unavailable. Try again shortly.");
+  }
+
   const refreshed = await response.json().catch(() => ({})) as GitHubTokenResponse;
   if (!response.ok || !refreshed.access_token) {
-    if (refreshed.error === "bad_refresh_token" || response.status === 400 || response.status === 401) {
-      await markGitHubNeedsReauth(userId, connection.id);
-      throw new Error("Your GitHub refresh token expired or was revoked. Reconnect GitHub to continue.");
+    if (response.status === 400 || response.status === 401 || refreshed.error === "bad_refresh_token") {
+      return handleRefreshFailure(
+        userId,
+        connection,
+        payload,
+        refreshed.error_description || refreshed.error || "GitHub rejected the refresh token",
+      );
     }
     throw new Error("GitHub token renewal failed. Please try again shortly.");
   }
 
   const now = Date.now();
+  const accessExpiry =
+    typeof refreshed.expires_in === "number"
+      ? new Date(now + refreshed.expires_in * 1000).toISOString()
+      : payload.expires_at;
+  const refreshExpiry =
+    typeof refreshed.refresh_token_expires_in === "number"
+      ? new Date(now + refreshed.refresh_token_expires_in * 1000).toISOString()
+      : payload.refresh_token_expires_at;
+
   const nextPayload = {
     access_token: refreshed.access_token,
     refresh_token: refreshed.refresh_token ?? refreshToken,
-    token_type: refreshed.token_type ?? "bearer",
-    ...(refreshed.scope ? { scope: refreshed.scope } : {}),
-    ...(typeof refreshed.expires_in === "number" ? {
-      expires_in: refreshed.expires_in,
-      expires_at: new Date(now + refreshed.expires_in * 1000).toISOString(),
-    } : {}),
-    ...(typeof refreshed.refresh_token_expires_in === "number" ? {
-      refresh_token_expires_in: refreshed.refresh_token_expires_in,
-      refresh_token_expires_at: new Date(now + refreshed.refresh_token_expires_in * 1000).toISOString(),
-    } : {}),
+    token_type: refreshed.token_type ?? payload.token_type ?? "bearer",
+    ...(refreshed.scope || payload.scope
+      ? { scope: refreshed.scope ?? payload.scope }
+      : {}),
+    ...(typeof refreshed.expires_in === "number"
+      ? { expires_in: refreshed.expires_in }
+      : typeof payload.expires_in === "number"
+        ? { expires_in: payload.expires_in }
+        : {}),
+    ...(accessExpiry !== undefined ? { expires_at: accessExpiry } : {}),
+    ...(typeof refreshed.refresh_token_expires_in === "number"
+      ? { refresh_token_expires_in: refreshed.refresh_token_expires_in }
+      : typeof payload.refresh_token_expires_in === "number"
+        ? { refresh_token_expires_in: payload.refresh_token_expires_in }
+        : {}),
+    ...(refreshExpiry !== undefined ? { refresh_token_expires_at: refreshExpiry } : {}),
   };
 
   const { error: storeError } = await supabaseAdmin.rpc("store_plugin_oauth_connection", {
@@ -105,7 +193,9 @@ async function refreshGitHubToken(
     p_scopes: connection.scopes ?? [],
     p_token_payload: nextPayload,
   });
-  if (storeError) throw new Error("GitHub renewed the token, but ExpertsTeam could not securely save it. Please retry.");
+  if (storeError) {
+    throw new Error("GitHub renewed the token, but ExpertsTeam could not securely save it. Please retry.");
+  }
 
   return refreshed.access_token;
 }
@@ -124,13 +214,7 @@ export async function getGitHubAccessToken(userId: string): Promise<string> {
   if (connectionError) throw new Error("Could not load your GitHub connection: " + connectionError.message);
   if (!connection) throw new Error("Connect GitHub first from Connections.");
 
-  const { data, error } = await supabaseAdmin.rpc("get_user_plugin_oauth_secret", {
-    p_user_id: userId,
-    p_provider: "github",
-  });
-  if (error) throw new Error("Could not read your saved GitHub credential: " + error.message);
-
-  const payload = data as GitHubOAuthPayload | null;
+  const payload = await readGitHubOAuthPayload(userId);
   if (!payload || typeof payload.access_token !== "string" || !payload.access_token) {
     await markGitHubNeedsReauth(userId, connection.id);
     throw new Error("Your GitHub connection has no usable access token. Reconnect GitHub.");
@@ -149,12 +233,6 @@ export async function getGitHubAccessToken(userId: string): Promise<string> {
   }
   if (!validation.ok) {
     throw new Error("GitHub could not verify the connection right now (HTTP " + validation.status + "). Try again shortly.");
-  }
-
-  if (connection.status !== "connected") {
-    await supabaseAdmin.from("user_plugin_connections")
-      .update({ status: "connected", updated_at: new Date().toISOString() })
-      .eq("id", connection.id).eq("user_id", userId);
   }
 
   return token;
