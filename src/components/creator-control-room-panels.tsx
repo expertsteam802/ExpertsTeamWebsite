@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Activity, AlertTriangle, ArrowUpRight, Boxes, Cloud, Code2, FileUp, Globe2, MessageSquare, Users } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
