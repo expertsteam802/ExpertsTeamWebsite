@@ -25,6 +25,43 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = { body: event.data?.text() || "You have a new notification." };
+  }
+  const isCall = payload.kind === "call";
+  const title = payload.title || (isCall ? "Incoming ExpertsTeam call" : "New ExpertsTeam message");
+  const options = {
+    body: payload.body || "You have a new notification.",
+    icon: "/favicon.png",
+    badge: "/favicon.png",
+    tag: payload.tag || "expertsteam-notification",
+    renotify: true,
+    requireInteraction: isCall,
+    vibrate: isCall ? [250, 100, 250, 100, 450] : [120, 70, 120],
+    data: { url: typeof payload.url === "string" && payload.url.startsWith("/") ? payload.url : "/messages" },
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl = new URL(event.notification.data?.url || "/messages", self.location.origin).href;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const client of windows) {
+      if ("focus" in client) {
+        await client.navigate(targetUrl);
+        return client.focus();
+      }
+    }
+    return self.clients.openWindow(targetUrl);
+  })());
+});
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
