@@ -1,16 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Activity, Check, Github, HardDrive, LockKeyhole, Plug, ShieldCheck, Triangle, Globe } from "lucide-react";
+import { Activity, Github, LockKeyhole, Plug, ShieldCheck, Globe } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { AiProviderSettings } from "@/components/ai-provider-settings";
-import { PluginAccessTokenSettings } from "@/components/plugin-access-token-settings";
 import { Card } from "@/components/ui/card";
 import { getPluginCenterData, revokePluginConnection, updatePluginPermissions } from "@/lib/plugin-center.functions";
-import { beginGitHubPluginOAuth, beginGoogleDrivePluginOAuth, beginNetlifyPluginOAuth, beginSupabasePluginOAuth, beginVercelPluginOAuth } from "@/lib/plugin-oauth.functions";
+import { beginGitHubPluginOAuth, beginNetlifyPluginOAuth, beginSupabasePluginOAuth } from "@/lib/plugin-oauth.functions";
 
 type PluginConnection = {
   id: string;
@@ -94,8 +92,6 @@ export function PluginCenterPanel() {
   const revoke = useServerFn(revokePluginConnection);
   const beginGithub = useServerFn(beginGitHubPluginOAuth);
   const beginSupabase = useServerFn(beginSupabasePluginOAuth);
-  const beginVercel = useServerFn(beginVercelPluginOAuth);
-  const beginGoogleDrive = useServerFn(beginGoogleDrivePluginOAuth);
   const beginNetlify = useServerFn(beginNetlifyPluginOAuth);
   const [expanded, setExpanded] = useState<string | null>(null);
   const query = useQuery({ queryKey: ["plugin-center"], queryFn: () => getData({ data: {} }) });
@@ -104,18 +100,8 @@ export function PluginCenterPanel() {
     onSuccess: (result) => window.location.assign(result.url),
     onError: (error: Error) => toast.error(error.message),
   });
-  const vercelOAuth = useMutation({
-    mutationFn: () => beginVercel({ data: {} }),
-    onSuccess: (result) => window.location.assign(result.url),
-    onError: (error: Error) => toast.error(error.message),
-  });
   const netlifyOAuth = useMutation({
     mutationFn: () => beginNetlify({ data: {} }),
-    onSuccess: (result) => window.location.assign(result.url),
-    onError: (error: Error) => toast.error(error.message),
-  });
-  const googleDriveOAuth = useMutation({
-    mutationFn: () => beginGoogleDrive({ data: {} }),
     onSuccess: (result) => window.location.assign(result.url),
     onError: (error: Error) => toast.error(error.message),
   });
@@ -137,13 +123,13 @@ export function PluginCenterPanel() {
 
   const connections = (query.data?.connections ?? []) as PluginConnection[];
   const catalog = query.data?.catalog ?? [];
-  const audit = query.data?.audit ?? [];
+  const availableProviders = query.data?.availableProviders ?? {};
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const error = params.get("plugin_error");
     const connected = params.get("plugin_connected");
     if (error) { toast.error(error); params.delete("plugin_error"); window.history.replaceState({}, "", window.location.pathname + (params.size ? "?" + params.toString() : "")); }
-    else if (connected) { toast.success(connected === "github" ? "GitHub connected successfully" : connected === "vercel" ? "Vercel connected successfully" : connected === "netlify" ? "Netlify connected successfully" : connected === "google_drive" ? "Google Drive connected successfully" : "Supabase Management connected successfully"); params.delete("plugin_connected"); window.history.replaceState({}, "", window.location.pathname + (params.size ? "?" + params.toString() : "")); }
+    else if (connected) { toast.success(connected === "github" ? "GitHub connected successfully" : connected === "netlify" ? "Netlify connected successfully" : "Supabase Management connected successfully"); params.delete("plugin_connected"); window.history.replaceState({}, "", window.location.pathname + (params.size ? "?" + params.toString() : "")); }
   }, []);
   const permissions = query.data?.permissions ?? [];
 
@@ -153,46 +139,49 @@ export function PluginCenterPanel() {
         <div className="rounded-2xl bg-primary/15 p-3 text-primary"><Plug className="h-6 w-6" /></div>
         <div>
           <p className="text-xs font-bold uppercase tracking-[.18em] text-primary">ExpertsTeam extensions</p>
-          <h2 className="font-display text-2xl font-bold">Plugin Center</h2>
-          <p className="text-sm text-muted-foreground">Connect developer services and control exactly what the Agent can do.</p>
+          <h2 className="font-display text-2xl font-bold">Connect Accounts</h2>
+          <p className="text-sm text-muted-foreground">Connect only the services your projects use: GitHub, Netlify and Supabase.</p>
         </div>
       </div>
 
-      <AiProviderSettings />
-      <PluginAccessTokenSettings />
 
       <div className="grid gap-3 md:grid-cols-2">
-        <Card className="gap-3 p-5">
-          <div className="flex items-center gap-3"><Triangle className="h-6 w-6" /><div><h3 className="font-semibold">Vercel</h3><p className="text-xs text-muted-foreground">Your projects and production deployments</p></div></div>
-          <p className="text-xs text-muted-foreground">Authorize your Vercel account to deploy saved Studio projects to your own vercel.app domains.</p>
-          <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">OAuth integration</span><Button size="sm" variant="outline" disabled={vercelOAuth.isPending} onClick={() => vercelOAuth.mutate()}>{vercelOAuth.isPending ? "Redirecting…" : "Connect Vercel"}</Button></div>
-        </Card>
-        <Card className="gap-3 p-5">
-          <div className="flex items-center gap-3"><Globe className="h-6 w-6 text-emerald-500" /><div><h3 className="font-semibold">Netlify</h3><p className="text-xs text-muted-foreground">Your sites and static deployments</p></div></div>
-          <p className="text-xs text-muted-foreground">Authorize your Netlify account to publish static build output from your Studio projects to your own Netlify sites.</p>
-          <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">Netlify OAuth</span><Button size="sm" variant="outline" disabled={netlifyOAuth.isPending} onClick={() => netlifyOAuth.mutate()}>{netlifyOAuth.isPending ? "Redirecting…" : "Connect Netlify"}</Button></div>
-        </Card>
-        <Card className="gap-3 p-5">
-          <div className="flex items-center gap-3"><Github className="h-6 w-6" /><div><h3 className="font-semibold">GitHub</h3><p className="text-xs text-muted-foreground">Repositories, branches, commits and pull requests</p></div></div>
-          <p className="text-xs text-muted-foreground">OAuth authorization, encrypted token storage and repository-level permissions are the required connection flow.</p>
-          <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">OAuth authorization</span><Button size="sm" variant="outline" disabled={githubOAuth.isPending} onClick={() => githubOAuth.mutate()}>{githubOAuth.isPending ? "Redirecting…" : "Connect GitHub"}</Button></div>
-        </Card>
-        <Card className="gap-3 p-5">
-          <div className="flex items-center gap-3"><HardDrive className="h-6 w-6 text-primary" /><div><h3 className="font-semibold">Google Drive</h3><p className="text-xs text-muted-foreground">ExpertsTeam media and file storage</p></div></div>
-          <p className="text-xs text-muted-foreground">Connect the dedicated ExpertsTeam Google account. Drive files stay private; OAuth credentials are stored in Supabase Vault. This connection step does not move or delete existing files.</p>
-          <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">Google OAuth · Drive file access</span><Button size="sm" variant="outline" disabled={googleDriveOAuth.isPending} onClick={() => googleDriveOAuth.mutate()}>{googleDriveOAuth.isPending ? "Redirecting…" : "Connect Google Drive"}</Button></div>
-        </Card>
-        <Card className="gap-3 p-5">
-          <div className="flex items-center gap-3"><ShieldCheck className="h-6 w-6 text-emerald-500" /><div><h3 className="font-semibold">Supabase Management</h3><p className="text-xs text-muted-foreground">Organizations, projects, database and Edge Functions</p></div></div>
-          <p className="text-xs text-muted-foreground">Use Supabase's official OAuth integration to authorize management actions without asking users to paste personal access tokens.</p>
-          <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">OAuth authorization</span><Button size="sm" variant="outline" disabled={supabaseOAuth.isPending} onClick={() => supabaseOAuth.mutate()}>{supabaseOAuth.isPending ? "Redirecting…" : "Connect Supabase"}</Button></div>
-        </Card>
+        {availableProviders.github && (
+          <Card className="gap-3 p-5">
+            <div className="flex items-center gap-3"><Github className="h-6 w-6" /><div><h3 className="font-semibold">GitHub</h3><p className="text-xs text-muted-foreground">Repositories, branches and code changes</p></div></div>
+            <p className="text-xs text-muted-foreground">Connect the GitHub account used by your ExpertAI projects.</p>
+            <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+              <span className="text-xs text-muted-foreground">Account access</span>
+              {connections.some((item) => item.provider === "github" && item.status === "connected") ? <span className="text-xs font-medium text-emerald-600">Connected</span> : <Button size="sm" variant="outline" disabled={githubOAuth.isPending} onClick={() => githubOAuth.mutate()}>{githubOAuth.isPending ? "Redirecting…" : connections.some((item) => item.provider === "github") ? "Reconnect GitHub" : "Connect GitHub"}</Button>}
+            </div>
+          </Card>
+        )}
+        {availableProviders.netlify && (
+          <Card className="gap-3 p-5">
+            <div className="flex items-center gap-3"><Globe className="h-6 w-6 text-emerald-500" /><div><h3 className="font-semibold">Netlify</h3><p className="text-xs text-muted-foreground">Sites and production deployments</p></div></div>
+            <p className="text-xs text-muted-foreground">Connect the account used to publish your ExpertAI projects.</p>
+            <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+              <span className="text-xs text-muted-foreground">Account access</span>
+              {connections.some((item) => item.provider === "netlify" && item.status === "connected") ? <span className="text-xs font-medium text-emerald-600">Connected</span> : <Button size="sm" variant="outline" disabled={netlifyOAuth.isPending} onClick={() => netlifyOAuth.mutate()}>{netlifyOAuth.isPending ? "Redirecting…" : connections.some((item) => item.provider === "netlify") ? "Reconnect Netlify" : "Connect Netlify"}</Button>}
+            </div>
+          </Card>
+        )}
+        {availableProviders.supabase && (
+          <Card className="gap-3 p-5">
+            <div className="flex items-center gap-3"><ShieldCheck className="h-6 w-6 text-emerald-500" /><div><h3 className="font-semibold">Supabase</h3><p className="text-xs text-muted-foreground">Projects, databases and Auth</p></div></div>
+            <p className="text-xs text-muted-foreground">Connect the Supabase account used to manage your app backend.</p>
+            <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+              <span className="text-xs text-muted-foreground">Account access</span>
+              {connections.some((item) => item.provider === "supabase" && item.status === "connected") ? <span className="text-xs font-medium text-emerald-600">Connected</span> : <Button size="sm" variant="outline" disabled={supabaseOAuth.isPending} onClick={() => supabaseOAuth.mutate()}>{supabaseOAuth.isPending ? "Redirecting…" : connections.some((item) => item.provider === "supabase") ? "Reconnect Supabase" : "Connect Supabase"}</Button>}
+            </div>
+          </Card>
+        )}
       </div>
 
       <Card className="gap-3 p-5">
-        <div className="flex items-center justify-between gap-2"><div className="flex items-center gap-2"><LockKeyhole className="h-5 w-5 text-primary" /><h3 className="font-semibold">Connected plugins & permissions</h3></div><span className="text-xs text-muted-foreground">{connections.filter((connection) => connection.status === "connected").length} active</span></div>
+        <div className="flex items-center justify-between gap-2"><div className="flex items-center gap-2"><LockKeyhole className="h-5 w-5 text-primary" /><h3 className="font-semibold">Connected accounts</h3></div><span className="text-xs text-muted-foreground">{connections.filter((connection) => connection.status === "connected").length} active</span></div>
         {query.isLoading ? <p className="text-sm text-muted-foreground">Loading plugin connections…</p> : query.isError ? <p className="text-sm text-destructive">Could not load plugin permissions. Refresh and try again.</p> : connections.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border p-6 text-center"><Plug className="mx-auto h-7 w-7 text-muted-foreground" /><p className="mt-2 text-sm font-medium">No OAuth plugins connected yet</p><p className="mt-1 text-xs text-muted-foreground">Your existing Supabase project-key connection is shown separately below. OAuth account connections appear here after authorization is configured.</p></div>
+          <div className="rounded-xl border border-dashed border-border p-6 text-center"><Plug className="mx-auto h-7 w-7 text-muted-foreground" /><p className="mt-2 text-sm font-medium">No OAuth plugins connected yet</p><p className="mt-1 text-xs text-muted-foreground">Connect an account above to get started.</p></div>
         ) : connections.map((connection) => {
           const saved = permissions.find((item: any) => item.connection_id === connection.id && !item.project_id)?.actions ?? [];
           const actions = catalog.find((item: any) => item.provider === connection.provider)?.actions ?? [];
@@ -204,15 +193,6 @@ export function PluginCenterPanel() {
             {expanded === connection.id && <PermissionEditor connection={connection} actions={actions} savedActions={saved} saving={saveMutation.isPending} onSave={(next) => saveMutation.mutate({ connectionId: connection.id, actions: next })} />}
           </div>;
         })}
-      </Card>
-      <Card className="gap-3 p-5">
-        <div className="flex items-center gap-2"><Activity className="h-5 w-5 text-primary" /><h3 className="font-semibold">Recent plugin activity</h3></div>
-        {audit.length === 0 ? <p className="text-xs text-muted-foreground">No plugin actions have been recorded yet.</p> : <div className="divide-y divide-border">
-          {audit.map((entry: any) => <div key={entry.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
-            <div><p className="font-medium">{entry.provider} · {entry.action}</p><p className="text-muted-foreground">{entry.resource || "Account-level action"}</p></div>
-            <span className={entry.success ? "text-emerald-600" : "text-destructive"}>{entry.success ? "Succeeded" : "Failed"} · {new Date(entry.created_at).toLocaleString()}</span>
-          </div>)}
-        </div>}
       </Card>
     </section>
   );
