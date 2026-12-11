@@ -1222,12 +1222,11 @@ async function loadProjectSourceFiles(
   projectId: string,
   userId: string,
 ): Promise<Record<string, string>> {
-  const [adminCheck, developerCheck] = await Promise.all([
-    supabase.rpc("has_role", { _user_id: userId, _role: "admin" }),
-    supabase.rpc("has_role", { _user_id: userId, _role: "developer" }),
-  ]);
-  if (adminCheck.error || developerCheck.error) throw new Error("Could not verify project storage permissions.");
-  if (!adminCheck.data && !developerCheck.data) {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: ownerRoles, error: ownerRolesError } = await supabaseAdmin.from("user_roles").select("role").eq("user_id", userId);
+  if (ownerRolesError) throw new Error("Could not verify project storage permissions.");
+  const ownerUsesDrive = !(ownerRoles ?? []).some((row) => row.role === "admin" || row.role === "developer" || row.role === "creator");
+  if (ownerUsesDrive) {
     try {
       const { downloadPlatformDriveFile } = await import("./platform-storage.server");
       const stored = await downloadPlatformDriveFile("Users/" + userId + "/Projects/" + projectId + "/project-files.json");
