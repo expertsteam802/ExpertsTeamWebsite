@@ -1551,7 +1551,8 @@ html, body, .et-shell, .et-topbar, .et-secondary-sidebar, .et-main,
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  contain: layout paint;
+  /* Avoid paint containment around xterm's asynchronously updated screen.
+     It can clip/inhibit repainting of terminal layers in embedded Chromium views. */
 }
 .expert-terminal-host > .xterm {
   width: 100%;
