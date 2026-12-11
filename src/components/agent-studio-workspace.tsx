@@ -264,11 +264,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
   const saveTimerRef = useRef<number | null>(null);
   const latestSaveRef = useRef<{ projectId: string; userId: string | null; files: ProjectFiles; shouldSave: boolean }>({
-    projectId, userId: user?.id ?? null, files, shouldSave: false,
+    projectId, userId: workspaceOwnerId || null, files, shouldSave: false,
   });
   latestSaveRef.current = {
     projectId,
-    userId: user?.id ?? null,
+    userId: workspaceOwnerId || null,
     files,
     shouldSave: Boolean(
       user && projectQuery.data && filesReady &&
