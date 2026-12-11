@@ -106,7 +106,7 @@ export function PlatformActivityPanel({ userId }: { userId?: string | null } = {
         p_before: pageParam?.created_at ?? null,
         p_before_id: pageParam?.id ?? null,
         p_limit: PAGE_SIZE,
-      });
+      }, userId);
       if (error) throw error;
       return (data ?? []) as ActivityRow[];
     },
@@ -120,8 +120,7 @@ export function PlatformActivityPanel({ userId }: { userId?: string | null } = {
     refetchOnReconnect: false,
   });
 
-  const allRows = activity.data?.pages.flatMap((page) => page) ?? [];
-  const rows = userId ? allRows.filter((event) => event.user_id === userId) : allRows;
+  const rows = activity.data?.pages.flatMap((page) => page) ?? [];
 
   return (
     <div className="space-y-4">
