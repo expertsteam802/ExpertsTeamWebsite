@@ -880,22 +880,22 @@ function PostCard({
         .eq("user_id", userId);
       if (hiddenError) throw hiddenError;
       const hiddenIds = new Set((hiddenRows ?? []).map((row) => row.conversation_id));
-      let conversation = (matches ?? []).find((item) => !hiddenIds.has(item.id)) ?? null;
-      if (!conversation) {
+      let conversationId = (matches ?? []).find((item) => !hiddenIds.has(item.id))?.id ?? null;
+      if (!conversationId) {
         const created = await supabase
           .from("direct_conversations")
           .insert({ pair_key: pairKey + ":" + crypto.randomUUID(), created_by: userId })
           .select("id")
           .single();
         if (created.error) throw created.error;
-        conversation = created.data;
+        conversationId = created.data.id;
         const { error: memberError } = await supabase.from("direct_conversation_members").insert([
-          { conversation_id: conversation.id, user_id: userId },
-          { conversation_id: conversation.id, user_id: post.user_id },
+          { conversation_id: conversationId, user_id: userId },
+          { conversation_id: conversationId, user_id: post.user_id },
         ]);
         if (memberError) throw memberError;
       }
-      return conversation.id;
+      return conversationId;
     },
     onSuccess: (conversationId) => {
       window.location.assign("/messages?conversation=" + encodeURIComponent(conversationId));
