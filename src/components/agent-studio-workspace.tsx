@@ -238,8 +238,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (!data) throw new Error("Project not found or you do not have access.");
       if (data.user_id !== user.id && !isCreator) throw new Error("Project not found or you do not have access.");
       if (error) throw error;
-      const [files, binaryAssets] = await Promise.all([loadProjectFiles(projectId, isCreator), loadProjectBinaryAssets(projectId, data.user_id, isCreator)]);
-      return { project: data, files, binaryAssets };
+      const files = await loadProjectFiles(projectId, isCreator);
+      return { project: data, files };
     },
   });
   const workspaceOwnerId = projectQuery.data?.project.user_id ?? user?.id ?? "";
@@ -291,6 +291,29 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     }
   }, []);
 
+  // Binary assets are not required to render the workspace UI or start the AI
+  // panel. Fetch them in the background so large image/media projects do not
+  // block the initial workspace mount.
+  useEffect(() => {
+    const loadedProject = projectQuery.data;
+    if (!loadedProject) return;
+    let cancelled = false;
+    void loadProjectBinaryAssets(projectId, loadedProject.project.user_id, isCreator)
+      .then((assets) => {
+        if (cancelled) return;
+        setBinaryAssets(assets);
+        if (runtimeActiveRef.current) {
+          const latestFiles = persistedFilesRef.current ?? loadedProject.files;
+          void syncBrowserProject(projectId, withVisualInspector({ ...latestFiles, ...assets }))
+            .catch((error) => console.warn("[Agent Studio] Late binary asset sync failed:", error));
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) console.warn("[Agent Studio] Binary assets are still unavailable:", error);
+      });
+    return () => { cancelled = true; };
+  }, [projectQuery.data, projectId, isCreator]);
+
   useEffect(() => {
     if (!projectQuery.data) return;
     const hydrationKey = `${projectId}:${projectQuery.data.project.updated_at}`;
@@ -298,7 +321,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     hydratedRef.current = hydrationKey;
     setFiles(projectQuery.data.files);
     persistedFilesRef.current = projectQuery.data.files;
-    setBinaryAssets(projectQuery.data.binaryAssets);
+    setBinaryAssets({});
     if (projectQuery.data.project.published && projectQuery.data.project.slug) setPublishedUrl(window.location.origin + "/apps/" + projectQuery.data.project.slug);
     else setPublishedUrl("");
     if (["node", "node.js", "nodejs"].includes(String(projectQuery.data.project.framework).toLowerCase())) {
