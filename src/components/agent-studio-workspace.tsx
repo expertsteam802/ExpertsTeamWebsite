@@ -1207,7 +1207,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
   // The right-side Terminal tab is a separate, free WebContainer shell.
   useEffect(() => {
-    if (!browserTerminalHost.current) return;
+    // Do not boot a second shell while the user is only opening the workspace.
+    // The terminal is initialized on first entry to the Terminal tab.
+    if (tab !== "terminal" || !browserTerminalHost.current) return;
     const terminal = new Terminal({ cursorBlink: true, convertEol: true, fontSize: 12, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", theme: { background: "#070B14", foreground: "#E2E8F0", cursor: "#3B82F6" } });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
@@ -1252,7 +1254,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       browserTerminalRef.current = null;
       terminal.dispose();
     };
-  }, [projectId, filesReady]);
+  }, [projectId, filesReady, tab]);
 
   if (authLoading) return <main className="grid h-screen place-items-center bg-[#070B14] text-sm text-[#94A3B8]">Restoring your session…</main>;
   if (!user) return <main className="grid h-screen place-items-center bg-[#070B14] text-[#CBD5E1]"><a href="/auth" className="underline">Sign in to open this project</a></main>;
