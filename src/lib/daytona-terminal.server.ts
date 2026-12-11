@@ -116,7 +116,7 @@ export async function getDaytonaProjectPortForwardUrl(sandboxName: string, port:
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error("Choose a valid TCP port between 1 and 65535.");
   }
-  const sandbox = await client(accountFromSandboxName(sandboxName)).api.get(sandboxName);
+  const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(sandboxName), sandboxName);
   if (["stopped", "archived"].includes(String(sandbox.state ?? "").toLowerCase())) {
     await sandbox.start(120);
   }
@@ -147,6 +147,16 @@ async function getExistingSandboxByName(api: DaytonaApi, name: string): Promise<
   }
 }
 
+async function getExistingSandboxForAccount(accountId: DaytonaAccountId, name: string): Promise<DaytonaSandbox | undefined> {
+  const configuredTarget = daytonaTarget(accountId);
+  try {
+    return await getExistingSandboxByName(client(accountId).api, name);
+  } catch (error) {
+    if (!configuredTarget || !isDaytonaRegionError(error)) throw error;
+    return getExistingSandboxByName(client(accountId, false).api, name);
+  }
+}
+
 async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES, persistentTerminal = false, targetOverride?: string): Promise<DaytonaSandbox> {
   const autoStopInterval = persistentTerminal ? 0 : idleTimeoutMinutes;
   const autoDeleteInterval = persistentTerminal ? -1 : 120;
@@ -155,7 +165,7 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
   // terminal stuck on a lookup for a stale session.
   let sandbox: DaytonaSandbox | undefined;
   if (persistentTerminal) {
-    try { sandbox = await findSandboxByName(api, name); }
+    try { sandbox = await getExistingSandboxByName(api, name); }
     catch (lookupError) { console.warn("[Agent Studio] Existing Daytona session lookup failed; attempting creation:", lookupError); }
   }
 
@@ -712,7 +722,7 @@ export async function deleteDaytonaProjectPreview(projectId: string, accountId: 
   if (accountId === "daytona1") names.push("experts-preview-" + projectId.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 36));
   let deleted = 0;
   for (const name of [...new Set(names)]) {
-    const sandbox = await findSandboxByName(api, name);
+    const sandbox = await getExistingSandboxByName(api, name);
     if (!sandbox) continue;
     await sandbox.delete(60, true);
     deleted += 1;
@@ -1140,8 +1150,7 @@ export async function writeDaytonaProjectFiles(
   if ([...textEntries.map(([filePath]) => filePath), ...binaryByPath.keys()].some((filePath) => !safePreviewPath(filePath))) {
     throw new Error("The project contains a file path that cannot be synchronized to the terminal.");
   }
-  const { api } = client(accountFromSandboxName(name));
-  const sandbox = await findSandboxByName(api, name);
+  const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name);
   if (!sandbox) throw new Error("Your connected Daytona terminal workspace could not be found. Reconnect the Terminal before syncing changes.");
   if (["stopped", "archived"].includes(String(sandbox.state ?? "").toLowerCase())) await sandbox.start(120);
   const workdir = await workspacePath(sandbox);
@@ -1175,24 +1184,21 @@ export async function writeDaytonaProjectFiles(
 }
 
 export async function stopDaytonaProjectTerminal(name: string) {
-  const { api } = client(accountFromSandboxName(name));
-  const sandbox = await findSandboxByName(api, name);
+  const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name);
   if (!sandbox) return { stopped: true, preserved: true };
   if (String(sandbox.state ?? "").toLowerCase() !== "stopped") await sandbox.stop();
   return { stopped: true, preserved: true };
 }
 
 export async function deleteDaytonaProjectTerminal(name: string) {
-  const { api } = client(accountFromSandboxName(name));
-  const sandbox = await findSandboxByName(api, name);
+  const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name);
   if (!sandbox) return { deleted: true, existed: false };
   await sandbox.delete(60, true);
   return { deleted: true, existed: true };
 }
 
 export async function readDaytonaProjectFiles(name: string, maxFileBytes = 0) {
-  const { api } = client(accountFromSandboxName(name));
-  const sandbox = await findSandboxByName(api, name) as DaytonaSandbox | undefined;
+  const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name);
   if (!sandbox) throw new Error("Your saved Daytona workspace could not be found.");
   if (["stopped", "archived"].includes(String(sandbox.state ?? "").toLowerCase())) await sandbox.start(120);
   const workdir = await workspacePath(sandbox);
@@ -1262,8 +1268,7 @@ export async function writeDaytonaProjectReferenceImages(
 ) {
   if (!images.length) return [];
   if (images.length > 3) throw new Error("Attach no more than three visual references.");
-  const { api } = client(accountFromSandboxName(name));
-  const sandbox = await findSandboxByName(api, name) as DaytonaSandbox | undefined;
+  const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name);
   if (!sandbox) throw new Error("Your saved Daytona workspace could not be found.");
   if (["stopped", "archived"].includes(String(sandbox.state ?? "").toLowerCase())) await sandbox.start(120);
   const workdir = await workspacePath(sandbox);
@@ -1295,8 +1300,7 @@ export async function writeDaytonaProjectReferenceImages(
 
 export async function runDaytonaProjectCommand(name: string, commandText: string) {
   if (!commandText.trim() || commandText.length > 120_000) throw new Error("The agent command exceeds the 120,000-character transport safety envelope.");
-  const { api } = client(accountFromSandboxName(name));
-  const sandbox = await findSandboxByName(api, name) as DaytonaSandbox | undefined;
+  const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name);
   if (!sandbox) throw new Error("Your saved Daytona workspace could not be found.");
   if (["stopped", "archived"].includes(String(sandbox.state ?? "").toLowerCase())) await sandbox.start(120);
   const workdir = await workspacePath(sandbox);
@@ -1327,8 +1331,7 @@ export async function runDaytonaProjectCommand(name: string, commandText: string
 }
 
 export async function refreshDaytonaProjectTerminal(name: string) {
-  const { api } = client(accountFromSandboxName(name));
-  const sandbox = await findSandboxByName(api, name);
+  const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name);
   if (!sandbox) throw new Error("Your Daytona terminal workspace could not be found.");
   if (["stopped", "archived"].includes(String(sandbox.state ?? "").toLowerCase())) {
     await sandbox.start(120);
