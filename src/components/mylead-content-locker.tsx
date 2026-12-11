@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LockKeyhole, X } from "lucide-react";
+import { ExternalLink, LockKeyhole, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
@@ -50,9 +50,14 @@ export function MyLeadContentLocker() {
                 <p className="font-semibold">Unlock sponsored content</p>
                 <p className="text-xs text-muted-foreground">Complete a task in the MyLead locker</p>
               </div>
-              <Button type="button" variant="ghost" size="icon" aria-label="Close content locker" onClick={() => setOpen(false)}>
-                <X className="h-5 w-5" />
-              </Button>
+              <div className="flex items-center gap-2">
+                <a href={MYLEAD_LOCKER_IFRAME_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-primary hover:bg-primary/10">
+                  Open separately <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+                <Button type="button" variant="ghost" size="icon" aria-label="Close content locker" onClick={() => setOpen(false)}>
+                  <X className="h-5 w-5" />
+                </Button>
+              </div>
             </div>
             <iframe
               title="MyLead content locker"
@@ -60,7 +65,7 @@ export function MyLeadContentLocker() {
               className="min-h-0 w-full flex-1 border-0 bg-white"
               loading="eager"
               referrerPolicy="strict-origin-when-cross-origin"
-              allow="clipboard-read; clipboard-write"
+              allow="clipboard-read; clipboard-write; fullscreen"
             />
           </section>
         </div>

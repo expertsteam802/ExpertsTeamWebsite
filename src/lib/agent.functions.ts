@@ -6,6 +6,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { baseProjectSlug } from "@/lib/agent-project-slug";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 import { executePluginAction } from "@/lib/plugin-center.functions";
+import { assertProjectOwnership } from "@/lib/agent-project-access.server";
 
 export const claimFreeAiCredits = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -128,27 +129,6 @@ export async function loadUserAiProvider(userId: string) {
     );
     return undefined;
   }
-}
-
-async function assertProjectOwnership(
-  supabase: typeof import("@/integrations/supabase/client").supabase,
-  projectId: string,
-  userId: string,
-): Promise<string> {
-  const { data, error } = await supabase
-    .from("agent_projects")
-    .select("id,user_id")
-    .eq("id", projectId)
-    .maybeSingle();
-  if (error) throw new Error("Could not verify project access.");
-  if (!data) throw new Error("This project is not available in your account.");
-  if (data.user_id === userId) return data.user_id;
-  const { data: creatorRole, error: roleError } = await supabase.rpc("has_role", {
-    _user_id: userId,
-    _role: "creator",
-  });
-  if (roleError || !creatorRole) throw new Error("This project is not available in your account.");
-  return data.user_id;
 }
 
 export const runCodingAgent = createServerFn({ method: "POST" })
@@ -1313,12 +1293,6 @@ async function loadProjectSourceFiles(
   return Object.fromEntries(await readRows());
 }
 
-const terminalStartRequest = z.object({
-  projectId: z.string().uuid(),
-  username: z.string().trim().min(1).max(39).regex(/^[a-zA-Z0-9_-]+$/).optional(),
-  cli: z.enum(["kilo", "opencode", "aider"]).optional(),
-});
-
 async function downloadStoredProjectAsset(
   supabase: typeof import("@/integrations/supabase/client").supabase,
   asset: { storage_path: string; file_path: string },
@@ -1335,7 +1309,11 @@ async function downloadStoredProjectAsset(
 
 export const startAgentTerminal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((input: unknown) => terminalStartRequest.parse(input))
+  .validator((input: unknown) => z.object({
+    projectId: z.string().uuid(),
+    username: z.string().trim().min(1).max(39).regex(/^[a-zA-Z0-9_-]+$/).optional(),
+    cli: z.enum(["kilo", "opencode", "aider"]).optional(),
+  }).parse(input))
   .handler(async ({ data, context }) => {
     const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     const files = await loadProjectSourceFiles(context.supabase, data.projectId, ownerUserId);

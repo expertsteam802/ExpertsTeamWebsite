@@ -1,5 +1,5 @@
 const INTERNAL_RUNTIME_FILES = new Set([
-  ".bash_logout", ".bashrc", ".bash_profile", ".bash_history",
+  ".bash_logout", ".bashrc", ".bash_profile", ".bash_history", ".face",
   ".profile", ".zshrc", ".zprofile", ".zlogin", ".zlogout", ".zsh_history",
   ".lesshst", ".wget-hsts", ".python_history", ".node_repl_history",
   ".selected_editor", ".sudo_as_admin_successful",

@@ -29,10 +29,11 @@ export function MyLeadOfferwall() {
         <iframe
           title="ExpertsTeam Credits offerwall"
           src={iframeUrl.toString()}
-          className="block min-h-[780px] w-full border-0"
+          className="block h-[min(82vh,920px)] min-h-[680px] w-full border-0"
           loading="eager"
+          scrolling="yes"
           referrerPolicy="strict-origin-when-cross-origin"
-          allow="clipboard-write"
+          allow="clipboard-read; clipboard-write; fullscreen"
         />
       </div>
       <a
