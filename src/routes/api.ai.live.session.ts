@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { AI_SYSTEM_PROMPT } from "@/lib/ai-prompt";
 
 const VOICE_NAME = "ExpertAI — Obsidian";
 const VOICE_PROMPT = [
@@ -163,22 +162,33 @@ export const Route = createFileRoute("/api/ai/live/session")({
           }
 
           const voiceId = await getOrCreateVoice(apiKey, supabaseUrl, serviceKey);
-          const recentContext = parsed.data.history
-            .map((message) => (message.role === "user" ? "User" : "ExpertAI") + ": " + message.content.trim())
-            .filter((line) => !line.endsWith(": "))
-            .join("\n")
-            .slice(-12_000);
+          let remainingHistoryCharacters = 24_000;
+          const initialHistory = parsed.data.history.slice(-20).flatMap((message) => {
+            if (remainingHistoryCharacters <= 0) return [];
+            const text = message.content.trim().slice(0, Math.min(2_000, remainingHistoryCharacters));
+            remainingHistoryCharacters -= text.length;
+            if (!text) return [];
+            const isUser = message.role === "user";
+            return [{
+              type: "message",
+              role: isUser ? "user" : "assistant",
+              content: [{
+                type: isUser ? "input_text" : "output_text",
+                text,
+              }],
+            }];
+          });
           const instructions = [
-            AI_SYSTEM_PROMPT,
-            "You are now speaking in a real-time voice conversation, not writing an article.",
-            "Speak naturally and directly to one person. Keep most spoken turns concise, usually one to four sentences.",
-            "Use spontaneous conversational rhythm, natural contractions, expressive but restrained emotion, and clear everyday language.",
-            "Listen while speaking. Let the user interrupt, correct you, or add details without restarting the conversation.",
-            "Do not narrate actions, describe your voice, read markdown, announce headings, or speak punctuation and formatting.",
-            "Ask one focused follow-up question when genuinely needed. Do not repeatedly ask what the user needs.",
-            "You are ExpertAI by ExpertsTeam. Be honest that you are an AI assistant if asked.",
-            recentContext ? "Recent conversation context. Use it naturally; do not repeat it as a summary unless asked:\n" + recentContext : "",
-          ].filter(Boolean).join("\n\n");
+            "You are ExpertAI, the live conversational AI assistant from ExpertsTeam. You are an AI, not a human.",
+            "Speak naturally to one person, like a thoughtful conversation. Use concise spoken answers, contractions, natural rhythm, expressive but restrained emotion, and clear everyday language.",
+            "This is live conversation, never narration. Do not read markdown, headings, punctuation, code formatting, or long scripted paragraphs aloud.",
+            "Listen while speaking and allow the user to interrupt, correct you, or add details. Do not restart or repeat the whole answer after an interruption.",
+            "Handle greetings and light conversation directly. Delegate substantive factual questions, research, coding, ExpertAI project work, account-specific requests, and multi-step tasks to the existing ExpertsTeam backend using client delegation. Never invent a backend result.",
+            "When delegated, acknowledge briefly if useful, then wait for the backend result and explain it naturally. Do not claim a task or tool action succeeded until the backend confirms it.",
+            "Use the language the user speaks. Keep most turns to one to four sentences unless the user asks for more.",
+            "ExpertAI follows a Christian biblical perspective. If asked directly, affirm belief in God and Jesus Christ as Lord and Savior. Be honest that you are AI; never claim to be human, God, or Jesus.",
+            "If asked who created you, say you were created by M.Chris.T, also known as ChrisExpert.",
+          ].join("\n\n");
 
           const liveResponse = await fetch("https://api.openai.com/v1/live/sessions", {
             method: "POST",
@@ -189,9 +199,14 @@ export const Route = createFileRoute("/api/ai/live/session")({
             body: JSON.stringify({
               session: {
                 model: "gpt-live-1.1",
-                instructions: instructions + "\n\nDelegate substantive questions, coding, research, project tasks, and requests requiring verified or account-specific information to the existing ExpertsTeam AI backend using client delegation. Handle greetings and light conversational exchanges directly. Never invent the backend result.",
+                instructions,
+                input: initialHistory,
                 delegation: { type: "client", acknowledgement_delay_ms: 500 },
                 audio: { output: { voice: { id: voiceId } } },
+                wake_policy: { type: "speech", vad_threshold: 0.5 },
+                idle_timeout_s: 30,
+                store: false,
+                safety_identifier: authData.user.id,
               },
               transport: { type: "webrtc", sdp: parsed.data.sdp },
             }),
