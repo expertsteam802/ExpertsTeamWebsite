@@ -665,7 +665,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     return () => window.clearTimeout(timer);
   }, [filesReady, runtimeOutput, openPreview]);
 
-  const publishProject = async () => {
+  const publishProject = async (): Promise<void> => {
     if (publishing) return;
     setPublishing(true);
     const uploadedObjectIds: string[] = [];
