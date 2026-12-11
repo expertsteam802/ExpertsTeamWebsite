@@ -2,6 +2,7 @@ import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { getRequest } from "@tanstack/react-start/server";
 import { resolve4, resolveCname, resolveTxt } from "node:dns/promises";
 import { createServerFn } from "@tanstack/react-start";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -132,7 +133,7 @@ export const getStagingDeployment = createServerFn({ method: "POST" })
     return { deploymentUrl: verification.url, name: project.name ?? "Staging app" };
   });
 
-async function resolveProjectOwner(db: any, viewerUserId: string, projectId: string): Promise<string> {
+async function resolveProjectOwner(db: SupabaseClient, viewerUserId: string, projectId: string): Promise<string> {
   const { data: project, error } = await db.from("agent_projects")
     .select("id,user_id").eq("id", projectId).maybeSingle();
   if (error || !project) throw new Error("Project not found or access denied.");
