@@ -892,6 +892,7 @@ export function ChrisAiChat({
       // Let the character renderer catch up with the live provider stream
       // before finalizing; never replace the in-progress bubble with a full block.
       while (visibleCharacters < streamedText.length) {
+        if (controller.signal.aborted) throw new DOMException("Response generation stopped.", "AbortError");
         await new Promise((resolve) => window.setTimeout(resolve, 12));
       }
       if (streamUpdateTimerRef.current !== null) {
