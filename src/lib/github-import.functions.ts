@@ -508,7 +508,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
         .eq("project_id", data.projectId).eq("user_id", ownerUserId).eq("import_id", fileImportId);
       throw new Error("Could not load existing binary project assets: " + previousAssetsError.message);
     }
-    const nextAssetRows: Database["public"]["Tables"]["agent_project_assets"]["Insert"][] = [];
+    const stagedAssetRows: Database["public"]["Tables"]["agent_project_asset_staging"]["Insert"][] = [];
     const uploadedPaths: string[] = [];
     try {
       for (const asset of pulledBinary) {
@@ -517,54 +517,55 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
           .upload(storagePath, asset.buffer, { contentType: asset.mimeType, upsert: false });
         if (uploadError) throw new Error("Could not save GitHub asset " + asset.path + ": " + uploadError.message);
         uploadedPaths.push(storagePath);
-        nextAssetRows.push({
-          project_id: data.projectId, user_id: ownerUserId, file_path: asset.path,
-          storage_path: storagePath, mime_type: asset.mimeType, size_bytes: asset.buffer.byteLength, sha256: asset.sha256,
+        stagedAssetRows.push({
+          import_id: fileImportId,
+          project_id: data.projectId,
+          user_id: ownerUserId,
+          file_path: asset.path,
+          storage_path: storagePath,
+          mime_type: asset.mimeType,
+          size_bytes: asset.buffer.byteLength,
+          sha256: asset.sha256,
         });
       }
-      const { data: finalizedCount, error: finalizeError } = await context.supabase.rpc("finalize_agent_project_file_staging", {
-        p_project_id: data.projectId, p_import_id: fileImportId, p_revision: fileRevision,
+
+      if (stagedAssetRows.length) {
+        const { error: assetStageError } = await context.supabase
+          .from("agent_project_asset_staging").insert(stagedAssetRows);
+        if (assetStageError) throw new Error("Could not stage GitHub binary assets: " + assetStageError.message);
+      }
+
+      const { data: finalizedCount, error: finalizeError } = await context.supabase.rpc("finalize_agent_project_workspace_sync", {
+        p_project_id: data.projectId,
+        p_import_id: fileImportId,
+        p_revision: fileRevision,
+        p_replace_assets: true,
       });
-      if (finalizeError) throw new Error("Could not finalize GitHub source files: " + finalizeError.message);
-      if (typeof finalizedCount !== "number") throw new Error("GitHub pull finalization returned an invalid result. The saved project files were not changed.");
+      if (finalizeError) throw new Error("Could not atomically finalize GitHub files and assets: " + finalizeError.message);
+      if (typeof finalizedCount !== "number") throw new Error("GitHub pull finalization returned an invalid result. The saved project was not changed.");
       if (finalizedCount === -1) throw new Error("Newer project edits superseded this GitHub pull. Save or reload the latest workspace, then retry Pull.");
-      if (nextAssetRows.length) {
-        const { error: upsertError } = await supabaseAdmin.from("agent_project_assets")
-          .upsert(nextAssetRows, { onConflict: "project_id,file_path" });
-        if (upsertError) throw upsertError;
+
+      // The database now points only at the new immutable asset objects. Remove
+      // old objects after the atomic row swap; cleanup failures do not roll back
+      // the successful project sync.
+      const oldDrivePaths = (previousAssets ?? []).map(asset => asset.storage_path).filter(storagePath => storagePath.startsWith("Users/"));
+      const oldBucketPaths = (previousAssets ?? []).map(asset => asset.storage_path).filter(storagePath => !storagePath.startsWith("Users/"));
+      for (const storagePath of oldDrivePaths) {
+        try { await deletePlatformDriveFile(storagePath); }
+        catch (cleanupError) { console.warn("[Agent Studio] Old Drive asset cleanup failed:", cleanupError); }
       }
-      const binaryPaths = new Set(pulledBinary.map(asset => asset.path));
-      const obsolete = (previousAssets ?? []).filter(asset =>
-        !remoteTreePaths.has(asset.file_path) ||
-        isInternalRuntimeProjectPath(asset.file_path) ||
-        sensitiveRemotePaths.has(asset.file_path) ||
-        (observedRemotePaths.has(asset.file_path) && !binaryPaths.has(asset.file_path)));
-      if (obsolete.length) {
-        const { error: deleteError } = await supabaseAdmin.from("agent_project_assets")
-          .delete().eq("project_id", data.projectId).eq("user_id", ownerUserId)
-          .in("file_path", obsolete.map(asset => asset.file_path));
-        if (deleteError) throw deleteError;
-      }
-      const obsoletePaths = new Set(obsolete.map(asset => asset.file_path));
-      const replacedPaths = (previousAssets ?? []).filter(asset =>
-        obsoletePaths.has(asset.file_path) || nextAssetRows.some(row => row.file_path === asset.file_path))
-        .map(asset => asset.storage_path);
-      if (replacedPaths.length) {
-        const drivePaths = replacedPaths.filter((storagePath) => storagePath.startsWith("Users/"));
-        const bucketPaths = replacedPaths.filter((storagePath) => !storagePath.startsWith("Users/"));
-        for (const storagePath of drivePaths) {
-          try { await deletePlatformDriveFile(storagePath); }
-          catch (cleanupError) { console.warn("[Agent Studio] Old Drive asset cleanup failed:", cleanupError); }
-        }
-        if (bucketPaths.length) {
-          const { error: removeError } = await supabaseAdmin.storage.from("builder-project-assets").remove(bucketPaths);
-          if (removeError) console.warn("[Agent Studio] Old GitHub-pulled asset cleanup failed:", removeError.message);
-        }
+      if (oldBucketPaths.length) {
+        const { error: removeError } = await supabaseAdmin.storage.from("builder-project-assets").remove(oldBucketPaths);
+        if (removeError) console.warn("[Agent Studio] Old GitHub-pulled asset cleanup failed:", removeError.message);
       }
     } catch (error) {
       await context.supabase.from("agent_project_file_staging").delete()
         .eq("project_id", data.projectId).eq("user_id", ownerUserId).eq("import_id", fileImportId);
-      if (uploadedPaths.length) await supabaseAdmin.storage.from("builder-project-assets").remove(uploadedPaths);
+      await context.supabase.from("agent_project_asset_staging").delete()
+        .eq("project_id", data.projectId).eq("user_id", ownerUserId).eq("import_id", fileImportId);
+      if (uploadedPaths.length) {
+        await supabaseAdmin.storage.from("builder-project-assets").remove(uploadedPaths);
+      }
       throw error;
     }
     const { error: syncMetadataError } = await context.supabase.from("project_repos").update({ last_synced_sha: ref.object.sha, last_synced_file_revision: fileRevision, active_branch: branch, updated_at: new Date().toISOString() }).eq("project_id", data.projectId).eq("user_id", ownerUserId);
