@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/use-auth";
-import { PlatformActivityPanel } from "@/components/platform-activity-panel";\nimport { CreatorOperationsPanel, CreatorPlatformOverview } from "@/components/creator-control-room-panels";\nimport { Input } from "@/components/ui/input";
+import { PlatformActivityPanel } from "@/components/platform-activity-panel";
+import { CreatorOperationsPanel, CreatorPlatformOverview } from "@/components/creator-control-room-panels";
+import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/_authenticated/creator")({
@@ -30,7 +32,9 @@ function CreatorDashboard() {
   const queryClient = useQueryClient();
   const authorized = isCreator && user?.email?.toLowerCase() === "expertsteam2011@gmail.com";
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
-  const [tab, setTab] = useState("overview");\n  const [memberSearch, setMemberSearch] = useState("");\n  const [realtimeStatus, setRealtimeStatus] = useState("CONNECTING");
+  const [tab, setTab] = useState("overview");
+  const [memberSearch, setMemberSearch] = useState("");
+  const [realtimeStatus, setRealtimeStatus] = useState("CONNECTING");
 
   const workspaces = useQuery({
     queryKey: ["creator-owner-workspaces", user?.id],
@@ -87,7 +91,12 @@ function CreatorDashboard() {
     }
     return [...known.values()];
   }, [memberRows, projectRows]);
-  const selectedUser = owners.find((member) => member.id === selectedUserId) ?? null;\n  const visibleOwners = useMemo(() => {\n    const needle = memberSearch.trim().toLowerCase();\n    if (!needle) return owners;\n    return owners.filter((member) => [member.display_name, member.username, member.id].some((value) => value?.toLowerCase().includes(needle)));\n  }, [owners, memberSearch]);
+  const selectedUser = owners.find((member) => member.id === selectedUserId) ?? null;
+  const visibleOwners = useMemo(() => {
+    const needle = memberSearch.trim().toLowerCase();
+    if (!needle) return owners;
+    return owners.filter((member) => [member.display_name, member.username, member.id].some((value) => value?.toLowerCase().includes(needle)));
+  }, [owners, memberSearch]);
   const selectedProjects = selectedUserId ? projectRows.filter((project) => project.user_id === selectedUserId) : projectRows;
 
   if (!authorized) {
@@ -164,7 +173,12 @@ function CreatorDashboard() {
               <Card className="p-6 text-sm text-muted-foreground">No projects found for this selection.</Card>}
           </TabsContent>
 
-          <TabsContent value="operations" className="space-y-4">\n            <div><h3 className="font-semibold">Build, deployment & workspace operations</h3><p className="text-xs text-muted-foreground">Live run history, deployment status, custom domains, SSL and saved checkpoints across member projects.</p></div>\n            <CreatorOperationsPanel />\n          </TabsContent>\n\n          <TabsContent value="activity" className="space-y-4">
+          <TabsContent value="operations" className="space-y-4">
+            <div><h3 className="font-semibold">Build, deployment & workspace operations</h3><p className="text-xs text-muted-foreground">Live run history, deployment status, custom domains, SSL and saved checkpoints across member projects.</p></div>
+            <CreatorOperationsPanel />
+          </TabsContent>
+
+          <TabsContent value="activity" className="space-y-4">
             {selectedUser && <Card className="flex flex-wrap items-center justify-between gap-3 p-4"><div><p className="text-sm font-semibold">Activity context: {selectedUser.display_name || selectedUser.username || "Member"}</p><p className="text-xs text-muted-foreground">Member ID {selectedUser.id}</p></div><Button variant="outline" size="sm" onClick={() => setSelectedUserId(null)}>View platform-wide activity</Button></Card>}
             <PlatformActivityPanel userId={selectedUserId} />
           </TabsContent>
