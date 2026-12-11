@@ -1,5 +1,5 @@
 /* eslint-disable no-control-regex, @typescript-eslint/no-explicit-any */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -369,7 +369,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       window.clearTimeout(timer);
       if (saveTimerRef.current === timer) saveTimerRef.current = null;
     };
-  }, [files, filesReady, projectId, projectQuery.data, user]);
+  }, [files, filesReady, isCreator, projectId, projectQuery.data, user, workspaceOwnerId]);
 
   const paths = useMemo(() => Object.keys(files)
     .filter((path) => {
@@ -395,7 +395,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (!previewHtml) return;
     setPreviewHtml(buildStaticPreviewDocument(files));
-  }, [files]);
+  }, [files, previewHtml]);
 
   useEffect(() => {
     if (!runtimeReady) return;
@@ -428,7 +428,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
 
 
-  const openPreview = async (): Promise<boolean> => {
+  const openPreview = useCallback(async (): Promise<boolean> => {
     if (previewBootingRef.current) {
       const waitStartedAt = Date.now();
       while (previewBootingRef.current && Date.now() - waitStartedAt < 180_000) {
@@ -524,7 +524,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       previewBootingRef.current = false;
       setPreviewBooting(false);
     }
-  };
+  }, [binaryAssets, files, isCreator, projectId, projectQuery.data, workspaceOwnerId]);
 
   useEffect(() => {
     if (!filesReady || !projectQuery.data || autoBootStarted.current) return;
@@ -532,7 +532,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     if (isNodeProject) { autoBootStarted.current = true; return; }
     autoBootStarted.current = true;
     void openPreview();
-  }, [filesReady, projectQuery.data, daytonaSandboxName, files]);
+  }, [filesReady, projectQuery.data, daytonaSandboxName, files, openPreview]);
 
   // Retry transient browser-worker failures without asking the user to reload.
   // The saved project snapshot is already persisted before the runtime boots.
@@ -547,7 +547,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       void openPreview();
     }, 1400);
     return () => window.clearTimeout(timer);
-  }, [filesReady, runtimeOutput]);
+  }, [filesReady, runtimeOutput, openPreview]);
 
   const publishProject = async () => {
     if (publishing) return;
@@ -1018,7 +1018,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     refresh();
     void syncAgentChanges();
     const heartbeat = window.setInterval(refresh, 60 * 1000);
-    const syncInterval = window.setInterval(() => { void syncAgentChanges(); }, 12 * 1000);
+    const syncInterval = window.setInterval(() => { void syncAgentChanges(); }, 30 * 1000);
     const onVisible = () => { if (document.visibilityState === "visible") { refresh(); void syncAgentChanges(); } };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
@@ -1027,7 +1027,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       window.clearInterval(syncInterval);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [daytonaSandboxName, projectId, user?.id]);
+  }, [daytonaSandboxName, isCreator, projectId, user?.id, workspaceOwnerId]);
 
   const projectLoaded = Boolean(projectQuery.data);
 
