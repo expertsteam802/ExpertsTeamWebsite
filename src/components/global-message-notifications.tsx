@@ -70,6 +70,7 @@ export function MessageNotificationBadge() {
       return;
     }
     let disposed = false;
+    let unreadGraceTimer: number | null = null;
     const refreshUnread = async () => {
       const { data: memberships, error: memberError } = await supabase
         .from("direct_conversation_members")
@@ -102,13 +103,26 @@ export function MessageNotificationBadge() {
         .order("created_at", { ascending: false })
         .limit(1000);
       if (messageError || disposed) return;
+      const now = Date.now();
       const unreadConversations = new Set((messages ?? [])
         .filter((message) => {
           const lastReadAt = readAtByConversation.get(message.conversation_id) ?? 0;
-          return Date.now() - lastReadAt > 25_000 && new Date(message.created_at).getTime() > lastReadAt;
+          return now - lastReadAt > 25_000 && new Date(message.created_at).getTime() > lastReadAt;
         })
         .map((message) => message.conversation_id));
       setUnreadCount(unreadConversations.size);
+      if (unreadGraceTimer !== null) window.clearTimeout(unreadGraceTimer);
+      const nextGraceExpiry = (messages ?? []).reduce((earliest, message) => {
+        const lastReadAt = readAtByConversation.get(message.conversation_id) ?? 0;
+        if (new Date(message.created_at).getTime() <= lastReadAt || now - lastReadAt > 25_000) return earliest;
+        return Math.min(earliest, lastReadAt + 25_001);
+      }, Number.POSITIVE_INFINITY);
+      if (Number.isFinite(nextGraceExpiry)) {
+        unreadGraceTimer = window.setTimeout(
+          () => void refreshUnread(),
+          Math.max(1, nextGraceExpiry - now),
+        );
+      }
     };
 
     void refreshUnread();
@@ -126,6 +140,7 @@ export function MessageNotificationBadge() {
     window.addEventListener("expertsteam-inbox-changed", onInboxChanged);
     return () => {
       disposed = true;
+      if (unreadGraceTimer !== null) window.clearTimeout(unreadGraceTimer);
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("expertsteam-inbox-changed", onInboxChanged);
       void supabase.removeChannel(channel);
