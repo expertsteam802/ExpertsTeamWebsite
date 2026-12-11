@@ -724,7 +724,7 @@ async function startBrowserPreviewOnce(
     }
     if (!serverReady) readyController.fail(new Error("The development server exited with code " + code + " before opening a preview. Check its output above."));
   });
-  const reader = process.output.getReader();
+  const reader = devProcess.output.getReader();
   void (async () => {
     try {
       while (true) {
