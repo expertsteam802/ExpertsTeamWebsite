@@ -111,16 +111,36 @@ export const saveNormalUserProjectBinaryAssetsToDrive = createServerFn({ method:
     const { data: previous, error } = await supabaseAdmin.from("agent_project_assets").select("file_path,storage_path").eq("project_id", data.projectId).eq("user_id", ownerUserId);
     if (error) throw new Error("Could not read existing project assets.");
     const keep = new Set(safe.map((asset) => asset.filePath));
+    const nextDrivePath = (filePath: string) => "Users/" + ownerUserId + "/Projects/" + data.projectId + "/Assets/" + filePath;
     for (const asset of safe) {
-      const objectPath = "Users/" + ownerUserId + "/Projects/" + data.projectId + "/Assets/" + asset.filePath;
+      const objectPath = nextDrivePath(asset.filePath);
       const bytes = Buffer.from(asset.base64, "base64");
-      await uploadPlatformDriveFile({ objectPath, bytes, mimeType: asset.mimeType || "application/octet-stream", category: "builder-project-asset", ownerUserId: ownerUserId, projectId: data.projectId, visibility: "private" });
+      await uploadPlatformDriveFile({ objectPath, bytes, mimeType: asset.mimeType || "application/octet-stream", category: "builder-project-asset", ownerUserId, projectId: data.projectId, visibility: "private" });
       const { error: upsertError } = await supabaseAdmin.from("agent_project_assets").upsert({ project_id: data.projectId, user_id: ownerUserId, file_path: asset.filePath, storage_path: objectPath, mime_type: asset.mimeType, size_bytes: bytes.byteLength, sha256: asset.sha256 }, { onConflict: "project_id,file_path" });
       if (upsertError) throw new Error("Could not index project asset " + asset.filePath + ": " + upsertError.message);
     }
-    for (const old of previous ?? []) if (!keep.has(old.file_path) && old.storage_path.startsWith("Users/" + ownerUserId + "/Projects/" + data.projectId + "/Assets/")) {
-      await deletePlatformDriveFile(old.storage_path);
-      await supabaseAdmin.from("agent_project_assets").delete().eq("project_id", data.projectId).eq("user_id", ownerUserId).eq("file_path", old.file_path);
+
+    const stale = (previous ?? []).filter((asset) => !keep.has(asset.file_path));
+    if (stale.length) {
+      const { error: deleteError } = await supabaseAdmin.from("agent_project_assets").delete()
+        .eq("project_id", data.projectId).eq("user_id", ownerUserId)
+        .in("file_path", stale.map((asset) => asset.file_path));
+      if (deleteError) throw new Error("Could not remove deleted project asset records: " + deleteError.message);
+    }
+
+    const oldDrivePaths = (previous ?? [])
+      .filter((asset) => asset.storage_path.startsWith("Users/" + ownerUserId + "/Projects/" + data.projectId + "/Assets/"))
+      .filter((asset) => !keep.has(asset.file_path) || asset.storage_path !== nextDrivePath(asset.file_path))
+      .map((asset) => asset.storage_path);
+    for (const objectPath of oldDrivePaths) await deletePlatformDriveFile(objectPath);
+
+    const oldSupabasePaths = (previous ?? [])
+      .filter((asset) => !asset.storage_path.startsWith("Users/"))
+      .filter((asset) => !keep.has(asset.file_path) || safe.some((nextAsset) => nextAsset.filePath === asset.file_path))
+      .map((asset) => asset.storage_path);
+    if (oldSupabasePaths.length) {
+      const { error: removeError } = await supabaseAdmin.storage.from("builder-project-assets").remove(oldSupabasePaths);
+      if (removeError) console.warn("[Agent Studio] Old Supabase asset cleanup failed:", removeError.message);
     }
     return { handled: true as const, count: safe.length };
   });
