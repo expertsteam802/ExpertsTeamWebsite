@@ -45,7 +45,7 @@ export function SecondarySidebar() {
     <>
       <aside ref={sidebarRef} onMouseEnter={() => setCollapsed(false)} onMouseLeave={() => setCollapsed(true)} onFocusCapture={() => setCollapsed(false)} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setCollapsed(true); }} className="et-secondary-sidebar relative z-20 hidden w-[68px] shrink-0 border-r border-border bg-background/75 transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[width] lg:flex lg:flex-col" style={{ width: collapsed ? 68 : 224 }}>
         <div className="flex h-12 items-center justify-between overflow-hidden border-b border-border px-3">
-          <span className={cn("overflow-hidden whitespace-nowrap text-[10px] font-bold uppercase tracking-[.18em] text-muted-foreground transition-[max-width,opacity,transform] duration-300 ease-out", collapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-32 translate-x-0 opacity-100")}>Your space</span>
+          <span className={cn("inline-block overflow-hidden whitespace-nowrap text-[10px] font-bold uppercase tracking-[.18em] text-muted-foreground transition-[max-width,opacity,transform] duration-300 ease-out", collapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-32 translate-x-0 opacity-100")}>Your space</span>
           <button type="button" onClick={() => setCollapsed((v) => !v)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"} className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground">
             {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
           </button>
