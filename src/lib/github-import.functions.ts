@@ -64,7 +64,33 @@ async function getGitHubToken(userId: string): Promise<string> {
   if (error) throw new Error("Connect GitHub first from Connections: " + error.message);
   const payload = data as { access_token?: unknown } | null;
   if (!payload || typeof payload.access_token !== "string" || !payload.access_token) {
+    await supabaseAdmin.from("user_plugin_connections")
+      .update({ status: "needs_reauth", updated_at: new Date().toISOString() })
+      .eq("user_id", userId).eq("provider", "github").eq("status", "connected");
     throw new Error("The connected GitHub account has no usable access token. Reconnect GitHub.");
+  }
+
+  // Keep the account status truthful even when the user enters Studio directly
+  // instead of visiting the Connections page first.
+  try {
+    const check = await fetch("https://api.github.com/user", {
+      headers: {
+        Authorization: "Bearer " + payload.access_token,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "ExpertsTeam-Agent-Studio",
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (check.status === 401) {
+      await supabaseAdmin.from("user_plugin_connections")
+        .update({ status: "needs_reauth", updated_at: new Date().toISOString() })
+        .eq("user_id", userId).eq("provider", "github").eq("status", "connected");
+      throw new Error("Your GitHub authorization has expired or been revoked. Reconnect GitHub from Connect Accounts.");
+    }
+  } catch (error) {
+    if (error instanceof Error && /expired or been revoked/i.test(error.message)) throw error;
+    // A network outage is not proof that the saved token is invalid.
   }
   return payload.access_token;
 }
