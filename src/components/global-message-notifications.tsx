@@ -97,6 +97,64 @@ export function GlobalMessageNotifications() {
   const pendingMessagesRef = useRef(0);
   const messageToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seenCallIdsRef = useRef(new Set<string>());
+  const audioContextRef = useRef<AudioContext | null>(null);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const unlockAudio = () => {
+      const AudioContextConstructor = window.AudioContext;
+      if (!AudioContextConstructor) return;
+      if (!audioContextRef.current) audioContextRef.current = new AudioContextConstructor();
+      if (audioContextRef.current.state === "suspended") void audioContextRef.current.resume();
+    };
+    window.addEventListener("pointerdown", unlockAudio, { passive: true });
+    window.addEventListener("keydown", unlockAudio);
+    return () => {
+      window.removeEventListener("pointerdown", unlockAudio);
+      window.removeEventListener("keydown", unlockAudio);
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id || !("Notification" in window) || Notification.permission !== "default") return;
+    const promptKey = "expertsteam-notification-permission-prompted-" + user.id;
+    if (window.sessionStorage.getItem(promptKey)) return;
+    window.sessionStorage.setItem(promptKey, "1");
+    const promptTimer = window.setTimeout(() => {
+      toast("Turn on message alerts?", {
+        description: "Get desktop notifications when someone messages you, even while you're on another tab.",
+        duration: 12000,
+        action: {
+          label: "Enable",
+          onClick: async () => {
+            const permission = await Notification.requestPermission();
+            if (permission === "granted") toast.success("Desktop message alerts enabled.");
+            else toast.message("Desktop alerts are blocked. You can enable them in your browser site settings.");
+          },
+        },
+      });
+    }, 1400);
+    return () => window.clearTimeout(promptTimer);
+  }, [user?.id]);
+
+  const playAlertSound = () => {
+    const context = audioContextRef.current;
+    if (!context || context.state !== "running") return;
+    const now = context.currentTime;
+    [0, 0.16].forEach((offset, index) => {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(index === 0 ? 880 : 1174, now + offset);
+      gain.gain.setValueAtTime(0.0001, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.12, now + offset + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.13);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start(now + offset);
+      oscillator.stop(now + offset + 0.14);
+    });
+  };
 
   useEffect(() => {
     if (!user?.id) {
@@ -126,11 +184,15 @@ export function GlobalMessageNotifications() {
             id: "expertsteam-incoming-messages",
             duration: 5000,
           });
+          if (document.visibilityState === "hidden") {
+            playAlertSound();
+          }
           if (document.visibilityState === "hidden" && "Notification" in window && Notification.permission === "granted") {
             const notification = new Notification("ExpertsTeam · " + title, {
               body: "You have unread messages.",
               icon: "/favicon.png",
               tag: "expertsteam-messages",
+              renotify: true,
             });
             notification.onclick = () => {
               window.focus();
@@ -149,6 +211,22 @@ export function GlobalMessageNotifications() {
         const signal = payload.new as { id: string; conversation_id: string; from_user_id: string; signal_type: string };
         if (signal.signal_type !== "offer" || seenCallIdsRef.current.has(signal.id)) return;
         seenCallIdsRef.current.add(signal.id);
+        if (document.visibilityState === "hidden") {
+          playAlertSound();
+          if ("Notification" in window && Notification.permission === "granted") {
+            const callNotification = new Notification("Incoming ExpertsTeam call", {
+              body: "Someone is calling you. Click to open the call.",
+              icon: "/favicon.png",
+              tag: "expertsteam-incoming-call",
+              renotify: true,
+            });
+            callNotification.onclick = () => {
+              window.focus();
+              window.location.href = "/messages?conversation=" + encodeURIComponent(signal.conversation_id);
+              callNotification.close();
+            };
+          }
+        }
         const activeConversation = pathname === "/messages"
           ? new URLSearchParams(window.location.search).get("conversation")
           : null;
