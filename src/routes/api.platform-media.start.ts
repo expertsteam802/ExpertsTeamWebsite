@@ -33,6 +33,7 @@ export const Route = createFileRoute("/api/platform-media/start")({
     }
     const { data: roles, error: roleError } = await supabaseAdmin.from("user_roles").select("role").eq("user_id", auth.user.id);
     if (roleError) return Response.json({ error: "Could not verify your storage permissions. Please retry." }, { status: 503 });
+    const creatorAccess = (roles ?? []).some((row) => row.role === "admin" || row.role === "creator");
     if ((roles ?? []).some((row) => row.role === "admin" || row.role === "developer")) {
       return Response.json({ error: "Privileged uploads use the platform Supabase storage path." }, { status: 409 });
     }
@@ -49,10 +50,10 @@ export const Route = createFileRoute("/api/platform-media/start")({
         return Response.json({ error: "Invalid published release metadata." }, { status: 400 });
       }
       const { data: project, error: projectError } = await supabaseAdmin.from("agent_projects")
-        .select("id").eq("id", projectId).eq("user_id", auth.user.id).maybeSingle();
+        .select("id,user_id").eq("id", projectId).maybeSingle();
       if (projectError) return Response.json({ error: "Could not verify project ownership." }, { status: 503 });
-      if (!project) return Response.json({ error: "Project not found or access denied." }, { status: 404 });
-      objectPath = "Published_Apps/" + auth.user.id + "/" + projectId + "/" + releaseId + "/" + relativePath;
+      if (!project || (project.user_id !== auth.user.id && !creatorAccess)) return Response.json({ error: "Project not found or access denied." }, { status: 404 });
+      objectPath = "Published_Apps/" + project.user_id + "/" + projectId + "/" + releaseId + "/" + relativePath;
     } else if (scope === "shared") {
       objectPath = "Shared/" + category + "/" + auth.user.id + "/" + crypto.randomUUID() + "-" + fileName;
     } else {
@@ -61,7 +62,7 @@ export const Route = createFileRoute("/api/platform-media/start")({
     try {
       const result = await startPlatformDriveResumableUpload({
         objectPath, mimeType, category: scope === "published" ? "published-app" : "shared-" + category,
-        sizeBytes, ownerUserId: auth.user.id, projectId, visibility: "public",
+        sizeBytes, ownerUserId: scope === "published" && projectId ? (await supabaseAdmin.from("agent_projects").select("user_id").eq("id", projectId).maybeSingle()).data?.user_id ?? auth.user.id : auth.user.id, projectId, visibility: "public",
       });
       return Response.json({ objectId: result.objectId, storage: "drive" });
     } catch (error) {
