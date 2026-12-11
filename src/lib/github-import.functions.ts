@@ -48,7 +48,7 @@ async function githubRequest<T>(path: string, token: string): Promise<T> {
     signal: AbortSignal.timeout(25000),
   });
   if (!response.ok) {
-    if (response.status === 401) throw new Error("Your GitHub connection expired. Reconnect GitHub and try again.");
+    if (response.status === 401) throw new Error("GitHub rejected the saved authorization (expired or revoked). Reconnect GitHub and try again.");
     if (response.status === 403) throw new Error("GitHub denied access. Check that the connected account has repository access.");
     if (response.status === 404) throw new Error("The selected repository or branch could not be found.");
     throw new Error("GitHub request failed (" + response.status + "). Please try again.");
@@ -57,16 +57,8 @@ async function githubRequest<T>(path: string, token: string): Promise<T> {
 }
 
 async function getGitHubToken(userId: string): Promise<string> {
-  const { data, error } = await supabaseAdmin.rpc("get_user_plugin_oauth_secret", {
-    p_user_id: userId,
-    p_provider: "github",
-  });
-  if (error) throw new Error("Connect GitHub first from Connections: " + error.message);
-  const payload = data as { access_token?: unknown } | null;
-  if (!payload || typeof payload.access_token !== "string" || !payload.access_token) {
-    throw new Error("The connected GitHub account has no usable access token. Reconnect GitHub.");
-  }
-  return payload.access_token;
+  const { getGitHubAccessToken } = await import("@/lib/github-token.server");
+  return getGitHubAccessToken(userId);
 }
 
 export const getConnectedGitHubAccount = createServerFn({ method: "GET" })

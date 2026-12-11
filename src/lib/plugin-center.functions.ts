@@ -22,25 +22,47 @@ export const getPluginCenterData = createServerFn({ method: "GET" })
   .validator((input: unknown) => z.object({}).parse(input))
   .handler(async ({ context }) => {
     const db = context.supabase as any;
-    const [connections, permissions, audit] = await Promise.all([
+    const [connections, permissions] = await Promise.all([
       db.from("user_plugin_connections")
         .select("id,provider,display_name,provider_username,provider_avatar_url,scopes,status,connected_at,last_used_at")
-        .eq("user_id", context.userId).order("connected_at", { ascending: false }),
+        .eq("user_id", context.userId)
+        .in("provider", ["github", "netlify", "supabase"])
+        .order("connected_at", { ascending: false }),
       db.from("user_plugin_permissions")
         .select("id,connection_id,project_id,actions,require_approval_for,updated_at")
         .eq("user_id", context.userId),
-      db.from("plugin_audit_logs")
-        .select("id,connection_id,provider,action,resource,success,created_at")
-        .eq("user_id", context.userId).order("created_at", { ascending: false }).limit(30),
     ]);
-    for (const result of [connections, permissions, audit]) {
-      if (result.error) throw new Error("Could not load plugin center: " + result.error.message);
+    for (const result of [connections, permissions]) {
+      if (result.error) throw new Error("Could not load account connections: " + result.error.message);
     }
+
+    const connectionRows = connections.data ?? [];
+    const githubConnection = connectionRows.find((item: any) => item.provider === "github" && item.status === "connected");
+    if (githubConnection) {
+      try {
+        const { getGitHubAccessToken } = await import("@/lib/github-token.server");
+        await getGitHubAccessToken(context.userId);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        if (/expired|revoked|reconnect|no usable access token|refresh token/i.test(message)) {
+          githubConnection.status = "needs_reauth";
+        } else {
+          console.warn("[Connect Accounts] GitHub status check temporarily unavailable:", message);
+        }
+      }
+    }
+
     return {
-      connections: connections.data ?? [],
+      connections: connectionRows,
       permissions: permissions.data ?? [],
-      audit: audit.data ?? [],
-      catalog: Object.entries(PROVIDER_ACTIONS).map(([provider, actions]) => ({ provider, actions })),
+      catalog: Object.entries(PROVIDER_ACTIONS)
+        .filter(([provider]) => ["github", "supabase"].includes(provider))
+        .map(([provider, actions]) => ({ provider, actions })),
+      availableProviders: {
+        github: Boolean(process.env["GITHUB_OAUTH_CLIENT_ID"] && process.env["GITHUB_OAUTH_CLIENT_SECRET"]),
+        netlify: Boolean(process.env["NETLIFY_OAUTH_CLIENT_ID"] && process.env["NETLIFY_OAUTH_CLIENT_SECRET"]),
+        supabase: Boolean(process.env["SUPABASE_OAUTH_CLIENT_ID"] && process.env["SUPABASE_OAUTH_CLIENT_SECRET"]),
+      },
     };
   });
 
