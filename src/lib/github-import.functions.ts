@@ -48,7 +48,7 @@ async function githubRequest<T>(path: string, token: string): Promise<T> {
     signal: AbortSignal.timeout(25000),
   });
   if (!response.ok) {
-    if (response.status === 401) throw new Error("Your GitHub connection expired. Reconnect GitHub and try again.");
+    if (response.status === 401) throw new Error("GitHub rejected the saved authorization (expired or revoked). Reconnect GitHub and try again.");
     if (response.status === 403) throw new Error("GitHub denied access. Check that the connected account has repository access.");
     if (response.status === 404) throw new Error("The selected repository or branch could not be found.");
     throw new Error("GitHub request failed (" + response.status + "). Please try again.");
