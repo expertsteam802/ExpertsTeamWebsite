@@ -29,6 +29,8 @@ export function ExpertAiLiveVoice({
   const outputTranscriptRef = useRef("");
   const linesRef = useRef<TranscriptLine[]>([]);
   const closedRef = useRef(false);
+  const accessTokenRef = useRef("");
+  const delegationAbortRef = useRef<AbortController | null>(null);
 
   function addTranscript(role: "user" | "assistant", content: string) {
     const clean = content.trim();
@@ -65,6 +67,8 @@ export function ExpertAiLiveVoice({
     } catch {
       // The session may already have closed.
     }
+    delegationAbortRef.current?.abort();
+    delegationAbortRef.current = null;
     channelRef.current?.close();
     channelRef.current = null;
     peerRef.current?.close();
@@ -89,6 +93,108 @@ export function ExpertAiLiveVoice({
     cleanupMedia();
   }, []);
 
+  async function delegateToExpertAi(delegationId: string) {
+    const latestUserMessage = [...linesRef.current].reverse().find((line) => line.role === "user");
+    if (!latestUserMessage?.content || !accessTokenRef.current) {
+      channelRef.current?.send(JSON.stringify({
+        type: "session.commentary.append",
+        delegation_id: delegationId,
+        content: "I could not recover the latest spoken request. Please say it once more.",
+      }));
+      return;
+    }
+
+    delegationAbortRef.current?.abort();
+    const controller = new AbortController();
+    delegationAbortRef.current = controller;
+    setStatus("thinking");
+    try {
+      const priorHistory = linesRef.current
+        .slice(0, -1)
+        .slice(-20)
+        .map((line) => ({
+          role: line.role === "user" ? "user" : "assistant",
+          content: line.content.slice(0, 3000),
+        }));
+      const response = await fetch("/api/ai/stream", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + accessTokenRef.current,
+        },
+        body: JSON.stringify({
+          prompt: latestUserMessage.content.slice(0, 6000),
+          history: priorHistory,
+          attachments: [],
+        }),
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({})) as { error?: string };
+        throw new Error(payload.error || "The ExpertAI reasoning service is temporarily unavailable.");
+      }
+      if (!response.body) throw new Error("The ExpertAI response stream was unavailable.");
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let reply = "";
+      const consume = (rawEvent: string) => {
+        const payload = rawEvent
+          .split(/\r?\n/)
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trim())
+          .filter(Boolean)
+          .join("\n");
+        if (!payload || payload === "[DONE]") return;
+        const chunk = JSON.parse(payload) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
+          error?: string;
+        };
+        if (chunk.error) throw new Error(chunk.error);
+        reply += chunk.candidates?.[0]?.content?.parts
+          ?.filter((part) => !part.thought)
+          .map((part) => part.text ?? "")
+          .join("") ?? "";
+      };
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split(/\r?\n\r?\n/);
+        buffer = events.pop() ?? "";
+        for (const rawEvent of events) consume(rawEvent);
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) consume(buffer);
+      if (controller.signal.aborted) return;
+      const cleanReply = reply.trim().slice(0, 1800);
+      if (!cleanReply) throw new Error("ExpertAI returned an empty response.");
+      if (channelRef.current?.readyState === "open") {
+        channelRef.current.send(JSON.stringify({
+          type: "session.commentary.append",
+          delegation_id: delegationId,
+          content: cleanReply,
+        }));
+      }
+    } catch (cause) {
+      if (controller.signal.aborted) return;
+      const message = cause instanceof Error ? cause.message : "The ExpertAI backend could not complete that request.";
+      if (channelRef.current?.readyState === "open") {
+        channelRef.current.send(JSON.stringify({
+          type: "session.commentary.append",
+          delegation_id: delegationId,
+          content: "I could not complete that request through the ExpertAI backend: " + message + " Please try again in a moment.",
+        }));
+      } else {
+        setError(message);
+        setStatus("error");
+      }
+    } finally {
+      if (delegationAbortRef.current === controller) delegationAbortRef.current = null;
+    }
+  }
+
   async function startConversation() {
     if (status === "connecting" || peerRef.current) return;
     if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
@@ -103,6 +209,7 @@ export function ExpertAiLiveVoice({
       const session = await supabase.auth.getSession();
       const accessToken = session.data.session?.access_token;
       if (!accessToken) throw new Error("Sign in to use live ExpertAI voice.");
+      accessTokenRef.current = accessToken;
 
       let iceServers: RTCIceServer[] = [
         { urls: "stun:stun.cloudflare.com:3478" },
@@ -149,7 +256,7 @@ export function ExpertAiLiveVoice({
         }
       };
 
-      const channel = peer.createDataChannel("expertai-live-events");
+      const channel = peer.createDataChannel("oai-events");
       channelRef.current = channel;
       channel.onopen = () => setStatus("listening");
       channel.onmessage = (message) => {
@@ -162,6 +269,14 @@ export function ExpertAiLiveVoice({
         const type = String(event.type ?? "");
         if (type === "session.started" || type === "session.resumed") {
           setStatus("listening");
+          return;
+        }
+        if (type === "session.delegation.created") {
+          const delegation = event.delegation as { id?: string; target?: string } | undefined;
+          if (delegation?.target === "client" && delegation.id) {
+            flushInputTranscript();
+            void delegateToExpertAi(delegation.id);
+          }
           return;
         }
         if (type === "session.input_transcript.delta") {
