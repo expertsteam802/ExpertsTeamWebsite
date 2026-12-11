@@ -79,7 +79,23 @@ function CreatorDashboard() {
           </Card>
         </div>
         <section className="space-y-4">
-          <PlatformActivityPanel />
+          <section className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div><h2 className="text-xl font-semibold">All user workspaces</h2><p className="mt-1 text-sm text-muted-foreground">Open the owner's actual Agent Studio project. Changes are saved to that project, not a duplicate.</p></div>
+            <span className="rounded-full border border-border bg-muted/40 px-3 py-1 text-xs text-muted-foreground">{workspaces.data?.length ?? 0} loaded</span>
+          </div>
+          {workspaces.isLoading ? <Card className="p-5 text-sm text-muted-foreground">Loading user workspaces…</Card> :
+            workspaces.isError ? <Card className="p-5 text-sm text-rose-400">Could not load workspaces: {workspaces.error instanceof Error ? workspaces.error.message : "Unknown error"}</Card> :
+            !workspaces.data?.length ? <Card className="p-5 text-sm text-muted-foreground">No user projects found.</Card> :
+            <div className="grid gap-3 md:grid-cols-2">
+              {workspaces.data.map((project) => <Card key={project.id} className="flex flex-col gap-3 p-5">
+                <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="truncate font-semibold">{project.name || "Untitled project"}</h3><p className="mt-1 text-xs text-muted-foreground">{project.framework || "Unspecified framework"} · Owner {project.user_id.slice(0, 8)}…</p></div><span className="shrink-0 rounded-full border border-border px-2 py-1 text-[10px] text-muted-foreground">{project.published ? "Published" : "Draft"}</span></div>
+                <p className="text-[11px] text-muted-foreground">Updated {new Date(project.updated_at).toLocaleString()}</p>
+                <Link to="/agent/$projectName" params={{ projectName: project.id }} className="mt-auto inline-flex h-9 items-center justify-center gap-2 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground hover:opacity-90">Open owner workspace <ArrowUpRight className="h-3.5 w-3.5" /></Link>
+              </Card>)}
+            </div>}
+        </section>
+        <PlatformActivityPanel />
         </section>
       </section>
     </PageShell>
