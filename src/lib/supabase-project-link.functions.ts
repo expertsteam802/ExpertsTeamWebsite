@@ -24,6 +24,20 @@ type ManagementApiKey = {
   api_key: string;
 };
 
+async function resolveProjectOwner(db: any, viewerUserId: string, projectId: string): Promise<string> {
+  const { data: project, error } = await db.from("agent_projects")
+    .select("id,user_id").eq("id", projectId).maybeSingle();
+  if (error || !project) throw new Error("ExpertsTeam project not found or access denied.");
+  if (project.user_id !== viewerUserId) {
+    const { data: isCreator, error: roleError } = await db.rpc("has_role", {
+      _user_id: viewerUserId,
+      _role: "creator",
+    });
+    if (roleError || !isCreator) throw new Error("ExpertsTeam project not found or access denied.");
+  }
+  return project.user_id;
+}
+
 async function management<T>(url: string, token: string): Promise<T> {
   const response = await fetch(url, {
     headers: {
@@ -149,13 +163,7 @@ export const attachOwnSupabaseProject = createServerFn({ method: "POST" })
     supabaseProjectRef: z.string().regex(/^[a-z0-9]{20}$/),
   }).parse(input))
   .handler(async ({ data, context }) => {
-    const { data: project, error: projectError } = await context.supabase
-      .from("agent_projects")
-      .select("id")
-      .eq("id", data.projectId)
-      .eq("user_id", context.userId)
-      .single();
-    if (projectError || !project) throw new Error("ExpertsTeam project not found.");
+    const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
 
     const connection = await getConnectedManagementAccount(context.userId);
     const token = await getManagementToken(connection, context.userId);
@@ -215,7 +223,7 @@ export const attachOwnSupabaseProject = createServerFn({ method: "POST" })
     };
     const envRows = Object.entries(envValues).map(([key, value]) => ({
       project_id: data.projectId,
-      user_id: context.userId,
+      user_id: ownerUserId,
       key,
       ...encryptProjectSecret(value),
       updated_at: new Date().toISOString(),
