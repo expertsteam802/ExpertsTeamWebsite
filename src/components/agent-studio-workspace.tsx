@@ -180,7 +180,7 @@ function preferredProjectPath(projectFiles: Record<string, string>) {
 }
 
 export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
-  const { user, loading: authLoading, profile } = useAuth();
+  const { user, loading: authLoading, profile, isCreator } = useAuth();
   const queryClient = useQueryClient();
   const deployNodeProject = useServerFn(deployNodeProjectToDaytona);
   const [files, setFiles] = useState<ProjectFiles>({});
@@ -231,14 +231,17 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     queryFn: async () => {
       if (!user) throw new Error("Sign in to open this private project.");
       const { data, error } = await supabase.from("agent_projects")
-        .select("id,name,framework,updated_at,slug,published,deployment_url")
-        .eq("id", projectId).eq("user_id", user.id).maybeSingle();
-      if (error) throw error;
+        .select("id,user_id,name,framework,updated_at,slug,published,deployment_url")
+        .eq("id", projectId)
+        .maybeSingle();
       if (!data) throw new Error("Project not found or you do not have access.");
-      const [files, binaryAssets] = await Promise.all([loadProjectFiles(projectId), loadProjectBinaryAssets(projectId, user.id)]);
+      if (data.user_id !== user.id && !isCreator) throw new Error("Project not found or you do not have access.");
+      if (error) throw error;
+      const [files, binaryAssets] = await Promise.all([loadProjectFiles(projectId), loadProjectBinaryAssets(projectId, data.user_id)]);
       return { project: data, files, binaryAssets };
     },
   });
+  const workspaceOwnerId = projectQuery.data?.project.user_id ?? user?.id ?? "";
 
   useEffect(() => {
     try {
@@ -315,7 +318,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           let lastError: unknown = null;
           for (let attempt = 0; attempt < 3; attempt += 1) {
             try {
-              await saveProjectFiles(projectId, user.id, files);
+              await saveProjectFiles(projectId, workspaceOwnerId, files);
               lastError = null;
               break;
             } catch (error) {
@@ -509,7 +512,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     try {
       if (!user) throw new Error("Sign in to publish this project.");
       // Persist the exact editor snapshot before either deployment target reads it.
-      await saveProjectFiles(projectId, user.id, files);
+      await saveProjectFiles(projectId, workspaceOwnerId, files);
       const projectFramework = String(projectQuery.data?.project.framework ?? "").toLowerCase();
       if (["node", "node.js", "nodejs"].includes(projectFramework)) {
         const deployed = await deployNodeProject({ data: { projectId, recordDeployment: true } });
@@ -517,7 +520,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         setPreviewUrl(deployed.deploymentUrl);
         setPublishedUrl(publicUrl);
         await queryClient.invalidateQueries({ queryKey: ["agent-project-deployments", projectId] });
-        await queryClient.invalidateQueries({ queryKey: ["agent-studio-projects", user.id] });
+        await queryClient.invalidateQueries({ queryKey: ["agent-studio-projects", workspaceOwnerId] });
         toast.success("Node.js API deployed on Daytona. Its server follows the Admin idle-timeout policy (" + deployed.idleTimeoutMinutes + " minutes).");
         return;
       }
@@ -544,7 +547,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       const manager = declaredManager === "pnpm" || declaredManager === "yarn" || declaredManager === "npm" ? declaredManager : (files["pnpm-lock.yaml"] ? "pnpm" : files["yarn.lock"] ? "yarn" : "npm");
       const releaseId = new Date().toISOString().replace(/\D/g, "").slice(0, 14) + "-" + crypto.randomUUID().slice(0, 8);
       if (!user) throw new Error("Sign in to publish this project.");
-      const publicReleasePath = "/api/published-app/" + user.id + "/" + projectId + "/" + releaseId;
+      const publicReleasePath = "/api/published-app/" + workspaceOwnerId + "/" + projectId + "/" + releaseId;
       const publicReleaseBase = window.location.origin + publicReleasePath;
       const publicAppBasePath = publicReleasePath;
       const { data: sessionData } = await supabase.auth.getSession();
@@ -894,7 +897,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       try {
         if (!projectFilesEqual(persistedFilesRef.current, files)) {
           setSaveStatus("saving");
-          await saveProjectFiles(projectId, user.id, files);
+          await saveProjectFiles(projectId, workspaceOwnerId, files);
           persistedFilesRef.current = files;
           setSaveStatus("saved");
         }
@@ -915,8 +918,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setBusy(true);
     try {
       const result = await syncAgentTerminalFiles({ data: { projectId, sandboxName: daytonaSandboxName } });
-      await saveProjectFiles(projectId, user.id, result.files);
-      const syncedBinaryAssets = await loadProjectBinaryAssets(projectId, user.id);
+      await saveProjectFiles(projectId, workspaceOwnerId, result.files);
+      const syncedBinaryAssets = await loadProjectBinaryAssets(projectId, workspaceOwnerId);
       persistedFilesRef.current = result.files;
       setFiles(result.files);
       setBinaryAssets(syncedBinaryAssets);
@@ -1237,8 +1240,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         <button type="button" onClick={() => setMobilePane("workbench")} className={`flex-1 rounded-md px-3 py-2 text-[11px] font-medium ${mobilePane === "workbench" ? "bg-[#1E293B] text-[#93C5FD]" : "text-[#94A3B8]"}`}>Preview · Code · Terminal</button>
       </div>
       <div className="flex min-h-0 flex-1">
-        <WorkspaceControls projectId={projectId} userId={user.id} files={files} onRestore={async (next) => { await saveProjectFiles(projectId, user.id, next); persistedFilesRef.current = next; setFiles(next); setActivePath(preferredProjectPath(next)); if (runtimeActiveRef.current) await syncBrowserProject(projectId, withVisualInspector({ ...next, ...binaryAssets })); setSaveStatus("saved"); }} onSave={async () => { if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null; if (!projectFilesEqual(persistedFilesRef.current, files)) { setSaveStatus("saving"); await saveProjectFiles(projectId, user.id, files); persistedFilesRef.current = files; } setSaveStatus("saved"); }} onReload={async () => {
-          const [next, assets] = await Promise.all([loadProjectFiles(projectId), loadProjectBinaryAssets(projectId, user.id)]);
+        <WorkspaceControls projectId={projectId} userId={workspaceOwnerId} files={files} onRestore={async (next) => { await saveProjectFiles(projectId, workspaceOwnerId, next); persistedFilesRef.current = next; setFiles(next); setActivePath(preferredProjectPath(next)); if (runtimeActiveRef.current) await syncBrowserProject(projectId, withVisualInspector({ ...next, ...binaryAssets })); setSaveStatus("saved"); }} onSave={async () => { if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null; if (!projectFilesEqual(persistedFilesRef.current, files)) { setSaveStatus("saving"); await saveProjectFiles(projectId, workspaceOwnerId, files); persistedFilesRef.current = files; } setSaveStatus("saved"); }} onReload={async () => {
+          const [next, assets] = await Promise.all([loadProjectFiles(projectId), loadProjectBinaryAssets(projectId, workspaceOwnerId)]);
           setFiles(next);
           persistedFilesRef.current = next;
           setBinaryAssets(assets);
