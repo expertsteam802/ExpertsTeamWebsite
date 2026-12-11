@@ -5,6 +5,7 @@ import { PageShell } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useAuth } from "@/hooks/use-auth";
+import { PlatformActivityPanel } from "@/components/platform-activity-panel";
 
 export const Route = createFileRoute("/_authenticated/creator")({
   head: () => ({
@@ -61,6 +62,9 @@ function CreatorDashboard() {
             <div className="mt-auto rounded-xl border border-border bg-muted/40 px-3 py-3 text-xs text-muted-foreground">Owner account: expertsteam2011@gmail.com</div>
           </Card>
         </div>
+        <section className="space-y-4">
+          <PlatformActivityPanel />
+        </section>
       </section>
     </PageShell>
   );
