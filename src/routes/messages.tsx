@@ -77,7 +77,7 @@ type DirectMessagePreview = {
 };
 
 function personName(person?: Person | null) {
-  return person?.display_name || person?.username || "Community member";
+  return person?.display_name?.trim() || person?.username?.trim() || "Community member";
 }
 function initials(value: string) {
   return value.trim().slice(0, 1).toUpperCase() || "E";
@@ -155,27 +155,6 @@ function MessagesPage() {
       return ((data ?? []) as Conversation[]).filter(
         (conversation) => !hiddenIds.has(conversation.id),
       );
-    },
-  });
-
-  const { data: recentlyDeleted = [] } = useQuery({
-    queryKey: ["direct-hidden-conversations", user?.id],
-    enabled: Boolean(user),
-    queryFn: async () => {
-      const { data: hiddenRows, error: hiddenError } = await supabase
-        .from("direct_conversation_hidden")
-        .select("conversation_id")
-        .eq("user_id", user!.id);
-      if (hiddenError) throw hiddenError;
-      const ids = (hiddenRows ?? []).map((row) => row.conversation_id);
-      if (!ids.length) return [] as Conversation[];
-      const { data, error } = await supabase
-        .from("direct_conversations")
-        .select("id,pair_key,last_message_at,direct_conversation_members(user_id,last_read_at,profiles:profiles!direct_conversation_members_user_id_fkey(id,username,display_name,avatar_url))")
-        .in("id", ids)
-        .order("last_message_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as Conversation[];
     },
   });
 
@@ -577,23 +556,20 @@ function MessagesPage() {
   useEffect(() => {
     if (!userId) return;
     const presenceChannel = supabase.channel("expertsteam-live-presence", {
-      config: { presence: { key: userId } },
+      config: { presence: { key: "messages-viewer-" + userId } },
     });
     presenceChannel
       .on("presence", { event: "sync" }, () => {
         const state = presenceChannel.presenceState() as Record<string, { user_id?: string }[]>;
-        setOnlineIds(
+        const activeUsers = new Set(
           Object.values(state)
             .flat()
             .map((entry) => entry.user_id ?? "")
             .filter((id) => id && id !== userId),
         );
+        setOnlineIds([...activeUsers]);
       })
-      .subscribe(async (status) => {
-        if (status === "SUBSCRIBED") {
-          await presenceChannel.track({ user_id: userId, online_at: new Date().toISOString() });
-        }
-      });
+      .subscribe();
     return () => {
       setOnlineIds([]);
       void supabase.removeChannel(presenceChannel);
@@ -634,13 +610,23 @@ function MessagesPage() {
   }, [activeConversation?.id, userId, queryClient]);
 
   useEffect(() => {
-    if (!activeConversationId || !userId) return;
-    void supabase
-      .from("direct_conversation_members")
-      .update({ last_read_at: new Date().toISOString() })
-      .eq("conversation_id", activeConversationId)
-      .eq("user_id", userId);
-  }, [activeConversationId, userId, messages.length]);
+    if (!activeConversationId || !userId || (!mobileChatOpen && window.matchMedia("(max-width: 767px)").matches)) return;
+    const markRead = () => {
+      if (document.visibilityState !== "visible") return;
+      void supabase
+        .from("direct_conversation_members")
+        .update({ last_read_at: new Date().toISOString() })
+        .eq("conversation_id", activeConversationId)
+        .eq("user_id", userId);
+    };
+    markRead();
+    const heartbeat = window.setInterval(markRead, 20_000);
+    document.addEventListener("visibilitychange", markRead);
+    return () => {
+      window.clearInterval(heartbeat);
+      document.removeEventListener("visibilitychange", markRead);
+    };
+  }, [activeConversationId, userId, messages.length, mobileChatOpen]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -733,32 +719,11 @@ function MessagesPage() {
     onSuccess: () => {
       setActiveId(null);
       setMobileChatOpen(false);
+      window.history.replaceState({}, "", "/messages");
+      window.dispatchEvent(new Event("expertsteam-inbox-changed"));
       void queryClient.invalidateQueries({ queryKey: ["direct-conversations", user?.id] });
       void queryClient.invalidateQueries({ queryKey: ["direct-message-previews", user?.id] });
       toast.success("Chat removed from your inbox");
-    },
-    onError: (error: Error) => toast.error(error.message),
-  });
-
-  const restoreConversation = useMutation({
-    mutationFn: async (conversationId: string) => {
-      if (!user) throw new Error("Sign in to restore a conversation.");
-      const { error } = await supabase
-        .from("direct_conversation_hidden")
-        .delete()
-        .eq("conversation_id", conversationId)
-        .eq("user_id", user.id);
-      if (error) throw error;
-    },
-    onSuccess: async (_data, conversationId) => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["direct-hidden-conversations", user?.id] }),
-        queryClient.invalidateQueries({ queryKey: ["direct-conversations", user?.id] }),
-        queryClient.invalidateQueries({ queryKey: ["direct-message-previews", user?.id] }),
-      ]);
-      setActiveId(conversationId);
-      setMobileChatOpen(true);
-      toast.success("Conversation restored and reopened");
     },
     onError: (error: Error) => toast.error(error.message),
   });
@@ -767,46 +732,39 @@ function MessagesPage() {
     if (!user) return;
     const pairKey = [user.id, person.id].sort().join(":");
     try {
-      const { data: existingConversation, error } = await supabase
+      const { data: matches, error } = await supabase
         .from("direct_conversations")
-        .select("id")
-        .eq("pair_key", pairKey)
-        .maybeSingle();
+        .select("id,pair_key,created_at")
+        .like("pair_key", pairKey + "%")
+        .order("created_at", { ascending: false })
+        .limit(25);
       if (error) throw error;
-      let conversation = existingConversation;
-      if (!conversation) {
+      const { data: hiddenRows, error: hiddenError } = await supabase
+        .from("direct_conversation_hidden")
+        .select("conversation_id")
+        .eq("user_id", user.id);
+      if (hiddenError) throw hiddenError;
+      const hiddenIds = new Set((hiddenRows ?? []).map((row) => row.conversation_id));
+      let conversationId = (matches ?? []).find((item) => !hiddenIds.has(item.id))?.id ?? null;
+      if (!conversationId) {
         const created = await supabase
           .from("direct_conversations")
-          .insert({ pair_key: pairKey, created_by: user.id })
+          .insert({ pair_key: pairKey + ":" + crypto.randomUUID(), created_by: user.id })
           .select("id")
           .single();
-        if (created.error) {
-          if (created.error.code !== "23505") throw created.error;
-          const retry = await supabase
-            .from("direct_conversations")
-            .select("id")
-            .eq("pair_key", pairKey)
-            .single();
-          if (retry.error) throw retry.error;
-          conversation = retry.data;
-        } else conversation = created.data;
+        if (created.error) throw created.error;
+        conversationId = created.data.id;
         const { error: memberError } = await supabase.from("direct_conversation_members").insert([
-          { conversation_id: conversation.id, user_id: user.id },
-          { conversation_id: conversation.id, user_id: person.id },
+          { conversation_id: conversationId, user_id: user.id },
+          { conversation_id: conversationId, user_id: person.id },
         ]);
-        if (memberError && memberError.code !== "23505") throw memberError;
+        if (memberError) throw memberError;
       }
-      const { error: restoreError } = await supabase
-        .from("direct_conversation_hidden")
-        .delete()
-        .eq("conversation_id", conversation.id)
-        .eq("user_id", user.id);
-      if (restoreError) throw restoreError;
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["direct-hidden-conversations", user.id] }),
         queryClient.invalidateQueries({ queryKey: ["direct-conversations", user.id] }),
       ]);
-      setActiveId(conversation.id);
+      setActiveId(conversationId);
       setMobileChatOpen(true);
       setPeopleOpen(false);
       setSearch("");
@@ -905,7 +863,7 @@ function MessagesPage() {
             </p>
             <p className="mt-2 inline-flex items-center gap-2 text-xs font-medium text-emerald-600 dark:text-emerald-400">
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              {onlineIds.length} {onlineIds.length === 1 ? "developer" : "developers"} active now
+              {onlineIds.length} {onlineIds.length === 1 ? "member" : "members"} active now
             </p>
           </div>
           <Button
@@ -934,7 +892,7 @@ function MessagesPage() {
                   </Avatar>
                   <div>
                     <p className="text-sm font-semibold">
-                      {profile?.display_name || profile?.username || "Your inbox"}
+                      {profile?.display_name?.trim() || profile?.username?.trim() || "Your inbox"}
                     </p>
                     <p className="text-xs text-muted-foreground">Your inbox</p>
                   </div>
@@ -1060,7 +1018,10 @@ function MessagesPage() {
                           {shortTime(conversation.last_message_at)}
                         </span>
                       </span>
-                      <span className="mt-1 block truncate text-xs text-muted-foreground">
+                      <span className="mt-0.5 block truncate text-[10px] text-muted-foreground/80">
+                        @{person?.username || "member"}
+                      </span>
+                      <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                         {latest ? latest.body || "Photo" : "Start a conversation"}
                       </span>
                     </span>
@@ -1068,32 +1029,7 @@ function MessagesPage() {
                   </button>
                 );
               })}
-              {recentlyDeleted.length > 0 && (
-                <section className="mt-4 border-t border-border/70 px-2 pt-4">
-                  <div className="mb-2 flex items-center justify-between px-2">
-                    <span className="text-xs font-bold uppercase tracking-[0.16em] text-muted-foreground">Recently deleted</span>
-                    <span className="text-xs text-muted-foreground">{recentlyDeleted.length}</span>
-                  </div>
-                  <p className="px-2 pb-2 text-[11px] leading-5 text-muted-foreground">
-                    Hidden only from your inbox. The other member's chat history is unchanged.
-                  </p>
-                  {recentlyDeleted.map((conversation) => {
-                    const person = conversation.direct_conversation_members.find((item) => item.user_id !== user.id)?.profiles;
-                    return (
-                      <div key={conversation.id} className="mb-2 flex items-center gap-2 rounded-xl border border-border/70 p-2">
-                        <Avatar className="h-8 w-8">
-                          <AvatarImage src={person?.avatar_url ?? undefined} />
-                          <AvatarFallback>{initials(personName(person))}</AvatarFallback>
-                        </Avatar>
-                        <span className="min-w-0 flex-1 truncate text-xs font-medium">{personName(person)}</span>
-                        <Button type="button" size="sm" variant="outline" disabled={restoreConversation.isPending} onClick={() => restoreConversation.mutate(conversation.id)}>
-                          Restore & open
-                        </Button>
-                      </div>
-                    );
-                  })}
-                </section>
-              )}
+
             </div>
           </aside>
 
@@ -1113,18 +1049,20 @@ function MessagesPage() {
                     >
                       <ArrowLeft className="h-5 w-5" />
                     </Button>
-                    <Avatar className="h-11 w-11">
-                      <AvatarImage src={recipient.avatar_url ?? undefined} />
-                      <AvatarFallback>{initials(personName(recipient))}</AvatarFallback>
-                    </Avatar>
+                    <div className="relative shrink-0">
+                      <Avatar className="h-11 w-11">
+                        <AvatarImage src={recipient.avatar_url ?? undefined} />
+                        <AvatarFallback>{initials(personName(recipient))}</AvatarFallback>
+                      </Avatar>
+                      {onlineIds.includes(recipient.id) && (
+                        <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-background bg-emerald-500" />
+                      )}
+                    </div>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold">{personName(recipient)}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {onlineIds.includes(recipient.id)
-                          ? "Active now"
-                          : typing
-                            ? "Typing…"
-                            : "ExpertsTeam member"}
+                      <p className="truncate text-[11px] text-muted-foreground">
+                        {recipient.username ? "@" + recipient.username + " · " : ""}
+                        {onlineIds.includes(recipient.id) ? "Active now" : typing ? "Typing…" : "Offline"}
                       </p>
                     </div>
                   </div>
