@@ -229,15 +229,34 @@ async function uploadInBatches(
   return uploaded;
 }
 
+async function resolveDeploymentProjectOwner(
+  db: typeof import("@/integrations/supabase/client").supabase,
+  viewerUserId: string,
+  projectId: string,
+): Promise<string> {
+  const { data: project, error } = await db.from("agent_projects")
+    .select("id,user_id").eq("id", projectId).maybeSingle();
+  if (error || !project) throw new Error("Project not found or access denied.");
+  if (project.user_id !== viewerUserId) {
+    const { data: isCreator, error: roleError } = await db.rpc("has_role", {
+      _user_id: viewerUserId,
+      _role: "creator",
+    });
+    if (roleError || !isCreator) throw new Error("Project not found or access denied.");
+  }
+  return project.user_id;
+}
+
 export const deployProjectToVercel = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
+    const ownerUserId = await resolveDeploymentProjectOwner(context.supabase, context.userId, data.projectId);
     const { data: project, error: projectError } = await context.supabase
       .from("agent_projects")
       .select("id,name,framework,files,file_storage_ready_at")
       .eq("id", data.projectId)
-      .eq("user_id", context.userId)
+      .eq("user_id", ownerUserId)
       .single();
     if (projectError || !project) throw new Error("Project not found.");
 
@@ -295,9 +314,11 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
     // Normal user projects use the platform Drive manifest as their source of
     // truth. Read it before the legacy Supabase tables, otherwise deployments
     // see an empty file tree even while the workspace correctly displays files.
-    const driveFiles = await loadNormalUserProjectFilesFromDrive({
-      data: { projectId: data.projectId },
-    });
+    // Creator edits are deliberately stored in the owner's Supabase file rows,
+    // not the owner's older Drive manifest. Normal users continue to use Drive.
+    const driveFiles = ownerUserId === context.userId
+      ? await loadNormalUserProjectFilesFromDrive({ data: { projectId: data.projectId } })
+      : { handled: false as const, files: null };
     if (driveFiles.handled && driveFiles.files) {
       files = driveFiles.files;
     } else if (project.file_storage_ready_at) {
@@ -305,7 +326,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
         .from("agent_project_files")
         .select("file_path,content")
         .eq("project_id", data.projectId)
-        .eq("user_id", context.userId);
+        .eq("user_id", ownerUserId);
       if (error) throw new Error("Could not load saved source files: " + error.message);
       files = Object.fromEntries((rows ?? []).map((row) => [row.file_path, row.content]));
     } else {
@@ -341,7 +362,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
         .from("agent_project_assets")
         .select("file_path,storage_path")
         .eq("project_id", data.projectId)
-        .eq("user_id", context.userId);
+        .eq("user_id", ownerUserId);
       if (assetError) throw new Error("Could not load project assets: " + assetError.message);
       for (const asset of assets ?? []) {
         if (isInternalRuntimeProjectPath(asset.file_path)) continue;
@@ -460,7 +481,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
 
     const environment = await loadProjectEnvironment(
       context.supabase as Parameters<typeof loadProjectEnvironment>[0],
-      context.userId,
+      ownerUserId,
       data.projectId,
     );
     const envEntries = Object.entries(environment);
