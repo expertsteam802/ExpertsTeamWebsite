@@ -614,7 +614,6 @@ function MessagesPage() {
 
   useEffect(() => {
     if (!activeConversationId || !userId) return;
-    let disposed = false;
     const markRead = () => {
       if (document.visibilityState !== "visible") return;
       void supabase
@@ -627,7 +626,6 @@ function MessagesPage() {
     const heartbeat = window.setInterval(markRead, 20_000);
     document.addEventListener("visibilitychange", markRead);
     return () => {
-      disposed = true;
       window.clearInterval(heartbeat);
       document.removeEventListener("visibilitychange", markRead);
     };
@@ -1022,7 +1020,10 @@ function MessagesPage() {
                           {shortTime(conversation.last_message_at)}
                         </span>
                       </span>
-                      <span className="mt-1 block truncate text-xs text-muted-foreground">
+                      <span className="mt-0.5 block truncate text-[10px] text-muted-foreground/80">
+                        @{person?.username || "member"}
+                      </span>
+                      <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                         {latest ? latest.body || "Photo" : "Start a conversation"}
                       </span>
                     </span>
