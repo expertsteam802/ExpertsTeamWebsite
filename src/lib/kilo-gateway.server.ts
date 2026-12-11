@@ -605,7 +605,8 @@ function parseResearchPlan(value: string): ResearchPlan | null {
       if (!["search", "calculate", "weather", "currency", "time", "answer"].includes(String(parsed.action))) continue;
       const plan: ResearchPlan = { action: parsed.action as ResearchPlan["action"] };
       for (const key of ["query", "expression", "location", "from", "to", "timezone"] as const) {
-        if (typeof parsed[key] === "string" && parsed[key].trim()) plan[key] = parsed[key].trim().slice(0, 300) as never;
+        const field = parsed[key];
+        if (typeof field === "string" && field.trim()) plan[key] = field.trim().slice(0, 300) as never;
       }
       if (typeof parsed.amount === "number" && Number.isFinite(parsed.amount) && parsed.amount > 0) plan.amount = parsed.amount;
       return plan;
