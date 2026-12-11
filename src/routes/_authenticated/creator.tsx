@@ -75,8 +75,27 @@ function CreatorDashboard() {
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, () => {
         void queryClient.invalidateQueries({ queryKey: ["creator-all-members", user?.id] });
+        void queryClient.invalidateQueries({ queryKey: ["creator", "platform-overview"] });
       })
-      .subscribe();
+      .on("postgres_changes", { event: "*", schema: "public", table: "agent_project_runs" }, () => {
+        void queryClient.invalidateQueries({ queryKey: ["creator", "operations"] });
+        void queryClient.invalidateQueries({ queryKey: ["creator", "platform-overview"] });
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "agent_project_deployments" }, () => {
+        void queryClient.invalidateQueries({ queryKey: ["creator", "operations"] });
+        void queryClient.invalidateQueries({ queryKey: ["creator", "platform-overview"] });
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "agent_project_domains" }, () => {
+        void queryClient.invalidateQueries({ queryKey: ["creator", "operations"] });
+        void queryClient.invalidateQueries({ queryKey: ["creator", "platform-overview"] });
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "agent_project_checkpoints" }, () => {
+        void queryClient.invalidateQueries({ queryKey: ["creator", "operations"] });
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "auth_events" }, () => {
+        void queryClient.invalidateQueries({ queryKey: ["admin", "platform-activity"] });
+      })
+      .subscribe((status) => setRealtimeStatus(status));
     return () => { void supabase.removeChannel(channel); };
   }, [authorized, queryClient, user?.id]);
 
@@ -133,7 +152,7 @@ function CreatorDashboard() {
         <div className="grid gap-3 sm:grid-cols-3">
           <Card className="p-4"><div className="flex items-center gap-2 text-xs text-muted-foreground"><Users className="h-4 w-4" /> Members</div><p className="mt-2 text-2xl font-semibold tabular-nums">{owners.length}</p></Card>
           <Card className="p-4"><div className="flex items-center gap-2 text-xs text-muted-foreground"><FolderKanban className="h-4 w-4" /> User projects</div><p className="mt-2 text-2xl font-semibold tabular-nums">{projectRows.length}</p></Card>
-          <Card className="p-4"><div className="flex items-center gap-2 text-xs text-muted-foreground"><Activity className="h-4 w-4" /> Control status</div><p className="mt-2 text-sm font-semibold text-emerald-500">Realtime connected</p></Card>
+          <Card className="p-4"><div className="flex items-center gap-2 text-xs text-muted-foreground"><Activity className="h-4 w-4" /> Control status</div><p className="mt-2 text-sm font-semibold">{realtimeStatus === "SUBSCRIBED" ? "Realtime live" : realtimeStatus.toLowerCase().replaceAll("_", " ")}</p></Card>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -142,13 +161,20 @@ function CreatorDashboard() {
         </div>
 
         <Tabs value={tab} onValueChange={setTab} className="space-y-4">
-          <TabsList className="grid h-auto w-full grid-cols-3">
+          <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-5">
+            <TabsTrigger value="overview" className="gap-2 py-2"><LayoutDashboard className="h-4 w-4" />Overview</TabsTrigger>
             <TabsTrigger value="users" className="gap-2 py-2"><Users className="h-4 w-4" />Members</TabsTrigger>
             <TabsTrigger value="projects" className="gap-2 py-2"><FolderKanban className="h-4 w-4" />Projects</TabsTrigger>
-            <TabsTrigger value="activity" className="gap-2 py-2"><History className="h-4 w-4" />Recent activity</TabsTrigger>
+            <TabsTrigger value="operations" className="gap-2 py-2"><Server className="h-4 w-4" />Operations</TabsTrigger>
+            <TabsTrigger value="activity" className="gap-2 py-2"><History className="h-4 w-4" />Activity</TabsTrigger>
           </TabsList>
 
+          <TabsContent value="overview" className="space-y-3">
+            <CreatorPlatformOverview />
+          </TabsContent>
+
           <TabsContent value="users" className="space-y-3">
+            <Input value={memberSearch} onChange={(event) => setMemberSearch(event.target.value)} placeholder="Search members by name, username or ID…" />
             {members.isError && <Card className="p-4 text-sm text-destructive">Could not load member directory: {members.error.message}</Card>}
             {workspaces.isError && <Card className="p-4 text-sm text-destructive">Could not load projects: {workspaces.error.message}</Card>}
             {(members.isLoading || workspaces.isLoading) ? <Card className="p-5 text-sm text-muted-foreground">Loading members and workspace access…</Card> :
