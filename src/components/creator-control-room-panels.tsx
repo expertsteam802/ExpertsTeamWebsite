@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Activity, AlertTriangle, ArrowUpRight, Boxes, Cloud, Code2, FileUp, Globe2, MessageSquare, Users, Video } from "lucide-react";
-import { Link } from "@tanstack/react-router";
+import { Activity, AlertTriangle, ArrowUpRight, Boxes, Cloud, Code2, FileUp, Globe2, MessageSquare, Users } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -116,28 +115,28 @@ export function CreatorOperationsPanel() {
       <div className="mb-3 flex items-center justify-between"><h3 className={heading}>Recent build & agent runs</h3><span className={meta}>{runs.length} latest</span></div>
       <div className="space-y-3">{runs.map((run) => <div key={run.id} className="flex items-start justify-between gap-3 border-t border-border pt-3">
         <div className="min-w-0"><p className="truncate text-sm font-medium">{run.run_type.replaceAll("_"," ")} · {run.summary || run.status}</p><p className={meta}>Owner {run.user_id.slice(0,8)} · {new Date(run.created_at).toLocaleString()}</p></div>
-        <div className="flex shrink-0 flex-col items-end gap-1"><span className="rounded-full border px-2 py-1 text-[10px]">{run.status}</span><Link className="text-xs text-primary hover:underline" to={projectLink(run.project_id)}>Open project</Link></div>
+        <div className="flex shrink-0 flex-col items-end gap-1"><span className="rounded-full border px-2 py-1 text-[10px]">{run.status}</span><a className="text-xs text-primary hover:underline" href={projectLink(run.project_id)}>Open project</a></div>
       </div>)}{!runs.length && <p className={meta}>No recorded runs.</p>}</div>
     </Card>
     <Card className="p-4">
       <div className="mb-3 flex items-center justify-between"><h3 className={heading}>Deployment activity</h3><span className={meta}>{deployments.length} latest</span></div>
       <div className="space-y-3">{deployments.map((item) => <div key={item.id} className="flex items-start justify-between gap-3 border-t border-border pt-3">
         <div className="min-w-0"><p className="truncate text-sm font-medium">{item.slug || item.environment || "Deployment"}</p><p className={meta}>Owner {item.user_id.slice(0,8)} · {new Date(item.created_at).toLocaleString()}</p>{item.deployment_url && <a className="text-xs text-primary hover:underline" href={item.deployment_url} target="_blank" rel="noreferrer">Visit deployment</a>}</div>
-        <div className="flex shrink-0 flex-col items-end gap-1"><span className="rounded-full border px-2 py-1 text-[10px]">{item.status}</span><Link className="text-xs text-primary hover:underline" to={projectLink(item.project_id)}>Workspace</Link></div>
+        <div className="flex shrink-0 flex-col items-end gap-1"><span className="rounded-full border px-2 py-1 text-[10px]">{item.status}</span><a className="text-xs text-primary hover:underline" href={projectLink(item.project_id)}>Workspace</a></div>
       </div>)}{!deployments.length && <p className={meta}>No deployment history.</p>}</div>
     </Card>
     <Card className="p-4">
       <div className="mb-3 flex items-center justify-between"><h3 className={heading}>Custom domains & SSL</h3><span className={meta}>{domains.length} latest</span></div>
       <div className="space-y-3">{domains.map((item) => <div key={item.id} className="flex items-center justify-between gap-3 border-t border-border pt-3">
         <div className="min-w-0"><p className="truncate text-sm font-medium">{item.domain}</p><p className={meta}>Owner {item.user_id.slice(0,8)} · SSL {item.ssl_ready ? "ready" : "pending"}</p></div>
-        <div className="flex shrink-0 flex-col items-end gap-1"><span className="rounded-full border px-2 py-1 text-[10px]">{item.status}</span><Link className="text-xs text-primary hover:underline" to={projectLink(item.project_id)}>Workspace</Link></div>
+        <div className="flex shrink-0 flex-col items-end gap-1"><span className="rounded-full border px-2 py-1 text-[10px]">{item.status}</span><a className="text-xs text-primary hover:underline" href={projectLink(item.project_id)}>Workspace</a></div>
       </div>)}{!domains.length && <p className={meta}>No custom domains.</p>}</div>
     </Card>
     <Card className="p-4">
       <div className="mb-3 flex items-center justify-between"><h3 className={heading}>Project checkpoints</h3><span className={meta}>{checkpoints.length} latest</span></div>
       <div className="space-y-3">{checkpoints.map((item) => <div key={item.id} className="flex items-center justify-between gap-3 border-t border-border pt-3">
         <div className="min-w-0"><p className="truncate text-sm font-medium">{item.name}</p><p className={meta}>Owner {item.user_id.slice(0,8)} · {new Date(item.created_at).toLocaleString()}</p></div>
-        <Link className="shrink-0 text-xs text-primary hover:underline" to={projectLink(item.project_id)}>Open project</Link>
+        <a className="shrink-0 text-xs text-primary hover:underline" href={projectLink(item.project_id)}>Open project</a>
       </div>)}{!checkpoints.length && <p className={meta}>No saved checkpoints.</p>}</div>
     </Card>
   </div>;
