@@ -27,6 +27,8 @@ export function ExpertAiLiveVoice({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const inputTranscriptRef = useRef("");
   const outputTranscriptRef = useRef("");
+  const lastUserPromptRef = useRef("");
+  const pendingDelegationsRef = useRef<string[]>([]);
   const linesRef = useRef<TranscriptLine[]>([]);
   const closedRef = useRef(false);
   const accessTokenRef = useRef("");
@@ -49,6 +51,7 @@ export function ExpertAiLiveVoice({
   function flushInputTranscript() {
     const text = inputTranscriptRef.current;
     inputTranscriptRef.current = "";
+    if (text.trim()) lastUserPromptRef.current = text.trim();
     addTranscript("user", text);
   }
 
@@ -90,12 +93,21 @@ export function ExpertAiLiveVoice({
   }
 
   useEffect(() => () => {
-    cleanupMedia();
+    closedRef.current = true;
+    delegationAbortRef.current?.abort();
+    channelRef.current?.close();
+    peerRef.current?.close();
+    microphoneRef.current?.getTracks().forEach((track) => track.stop());
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.srcObject = null;
+    }
   }, []);
 
-  async function delegateToExpertAi(delegationId: string) {
+  async function delegateToExpertAi(delegationId: string, promptOverride?: string) {
     const latestUserMessage = [...linesRef.current].reverse().find((line) => line.role === "user");
-    if (!latestUserMessage?.content || !accessTokenRef.current) {
+    const userPrompt = promptOverride?.trim() || latestUserMessage?.content || "";
+    if (!userPrompt || !accessTokenRef.current) {
       channelRef.current?.send(JSON.stringify({
         type: "session.commentary.append",
         delegation_id: delegationId,
@@ -109,8 +121,10 @@ export function ExpertAiLiveVoice({
     delegationAbortRef.current = controller;
     setStatus("thinking");
     try {
-      const priorHistory = linesRef.current
-        .slice(0, -1)
+      const transcriptLines = linesRef.current;
+      const hasCurrentUserAtEnd = transcriptLines.at(-1)?.role === "user" && transcriptLines.at(-1)?.content === userPrompt;
+      const priorHistory = transcriptLines
+        .slice(0, hasCurrentUserAtEnd ? -1 : undefined)
         .slice(-20)
         .map((line) => ({
           role: line.role === "user" ? "user" : "assistant",
@@ -123,7 +137,7 @@ export function ExpertAiLiveVoice({
           Authorization: "Bearer " + accessTokenRef.current,
         },
         body: JSON.stringify({
-          prompt: latestUserMessage.content.slice(0, 6000),
+          prompt: userPrompt.slice(0, 6000),
           history: priorHistory,
           attachments: [],
         }),
@@ -241,13 +255,16 @@ export function ExpertAiLiveVoice({
         if (audioRef.current) {
           audioRef.current.srcObject = event.streams[0] ?? new MediaStream([event.track]);
           void audioRef.current.play().catch(() => {
-            setError("Your browser blocked audio playback. Click the speaker control to allow playback.");
+            cleanupMedia();
+            setError("Your browser blocked audio playback. Allow sound for this site, then restart voice chat.");
+            setStatus("error");
           });
         }
       };
       peer.onconnectionstatechange = () => {
         if (peer.connectionState === "connected") setStatus("listening");
         if (peer.connectionState === "failed") {
+          cleanupMedia();
           setError("The live audio connection failed. Check your network and try again.");
           setStatus("error");
         }
@@ -274,8 +291,14 @@ export function ExpertAiLiveVoice({
         if (type === "session.delegation.created") {
           const delegation = event.delegation as { id?: string; target?: string } | undefined;
           if (delegation?.target === "client" && delegation.id) {
-            flushInputTranscript();
-            void delegateToExpertAi(delegation.id);
+            if (inputTranscriptRef.current.trim()) flushInputTranscript();
+            const prompt = lastUserPromptRef.current;
+            if (prompt) {
+              lastUserPromptRef.current = "";
+              void delegateToExpertAi(delegation.id, prompt);
+            } else {
+              pendingDelegationsRef.current.push(delegation.id);
+            }
           }
           return;
         }
@@ -298,6 +321,12 @@ export function ExpertAiLiveVoice({
           if (typeof event.transcript === "string") inputTranscriptRef.current = event.transcript;
           flushInputTranscript();
           setStatus("thinking");
+          if (pendingDelegationsRef.current.length && lastUserPromptRef.current) {
+            const prompt = lastUserPromptRef.current;
+            lastUserPromptRef.current = "";
+            const pending = pendingDelegationsRef.current.splice(0);
+            for (const delegationId of pending) void delegateToExpertAi(delegationId, prompt);
+          }
           return;
         }
         if (type === "session.output_transcript.done" || type === "session.output_transcript.completed") {
@@ -312,6 +341,7 @@ export function ExpertAiLiveVoice({
         }
         if (type === "error") {
           const nested = event.error as { message?: string } | undefined;
+          cleanupMedia();
           setError(nested?.message || "The live voice session returned an error.");
           setStatus("error");
         }
