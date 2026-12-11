@@ -27,6 +27,13 @@ function describeAction(action: string) {
     project_renamed: "renamed a project",
     project_files_saved: "saved project files",
     project_published: "published a project",
+    ai_chat_message_sent: "sent an ExpertAI message",
+    project_checkpoint_saved: "saved a project checkpoint",
+    project_checkpoint_deleted: "deleted a project checkpoint",
+    custom_domain_added: "added a custom domain",
+    custom_domain_removed: "removed a custom domain",
+    integration_connected: "connected a hosting or database integration",
+    integration_disconnected: "disconnected an integration",
     agent_run_started: "started an agent task",
     repository_connected: "connected a GitHub repository",
     repository_synced: "synced a GitHub repository",
@@ -59,6 +66,7 @@ function metadataSummary(metadata: Record<string, unknown> | null) {
   if (repo) parts.push(repo);
   if (typeof metadata.branch === "string") parts.push("branch " + metadata.branch);
   if (typeof metadata.category === "string") parts.push(metadata.category);
+  if (typeof metadata.file_count === "number") parts.push(metadata.file_count + " files");
   return parts.join(" · ");
 }
 
