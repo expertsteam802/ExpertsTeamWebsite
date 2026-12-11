@@ -126,17 +126,62 @@ function hasPackageDevServer(projectFiles: ProjectFiles) {
   } catch { return false; }
 }
 
-function buildStaticPreviewDocument(projectFiles: ProjectFiles) {
+function buildStaticPreviewDocument(
+  projectFiles: ProjectFiles,
+  binaryAssets: Record<string, Uint8Array> = {},
+) {
   let document = projectFiles["index.html"] ?? Object.entries(projectFiles).find(([path]) => /\.html?$/i.test(path))?.[1] ?? "<!doctype html><html><head></head><body></body></html>";
+  let embeddedBytes = 0;
+  const normalizeAssetPath = (reference: string) => {
+    const clean = (reference.split(/[?#]/, 1)[0] ?? "").replace(/\\/g, "/").replace(/^\.\//, "").replace(/^\//, "");
+    const parts: string[] = [];
+    for (const part of clean.split("/")) {
+      if (!part || part === ".") continue;
+      if (part === "..") parts.pop();
+      else parts.push(part);
+    }
+    return parts.join("/");
+  };
   const resolveProjectAsset = (reference: string) => {
-    const clean = (reference.split(/[?#]/, 1)[0] ?? "").replace(/^\.\//, "").replace(/^\//, "");
+    const clean = normalizeAssetPath(reference);
     try { return projectFiles[clean] ?? projectFiles[decodeURIComponent(clean)] ?? null; }
     catch { return projectFiles[clean] ?? null; }
   };
+  const toDataUrl = (reference: string): string | null => {
+    const clean = normalizeAssetPath(reference);
+    const bytes = binaryAssets[clean];
+    if (bytes?.byteLength && bytes.byteLength <= 4_000_000 && embeddedBytes + bytes.byteLength <= 12_000_000) {
+      const extension = clean.split(".").pop()?.toLowerCase() ?? "";
+      const mime = ({
+        png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif",
+        webp: "image/webp", avif: "image/avif", ico: "image/x-icon", bmp: "image/bmp",
+        mp4: "video/mp4", webm: "video/webm", mp3: "audio/mpeg", wav: "audio/wav",
+        ogg: "audio/ogg", pdf: "application/pdf", woff: "font/woff", woff2: "font/woff2",
+        ttf: "font/ttf", otf: "font/otf",
+      } as Record<string, string>)[extension] ?? "application/octet-stream";
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+      }
+      embeddedBytes += bytes.byteLength;
+      return "data:" + mime + ";base64," + btoa(binary);
+    }
+    const textAsset = resolveProjectAsset(reference);
+    if (textAsset !== null && /\.svg(?:$|[?#])/i.test(reference)) {
+      return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(textAsset);
+    }
+    return null;
+  };
+  const rewriteCssUrls = (value: string) => value.replace(/url\((["']?)([^"')]+)\1\)/gi, (tag, _quote, reference) => {
+    if (/^(?:https?:|\/\/|data:|blob:|#)/i.test(reference)) return tag;
+    const dataUrl = toDataUrl(reference);
+    return dataUrl ? "url('" + dataUrl + "')" : tag;
+  });
+
   document = document.replace(/<link\b([^>]*?)href=["']([^"']+\.css(?:[?#][^"']*)?)["']([^>]*)>/gi, (tag, before, href, after) => {
     if (/^(?:https?:|\/\/|data:|#)/i.test(href)) return tag;
     const cssText = resolveProjectAsset(href);
-    return cssText === null ? tag : "<style>\n" + cssText + "\n</style>";
+    return cssText === null ? tag : "<style>\n" + rewriteCssUrls(cssText) + "\n</style>";
   });
   document = document.replace(/<script\b([^>]*?)src=["']([^"']+\.m?js(?:[?#][^"']*)?)["']([^>]*)>\s*<\/script>/gi, (tag, before, src, after) => {
     if (/^(?:https?:|\/\/|data:|#)/i.test(src)) return tag;
@@ -150,6 +195,22 @@ function buildStaticPreviewDocument(projectFiles: ProjectFiles) {
       : jsText;
     return "<script" + type + async + (defer && type ? " defer" : "") + ">\n" + safeJs + "\n</script>";
   });
+  document = document.replace(/\b(src|poster|href)=["']([^"']+)["']/gi, (tag, attribute, reference) => {
+    if (/^(?:https?:|\/\/|data:|blob:|#|javascript:|mailto:|tel:)/i.test(reference)) return tag;
+    if (attribute.toLowerCase() === "href" && /\.html?(?:$|[?#])/i.test(reference)) return tag;
+    const dataUrl = toDataUrl(reference);
+    return dataUrl ? attribute + '="' + dataUrl + '"' : tag;
+  });
+  document = document.replace(/\bsrcset=["']([^"']+)["']/gi, (_tag, value) => {
+    const rewritten = value.split(",").map((candidate: string) => {
+      const [reference, ...descriptor] = candidate.trim().split(/\s+/);
+      if (!reference || /^(?:https?:|\/\/|data:|blob:)/i.test(reference)) return candidate.trim();
+      const dataUrl = toDataUrl(reference);
+      return [dataUrl ?? reference, ...descriptor].join(" ");
+    }).join(", ");
+    return 'srcset="' + rewritten + '"';
+  });
+  document = rewriteCssUrls(document);
   if (!document.includes("experts-visual-inspector")) {
     const closingBody = document.toLowerCase().lastIndexOf("</body>");
     document = closingBody >= 0
@@ -397,8 +458,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
   useEffect(() => {
     if (!previewHtml) return;
-    setPreviewHtml(buildStaticPreviewDocument(files));
-  }, [files, previewHtml]);
+    setPreviewHtml(buildStaticPreviewDocument(files, binaryAssets));
+  }, [files, binaryAssets, previewHtml]);
 
   useEffect(() => {
     if (!runtimeReady) return;
