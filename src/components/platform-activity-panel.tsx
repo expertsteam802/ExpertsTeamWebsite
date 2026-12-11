@@ -86,9 +86,9 @@ type PlatformActivityArgs = {
   p_limit: number;
 };
 
-async function listPlatformActivity(args: PlatformActivityArgs) {
+async function listPlatformActivity(args: PlatformActivityArgs, userId?: string | null) {
   // Keep rpc invoked as a SupabaseClient method. Detaching it loses the method binding.
-  return (await supabase.rpc("admin_list_platform_activity" as never, args as never)) as unknown as {
+  const result = userId\n    ? await supabase.rpc("creator_list_member_activity" as never, { p_user_id: userId, ...args } as never)\n    : await supabase.rpc("admin_list_platform_activity" as never, args as never);\n  return result as unknown as {
     data: ActivityRow[] | null;
     error: { message: string } | null;
   };
@@ -96,7 +96,7 @@ async function listPlatformActivity(args: PlatformActivityArgs) {
 
 export function PlatformActivityPanel({ userId }: { userId?: string | null } = {}) {
   const activity = useInfiniteQuery({
-    queryKey: ["admin", "platform-activity"],
+    queryKey: ["admin", "platform-activity", userId ?? "all"],
     initialPageParam: null as ActivityCursor,
     queryFn: async ({ pageParam }) => {
       const { data, error } = await listPlatformActivity({
@@ -170,7 +170,7 @@ export function PlatformActivityPanel({ userId }: { userId?: string | null } = {
           </Button>
         </div>
       )}
-      <p className="text-xs text-muted-foreground">Showing {rows.length} {userId ? "events for this member from the loaded recent feed" : "platform events"}. Activity loads 50 records at a time and updates when realtime events arrive.</p>
+      <p className="text-xs text-muted-foreground">Showing {rows.length} {userId ? "events in this member’s complete activity history" : "platform events"}. Each page loads 50 records; older history is fetched from the server.</p>
     </div>
   );
 }
