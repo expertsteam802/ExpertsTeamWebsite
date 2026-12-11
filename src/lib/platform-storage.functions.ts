@@ -18,7 +18,7 @@ async function isPrivileged(userId: string) {
   return (data ?? []).some((row) => row.role === "admin" || row.role === "developer" || row.role === "creator");
 }
 
-async function ownedProject(projectId: string, userId: string) {
+async function ownedProject(projectId: string, userId: string): Promise<string> {
   const { data, error } = await supabaseAdmin.from("agent_projects")
     .select("id,user_id").eq("id", projectId).maybeSingle();
   if (error || !data) throw new Error("Project not found or access denied.");
@@ -26,6 +26,7 @@ async function ownedProject(projectId: string, userId: string) {
     const { data: roles, error: roleError } = await supabaseAdmin.from("user_roles").select("role").eq("user_id", userId);
     if (roleError || !(roles ?? []).some((row) => row.role === "creator")) throw new Error("Project not found or access denied.");
   }
+  return data.user_id;
 }
 
 function projectObjectPath(userId: string, projectId: string) {
@@ -36,28 +37,28 @@ export const saveNormalUserProjectFilesToDrive = createServerFn({ method: "POST"
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => projectInput.extend({ files: z.record(z.string(), z.string()).default({}) }).parse(input))
   .handler(async ({ data, context }) => {
-    await ownedProject(data.projectId, context.userId);
-    if (await isPrivileged(context.userId)) return { handled: false as const };
+    const ownerUserId = await ownedProject(data.projectId, context.userId);
+    if (await isPrivileged(ownerUserId)) return { handled: false as const };
     const safeFiles = Object.fromEntries(Object.entries(data.files).filter(([path]) =>
       typeof path === "string" && path.length > 0 && !path.startsWith("/") && !path.split("/").some((part) => part === "." || part === ".."),
     ));
     const bytes = new TextEncoder().encode(JSON.stringify(safeFiles));
     await uploadPlatformDriveFile({
-      objectPath: projectObjectPath(context.userId, data.projectId),
+      objectPath: projectObjectPath(ownerUserId, data.projectId),
       bytes,
       mimeType: "application/json",
       category: "builder-project-files",
-      ownerUserId: context.userId,
+      ownerUserId: ownerUserId,
       projectId: data.projectId,
       visibility: "private",
     });
     // The complete Drive snapshot is safely indexed; now remove duplicate
     // legacy text copies for normal users while preserving admin/dev storage.
     const { error: legacyRowsError } = await supabaseAdmin.from("agent_project_files")
-      .delete().eq("project_id", data.projectId).eq("user_id", context.userId);
+      .delete().eq("project_id", data.projectId).eq("user_id", ownerUserId);
     if (legacyRowsError) throw new Error("Drive save succeeded, but legacy project rows could not be retired: " + legacyRowsError.message);
     const { error: legacySnapshotError } = await supabaseAdmin.from("agent_projects")
-      .update({ files: {} }).eq("id", data.projectId).eq("user_id", context.userId);
+      .update({ files: {} }).eq("id", data.projectId).eq("user_id", ownerUserId);
     if (legacySnapshotError) throw new Error("Drive save succeeded, but the legacy snapshot could not be retired: " + legacySnapshotError.message);
     return { handled: true as const, fileCount: Object.keys(safeFiles).length };
   });
@@ -66,10 +67,10 @@ export const loadNormalUserProjectFilesFromDrive = createServerFn({ method: "GET
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => projectInput.pick({ projectId: true }).parse(input))
   .handler(async ({ data, context }) => {
-    await ownedProject(data.projectId, context.userId);
-    if (await isPrivileged(context.userId)) return { handled: false as const, files: null };
+    const ownerUserId = await ownedProject(data.projectId, context.userId);
+    if (await isPrivileged(ownerUserId)) return { handled: false as const, files: null };
     try {
-      const result = await downloadPlatformDriveFile(projectObjectPath(context.userId, data.projectId));
+      const result = await downloadPlatformDriveFile(projectObjectPath(ownerUserId, data.projectId));
       const parsed: unknown = JSON.parse(new TextDecoder().decode(result.bytes));
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Stored project file manifest is invalid.");
       const files = Object.fromEntries(Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
@@ -88,22 +89,22 @@ export const saveNormalUserProjectBinaryAssetsToDrive = createServerFn({ method:
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => binaryAssetInput.parse(input))
   .handler(async ({ data, context }) => {
-    await ownedProject(data.projectId, context.userId);
-    if (await isPrivileged(context.userId)) return { handled: false as const };
+    const ownerUserId = await ownedProject(data.projectId, context.userId);
+    if (await isPrivileged(ownerUserId)) return { handled: false as const };
     const safe = data.assets.filter((asset) => !asset.filePath.startsWith("/") && !asset.filePath.split("/").some((part) => !part || part === "." || part === ".." || part.includes("\\")));
-    const { data: previous, error } = await supabaseAdmin.from("agent_project_assets").select("file_path,storage_path").eq("project_id", data.projectId).eq("user_id", context.userId);
+    const { data: previous, error } = await supabaseAdmin.from("agent_project_assets").select("file_path,storage_path").eq("project_id", data.projectId).eq("user_id", ownerUserId);
     if (error) throw new Error("Could not read existing project assets.");
     const keep = new Set(safe.map((asset) => asset.filePath));
     for (const asset of safe) {
-      const objectPath = "Users/" + context.userId + "/Projects/" + data.projectId + "/Assets/" + asset.filePath;
+      const objectPath = "Users/" + ownerUserId + "/Projects/" + data.projectId + "/Assets/" + asset.filePath;
       const bytes = Buffer.from(asset.base64, "base64");
-      await uploadPlatformDriveFile({ objectPath, bytes, mimeType: asset.mimeType || "application/octet-stream", category: "builder-project-asset", ownerUserId: context.userId, projectId: data.projectId, visibility: "private" });
-      const { error: upsertError } = await supabaseAdmin.from("agent_project_assets").upsert({ project_id: data.projectId, user_id: context.userId, file_path: asset.filePath, storage_path: objectPath, mime_type: asset.mimeType, size_bytes: bytes.byteLength, sha256: asset.sha256 }, { onConflict: "project_id,file_path" });
+      await uploadPlatformDriveFile({ objectPath, bytes, mimeType: asset.mimeType || "application/octet-stream", category: "builder-project-asset", ownerUserId: ownerUserId, projectId: data.projectId, visibility: "private" });
+      const { error: upsertError } = await supabaseAdmin.from("agent_project_assets").upsert({ project_id: data.projectId, user_id: ownerUserId, file_path: asset.filePath, storage_path: objectPath, mime_type: asset.mimeType, size_bytes: bytes.byteLength, sha256: asset.sha256 }, { onConflict: "project_id,file_path" });
       if (upsertError) throw new Error("Could not index project asset " + asset.filePath + ": " + upsertError.message);
     }
-    for (const old of previous ?? []) if (!keep.has(old.file_path) && old.storage_path.startsWith("Users/" + context.userId + "/Projects/" + data.projectId + "/Assets/")) {
+    for (const old of previous ?? []) if (!keep.has(old.file_path) && old.storage_path.startsWith("Users/" + ownerUserId + "/Projects/" + data.projectId + "/Assets/")) {
       await deletePlatformDriveFile(old.storage_path);
-      await supabaseAdmin.from("agent_project_assets").delete().eq("project_id", data.projectId).eq("user_id", context.userId).eq("file_path", old.file_path);
+      await supabaseAdmin.from("agent_project_assets").delete().eq("project_id", data.projectId).eq("user_id", ownerUserId).eq("file_path", old.file_path);
     }
     return { handled: true as const, count: safe.length };
   });
@@ -112,12 +113,12 @@ export const loadNormalUserProjectBinaryAssetsFromDrive = createServerFn({ metho
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    await ownedProject(data.projectId, context.userId);
-    if (await isPrivileged(context.userId)) return { handled: false as const, assets: [] };
-    const { data: rows, error } = await supabaseAdmin.from("agent_project_assets").select("file_path,storage_path,mime_type,sha256").eq("project_id", data.projectId).eq("user_id", context.userId);
+    const ownerUserId = await ownedProject(data.projectId, context.userId);
+    if (await isPrivileged(ownerUserId)) return { handled: false as const, assets: [] };
+    const { data: rows, error } = await supabaseAdmin.from("agent_project_assets").select("file_path,storage_path,mime_type,sha256").eq("project_id", data.projectId).eq("user_id", ownerUserId);
     if (error) throw new Error("Could not load project asset index.");
     const assets = await Promise.all((rows ?? []).map(async (row) => {
-      if (row.storage_path.startsWith("Users/" + context.userId + "/Projects/" + data.projectId + "/Assets/")) {
+      if (row.storage_path.startsWith("Users/" + ownerUserId + "/Projects/" + data.projectId + "/Assets/")) {
         const result = await downloadPlatformDriveFile(row.storage_path);
         return { filePath: row.file_path, base64: Buffer.from(result.bytes).toString("base64") };
       }
