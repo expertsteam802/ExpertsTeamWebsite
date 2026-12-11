@@ -194,6 +194,22 @@ export function SiteHeader() {
             </Link>
           )}
 
+          {user && (
+            <Link
+              to="/earn"
+              aria-label="Earn AI credits"
+              title="Earn AI credits"
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-semibold transition lg:hidden",
+                isActive("/earn")
+                  ? "border-primary/35 bg-primary/10 text-primary"
+                  : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              <Gift className="h-4 w-4" />
+              Earn
+            </Link>
+          )}
           <Button
             variant="ghost"
             size="icon"
