@@ -111,40 +111,7 @@ export function MessageNotificationBadge() {
     void refreshUnread();
     const channel = supabase
       .channel("message-unread-badge-" + user.id)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "direct_messages" }, async (payload) => {
-        const row = payload.new as { conversation_id?: string; sender_id?: string; created_at?: string };
-        if (!row.conversation_id || !row.sender_id || row.sender_id === user.id || !row.created_at) return;
-        const currentConversation = pathname === "/messages"
-          ? new URLSearchParams(window.location.search).get("conversation")
-          : null;
-        if (currentConversation === row.conversation_id) return;
-        const [{ data: readState }, { data: hiddenState }, { data: sender }] = await Promise.all([
-          supabase.from("direct_conversation_members").select("last_read_at")
-            .eq("conversation_id", row.conversation_id).eq("user_id", user.id).maybeSingle(),
-          supabase.from("direct_conversation_hidden").select("conversation_id")
-            .eq("conversation_id", row.conversation_id).eq("user_id", user.id).maybeSingle(),
-          supabase.from("profiles").select("username,display_name")
-            .eq("id", row.sender_id).maybeSingle(),
-        ]);
-        if (disposed || hiddenState || !readState ||
-            new Date(readState.last_read_at).getTime() >= new Date(row.created_at).getTime()) return;
-        const senderName = sender?.display_name?.trim() || sender?.username?.trim() || "Community member";
-        pendingMessagesRef.current += 1;
-        if (messageToastTimerRef.current) clearTimeout(messageToastTimerRef.current);
-        messageToastTimerRef.current = setTimeout(() => {
-          const count = pendingMessagesRef.current;
-          pendingMessagesRef.current = 0;
-          toast.message(count === 1 ? "Message from " + senderName : count + " new messages", {
-            description: count === 1 ? "You have an unread message." : "You have unread messages in your inbox.",
-            action: { label: "Open", onClick: () => { window.location.href = "/messages"; } },
-            id: "expertsteam-incoming-messages",
-            duration: 5000,
-          });
-          if (document.visibilityState === "hidden" && (!( "Notification" in window) || Notification.permission !== "granted")) {
-            playAlertSound();
-          }
-        }, 1800);
-      })
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "direct_messages" }, () => void refreshUnread())
       .on("postgres_changes", {
         event: "UPDATE", schema: "public", table: "direct_conversation_members",
         filter: "user_id=eq." + user.id,
@@ -271,27 +238,36 @@ export function GlobalMessageNotifications() {
     let disposed = false;
     const channel = supabase
       .channel("global-message-notifications-" + user.id)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "direct_messages" }, (payload) => {
-        const row = payload.new as { conversation_id?: string; sender_id?: string };
-        if (!row.conversation_id || row.sender_id === user.id) return;
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "direct_messages" }, async (payload) => {
+        const row = payload.new as { conversation_id?: string; sender_id?: string; created_at?: string };
+        if (!row.conversation_id || !row.sender_id || row.sender_id === user.id || !row.created_at) return;
         const currentConversation = pathname === "/messages"
           ? new URLSearchParams(window.location.search).get("conversation")
           : null;
         if (currentConversation === row.conversation_id) return;
-
+        const [{ data: readState }, { data: hiddenState }, { data: sender }] = await Promise.all([
+          supabase.from("direct_conversation_members").select("last_read_at")
+            .eq("conversation_id", row.conversation_id).eq("user_id", user.id).maybeSingle(),
+          supabase.from("direct_conversation_hidden").select("conversation_id")
+            .eq("conversation_id", row.conversation_id).eq("user_id", user.id).maybeSingle(),
+          supabase.from("profiles").select("username,display_name")
+            .eq("id", row.sender_id).maybeSingle(),
+        ]);
+        if (disposed || hiddenState || !readState ||
+            new Date(readState.last_read_at).getTime() >= new Date(row.created_at).getTime()) return;
+        const senderName = sender?.display_name?.trim() || sender?.username?.trim() || "Community member";
         pendingMessagesRef.current += 1;
         if (messageToastTimerRef.current) clearTimeout(messageToastTimerRef.current);
         messageToastTimerRef.current = setTimeout(() => {
           const count = pendingMessagesRef.current;
           pendingMessagesRef.current = 0;
-          const title = count === 1 ? "New message" : count + " new messages";
-          toast.message(title, {
-            description: "Open your inbox to read " + (count === 1 ? "it." : "them."),
+          toast.message(count === 1 ? "Message from " + senderName : count + " new messages", {
+            description: count === 1 ? "You have an unread message." : "You have unread messages in your inbox.",
             action: { label: "Open", onClick: () => { window.location.href = "/messages"; } },
             id: "expertsteam-incoming-messages",
             duration: 5000,
           });
-          if (document.visibilityState === "hidden" && (!("Notification" in window) || Notification.permission !== "granted")) {
+          if (document.visibilityState === "hidden" && (!( "Notification" in window) || Notification.permission !== "granted")) {
             playAlertSound();
           }
         }, 1800);
