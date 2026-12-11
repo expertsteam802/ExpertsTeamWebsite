@@ -301,6 +301,16 @@ async function clearRuntimeFiles() {
   }));
 }
 
+async function runInBatches<T>(
+  items: T[],
+  batchSize: number,
+  task: (item: T) => Promise<unknown>,
+): Promise<void> {
+  for (let offset = 0; offset < items.length; offset += batchSize) {
+    await Promise.all(items.slice(offset, offset + batchSize).map(task));
+  }
+}
+
 export async function syncBrowserProject(projectId: string, files: BrowserProjectFiles) {
   runtimeState.syncQueue = runtimeState.syncQueue.catch(() => undefined).then(async () => {
     const runtime = await getBrowserRuntime();
@@ -310,9 +320,9 @@ export async function syncBrowserProject(projectId: string, files: BrowserProjec
     }));
     const makeParentDirectories = async (paths: string[]) => {
       const parents = [...new Set(paths.map((path) => path.split("/").slice(0, -1).join("/")).filter(Boolean))];
-      await Promise.all(parents.map((parent) =>
+      await runInBatches(parents, 12, (parent) =>
         runtime.fs.mkdir(runtime.workdir + "/" + parent, { recursive: true }),
-      ));
+      );
     };
 
     if (runtimeState.activeProjectId !== projectId) {
@@ -326,9 +336,9 @@ export async function syncBrowserProject(projectId: string, files: BrowserProjec
       // Create directories and write distinct files concurrently. Serial FS
       // round-trips made large workspaces take much longer to open.
       await makeParentDirectories(entries.map((entry) => entry.path));
-      await Promise.all(entries.map(({ path, contents }) =>
+      await runInBatches(entries, 12, ({ path, contents }) =>
         runtime.fs.writeFile(runtime.workdir + "/" + path, contents),
-      ));
+      );
       runtimeState.activeProjectId = projectId;
       runtimeState.installedDependencySignature = null;
       runtimeState.activePaths = new Set(entries.map((entry) => entry.path));
@@ -339,9 +349,9 @@ export async function syncBrowserProject(projectId: string, files: BrowserProjec
     const nextPaths = new Set(entries.map((entry) => entry.path));
     const removed = [...runtimeState.activePaths].filter((previousPath) => !nextPaths.has(previousPath));
     if (removed.length) {
-      await Promise.all(removed.map((previousPath) =>
+      await runInBatches(removed, 12, (previousPath) =>
         runtime.fs.rm(runtime.workdir + "/" + previousPath, { recursive: true, force: true }),
-      ));
+      );
       for (const previousPath of removed) runtimeState.lastSyncedFiles.delete(previousPath);
     }
 
@@ -358,9 +368,9 @@ export async function syncBrowserProject(projectId: string, files: BrowserProjec
     });
     if (changed.length) {
       await makeParentDirectories(changed.map((entry) => entry.path));
-      await Promise.all(changed.map(({ path, contents }) =>
+      await runInBatches(changed, 12, ({ path, contents }) =>
         runtime.fs.writeFile(runtime.workdir + "/" + path, contents),
-      ));
+      );
       for (const { path, contents } of changed) runtimeState.lastSyncedFiles.set(path, contents);
     }
     runtimeState.activePaths = nextPaths;
