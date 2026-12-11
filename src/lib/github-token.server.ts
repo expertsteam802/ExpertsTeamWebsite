@@ -49,13 +49,13 @@ async function verifyGitHubToken(token: string): Promise<Response> {
 
 async function refreshGitHubToken(
   userId: string,
-  connection: { id: string; provider_account_id: string; provider_username: string | null; display_name: string; scopes: string[] | null },
+  connection: { id: string; provider_account_id: string | null; provider_username: string | null; display_name: string; scopes: string[] | null },
   payload: GitHubOAuthPayload,
 ): Promise<string> {
   const refreshToken = typeof payload.refresh_token === "string" ? payload.refresh_token : "";
   const clientId = process.env["GITHUB_OAUTH_CLIENT_ID"];
   const clientSecret = process.env["GITHUB_OAUTH_CLIENT_SECRET"];
-  if (!refreshToken || !clientId || !clientSecret) {
+  if (!refreshToken || !clientId || !clientSecret || !connection.provider_account_id) {
     await markGitHubNeedsReauth(userId, connection.id);
     throw new Error("Your GitHub authorization expired and has no refresh token. Reconnect GitHub once to restore automatic renewal.");
   }
