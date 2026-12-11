@@ -30,76 +30,31 @@ async function loadSavedProjectFiles(db: any, ownerUserId: string, projectId: st
   if (projectError || !project) throw new Error("Project not found.");
 
   let files: Record<string, string> = {};
-  const driveFiles = skipDriveFiles ? null : await loadNormalUserProjectFilesFromDrive({ data: { projectId } });
-  if (driveFiles?.handled && driveFiles.files) {
-    files = driveFiles.files;
-  } else if (project.file_storage_ready_at) {
-    const { data, error } = await db.from("agent_project_files")
-      .select("file_path,content").eq("project_id", projectId).eq("user_id", ownerUserId);
-    if (error) throw new Error("Could not load saved project files: " + error.message);
-    files = Object.fromEntries((data ?? []).map((row: any) => [row.file_path, row.content]));
-    if (skipDriveFiles && !project.file_storage_ready_at && !Object.keys(files).length) {
-      const driveFallback = await loadNormalUserProjectFilesFromDrive({ data: { projectId } });
-      if (driveFallback.handled && driveFallback.files) files = driveFallback.files;
+  if (!skipDriveFiles) {
+    const driveFiles = await loadNormalUserProjectFilesFromDrive({ data: { projectId } });
+    if (driveFiles.handled && driveFiles.files) files = driveFiles.files;
+  }
+
+  if (!Object.keys(files).length && project.file_storage_ready_at) {
+    const rows: { file_path: string; content: string }[] = [];
+    for (let offset = 0; ; offset += 500) {
+      const { data, error } = await db.from("agent_project_files")
+        .select("file_path,content").eq("project_id", projectId).eq("user_id", ownerUserId)
+        .order("file_path", { ascending: true }).range(offset, offset + 499);
+      if (error) throw new Error("Could not load saved project files: " + error.message);
+      rows.push(...(data ?? []));
+      if (!data || data.length < 500) break;
     }
-  } else {
+    files = Object.fromEntries(rows.map((row) => [row.file_path, row.content]));
+  } else if (!Object.keys(files).length) {
     files = (project.files ?? {}) as Record<string, string>;
-    if (skipDriveFiles && !project.file_storage_ready_at && !Object.keys(files).length) {
+    if (skipDriveFiles && !Object.keys(files).length) {
       const driveFallback = await loadNormalUserProjectFilesFromDrive({ data: { projectId } });
       if (driveFallback.handled && driveFallback.files) files = driveFallback.files;
     }
   }
 
-  const binaryAssets: Array<{ path: string; buffer: Buffer }> = [];
-  const driveAssets = await loadNormalUserProjectBinaryAssetsFromDrive({ data: { projectId } });
-  if (driveAssets.handled) {
-    for (const asset of driveAssets.assets) {
-      if (isInternalRuntimeProjectPath(asset.filePath) || asset.filePath.startsWith(".git/") || asset.filePath.startsWith(".env")) continue;
-      binaryAssets.push({ path: asset.filePath, buffer: Buffer.from(asset.base64, "base64") });
-    }
-  } else {
-    const { data: assets, error: assetError } = await db.from("agent_project_assets")
-      .select("file_path,storage_path").eq("project_id", projectId).eq("user_id", ownerUserId);
-    if (assetError) throw new Error("Could not load project assets.");
-    for (const asset of assets ?? []) {
-      if (isInternalRuntimeProjectPath(asset.file_path) || asset.file_path.startsWith(".git/") || asset.file_path.startsWith(".env")) continue;
-      if (asset.storage_path.startsWith("Users/")) {
-        const result = await downloadPlatformDriveFile(asset.storage_path);
-        binaryAssets.push({ path: asset.file_path, buffer: Buffer.from(result.bytes) });
-      } else {
-        const { data: blob, error } = await supabaseAdmin.storage.from("builder-project-assets").download(asset.storage_path);
-        if (error || !blob) throw new Error("Could not load project asset " + asset.file_path);
-        binaryAssets.push({ path: asset.file_path, buffer: Buffer.from(await blob.arrayBuffer()) });
-      }
-    }
-  }
-
-  const safeFiles = Object.fromEntries(Object.entries(files).filter(([filePath]) =>
-    !isInternalRuntimeProjectPath(filePath) && !filePath.startsWith(".git/") && !filePath.startsWith(".env"),
-  ));
-  return { project, files: safeFiles, binaryAssets };
-}
-
-async function getProviderToken(db:any,userId:string,provider:"netlify"|"github") {
-  const {data:connection,error}=await db.from("user_plugin_connections").select("id")
-    .eq("user_id",userId).eq("provider",provider).eq("status","connected")
-    .order("connected_at",{ascending:false}).limit(1).maybeSingle();
-  if(error||!connection) throw new Error("Connect your "+(provider==="netlify"?"Netlify":"GitHub")+" account in Connections first.");
-  const {data:secret,error:secretError}=await supabaseAdmin.rpc("get_user_plugin_connection_secret",{p_connection_id:connection.id,p_user_id:userId});
-  const payload=secret&&typeof secret==="object"?(secret as Record<string,unknown>).token_payload as Record<string,unknown>|undefined:undefined;
-  if(secretError||typeof payload?.access_token!=="string") throw new Error("Your "+provider+" credential is unavailable. Reconnect the account.");
-  return {token:payload.access_token,connectionId:connection.id};
-}
-
-async function netlifyRequest<T>(url:string,token:string,init:RequestInit={}):Promise<T>{
-  const headers=new Headers(init.headers);
-  headers.set("Authorization","Bearer "+token);
-  headers.set("Accept","application/json");
-  const response=await fetch(url,{...init,headers,signal:AbortSignal.timeout(60000)});
-  const raw=await response.text();
-  let body:unknown={}; try{body=raw?JSON.parse(raw):{};}catch{body={};}
-  if(!response.ok){const detail=body&&typeof body==="object"?(body as Record<string,unknown>).message:undefined;throw new Error("Netlify API "+response.status+": "+(typeof detail==="string"?detail:raw.slice(0,700)));}
-  return body as T;
+  return { project, files };
 }
 
 export const deployProjectToNetlify=createServerFn({method:"POST"})
