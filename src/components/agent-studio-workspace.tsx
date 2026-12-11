@@ -887,7 +887,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       for (let index = 0; index < publishedFiles.length; index += 3) {
         const batch = publishedFiles.slice(index, index + 3);
         const results = await Promise.allSettled(batch.map(async file => {
-          const uploaded = await uploadPublishedAppFile(file, uploadBearer, projectId, releaseId, user!.id);
+          const uploaded = await uploadPublishedAppFile(file, uploadBearer, projectId, releaseId, workspaceOwnerId);
           uploadedObjectIds.push(uploaded.objectId);
           if (releaseStorage && releaseStorage !== uploaded.storage) throw new Error("A release cannot mix storage providers.");
           releaseStorage = uploaded.storage;
