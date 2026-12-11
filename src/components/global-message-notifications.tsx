@@ -1,0 +1,202 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useRouterState } from "@tanstack/react-router";
+import { MessageCircle, Phone, PhoneOff, X } from "lucide-react";
+import { toast } from "sonner";
+
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/hooks/use-auth";
+import { supabase } from "@/integrations/supabase/client";
+
+type IncomingCall = {
+  id: string;
+  conversation_id: string;
+  from_user_id: string;
+  name: string;
+  avatar_url: string | null;
+};
+
+type MemberReadState = { conversation_id: string; last_read_at: string | null };
+
+export function GlobalMessageNotifications() {
+  const { user } = useAuth();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [incomingCall, setIncomingCall] = useState<IncomingCall | null>(null);
+  const pendingMessagesRef = useRef(0);
+  const messageToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seenCallIdsRef = useRef(new Set<string>());
+
+  useEffect(() => {
+    if (!user?.id) {
+      setUnreadCount(0);
+      setIncomingCall(null);
+      return;
+    }
+
+    let disposed = false;
+    const refreshUnread = async () => {
+      const { data: memberships, error: memberError } = await supabase
+        .from("direct_conversation_members")
+        .select("conversation_id,last_read_at")
+        .eq("user_id", user.id)
+        .limit(500);
+      if (memberError || disposed) return;
+      const reads = (memberships ?? []) as MemberReadState[];
+      if (!reads.length) {
+        setUnreadCount(0);
+        return;
+      }
+      const readAtByConversation = new Map(reads.map((row) => [row.conversation_id, row.last_read_at ? new Date(row.last_read_at).getTime() : 0]));
+      const { data: messages, error: messageError } = await supabase
+        .from("direct_messages")
+        .select("conversation_id,sender_id,created_at")
+        .in("conversation_id", reads.map((row) => row.conversation_id))
+        .neq("sender_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(500);
+      if (messageError || disposed) return;
+      const count = (messages ?? []).filter((message) =>
+        new Date(message.created_at).getTime() > (readAtByConversation.get(message.conversation_id) ?? 0),
+      ).length;
+      setUnreadCount(count);
+    };
+
+    void refreshUnread();
+    const channel = supabase
+      .channel("global-message-notifications-" + user.id)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "direct_messages" }, (payload) => {
+        const row = payload.new as { id?: string; conversation_id?: string; sender_id?: string; body?: string };
+        if (!row.conversation_id || row.sender_id === user.id) return;
+        void refreshUnread();
+
+        const currentConversation = pathname === "/messages"
+          ? new URLSearchParams(window.location.search).get("conversation")
+          : null;
+        if (currentConversation === row.conversation_id) return;
+
+        pendingMessagesRef.current += 1;
+        if (messageToastTimerRef.current) clearTimeout(messageToastTimerRef.current);
+        messageToastTimerRef.current = setTimeout(() => {
+          const count = pendingMessagesRef.current;
+          pendingMessagesRef.current = 0;
+          const title = count === 1 ? "New message" : count + " new messages";
+          toast.message(title, {
+            description: "Open your inbox to read " + (count === 1 ? "it." : "them."),
+            action: { label: "Open", onClick: () => { window.location.href = "/messages"; } },
+            id: "expertsteam-incoming-messages",
+            duration: 5000,
+          });
+          if (document.visibilityState === "hidden" && "Notification" in window && Notification.permission === "granted") {
+            const notification = new Notification("ExpertsTeam · " + title, {
+              body: "You have unread messages.",
+              icon: "/favicon.png",
+              tag: "expertsteam-messages",
+            });
+            notification.onclick = () => {
+              window.focus();
+              window.location.href = "/messages";
+              notification.close();
+            };
+          }
+        }, 1800);
+      })
+      .on("postgres_changes", {
+        event: "INSERT",
+        schema: "public",
+        table: "direct_call_signals",
+        filter: "to_user_id=eq." + user.id,
+      }, async (payload) => {
+        const signal = payload.new as { id: string; conversation_id: string; from_user_id: string; to_user_id: string; signal_type: string };
+        if (signal.signal_type !== "offer" || seenCallIdsRef.current.has(signal.id)) return;
+        seenCallIdsRef.current.add(signal.id);
+        const { data: caller } = await supabase
+          .from("profiles")
+          .select("id,username,display_name,avatar_url")
+          .eq("id", signal.from_user_id)
+          .maybeSingle();
+        if (disposed) return;
+        setIncomingCall({
+          id: signal.id,
+          conversation_id: signal.conversation_id,
+          from_user_id: signal.from_user_id,
+          name: caller?.display_name || caller?.username || "Community member",
+          avatar_url: caller?.avatar_url ?? null,
+        });
+      })
+      .subscribe();
+
+    const onFocus = () => void refreshUnread();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      disposed = true;
+      window.removeEventListener("focus", onFocus);
+      if (messageToastTimerRef.current) clearTimeout(messageToastTimerRef.current);
+      void supabase.removeChannel(channel);
+    };
+  }, [user?.id, pathname]);
+
+  async function declineCall() {
+    if (!incomingCall || !user) return;
+    const call = incomingCall;
+    setIncomingCall(null);
+    await supabase.from("direct_call_signals").insert({
+      conversation_id: call.conversation_id,
+      from_user_id: user.id,
+      to_user_id: call.from_user_id,
+      signal_type: "reject",
+      payload: {},
+    });
+    await supabase.from("direct_call_signals").delete().eq("id", call.id);
+  }
+
+  if (!user) return null;
+
+  return (
+    <>
+      <Link
+        to="/messages"
+        aria-label={unreadCount ? "Messages, " + unreadCount + " unread" : "Messages"}
+        title="Messages"
+        className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground transition hover:bg-muted hover:text-foreground"
+      >
+        <MessageCircle className="h-4.5 w-4.5" />
+        {unreadCount > 0 && (
+          <span className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-background bg-rose-500 px-1 text-[9px] font-bold leading-none text-white">
+            {unreadCount > 99 ? "99+" : unreadCount}
+          </span>
+        )}
+      </Link>
+
+      {incomingCall && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm" role="presentation">
+          <section role="alertdialog" aria-modal="true" aria-labelledby="incoming-call-title" className="w-full max-w-sm overflow-hidden rounded-3xl border border-primary/30 bg-card p-6 text-center shadow-2xl shadow-black/40">
+            <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-primary/15 text-primary animate-pulse">
+              <Phone className="h-6 w-6" />
+            </div>
+            <p className="text-xs font-bold uppercase tracking-[.18em] text-primary">Incoming video call</p>
+            <div className="mt-4 flex flex-col items-center gap-2">
+              <Avatar className="h-16 w-16">
+                <AvatarImage src={incomingCall.avatar_url ?? undefined} />
+                <AvatarFallback>{incomingCall.name.slice(0, 1).toUpperCase()}</AvatarFallback>
+              </Avatar>
+              <h2 id="incoming-call-title" className="text-xl font-semibold">{incomingCall.name}</h2>
+              <p className="text-sm text-muted-foreground">is calling you on ExpertsTeam</p>
+            </div>
+            <div className="mt-7 grid grid-cols-2 gap-3">
+              <Button variant="destructive" className="h-11 rounded-xl" onClick={() => void declineCall()}>
+                <PhoneOff className="mr-2 h-4 w-4" /> Decline
+              </Button>
+              <Button className="h-11 rounded-xl" onClick={() => { window.location.href = "/messages?conversation=" + encodeURIComponent(incomingCall.conversation_id); }}>
+                <Phone className="mr-2 h-4 w-4" /> Answer
+              </Button>
+            </div>
+            <button type="button" onClick={() => setIncomingCall(null)} aria-label="Dismiss call alert" className="mt-4 text-xs text-muted-foreground hover:text-foreground">
+              Dismiss alert
+            </button>
+          </section>
+        </div>
+      )}
+    </>
+  );
+}
