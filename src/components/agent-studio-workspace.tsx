@@ -221,6 +221,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [daytonaSandboxName, setDaytonaSandboxName] = useState<string | null>(null);
   const hydratedRef = useRef("");
   const persistedFilesRef = useRef<ProjectFiles | null>(null);
+  const latestFilesRef = useRef<ProjectFiles>(files);
+  latestFilesRef.current = files;
+  const latestBinaryAssetsRef = useRef<Record<string, Uint8Array>>(binaryAssets);
+  latestBinaryAssetsRef.current = binaryAssets;
   const autoBootStarted = useRef(false);
   const previewRetryCount = useRef(0);
 
@@ -382,7 +386,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const activeContent = files[activePath] ?? "";
 
   useEffect(() => {
-    if (!runtimeActiveRef.current) return;
+    if (!runtimeActiveRef.current && !browserTerminalRef.current && terminalProvider !== "browser") return;
     const timer = window.setTimeout(() => {
       void syncBrowserProject(projectId, withVisualInspector({ ...files, ...binaryAssets })).catch((error) => {
         console.error("[Agent Studio] Browser runtime file sync failed:", error);
@@ -390,7 +394,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       });
     }, 180);
     return () => window.clearTimeout(timer);
-  }, [files, binaryAssets, projectId]);
+  }, [files, binaryAssets, projectId, terminalProvider]);
 
   useEffect(() => {
     if (!previewHtml) return;
@@ -1196,7 +1200,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         setTerminalProvider("browser");
         setDaytonaSandboxName(null);
         terminal.writeln("\r\n\x1b[90mStarting administrator-assigned Browser CLI…\x1b[0m");
-        await syncBrowserProject(projectId, withVisualInspector({ ...files, ...binaryAssets }));
+        await syncBrowserProject(projectId, withVisualInspector({ ...latestFilesRef.current, ...latestBinaryAssetsRef.current }));
         if (disposed) return;
         browserShell = await openIndependentBrowserTerminal((chunk) => terminal.write(chunk), { cols: terminal.cols, rows: terminal.rows });
         if (disposed) { browserShell.close(); browserShell = null; return; }
