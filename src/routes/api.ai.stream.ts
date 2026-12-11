@@ -331,32 +331,45 @@ Be conversational and responsive to the user's tone without sacrificing clarity.
           }
 
           const encoder = new TextEncoder();
+          const upstreamAbortController = new AbortController();
+          const abortUpstream = () => upstreamAbortController.abort(request.signal.reason);
+          if (request.signal.aborted) abortUpstream();
+          else request.signal.addEventListener("abort", abortUpstream, { once: true });
           const stream = new ReadableStream<Uint8Array>({
-            async start(controller) {
+            async start(responseController) {
               try {
                 for await (const text of streamExpertAiWithWebSearch({
                   systemInstruction: { parts: [{ text: systemText }] },
                   contents: compactedContents,
-                  generationConfig: { maxOutputTokens: 8192 },
-                }, request.signal, userProvider)) {
+                  generationConfig: { maxOutputTokens: 1536 },
+                }, upstreamAbortController.signal, userProvider)) {
+                  if (upstreamAbortController.signal.aborted) return;
                   const event = { candidates: [{ content: { parts: [{ text }] } }] };
-                  controller.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\n\n"));
+                  responseController.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\n\n"));
                 }
-                controller.enqueue(encoder.encode("data: [DONE]\n\n"));
-                controller.close();
+                if (!upstreamAbortController.signal.aborted) {
+                  responseController.enqueue(encoder.encode("data: [DONE]\n\n"));
+                  responseController.close();
+                }
               } catch (error) {
+                if (upstreamAbortController.signal.aborted || (error instanceof Error && error.name === "AbortError")) return;
                 const message = error instanceof Error ? error.message : String(error);
                 console.error("[ExpertAI stream]", message);
                 const safeMessage = /quota is exhausted|HTTP 429|rate limit/i.test(message)
                   ? "ExpertAI is busy right now. Please wait a moment and send your message again."
                   : "ExpertAI is temporarily unavailable. Please try again shortly.";
-                controller.enqueue(encoder.encode("data: " + JSON.stringify({ error: safeMessage }) + "\n\n"));
-                controller.enqueue(encoder.encode("data: [DONE]\n\n"));
-                controller.close();
+                responseController.enqueue(encoder.encode("data: " + JSON.stringify({ error: safeMessage }) + "\n\n"));
+                responseController.enqueue(encoder.encode("data: [DONE]\n\n"));
+                responseController.close();
+              } finally {
+                request.signal.removeEventListener("abort", abortUpstream);
               }
             },
             cancel() {
-              // The request signal aborts the upstream fetch when the browser cancels.
+              if (!upstreamAbortController.signal.aborted) {
+                upstreamAbortController.abort(new DOMException("Client stopped response generation.", "AbortError"));
+              }
+              request.signal.removeEventListener("abort", abortUpstream);
             },
           });
           return new Response(stream, {
