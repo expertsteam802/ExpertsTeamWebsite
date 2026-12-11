@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { AgentStudioWorkspace } from "@/components/agent-studio-workspace";
@@ -13,12 +14,38 @@ export const Route = createFileRoute("/agent/$projectName")({
 function AgentProjectPage() {
   const { projectName } = Route.useParams();
   const { user, loading, isCreator } = useAuth();
+
+  // Client-side navigation from a non-Studio page keeps that page's response
+  // headers. Reload once so Vercel serves this workspace document with COOP/COEP.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const reloadKey = "experts-agent-isolation-reload:" + window.location.pathname;
+    try {
+      if (window.crossOriginIsolated) {
+        window.sessionStorage.removeItem(reloadKey);
+        return;
+      }
+      if (window.sessionStorage.getItem(reloadKey) === "1") return;
+      window.sessionStorage.setItem(reloadKey, "1");
+      window.location.replace(window.location.href);
+    } catch (error) {
+      console.warn("[Agent Studio] Could not verify one-time isolation navigation:", error);
+    }
+  }, [projectName]);
+
   const projects = useQuery({
     queryKey: ["agent-project-route", user?.id, isCreator, projectName], enabled: Boolean(user),
     queryFn: async () => {
       if (!user) return [];
+      const projectIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
       const query = supabase.from("agent_projects").select("id,user_id,name");
       if (!isCreator) query.eq("user_id", user.id);
+      if (projectIdPattern.test(projectName)) {
+        const { data, error } = await query.eq("id", projectName).maybeSingle();
+        if (error) throw error;
+        return data ? [data] : [];
+      }
+      // Legacy human-readable slugs need the project-name collision check.
       const { data, error } = await query.order("updated_at", { ascending: false });
       if (error) throw error;
       return data ?? [];
