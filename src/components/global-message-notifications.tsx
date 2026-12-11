@@ -110,6 +110,10 @@ export function GlobalMessageNotifications() {
         const signal = payload.new as { id: string; conversation_id: string; from_user_id: string; to_user_id: string; signal_type: string };
         if (signal.signal_type !== "offer" || seenCallIdsRef.current.has(signal.id)) return;
         seenCallIdsRef.current.add(signal.id);
+        const activeConversation = pathname === "/messages"
+          ? new URLSearchParams(window.location.search).get("conversation")
+          : null;
+        if (activeConversation === signal.conversation_id) return;
         const { data: caller } = await supabase
           .from("profiles")
           .select("id,username,display_name,avatar_url")
@@ -187,7 +191,7 @@ export function GlobalMessageNotifications() {
               <Button variant="destructive" className="h-11 rounded-xl" onClick={() => void declineCall()}>
                 <PhoneOff className="mr-2 h-4 w-4" /> Decline
               </Button>
-              <Button className="h-11 rounded-xl" onClick={() => { window.location.href = "/messages?conversation=" + encodeURIComponent(incomingCall.conversation_id); }}>
+              <Button className="h-11 rounded-xl" onClick={() => { const conversationId = incomingCall.conversation_id; setIncomingCall(null); window.location.href = "/messages?conversation=" + encodeURIComponent(conversationId); }}>
                 <Phone className="mr-2 h-4 w-4" /> Answer
               </Button>
             </div>
