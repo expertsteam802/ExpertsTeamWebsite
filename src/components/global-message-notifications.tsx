@@ -82,24 +82,69 @@ export function MessageNotificationBadge() {
         setUnreadCount(0);
         return;
       }
-      const readAtByConversation = new Map(reads.map((row) => [row.conversation_id, row.last_read_at ? new Date(row.last_read_at).getTime() : 0]));
+      const { data: hiddenRows, error: hiddenError } = await supabase
+        .from("direct_conversation_hidden")
+        .select("conversation_id")
+        .eq("user_id", user.id);
+      if (hiddenError || disposed) return;
+      const hiddenIds = new Set((hiddenRows ?? []).map((row) => row.conversation_id));
+      const visibleReads = reads.filter((row) => !hiddenIds.has(row.conversation_id));
+      if (!visibleReads.length) {
+        setUnreadCount(0);
+        return;
+      }
+      const readAtByConversation = new Map(visibleReads.map((row) => [row.conversation_id, row.last_read_at ? new Date(row.last_read_at).getTime() : 0]));
       const { data: messages, error: messageError } = await supabase
         .from("direct_messages")
         .select("conversation_id,sender_id,created_at")
-        .in("conversation_id", reads.map((row) => row.conversation_id))
+        .in("conversation_id", visibleReads.map((row) => row.conversation_id))
         .neq("sender_id", user.id)
         .order("created_at", { ascending: false })
-        .limit(500);
+        .limit(1000);
       if (messageError || disposed) return;
-      setUnreadCount((messages ?? []).filter((message) =>
-        new Date(message.created_at).getTime() > (readAtByConversation.get(message.conversation_id) ?? 0),
-      ).length);
+      const unreadConversations = new Set((messages ?? [])
+        .filter((message) => new Date(message.created_at).getTime() > (readAtByConversation.get(message.conversation_id) ?? 0))
+        .map((message) => message.conversation_id));
+      setUnreadCount(unreadConversations.size);
     };
 
     void refreshUnread();
     const channel = supabase
       .channel("message-unread-badge-" + user.id)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "direct_messages" }, () => void refreshUnread())
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "direct_messages" }, async (payload) => {
+        const row = payload.new as { conversation_id?: string; sender_id?: string; created_at?: string };
+        if (!row.conversation_id || !row.sender_id || row.sender_id === user.id || !row.created_at) return;
+        const currentConversation = pathname === "/messages"
+          ? new URLSearchParams(window.location.search).get("conversation")
+          : null;
+        if (currentConversation === row.conversation_id) return;
+        const [{ data: readState }, { data: hiddenState }, { data: sender }] = await Promise.all([
+          supabase.from("direct_conversation_members").select("last_read_at")
+            .eq("conversation_id", row.conversation_id).eq("user_id", user.id).maybeSingle(),
+          supabase.from("direct_conversation_hidden").select("conversation_id")
+            .eq("conversation_id", row.conversation_id).eq("user_id", user.id).maybeSingle(),
+          supabase.from("profiles").select("username,display_name")
+            .eq("id", row.sender_id).maybeSingle(),
+        ]);
+        if (disposed || hiddenState || !readState ||
+            new Date(readState.last_read_at).getTime() >= new Date(row.created_at).getTime()) return;
+        const senderName = sender?.display_name?.trim() || sender?.username?.trim() || "Community member";
+        pendingMessagesRef.current += 1;
+        if (messageToastTimerRef.current) clearTimeout(messageToastTimerRef.current);
+        messageToastTimerRef.current = setTimeout(() => {
+          const count = pendingMessagesRef.current;
+          pendingMessagesRef.current = 0;
+          toast.message(count === 1 ? "Message from " + senderName : count + " new messages", {
+            description: count === 1 ? "You have an unread message." : "You have unread messages in your inbox.",
+            action: { label: "Open", onClick: () => { window.location.href = "/messages"; } },
+            id: "expertsteam-incoming-messages",
+            duration: 5000,
+          });
+          if (document.visibilityState === "hidden" && (!( "Notification" in window) || Notification.permission !== "granted")) {
+            playAlertSound();
+          }
+        }, 1800);
+      })
       .on("postgres_changes", {
         event: "UPDATE", schema: "public", table: "direct_conversation_members",
         filter: "user_id=eq." + user.id,
