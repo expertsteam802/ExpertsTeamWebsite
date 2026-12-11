@@ -66,13 +66,9 @@ export async function loadProjectFiles(projectId: string, skipDrive = false): Pr
   }
 
   const rows = await readProjectFileRows(projectId);
-  if (rows.length) {
-    return Object.fromEntries(rows
-      .filter((row) => !isInternalRuntimeProjectPath(row.file_path))
-      .map((row) => [row.file_path, row.content]));
-  }
-  if (skipDrive) return (await loadDriveFallback()) ?? {};
-  return {};
+  return Object.fromEntries(rows
+    .filter((row) => !isInternalRuntimeProjectPath(row.file_path))
+    .map((row) => [row.file_path, row.content]));
 }
 
 export async function saveProjectFile(projectId: string, userId: string, filePath: string, content: string) {
