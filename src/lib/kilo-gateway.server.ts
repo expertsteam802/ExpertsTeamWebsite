@@ -60,7 +60,7 @@ function isRetryableOpenApisFailure(error: unknown): boolean {
   return /HTTP (429|5\d\d)|timed out|could not be reached|temporarily unavailable|empty response/i.test(message);
 }
 
-async function callKilo(request: GatewayRequest): Promise<GatewayResponse> {
+async function callKilo(request: GatewayRequest, signal?: AbortSignal): Promise<GatewayResponse> {
   const payload: Record<string, unknown> = {
     model: DEFAULT_KILO_MODEL,
     messages: toMessages(request),
@@ -75,7 +75,7 @@ async function callKilo(request: GatewayRequest): Promise<GatewayResponse> {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(60000),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000),
     });
     if (response.status !== 429) break;
 
@@ -819,10 +819,10 @@ export async function* streamExpertAiWithWebSearch(
       let plannerResponse: GatewayResponse;
       if (userProvider) {
         try {
-          plannerResponse = await generateWithUserAiProvider(plannerRequest, userProvider);
+          plannerResponse = await generateWithUserAiProvider(plannerRequest, userProvider, signal);
         } catch (providerError) {
           console.warn("[ExpertAI] Personal provider failed during research planning; using the default gateway:", providerError);
-          plannerResponse = await callKilo(plannerRequest);
+          plannerResponse = await callKilo(plannerRequest, signal);
         }
       } else {
         plannerResponse = await callKilo(plannerRequest);
@@ -926,7 +926,7 @@ export async function* streamExpertAiText(
   const activeRequest = compactSmartRequest(request);
   if (userProvider) {
     try {
-      const response = await generateWithUserAiProvider(activeRequest, userProvider);
+      const response = await generateWithUserAiProvider(activeRequest, userProvider, signal);
       const answer = response.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("").trim() ?? "";
       if (!answer) throw new Error("Your connected AI provider returned an empty response.");
       yield answer;
@@ -944,7 +944,7 @@ export async function* streamExpertAiText(
       max_tokens: Math.min(request.generationConfig?.maxOutputTokens ?? 4096, 16384),
       stream: true,
     }),
-    signal: signal ?? AbortSignal.timeout(90000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(90000)]) : AbortSignal.timeout(90000),
   });
   if (!response.ok) {
     const detail = (await response.text()).slice(0, 1200);
