@@ -9,6 +9,7 @@ interface RuntimeState {
   activePaths: Set<string>;
   lastSyncedFiles: Map<string, string | Uint8Array>;
   devProcess: WebContainerProcess | null;
+  installProcess: WebContainerProcess | null;
   shellProcess: WebContainerProcess | null;
   syncQueue: Promise<void>;
   apiKeyConfigured: boolean;
@@ -17,6 +18,7 @@ interface RuntimeState {
   releaseBrowserLock: (() => void) | null;
   runtimeErrorUnsubscribe: (() => void) | null;
   previewStartPromise: Promise<{ url: string; runtime: WebContainer; ports: BrowserPreviewPort[] }> | null;
+  cancelPreviewStart: ((error: Error) => void) | null;
   previewProjectId: string | null;
   previewGeneration: number;
   previewResult: { url: string; runtime: WebContainer; ports: BrowserPreviewPort[] } | null;
@@ -28,6 +30,7 @@ const createRuntimeState = (): RuntimeState => ({
   activePaths: new Set<string>(),
   lastSyncedFiles: new Map<string, string | Uint8Array>(),
   devProcess: null,
+  installProcess: null,
   shellProcess: null,
   syncQueue: Promise.resolve(),
   apiKeyConfigured: false,
@@ -36,6 +39,7 @@ const createRuntimeState = (): RuntimeState => ({
   releaseBrowserLock: null,
   runtimeErrorUnsubscribe: null,
   previewStartPromise: null,
+  cancelPreviewStart: null,
   previewProjectId: null,
   previewGeneration: 0,
   previewResult: null,
@@ -114,14 +118,18 @@ function explainBootFailure(error: unknown) {
 }
 
 export function resetBrowserRuntime() {
+  runtimeState.cancelPreviewStart?.(new Error("The browser runtime was reset. Start Preview again."));
+  runtimeState.cancelPreviewStart = null;
   const instance = runtimeWindow?.__expertsTeamWebContainerInstance;
   runtimeState.runtimeErrorUnsubscribe?.();
   runtimeState.runtimeErrorUnsubscribe = null;
   runtimeState.previewPortUnsubscribe?.();
   runtimeState.previewPortUnsubscribe = null;
   runtimeState.devProcess?.kill();
+  runtimeState.installProcess?.kill();
   runtimeState.shellProcess?.kill();
   runtimeState.devProcess = null;
+  runtimeState.installProcess = null;
   runtimeState.shellProcess = null;
   const runtimeWithShell = runtimeState as RuntimeState & { independentShell?: { process?: WebContainerProcess; closed?: boolean } | null };
   runtimeWithShell.independentShell?.process?.kill();
@@ -213,6 +221,10 @@ export function getBrowserRuntime() {
             // Keep the exclusive lock until this browser tab is closed.
             await lockLifetime;
           } catch (error) {
+            // Release the exclusive Web Lock when boot fails. Without this,
+            // the lock callback remains pending forever and later retries in
+            // this tab can be rejected as if another runtime were active.
+            releaseLock();
             settled = true;
             reject(error);
           }
@@ -427,8 +439,9 @@ async function runCommand(
       npm_config_audit: "false",
     },
   });
+  runtimeState.installProcess = process;
   const reader = process.output.getReader();
-  void (async () => {
+  const outputTask = (async () => {
     try {
       while (true) {
         const { value, done } = await reader.read();
@@ -439,8 +452,13 @@ async function runCommand(
       // Process termination closes the output stream.
     }
   })();
-  const exitCode = await process.exit;
-  if (exitCode !== 0) throw new Error(command + " exited with code " + exitCode + ".");
+  try {
+    const exitCode = await process.exit;
+    await outputTask;
+    if (exitCode !== 0) throw new Error(command + " exited with code " + exitCode + ".");
+  } finally {
+    if (runtimeState.installProcess === process) runtimeState.installProcess = null;
+  }
 }
 
 async function startBrowserPreviewOnce(
@@ -602,33 +620,52 @@ async function startBrowserPreviewOnce(
 
   let readyTimer = 0;
   let activePreviewPort: number | null = null;
+  let process: WebContainerProcess | null = null;
+  let serverReady = false;
+  let readySettled = false;
   const readyController: { fail: (error: Error) => void } = { fail: () => {} };
   const availablePorts = new Map<number, BrowserPreviewPort>();
   const publishPorts = () => onPreviewPorts?.(
     [...availablePorts.values()].sort((left, right) => left.port - right.port),
   );
   const ready = new Promise<string>((resolve, reject) => {
-    const cleanup = () => {
+    let unsubscribeReady = () => {};
+    let unsubscribeError = () => {};
+    const cleanupReadyListeners = () => {
       window.clearTimeout(readyTimer);
       unsubscribeReady();
       unsubscribeError();
     };
-    readyController.fail = (error) => { cleanup(); reject(error); };
-    const unsubscribeReady = runtime.on("server-ready", (port, url) => {
+    readyController.fail = (error) => {
+      if (readySettled) return;
+      readySettled = true;
+      cleanupReadyListeners();
+      runtimeState.previewPortUnsubscribe?.();
+      runtimeState.previewPortUnsubscribe = null;
+      if (runtimeState.cancelPreviewStart === readyController.fail) runtimeState.cancelPreviewStart = null;
+      process?.kill();
+      if (runtimeState.devProcess === process) runtimeState.devProcess = null;
+      reject(error);
+    };
+    unsubscribeReady = runtime.on("server-ready", (port, url) => {
+      if (readySettled) return;
+      readySettled = true;
+      serverReady = true;
       activePreviewPort = port;
       const known = availablePorts.get(port);
       availablePorts.set(port, { port, url, ready: true });
       publishPorts();
       onPreviewUrl?.(url);
-      cleanup();
+      cleanupReadyListeners();
+      if (runtimeState.cancelPreviewStart === readyController.fail) runtimeState.cancelPreviewStart = null;
       resolve(known?.url ?? url);
     });
-    const unsubscribeError = runtime.on("error", ({ message }) => {
-      cleanup();
-      reject(new Error(message));
+    unsubscribeError = runtime.on("error", ({ message }) => {
+      readyController.fail(new Error(message));
     });
     // Match Bolt's preview store: retain every open port and remove it only
     // when WebContainer reports close. Apps can expose multiple preview ports.
+    runtimeState.previewPortUnsubscribe?.();
     runtimeState.previewPortUnsubscribe = runtime.on("port", (port, type, url) => {
       if (type === "close") {
         availablePorts.delete(port);
@@ -649,15 +686,14 @@ async function startBrowserPreviewOnce(
       }
       publishPorts();
     });
+    runtimeState.cancelPreviewStart = readyController.fail;
     readyTimer = window.setTimeout(() => {
-      cleanup();
-      reject(new Error("The development server did not become ready. Check the terminal output for build errors."));
+      readyController.fail(new Error("The development server did not become ready within 120 seconds. Check the terminal output for build errors."));
     }, 120000);
   });
   if (runtimeState.previewGeneration !== generation || runtimeState.previewProjectId !== projectId) {
     throw new Error("Preview startup was cancelled because the active project changed.");
   }
-  let process: WebContainerProcess;
   try {
     process = await runtime.spawn(commandToRun, args, { cwd: runtime.workdir, env: environment });
     if (runtimeState.previewGeneration !== generation || runtimeState.previewProjectId !== projectId) {
@@ -684,7 +720,7 @@ async function startBrowserPreviewOnce(
         if (code === 0) onOutput?.("\\r\\nPreview server stopped. Start Preview again to relaunch it.\\r\\n");
       }
     }
-    if (code !== 0) readyController.fail(new Error("The development server exited with code " + code + " before opening a preview. Check its output above."));
+    if (!serverReady) readyController.fail(new Error("The development server exited with code " + code + " before opening a preview. Check its output above."));
   });
   const reader = process.output.getReader();
   void (async () => {
@@ -1057,6 +1093,10 @@ export async function openIndependentBrowserTerminal(
 
 export function stopBrowserPreview() {
   runtimeState.previewGeneration += 1;
+  runtimeState.cancelPreviewStart?.(new Error("Preview startup was stopped."));
+  runtimeState.cancelPreviewStart = null;
+  runtimeState.installProcess?.kill();
+  runtimeState.installProcess = null;
   runtimeState.previewPortUnsubscribe?.();
   runtimeState.previewPortUnsubscribe = null;
   runtimeState.devProcess?.kill();
