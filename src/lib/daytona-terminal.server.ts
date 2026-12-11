@@ -4,6 +4,7 @@ import { Daytona } from "@daytona/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { VISUAL_SELECT_BRIDGE } from "@/lib/sandbox";
+import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 
 export type AgentProjectFiles = Record<string, string>;
 
@@ -1210,7 +1211,7 @@ export async function readDaytonaProjectFiles(name: string, maxFileBytes = 0) {
   );
   const paths = listing.split("\n").map((item) => item.trim().replace(/^\.\//, "")).filter((filePath) => {
     const filename = filePath.split("/").at(-1) ?? "";
-    return filePath && !filePath.startsWith("/") &&
+    return filePath && !isInternalRuntimeProjectPath(filePath) && !filePath.startsWith("/") &&
       !filePath.split("/").some((part) => !part || part === "." || part === "..") &&
       !filePath.split("/").some((part) => part.startsWith(".experts-") || [".local", ".daytona", ".config", ".kilo", ".kilocode", ".opencode"].includes(part)) &&
       ![META_FILE, TOKEN_FILE, ".experts-terminal-cwd", ".experts-terminal-env", ".experts-terminal-command.sh",
