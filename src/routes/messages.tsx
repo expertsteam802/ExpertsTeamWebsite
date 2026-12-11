@@ -723,6 +723,7 @@ function MessagesPage() {
       setActiveId(null);
       setMobileChatOpen(false);
       window.history.replaceState({}, "", "/messages");
+      window.dispatchEvent(new Event("expertsteam-inbox-changed"));
       void queryClient.invalidateQueries({ queryKey: ["direct-conversations", user?.id] });
       void queryClient.invalidateQueries({ queryKey: ["direct-message-previews", user?.id] });
       toast.success("Chat removed from your inbox");
