@@ -123,7 +123,7 @@ export function PluginCenterPanel() {
 
   const connections = (query.data?.connections ?? []) as PluginConnection[];
   const catalog = query.data?.catalog ?? [];
-  const availableProviders = query.data?.availableProviders ?? {};
+  const availableProviders = (query.data?.availableProviders ?? {}) as { github?: boolean; netlify?: boolean; supabase?: boolean };
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const error = params.get("plugin_error");
