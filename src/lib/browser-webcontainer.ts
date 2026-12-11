@@ -694,20 +694,22 @@ async function startBrowserPreviewOnce(
   if (runtimeState.previewGeneration !== generation || runtimeState.previewProjectId !== projectId) {
     throw new Error("Preview startup was cancelled because the active project changed.");
   }
+  let devProcess: WebContainerProcess;
   try {
-    process = await runtime.spawn(commandToRun, args, { cwd: runtime.workdir, env: environment });
+    devProcess = await runtime.spawn(commandToRun, args, { cwd: runtime.workdir, env: environment });
+    process = devProcess;
     if (runtimeState.previewGeneration !== generation || runtimeState.previewProjectId !== projectId) {
-      process.kill();
+      devProcess.kill();
       throw new Error("Preview startup was cancelled because the active project changed.");
     }
-    runtimeState.devProcess = process;
+    runtimeState.devProcess = devProcess;
   } catch (error) {
     readyController.fail(error instanceof Error ? error : new Error(String(error)));
     await ready.catch(() => undefined);
     throw error;
   }
-  void process.exit.then((code) => {
-    if (runtimeState.devProcess === process) {
+  void devProcess.exit.then((code) => {
+    if (runtimeState.devProcess === devProcess) {
       runtimeState.devProcess = null;
       if (runtimeState.previewGeneration === generation && runtimeState.previewProjectId === projectId) {
         runtimeState.previewResult = null;
@@ -918,8 +920,10 @@ export async function openBrowserTerminal(
   let interactive = false;
   let handshakeBuffer = "";
   let resolveInteractive!: () => void;
-  const interactiveReady = new Promise<void>((resolve) => {
+  let rejectInteractive!: (error: Error) => void;
+  const interactiveReady = new Promise<void>((resolve, reject) => {
     resolveInteractive = resolve;
+    rejectInteractive = reject;
   });
 
   void (async () => {
@@ -945,6 +949,9 @@ export async function openBrowserTerminal(
       // Shell closed.
     }
   })();
+  void process.exit.then((code) => {
+    if (!interactive) rejectInteractive(new Error("The browser shell exited before becoming interactive (code " + code + ")."));
+  });
 
   let handshakeTimer: number | undefined;
   try {
@@ -960,7 +967,7 @@ export async function openBrowserTerminal(
   } catch (error) {
     process.kill();
     if (runtimeState.shellProcess === process) runtimeState.shellProcess = null;
-    writer.releaseLock();
+    try { writer.releaseLock(); } catch { /* already released */ }
     throw error;
   } finally {
     if (handshakeTimer !== undefined) window.clearTimeout(handshakeTimer);
@@ -970,11 +977,11 @@ export async function openBrowserTerminal(
     write: (value: string) => {
       if (interactive) void writer.write(value);
     },
-    resize: (next: { cols: number; rows: number }) => process.resize(next),
+    resize: (next: { cols: number; rows: number }) => { if (runtimeState.shellProcess === process) process.resize(next); },
     close: () => {
       process.kill();
       if (runtimeState.shellProcess === process) runtimeState.shellProcess = null;
-      writer.releaseLock();
+      try { writer.releaseLock(); } catch { /* already released */ }
     },
   };
 }
@@ -993,6 +1000,7 @@ export async function openIndependentBrowserTerminal(
     interactive: boolean;
     interactiveReady: Promise<void>;
     resolveInteractive: () => void;
+    rejectInteractive: (error: Error) => void;
     handshakeBuffer: string;
     closed: boolean;
   };
@@ -1007,7 +1015,8 @@ export async function openIndependentBrowserTerminal(
     });
     const writer = process.input.getWriter();
     let resolveInteractive!: () => void;
-    const interactiveReady = new Promise<void>((resolve) => { resolveInteractive = resolve; });
+    let rejectInteractive!: (error: Error) => void;
+    const interactiveReady = new Promise<void>((resolve, reject) => { resolveInteractive = resolve; rejectInteractive = reject; });
     shell = {
       process,
       writer,
@@ -1016,6 +1025,7 @@ export async function openIndependentBrowserTerminal(
       interactive: false,
       interactiveReady,
       resolveInteractive,
+      rejectInteractive,
       handshakeBuffer: "",
       closed: false,
     };
@@ -1041,12 +1051,14 @@ export async function openIndependentBrowserTerminal(
       } catch {
         // The browser shell exited or its output stream was closed.
       } finally {
+        if (!activeShell.interactive) activeShell.rejectInteractive(new Error("The browser shell exited before becoming interactive."));
         activeShell.closed = true;
         if (runtimeWithShell.independentShell === activeShell) runtimeWithShell.independentShell = null;
         try { activeShell.writer.releaseLock(); } catch { /* already released */ }
       }
     })();
-    void process.exit.finally(() => {
+    void process.exit.then((code) => {
+      if (!activeShell.interactive) activeShell.rejectInteractive(new Error("The browser shell exited before becoming interactive (code " + code + ")."));
       activeShell.closed = true;
       if (runtimeWithShell.independentShell === activeShell) runtimeWithShell.independentShell = null;
       try { activeShell.writer.releaseLock(); } catch { /* already released */ }
