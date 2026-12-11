@@ -17,20 +17,28 @@ const envKeySchema = z.string().regex(/^[A-Z][A-Z0-9_]{0,127}$/).refine(
   "Only the public Supabase URL and publishable/anon key may use VITE_ or NEXT_PUBLIC_ names. Never expose a secret key in a browser build.",
 );
 
-async function assertOwnedProject(supabase: any, userId: string, projectId: string) {
+async function resolveProjectOwner(supabase: any, viewerUserId: string, projectId: string): Promise<string> {
   const { data, error } = await supabase.from("agent_projects")
-    .select("id").eq("id", projectId).eq("user_id", userId).maybeSingle();
-  if (error) throw new Error("Could not verify project ownership: " + error.message);
+    .select("id,user_id").eq("id", projectId).maybeSingle();
+  if (error) throw new Error("Could not verify project access: " + error.message);
   if (!data) throw new Error("Project not found or access denied.");
+  if (data.user_id !== viewerUserId) {
+    const { data: isCreator, error: roleError } = await supabase.rpc("has_role", {
+      _user_id: viewerUserId,
+      _role: "creator",
+    });
+    if (roleError || !isCreator) throw new Error("Project not found or access denied.");
+  }
+  return data.user_id;
 }
 
 export const listProjectEnvironmentKeys = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ projectId: projectIdSchema }).parse(input))
   .handler(async ({ data, context }) => {
-    await assertOwnedProject(context.supabase, context.userId, data.projectId);
+    const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
     const { data: rows, error } = await (context.supabase as any).from("agent_project_env_vars")
-      .select("key, updated_at").eq("project_id", data.projectId).eq("user_id", context.userId)
+      .select("key, updated_at").eq("project_id", data.projectId).eq("user_id", ownerUserId)
       .order("key", { ascending: true });
     if (error) throw new Error("Could not list environment variable names: " + error.message);
     return { variables: (rows ?? []).map((row: { key: string; updated_at: string }) => ({
@@ -50,7 +58,7 @@ export const saveProjectEnvironmentVariable = createServerFn({ method: "POST" })
     const { encryptProjectSecret } = await import("./project-secrets.server");
     const encrypted = encryptProjectSecret(data.value);
     const { error } = await (context.supabase as any).from("agent_project_env_vars").upsert({
-      project_id: data.projectId, user_id: context.userId, key: data.key, ...encrypted,
+      project_id: data.projectId, user_id: ownerUserId, key: data.key, ...encrypted,
       updated_at: new Date().toISOString(),
     }, { onConflict: "project_id,user_id,key" });
     if (error) throw new Error("Could not save the environment variable: " + error.message);
@@ -65,7 +73,7 @@ export const deleteProjectEnvironmentVariable = createServerFn({ method: "POST" 
   .handler(async ({ data, context }) => {
     await assertOwnedProject(context.supabase, context.userId, data.projectId);
     const { error } = await (context.supabase as any).from("agent_project_env_vars")
-      .delete().eq("project_id", data.projectId).eq("user_id", context.userId).eq("key", data.key);
+      .delete().eq("project_id", data.projectId).eq("user_id", ownerUserId).eq("key", data.key);
     if (error) throw new Error("Could not delete the environment variable: " + error.message);
     return { ok: true, key: data.key };
   });
