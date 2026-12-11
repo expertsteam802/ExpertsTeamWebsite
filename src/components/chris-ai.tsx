@@ -899,6 +899,7 @@ export function ChrisAiChat({
         window.clearInterval(streamUpdateTimerRef.current);
         streamUpdateTimerRef.current = null;
       }
+      if (controller.signal.aborted) throw new DOMException("Response generation stopped.", "AbortError");
       setStreamingReply(streamedText);
       const reply = streamedText.trim();
       if (!reply) {
