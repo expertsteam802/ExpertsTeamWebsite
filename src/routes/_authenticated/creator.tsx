@@ -166,7 +166,7 @@ function CreatorDashboard() {
 
           <TabsContent value="activity" className="space-y-4">
             {selectedUser && <Card className="flex flex-wrap items-center justify-between gap-3 p-4"><div><p className="text-sm font-semibold">Activity context: {selectedUser.display_name || selectedUser.username || "Member"}</p><p className="text-xs text-muted-foreground">Member ID {selectedUser.id}</p></div><Button variant="outline" size="sm" onClick={() => setSelectedUserId(null)}>View platform-wide activity</Button></Card>}
-            <PlatformActivityPanel />
+            <PlatformActivityPanel userId={selectedUserId} />
           </TabsContent>
         </Tabs>
 
