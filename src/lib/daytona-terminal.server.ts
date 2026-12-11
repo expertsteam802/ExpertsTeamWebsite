@@ -135,7 +135,7 @@ function isDaytonaNotFound(error: unknown): boolean {
   const value = error && typeof error === "object" ? error as { status?: unknown; statusCode?: unknown } : {};
   const status = value.status ?? value.statusCode;
   const message = error instanceof Error ? error.message : String(error);
-  return status === 404 || /\\b404\\b|sandbox.{0,80}(not found|does not exist)|not found/i.test(message);
+  return Number(status) === 404 || /\b404\b|sandbox.{0,80}(not found|does not exist)|not found/i.test(message);
 }
 
 async function getExistingSandboxByName(api: DaytonaApi, name: string): Promise<DaytonaSandbox | undefined> {
@@ -163,12 +163,12 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
   const autoStopInterval = persistentTerminal ? 0 : idleTimeoutMinutes;
   const autoDeleteInterval = persistentTerminal ? -1 : 120;
   // Only privileged persistent sessions have a deterministic name worth
-  // looking up. If listing fails, still try creation rather than leaving the
-  // terminal stuck on a lookup for a stale session.
+  // looking up. A confirmed 404 returns undefined and permits creation.
+  // Any other lookup failure must abort: creating after a timeout, auth error,
+  // or region error could duplicate an existing workspace.
   let sandbox: DaytonaSandbox | undefined;
   if (persistentTerminal) {
-    try { sandbox = await getExistingSandboxByName(api, name); }
-    catch (lookupError) { console.warn("[Agent Studio] Existing Daytona session lookup failed; attempting creation:", lookupError); }
+    sandbox = await getExistingSandboxByName(api, name);
   }
 
   if (!sandbox) {
@@ -946,7 +946,7 @@ export async function startDaytonaProjectTerminal(
 
   let { api } = client(accountId);
   const configuredTarget = daytonaTarget(accountId);
-  let stage = restoreExistingSession ? "checking for your saved Daytona workspace" : "creating a fresh Daytona workspace";
+  let stage = restoreExistingSession ? "restoring or creating your Daytona workspace" : "creating a fresh Daytona workspace";
   try {
     let sandbox: DaytonaSandbox;
     try {
