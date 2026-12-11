@@ -104,7 +104,7 @@ function explainBootFailure(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   if (isLostRuntimeReference(error)) {
     return new Error(
-      "The browser runtime could not be recovered after one automatic tab reset. Close other ExpertsTeam tabs using Preview, then reload this tab and retry. Your saved project files are safe.",
+      "The browser runtime could not recover after its automatic reset. Close any other ExpertsTeam tab currently running Preview, then press Run again. Your saved project files are safe.",
     );
   }
   if (/service.?worker|storage|cookie|partition|securityerror|not allowed/i.test(message)) {
@@ -161,7 +161,7 @@ export function getBrowserRuntime() {
     return Promise.reject(new Error("This browser does not support Service Workers required by WebContainers."));
   }
   if (!("SharedArrayBuffer" in window) || !window.crossOriginIsolated) {
-    return Promise.reject(new Error("This page is not cross-origin isolated. Reload Agent Studio after the WebContainer security headers have been deployed."));
+    return Promise.reject(new Error("Agent Studio's required preview-isolation headers are not active on this response. Preview startup was stopped safely; your project files are unchanged."));
   }
   if (runtimeWindow?.__expertsTeamWebContainerInstance) {
     return Promise.resolve(runtimeWindow.__expertsTeamWebContainerInstance);
