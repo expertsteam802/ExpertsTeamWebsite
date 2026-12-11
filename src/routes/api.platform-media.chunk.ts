@@ -13,8 +13,22 @@ export const Route = createFileRoute("/api/platform-media/chunk")({
     if (!/^[0-9a-f-]{36}$/i.test(objectId) || !contentRange) return Response.json({ error: "Invalid upload chunk metadata." }, { status: 400 });
     const bytes = new Uint8Array(await request.arrayBuffer());
     if (!bytes.byteLength || bytes.byteLength > 4 * 1024 * 1024) return Response.json({ error: "Upload chunks must be 1 byte to 4 MiB." }, { status: 413 });
+    const { data: upload, error: uploadError } = await (supabaseAdmin as any)
+      .from("platform_storage_objects")
+      .select("owner_user_id")
+      .eq("id", objectId)
+      .eq("storage_class", "drive")
+      .maybeSingle();
+    if (uploadError || !upload?.owner_user_id) return Response.json({ error: "Upload session not found or access denied." }, { status: 404 });
+    const uploadOwnerId = String(upload.owner_user_id);
+    if (uploadOwnerId !== auth.user.id) {
+      const { data: roles, error: roleError } = await supabaseAdmin.from("user_roles").select("role").eq("user_id", auth.user.id);
+      if (roleError || !(roles ?? []).some((row) => row.role === "creator" || row.role === "admin")) {
+        return Response.json({ error: "Upload session not found or access denied." }, { status: 404 });
+      }
+    }
     try {
-      const result = await uploadPlatformDriveChunk({ objectId, ownerUserId: auth.user.id, contentRange, bytes });
+      const result = await uploadPlatformDriveChunk({ objectId, ownerUserId: uploadOwnerId, contentRange, bytes });
       return Response.json(result);
     } catch (error) {
       return Response.json({ error: error instanceof Error ? error.message : "Chunk upload failed." }, { status: 502 });
