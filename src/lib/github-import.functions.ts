@@ -7,6 +7,8 @@ import type { Database } from "@/integrations/supabase/types";
 import { detectAgentFramework } from "@/lib/framework-scaffolds";
 import { pushToGithub } from "./agent.server";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
+import { loadNormalUserProjectBinaryAssetsFromDrive, loadNormalUserProjectFilesFromDrive } from "@/lib/platform-storage.functions";
+import { deletePlatformDriveFile } from "@/lib/platform-storage.server";
 
 type GitHubRepository = {
   id: number;
@@ -19,6 +21,20 @@ type GitHubRepository = {
   updated_at: string;
   owner: { login: string; avatar_url: string };
 };
+
+async function resolveProjectOwner(supabase: any, viewerUserId: string, projectId: string): Promise<string> {
+  const { data: project, error } = await supabase.from("agent_projects")
+    .select("id,user_id").eq("id", projectId).maybeSingle();
+  if (error || !project) throw new Error("Project not found or access denied.");
+  if (project.user_id !== viewerUserId) {
+    const { data: isCreator, error: roleError } = await supabase.rpc("has_role", {
+      _user_id: viewerUserId,
+      _role: "creator",
+    });
+    if (roleError || !isCreator) throw new Error("Project not found or access denied.");
+  }
+  return project.user_id;
+}
 
 async function githubRequest<T>(path: string, token: string): Promise<T> {
   const response = await fetch("https://api.github.com" + path, {
@@ -309,12 +325,13 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => projectSyncInput.parse(input))
   .handler(async ({ data, context }) => {
+    const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
     const { data: project, error: projectError } = await context.supabase
-      .from("agent_projects").select("id,name,file_revision").eq("id", data.projectId).eq("user_id", context.userId).maybeSingle();
+      .from("agent_projects").select("id,name,file_revision").eq("id", data.projectId).eq("user_id", ownerUserId).maybeSingle();
     if (projectError || !project) throw new Error("Project not found or access denied.");
     const { data: link, error: linkError } = await context.supabase.from("project_repos")
       .select("repo_owner,repo_name,default_branch,active_branch,last_synced_sha").eq("project_id", data.projectId)
-      .eq("user_id", context.userId).maybeSingle();
+      .eq("user_id", ownerUserId).maybeSingle();
     if (linkError) throw new Error("Could not load the linked GitHub repository: " + linkError.message);
     if (!link) throw new Error("No GitHub repository is linked to this project. Connect GitHub and import or link a repository first.");
     const token = await getGitHubToken(context.userId);
@@ -324,31 +341,45 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
 
     if (data.direction === "push") {
       const { data: projectSnapshot, error: projectError } = await context.supabase.from("agent_projects")
-        .select("files,file_storage_ready_at,file_revision").eq("id", data.projectId).eq("user_id", context.userId).single();
+        .select("files,file_storage_ready_at,file_revision").eq("id", data.projectId).eq("user_id", ownerUserId).single();
       if (projectError || !projectSnapshot) throw new Error("Could not load the saved project snapshot: " + (projectError?.message ?? "project missing"));
       let files: Record<string, string> = {};
-      if (projectSnapshot.file_storage_ready_at) {
+      const driveFiles = ownerUserId === context.userId
+        ? await loadNormalUserProjectFilesFromDrive({ data: { projectId: data.projectId } })
+        : { handled: false as const, files: null };
+      if (driveFiles.handled && driveFiles.files) {
+        files = driveFiles.files;
+      } else if (projectSnapshot.file_storage_ready_at) {
         const { data: fileRows, error: fileRowsError } = await context.supabase.from("agent_project_files")
-          .select("file_path,content").eq("project_id", data.projectId).eq("user_id", context.userId);
+          .select("file_path,content").eq("project_id", data.projectId).eq("user_id", ownerUserId);
         if (fileRowsError) throw new Error("Could not load saved source files: " + fileRowsError.message);
         files = Object.fromEntries((fileRows ?? []).map((file) => [file.file_path, file.content]));
       } else {
         files = (projectSnapshot.files ?? {}) as Record<string, string>;
       }
-      const { data: assetRows, error: assetError } = await context.supabase
-        .from("agent_project_assets").select("file_path,storage_path,size_bytes")
-        .eq("project_id", data.projectId).eq("user_id", context.userId);
-      if (assetError) throw new Error("Could not load the project's binary assets: " + assetError.message);
       const binaryAssets: Array<{ path: string; buffer: Buffer }> = [];
-      const safeAssetRows = (assetRows ?? []).filter(asset => !isInternalRuntimeProjectPath(asset.file_path));
-      for (let index = 0; index < safeAssetRows.length; index += 4) {
-        const batch = safeAssetRows.slice(index, index + 4);
-        const loaded = await Promise.all(batch.map(async asset => {
-          const { data: object, error } = await context.supabase.storage.from("builder-project-assets").download(asset.storage_path);
-          if (error || !object) throw new Error("Could not download project asset " + asset.file_path + ".");
-          return { path: asset.file_path, buffer: Buffer.from(await object.arrayBuffer()) };
-        }));
-        binaryAssets.push(...loaded);
+      const driveAssets = await loadNormalUserProjectBinaryAssetsFromDrive({ data: { projectId: data.projectId } });
+      if (driveAssets.handled) {
+        for (const asset of driveAssets.assets) {
+          if (!isInternalRuntimeProjectPath(asset.filePath)) {
+            binaryAssets.push({ path: asset.filePath, buffer: Buffer.from(asset.base64, "base64") });
+          }
+        }
+      } else {
+        const { data: assetRows, error: assetError } = await context.supabase
+          .from("agent_project_assets").select("file_path,storage_path,size_bytes")
+          .eq("project_id", data.projectId).eq("user_id", ownerUserId);
+        if (assetError) throw new Error("Could not load the project's binary assets: " + assetError.message);
+        const safeAssetRows = (assetRows ?? []).filter(asset => !isInternalRuntimeProjectPath(asset.file_path));
+        for (let index = 0; index < safeAssetRows.length; index += 4) {
+          const batch = safeAssetRows.slice(index, index + 4);
+          const loaded = await Promise.all(batch.map(async asset => {
+            const { data: object, error } = await context.supabase.storage.from("builder-project-assets").download(asset.storage_path);
+            if (error || !object) throw new Error("Could not download project asset " + asset.file_path + ".");
+            return { path: asset.file_path, buffer: Buffer.from(await object.arrayBuffer()) };
+          }));
+          binaryAssets.push(...loaded);
+        }
       }
       if (!Object.keys(files).length && !binaryAssets.length) throw new Error("There are no saved source files or binary assets to push.");
       const pushed = await pushToGithub({
@@ -362,7 +393,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
       });
       const { error: syncMetadataError } = await context.supabase.from("project_repos")
         .update({ last_synced_sha: pushed.commitSha, last_synced_file_revision: projectSnapshot.file_revision, active_branch: pushed.branch, updated_at: new Date().toISOString() })
-        .eq("project_id", data.projectId).eq("user_id", context.userId);
+        .eq("project_id", data.projectId).eq("user_id", ownerUserId);
       if (syncMetadataError) throw new Error("GitHub push succeeded, but sync metadata could not be saved. Refresh the repository link before pushing again.");
       return { direction: "push" as const, branch: pushed.branch, count: Object.keys(files).length + binaryAssets.length, commit: pushed.commitSha, repository: link.repo_owner + "/" + link.repo_name };
     }
@@ -456,35 +487,35 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
       for (const [filePath, content] of Object.entries(pulled)) {
         const bytes = Buffer.byteLength(content, "utf8");
         if (fileBatch.length && (fileBatch.length >= 100 || fileBatchBytes + bytes > 4_000_000)) await flushFileBatch();
-        fileBatch.push({ import_id: fileImportId, project_id: data.projectId, user_id: context.userId, file_path: filePath, content });
+        fileBatch.push({ import_id: fileImportId, project_id: data.projectId, user_id: ownerUserId, file_path: filePath, content });
         fileBatchBytes += bytes;
       }
       await flushFileBatch();
     } catch (error) {
       await context.supabase.from("agent_project_file_staging").delete()
-        .eq("project_id", data.projectId).eq("user_id", context.userId).eq("import_id", fileImportId);
+        .eq("project_id", data.projectId).eq("user_id", ownerUserId).eq("import_id", fileImportId);
       throw error;
     }
 
     const { data: previousAssets, error: previousAssetsError } = await supabaseAdmin
       .from("agent_project_assets").select("file_path,storage_path")
-      .eq("project_id", data.projectId).eq("user_id", context.userId);
+      .eq("project_id", data.projectId).eq("user_id", ownerUserId);
     if (previousAssetsError) {
       await context.supabase.from("agent_project_file_staging").delete()
-        .eq("project_id", data.projectId).eq("user_id", context.userId).eq("import_id", fileImportId);
+        .eq("project_id", data.projectId).eq("user_id", ownerUserId).eq("import_id", fileImportId);
       throw new Error("Could not load existing binary project assets: " + previousAssetsError.message);
     }
     const nextAssetRows: Database["public"]["Tables"]["agent_project_assets"]["Insert"][] = [];
     const uploadedPaths: string[] = [];
     try {
       for (const asset of pulledBinary) {
-        const storagePath = context.userId + "/" + data.projectId + "/" + crypto.randomUUID() + "/" + asset.path;
+        const storagePath = ownerUserId + "/" + data.projectId + "/" + crypto.randomUUID() + "/" + asset.path;
         const { error: uploadError } = await supabaseAdmin.storage.from("builder-project-assets")
           .upload(storagePath, asset.buffer, { contentType: asset.mimeType, upsert: false });
         if (uploadError) throw new Error("Could not save GitHub asset " + asset.path + ": " + uploadError.message);
         uploadedPaths.push(storagePath);
         nextAssetRows.push({
-          project_id: data.projectId, user_id: context.userId, file_path: asset.path,
+          project_id: data.projectId, user_id: ownerUserId, file_path: asset.path,
           storage_path: storagePath, mime_type: asset.mimeType, size_bytes: asset.buffer.byteLength, sha256: asset.sha256,
         });
       }
@@ -492,7 +523,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
         p_project_id: data.projectId, p_import_id: fileImportId, p_revision: fileRevision,
       });
       if (finalizeError) throw new Error("Could not finalize GitHub source files: " + finalizeError.message);
-      if (finalizedCount === 0) throw new Error("Newer project edits superseded this GitHub pull. Save or reload the latest workspace, then retry Pull.");
+      if (finalizedCount === -1) throw new Error("Newer project edits superseded this GitHub pull. Save or reload the latest workspace, then retry Pull.");
       if (nextAssetRows.length) {
         const { error: upsertError } = await supabaseAdmin.from("agent_project_assets")
           .upsert(nextAssetRows, { onConflict: "project_id,file_path" });
@@ -506,7 +537,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
         (observedRemotePaths.has(asset.file_path) && !binaryPaths.has(asset.file_path)));
       if (obsolete.length) {
         const { error: deleteError } = await supabaseAdmin.from("agent_project_assets")
-          .delete().eq("project_id", data.projectId).eq("user_id", context.userId)
+          .delete().eq("project_id", data.projectId).eq("user_id", ownerUserId)
           .in("file_path", obsolete.map(asset => asset.file_path));
         if (deleteError) throw deleteError;
       }
@@ -515,16 +546,24 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
         obsoletePaths.has(asset.file_path) || nextAssetRows.some(row => row.file_path === asset.file_path))
         .map(asset => asset.storage_path);
       if (replacedPaths.length) {
-        const { error: removeError } = await supabaseAdmin.storage.from("builder-project-assets").remove(replacedPaths);
-        if (removeError) console.warn("[Agent Studio] Old GitHub-pulled asset cleanup failed:", removeError.message);
+        const drivePaths = replacedPaths.filter((storagePath) => storagePath.startsWith("Users/"));
+        const bucketPaths = replacedPaths.filter((storagePath) => !storagePath.startsWith("Users/"));
+        for (const storagePath of drivePaths) {
+          try { await deletePlatformDriveFile(storagePath); }
+          catch (cleanupError) { console.warn("[Agent Studio] Old Drive asset cleanup failed:", cleanupError); }
+        }
+        if (bucketPaths.length) {
+          const { error: removeError } = await supabaseAdmin.storage.from("builder-project-assets").remove(bucketPaths);
+          if (removeError) console.warn("[Agent Studio] Old GitHub-pulled asset cleanup failed:", removeError.message);
+        }
       }
     } catch (error) {
       await context.supabase.from("agent_project_file_staging").delete()
-        .eq("project_id", data.projectId).eq("user_id", context.userId).eq("import_id", fileImportId);
+        .eq("project_id", data.projectId).eq("user_id", ownerUserId).eq("import_id", fileImportId);
       if (uploadedPaths.length) await supabaseAdmin.storage.from("builder-project-assets").remove(uploadedPaths);
       throw error;
     }
-    const { error: syncMetadataError } = await context.supabase.from("project_repos").update({ last_synced_sha: ref.object.sha, last_synced_file_revision: fileRevision, active_branch: branch, updated_at: new Date().toISOString() }).eq("project_id", data.projectId).eq("user_id", context.userId);
+    const { error: syncMetadataError } = await context.supabase.from("project_repos").update({ last_synced_sha: ref.object.sha, last_synced_file_revision: fileRevision, active_branch: branch, updated_at: new Date().toISOString() }).eq("project_id", data.projectId).eq("user_id", ownerUserId);
     if (syncMetadataError) throw new Error("GitHub pull completed, but sync metadata could not be saved.");
     return { direction: "pull" as const, branch, count: Object.keys(pulled).length + pulledBinary.length, textFileCount: Object.keys(pulled).length, binaryAssetCount: pulledBinary.length, repository: link.repo_owner + "/" + link.repo_name };
   });
@@ -536,9 +575,10 @@ export const createPrivateGitHubRepositoryForProject = createServerFn({ method: 
     name: z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9_.-]+$/).optional(),
   }).parse(input))
   .handler(async ({ data, context }) => {
+    const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
     const token = await getGitHubToken(context.userId);
     const { data: project, error: projectError } = await context.supabase.from("agent_projects")
-      .select("id,name").eq("id",data.projectId).eq("user_id",context.userId).single();
+      .select("id,name").eq("id",data.projectId).eq("user_id",ownerUserId).single();
     if (projectError || !project) throw new Error("Project not found.");
     const repoName = data.name || project.name.toLowerCase().replace(/[^a-z0-9_.-]+/g,"-").replace(/^-+|-+$/g,"").slice(0,100) || "expertsteam-project";
     const response = await fetch("https://api.github.com/user/repos",{
@@ -550,7 +590,7 @@ export const createPrivateGitHubRepositoryForProject = createServerFn({ method: 
     const body=await response.json() as {id?:number;name?:string;full_name?:string;private?:boolean;default_branch?:string;owner?:{login?:string};message?:string};
     if(!response.ok||!body.full_name||!body.owner?.login) throw new Error("GitHub repository creation failed ("+response.status+"): "+(body.message||"Unknown error"));
     const {error:linkError}=await context.supabase.from("project_repos").upsert({
-      project_id:data.projectId,user_id:context.userId,repo_owner:body.owner.login,repo_name:body.name||repoName,
+      project_id:data.projectId,user_id:ownerUserId,repo_owner:body.owner.login,repo_name:body.name||repoName,
       default_branch:body.default_branch||"main",active_branch:body.default_branch||"main",
       last_synced_sha:null,auto_sync_enabled:false,updated_at:new Date().toISOString(),
     },{onConflict:"project_id"});
