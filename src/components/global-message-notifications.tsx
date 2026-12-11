@@ -18,6 +18,44 @@ type IncomingCall = {
 
 type MemberReadState = { conversation_id: string; last_read_at: string | null };
 
+const WEB_PUSH_VAPID_PUBLIC_KEY = "BJKqO5JdZbDXw6R4U0aUZFRqy5xaNiIImgEAdXGu6pwjHpcvWlm89NlQyTGiTgxyPczUFQUAINZvZUSM7p2no1A";
+
+function decodeVapidPublicKey(value: string) {
+  const padding = "=".repeat((4 - (value.length % 4)) % 4);
+  const base64 = (value + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = window.atob(base64);
+  return Uint8Array.from(raw, (character) => character.charCodeAt(0));
+}
+
+async function enableWebPushForUser(userId: string) {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+    throw new Error("This browser does not support desktop push notifications.");
+  }
+  const registration = await navigator.serviceWorker.ready;
+  const subscription = await registration.pushManager.getSubscription()
+    ?? await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: decodeVapidPublicKey(WEB_PUSH_VAPID_PUBLIC_KEY),
+    });
+  const serialized = subscription.toJSON();
+  const p256dh = serialized.keys?.p256dh;
+  const auth = serialized.keys?.auth;
+  if (!subscription.endpoint || !p256dh || !auth) {
+    throw new Error("The browser returned an incomplete push subscription.");
+  }
+  const { error } = await supabase.from("web_push_subscriptions").upsert({
+    user_id: userId,
+    endpoint: subscription.endpoint,
+    p256dh,
+    auth,
+    expiration_time: subscription.expirationTime
+      ? new Date(subscription.expirationTime).toISOString()
+      : null,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "endpoint" });
+  if (error) throw error;
+}
+
 export function MessageNotificationBadge() {
   const { user } = useAuth();
   const [unreadCount, setUnreadCount] = useState(0);
@@ -116,25 +154,45 @@ export function GlobalMessageNotifications() {
   }, [user?.id]);
 
   useEffect(() => {
-    if (!user?.id || !("Notification" in window) || Notification.permission !== "default") return;
+    if (!user?.id || !("Notification" in window)) return;
+    let cancelled = false;
+    if (Notification.permission === "granted") {
+      void enableWebPushForUser(user.id).catch((error: unknown) => {
+        console.warn("[ExpertsTeam Push] Could not restore push subscription:", error);
+      });
+      return;
+    }
+    if (Notification.permission !== "default" || !("PushManager" in window)) return;
     const promptKey = "expertsteam-notification-permission-prompted-" + user.id;
     if (window.sessionStorage.getItem(promptKey)) return;
     window.sessionStorage.setItem(promptKey, "1");
     const promptTimer = window.setTimeout(() => {
+      if (cancelled) return;
       toast("Turn on message alerts?", {
-        description: "Get desktop notifications when someone messages you, even while you're on another tab.",
-        duration: 12000,
+        description: "Get message and call alerts even when ExpertsTeam is closed.",
+        duration: 14000,
         action: {
           label: "Enable",
           onClick: async () => {
-            const permission = await Notification.requestPermission();
-            if (permission === "granted") toast.success("Desktop message alerts enabled.");
-            else toast.message("Desktop alerts are blocked. You can enable them in your browser site settings.");
+            try {
+              const permission = await Notification.requestPermission();
+              if (permission !== "granted") {
+                toast.message("Desktop alerts are blocked. Enable notifications in Chrome site settings.");
+                return;
+              }
+              await enableWebPushForUser(user.id);
+              toast.success("Desktop message and call alerts enabled.");
+            } catch (error) {
+              toast.error(error instanceof Error ? error.message : "Could not enable desktop alerts.");
+            }
           },
         },
       });
     }, 1400);
-    return () => window.clearTimeout(promptTimer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(promptTimer);
+    };
   }, [user?.id]);
 
   const playAlertSound = () => {
