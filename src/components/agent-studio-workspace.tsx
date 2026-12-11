@@ -1182,7 +1182,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       }
     };
     chatTerminalRef.current = terminal;
-    terminal.writeln("\x1b[90mStarting your selected ExpertAI coding agent…\x1b[0m");
+    terminal.reset();
+    terminal.clear();
+    terminal.writeln("\x1b[90mPreparing a clean CLI session…\x1b[0m");
 
     const scheduleDaytonaReconnect = () => {
       const activeSession = session;
@@ -1230,7 +1232,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           connectedBefore = true;
           if (pendingInput) { nextSocket.send(pendingInput); pendingInput = ""; }
           nextSocket.send("\0" + JSON.stringify({ type: "resize", cols: terminal.cols, rows: terminal.rows }));
-          window.requestAnimationFrame(fitTerminal);
+          window.requestAnimationFrame(() => {
+            fitTerminal();
+            terminal.refresh(0, Math.max(0, terminal.rows - 1));
+          });
         };
         nextSocket.onmessage = (event) => {
           if (disposed) return;
