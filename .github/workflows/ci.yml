@@ -43,3 +43,22 @@ jobs:
           nl -ba src/lib/browser-webcontainer.ts | sed -n '738,748p'
           echo "supabase-database.functions.ts"
           nl -ba src/lib/supabase-database.functions.ts | sed -n '174,184p'
+          for spec in \
+            "src/components/agent-studio-workspace.tsx:205" \
+            "src/components/chris-ai.tsx:297" \
+            "src/components/chris-ai.tsx:315" \
+            "src/components/chris-ai.tsx:831" \
+            "src/lib/agent.functions.ts:493" \
+            "src/lib/agent.functions.ts:494" \
+            "src/lib/agent.functions.ts:543" \
+            "src/lib/agent.functions.ts:796" \
+            "src/lib/kilo-gateway.server.ts:628" \
+            "src/routes/api.plugins.vercel.callback.ts:199"; do
+            file="${spec%:*}"
+            line="${spec##*:}"
+            start=$((line > 5 ? line - 5 : 1))
+            end=$((line + 5))
+            echo "::group::TypeScript context: $file:$line"
+            nl -ba "$file" | sed -n "${start},${end}p"
+            echo "::endgroup::"
+          done
