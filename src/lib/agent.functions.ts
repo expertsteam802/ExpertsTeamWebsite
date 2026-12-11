@@ -789,7 +789,7 @@ async function resolveGitHubAccessToken(
   if (connection?.id) {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: secret, error: secretError } = await supabaseAdmin.rpc("get_user_plugin_connection_secret", {
-      p_connection_id: connection.id,
+      p_connection_id: connection.id!,
       p_user_id: userId,
     });
     const payload = (secret as unknown as { token_payload?: Record<string, unknown> } | null)?.token_payload;
