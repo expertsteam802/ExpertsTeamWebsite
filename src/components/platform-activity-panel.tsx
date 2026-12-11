@@ -80,6 +80,8 @@ export function PlatformActivityPanel() {
       return last ? { created_at: last.created_at, id: last.id } : undefined;
     },
     staleTime: 30_000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 
   const rows = activity.data?.pages.flatMap((page) => page) ?? [];
