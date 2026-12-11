@@ -1108,7 +1108,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         .catch((error) => { if (!disposed) console.warn("[Agent Studio] Daytona heartbeat failed:", error); });
     };
     const syncAgentChanges = async () => {
-      if (disposed || syncing || document.visibilityState === "hidden") return;
+      // CLI agents write directly into the Daytona filesystem, not React state.
+      // Keep reconciling that filesystem while the session is alive; the old
+      // 30-second interval made completed CLI edits look unsaved for too long,
+      // and pausing in hidden tabs could leave changes undiscovered indefinitely.
+      if (disposed || syncing) return;
       syncing = true;
       try {
         const result = await syncAgentTerminalFiles({ data: { projectId, sandboxName: daytonaSandboxName } });
@@ -1135,7 +1139,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     refresh();
     void syncAgentChanges();
     const heartbeat = window.setInterval(refresh, 60 * 1000);
-    const syncInterval = window.setInterval(() => { void syncAgentChanges(); }, 30 * 1000);
+    // Reconcile CLI-created, edited and deleted files promptly. syncAgentChanges
+    // serializes requests with its syncing guard and only persists when the
+    // project tree differs, so unchanged polls do not rewrite project storage.
+    const syncInterval = window.setInterval(() => { void syncAgentChanges(); }, 1200);
     const onVisible = () => { if (document.visibilityState === "visible") { refresh(); void syncAgentChanges(); } };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
