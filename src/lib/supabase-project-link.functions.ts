@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -24,7 +25,7 @@ type ManagementApiKey = {
   api_key: string;
 };
 
-async function resolveProjectOwner(db: any, viewerUserId: string, projectId: string): Promise<string> {
+async function resolveProjectOwner(db: SupabaseClient, viewerUserId: string, projectId: string): Promise<string> {
   const { data: project, error } = await db.from("agent_projects")
     .select("id,user_id").eq("id", projectId).maybeSingle();
   if (error || !project) throw new Error("ExpertsTeam project not found or access denied.");
