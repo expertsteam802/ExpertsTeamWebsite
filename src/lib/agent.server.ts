@@ -987,7 +987,7 @@ export async function runAgentChat(
       }
     ],
     generationConfig: { maxOutputTokens: 1600 },
-  }, { userProvider, fallbackToKilo: allowProviderFallback });
+  }, { ...(userProvider ? { userProvider } : {}), fallbackToKilo: allowProviderFallback });
   const message = response.candidates?.[0]?.content?.parts
     ?.filter((part) => !part.thought)
     .map((part) => part.text ?? "")
@@ -1043,7 +1043,7 @@ export async function runAgentPlan(
     systemInstruction: { parts: [{ text: systemPrompt }] },
     contents,
     generationConfig: { maxOutputTokens: 3000 },
-  }, { userProvider, fallbackToKilo: allowProviderFallback });
+  }, { ...(userProvider ? { userProvider } : {}), fallbackToKilo: allowProviderFallback });
   const message = response.candidates?.[0]?.content?.parts
     ?.filter((part) => !part.thought)
     .map((part) => part.text ?? "")
