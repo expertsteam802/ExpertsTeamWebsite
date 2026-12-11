@@ -40,6 +40,7 @@ export const Route = createFileRoute("/api/platform-media/start")({
     let objectPath = "";
     let projectId: string | null = null;
     let releaseId = "";
+    let uploadOwnerUserId = auth.user.id;
     if (scope === "published") {
       projectId = String(body.projectId || "");
       releaseId = String(body.releaseId || "");
@@ -53,7 +54,8 @@ export const Route = createFileRoute("/api/platform-media/start")({
         .select("id,user_id").eq("id", projectId).maybeSingle();
       if (projectError) return Response.json({ error: "Could not verify project ownership." }, { status: 503 });
       if (!project || (project.user_id !== auth.user.id && !creatorAccess)) return Response.json({ error: "Project not found or access denied." }, { status: 404 });
-      objectPath = "Published_Apps/" + project.user_id + "/" + projectId + "/" + releaseId + "/" + relativePath;
+      uploadOwnerUserId = String(project.user_id);
+      objectPath = "Published_Apps/" + uploadOwnerUserId + "/" + projectId + "/" + releaseId + "/" + relativePath;
     } else if (scope === "shared") {
       objectPath = "Shared/" + category + "/" + auth.user.id + "/" + crypto.randomUUID() + "-" + fileName;
     } else {
@@ -62,7 +64,7 @@ export const Route = createFileRoute("/api/platform-media/start")({
     try {
       const result = await startPlatformDriveResumableUpload({
         objectPath, mimeType, category: scope === "published" ? "published-app" : "shared-" + category,
-        sizeBytes, ownerUserId: scope === "published" && projectId ? (await supabaseAdmin.from("agent_projects").select("user_id").eq("id", projectId).maybeSingle()).data?.user_id ?? auth.user.id : auth.user.id, projectId, visibility: "public",
+        sizeBytes, ownerUserId: uploadOwnerUserId, projectId, visibility: "public",
       });
       return Response.json({ objectId: result.objectId, storage: "drive" });
     } catch (error) {
