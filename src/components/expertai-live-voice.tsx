@@ -21,7 +21,8 @@ export function ExpertAiLiveVoice({
   const [muted, setMuted] = useState(false);
   const [usageSeconds, setUsageSeconds] = useState(0);
   const [lines, setLines] = useState<TranscriptLine[]>([]);
-  const [draft, setDraft] = useState("");
+  const [inputDraft, setInputDraft] = useState("");
+  const [outputDraft, setOutputDraft] = useState("");
   const peerRef = useRef<RTCPeerConnection | null>(null);
   const channelRef = useRef<RTCDataChannel | null>(null);
   const microphoneRef = useRef<MediaStream | null>(null);
@@ -43,7 +44,8 @@ export function ExpertAiLiveVoice({
     const line = { id: crypto.randomUUID(), role, content: clean };
     linesRef.current = [...linesRef.current, line];
     setLines(linesRef.current);
-    setDraft("");
+    if (role === "user") setInputDraft("");
+    else setOutputDraft("");
     if (onSaveMessage) {
       void Promise.resolve(onSaveMessage(role === "user" ? "user" : "ai", clean)).catch(() => {
         toast.error("A voice transcript could not be saved to your chat history.");
@@ -387,7 +389,7 @@ export function ExpertAiLiveVoice({
           }
           const delta = typeof event.delta === "string" ? event.delta : "";
           inputTranscriptRef.current += delta;
-          setDraft(inputTranscriptRef.current);
+          setInputDraft(inputTranscriptRef.current);
           setStatus("listening");
           return;
         }
@@ -396,7 +398,7 @@ export function ExpertAiLiveVoice({
           dispatchPendingDelegations();
           const delta = typeof event.delta === "string" ? event.delta : "";
           outputTranscriptRef.current += delta;
-          setDraft(outputTranscriptRef.current);
+          setOutputDraft(outputTranscriptRef.current);
           setStatus("speaking");
           return;
         }
@@ -545,10 +547,16 @@ export function ExpertAiLiveVoice({
                 {line.content}
               </div>
             ))}
-            {draft && (
-              <div className="rounded-2xl border border-blue-400/20 bg-blue-400/5 px-4 py-3 text-sm leading-relaxed text-slate-100">
-                <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-blue-200">{status === "speaking" ? "ExpertAI" : "You"}</p>
-                {draft}
+            {inputDraft && (
+              <div className="ml-8 rounded-2xl bg-blue-500/10 px-4 py-3 text-sm leading-relaxed text-blue-50">
+                <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-blue-200">You · live caption</p>
+                {inputDraft}
+              </div>
+            )}
+            {outputDraft && (
+              <div className="mr-8 rounded-2xl border border-cyan-400/20 bg-cyan-400/5 px-4 py-3 text-sm leading-relaxed text-slate-100">
+                <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-cyan-200">ExpertAI · live caption</p>
+                {outputDraft}
               </div>
             )}
           </div>
