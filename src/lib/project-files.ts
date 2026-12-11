@@ -34,7 +34,7 @@ export async function loadProjectFiles(projectId: string, skipDrive = false): Pr
 
   const { data: project, error: projectError } = await supabase
     .from("agent_projects")
-    .select("file_storage_ready_at")
+    .select("file_storage_ready_at,files")
     .eq("id", projectId)
     .maybeSingle();
   if (projectError) throw projectError;
@@ -44,13 +44,7 @@ export async function loadProjectFiles(projectId: string, skipDrive = false): Pr
   // only when the Supabase snapshot has no usable rows, so Creator edits stay
   // authoritative without hiding legacy Drive-backed projects.
   if (!project?.file_storage_ready_at) {
-    const { data: legacy, error: legacyError } = await supabase
-      .from("agent_projects")
-      .select("files")
-      .eq("id", projectId)
-      .maybeSingle();
-    if (legacyError) throw legacyError;
-    const snapshot = legacy?.files;
+    const snapshot = project?.files;
     const recoveredSnapshot =
       snapshot && typeof snapshot === "object" && !Array.isArray(snapshot)
         ? Object.fromEntries(
