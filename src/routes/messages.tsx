@@ -614,11 +614,23 @@ function MessagesPage() {
 
   useEffect(() => {
     if (!activeConversationId || !userId) return;
-    void supabase
-      .from("direct_conversation_members")
-      .update({ last_read_at: new Date().toISOString() })
-      .eq("conversation_id", activeConversationId)
-      .eq("user_id", userId);
+    let disposed = false;
+    const markRead = () => {
+      if (document.visibilityState !== "visible") return;
+      void supabase
+        .from("direct_conversation_members")
+        .update({ last_read_at: new Date().toISOString() })
+        .eq("conversation_id", activeConversationId)
+        .eq("user_id", userId);
+    };
+    markRead();
+    const heartbeat = window.setInterval(markRead, 20_000);
+    document.addEventListener("visibilitychange", markRead);
+    return () => {
+      disposed = true;
+      window.clearInterval(heartbeat);
+      document.removeEventListener("visibilitychange", markRead);
+    };
   }, [activeConversationId, userId, messages.length]);
 
   useEffect(() => {
