@@ -640,7 +640,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     } catch (error) {
       console.warn("[Agent Studio] Could not restore the pending preview after isolation navigation:", error);
     }
-  }, [openPreview, projectId]);
+  }, [filesReady, openPreview, projectId, projectQuery.data, user]);
 
   useEffect(() => {
     if (!filesReady || !projectQuery.data || autoBootStarted.current) return;
