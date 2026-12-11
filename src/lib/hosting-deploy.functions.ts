@@ -23,15 +23,15 @@ async function resolveProjectOwner(db: any, viewerUserId: string, projectId: str
   return project.user_id;
 }
 
-async function loadSavedProjectFiles(db: any, ownerUserId: string, projectId: string) {
+async function loadSavedProjectFiles(db: any, ownerUserId: string, projectId: string, skipDriveFiles = false) {
   const { data: project, error: projectError } = await db.from("agent_projects")
     .select("id,name,framework,files,file_storage_ready_at")
     .eq("id", projectId).eq("user_id", ownerUserId).single();
   if (projectError || !project) throw new Error("Project not found.");
 
   let files: Record<string, string> = {};
-  const driveFiles = await loadNormalUserProjectFilesFromDrive({ data: { projectId } });
-  if (driveFiles.handled && driveFiles.files) {
+  const driveFiles = skipDriveFiles ? null : await loadNormalUserProjectFilesFromDrive({ data: { projectId } });
+  if (driveFiles?.handled && driveFiles.files) {
     files = driveFiles.files;
   } else if (project.file_storage_ready_at) {
     const { data, error } = await db.from("agent_project_files")
@@ -99,7 +99,7 @@ export const deployProjectToNetlify=createServerFn({method:"POST"})
   .validator((input:unknown)=>z.object({projectId:z.string().uuid()}).parse(input))
   .handler(async({data,context})=>{
     const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
-    const {project,files,binaryAssets}=await loadSavedProjectFiles(context.supabase,ownerUserId,data.projectId);
+    const {project,files,binaryAssets}=await loadSavedProjectFiles(context.supabase,ownerUserId,data.projectId,ownerUserId!==context.userId);
     const entries:Array<{path:string;bytes:Buffer}>=[
       ...Object.entries(files).map(([path,content])=>({path,bytes:Buffer.from(content,"utf8")})),
       ...binaryAssets.map(asset=>({path:asset.path,bytes:asset.buffer})),
@@ -162,7 +162,7 @@ export const deployProjectToGitHubPages=createServerFn({method:"POST"})
   .validator((input:unknown)=>z.object({projectId:z.string().uuid()}).parse(input))
   .handler(async({data,context})=>{
     const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
-    const {files,binaryAssets}=await loadSavedProjectFiles(context.supabase,ownerUserId,data.projectId);
+    const {files,binaryAssets}=await loadSavedProjectFiles(context.supabase,ownerUserId,data.projectId,ownerUserId!==context.userId);
     const {data:link,error:linkError}=await context.supabase.from("project_repos")
       .select("repo_owner,repo_name,active_branch,default_branch").eq("project_id",data.projectId).eq("user_id",ownerUserId).maybeSingle();
     if(linkError||!link) throw new Error("Link a GitHub repository to this project before deploying to GitHub Pages.");
