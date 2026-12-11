@@ -1612,8 +1612,12 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
       binaryAssets.map((asset) => asset.buffer.byteLength),
     );
 
-    const { loadProjectEnvironment } = await import("./project-secrets.server");
-    const projectEnvironment = await loadProjectEnvironment(context.supabase, context.userId, data.projectId);
+    const [{ loadProjectEnvironment }, { supabaseAdmin }] = await Promise.all([
+      import("./project-secrets.server"),
+      import("@/integrations/supabase/client.server"),
+    ]);
+    const secretsClient = supabaseAdmin as unknown as Parameters<typeof loadProjectEnvironment>[0];
+    const projectEnvironment = await loadProjectEnvironment(secretsClient, ownerUserId, data.projectId);
     const { data: settings, error: settingsError } = await context.supabase
       .from("site_settings").select("site_branding_settings").eq("id", 1).single();
     if (settingsError) throw new Error("Could not load the administrator's server lifecycle policy.");
@@ -1676,7 +1680,7 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
 
     const { error: accountUpdateError } = await context.supabase.from("agent_projects")
       .update({ daytona_deployment_account: selectedAccount })
-      .eq("id", data.projectId).eq("user_id", context.userId);
+      .eq("id", data.projectId).eq("user_id", ownerUserId);
     if (accountUpdateError) {
       await deleteDaytonaProjectPreview(data.projectId, selectedAccount).catch(() => undefined);
       throw new Error("The Node.js server started, but its Daytona account assignment could not be saved: " + accountUpdateError.message);
@@ -1697,7 +1701,7 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
       });
       if (recordError) {
         await deleteDaytonaProjectPreview(data.projectId, selectedAccount).catch(() => undefined);
-        await context.supabase.from("agent_projects").update({ daytona_deployment_account: project.daytona_deployment_account ?? null }).eq("id", data.projectId).eq("user_id", context.userId);
+        await context.supabase.from("agent_projects").update({ daytona_deployment_account: project.daytona_deployment_account ?? null }).eq("id", data.projectId).eq("user_id", ownerUserId);
         throw new Error("The Node.js server is running, but its production deployment could not be recorded: " + recordError.message);
       }
     }
