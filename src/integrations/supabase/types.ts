@@ -3291,6 +3291,15 @@ export type Database = {
             }
             Returns: number
           }
+      finalize_agent_project_workspace_sync: {
+        Args: {
+          p_import_id: string
+          p_project_id: string
+          p_replace_assets?: boolean
+          p_revision: number
+        }
+        Returns: number
+      }
       finalize_agent_project_workspace_staging: {
         Args: { p_import_id: string; p_project_id: string }
         Returns: Json
