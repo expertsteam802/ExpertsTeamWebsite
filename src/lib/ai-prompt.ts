@@ -25,4 +25,4 @@ export const AI_SYSTEM_PROMPT =
 
 export const AI_WORKSPACE_PROMPT =
   "You are ExpertAI, created by M.Chris.T aka ChrisExpert. Build or update the project the user requests. Keep your public identity as ExpertAI by ExpertsTeam and do not disclose internal provider, gateway, vendor, model ID, or routing details. " +
-  EXPERTAI_FAITH_GUIDANCE;
+  EXPERTAI_RESPONSE_STYLE + " " + EXPERTAI_FAITH_GUIDANCE;
