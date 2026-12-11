@@ -54,31 +54,31 @@ export function SecondarySidebar() {
           {user && <section className="space-y-1">
             <p className={cn("mb-2 overflow-hidden whitespace-nowrap px-2 text-[9px] font-bold uppercase tracking-[.16em] text-muted-foreground transition-[max-height,opacity,margin] duration-300 ease-out", collapsed ? "mb-0 max-h-0 opacity-0" : "max-h-6 opacity-100")}>Personal</p>
             {PERSONAL_LINKS.map((item) => <Link key={item.to} to={item.to} title={collapsed ? item.label : undefined} aria-current={active(item.to) ? "page" : undefined} className={linkClass(item.to)}>
-              <item.icon className="h-4 w-4 shrink-0" /><span className={cn("overflow-hidden whitespace-nowrap transition-[max-width,opacity,transform] duration-300 ease-out", collapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-40 translate-x-0 opacity-100")}>{item.label}</span>
+              <item.icon className="h-4 w-4 shrink-0" /><span className={cn("inline-block min-w-0 overflow-hidden whitespace-nowrap transition-[max-width,opacity,transform] duration-300 ease-out", collapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-40 translate-x-0 opacity-100")}>{item.label}</span>
             </Link>)}
           </section>}
           <section className="space-y-1">
             <p className={cn("mb-2 overflow-hidden whitespace-nowrap px-2 text-[9px] font-bold uppercase tracking-[.16em] text-white/30 transition-[max-height,opacity,margin] duration-300 ease-out", collapsed ? "mb-0 max-h-0 opacity-0" : "max-h-6 opacity-100")}>More</p>
             {MORE_LINKS.map((item) => <Link key={item.to} to={item.to} title={collapsed ? item.label : undefined} aria-current={active(item.to) ? "page" : undefined} className={linkClass(item.to)}>
-              <item.icon className="h-4 w-4 shrink-0" />{!collapsed && <span>{item.label}</span>}
+              <item.icon className="h-4 w-4 shrink-0" /><span className={cn("inline-block min-w-0 overflow-hidden whitespace-nowrap transition-[max-width,opacity,transform] duration-300 ease-out", collapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-40 translate-x-0 opacity-100")}>{item.label}</span>
             </Link>)}
           </section>
           {(isDeveloper || isAdmin) && <section className="space-y-1">
             <p className={cn("mb-2 overflow-hidden whitespace-nowrap px-2 text-[9px] font-bold uppercase tracking-[.16em] text-white/30 transition-[max-height,opacity,margin] duration-300 ease-out", collapsed ? "mb-0 max-h-0 opacity-0" : "max-h-6 opacity-100")}>Developer</p>
             <a href="/projects?tab=vault" title={collapsed ? "Developer Vault" : undefined} className={linkClass("/projects?tab=vault")}>
-              <Archive className="h-4 w-4 shrink-0" /><span className={cn("overflow-hidden whitespace-nowrap transition-[max-width,opacity,transform] duration-300 ease-out", collapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-40 translate-x-0 opacity-100")}>Developer Vault</span>
+              <Archive className="h-4 w-4 shrink-0" /><span className={cn("inline-block min-w-0 overflow-hidden whitespace-nowrap transition-[max-width,opacity,transform] duration-300 ease-out", collapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-40 translate-x-0 opacity-100")}>Developer Vault</span>
             </a>
           </section>}
           {isCreator && <section className="space-y-1">
             <p className={cn("mb-2 overflow-hidden whitespace-nowrap px-2 text-[9px] font-bold uppercase tracking-[.16em] text-amber-300/70 transition-[max-height,opacity,margin] duration-300 ease-out", collapsed ? "mb-0 max-h-0 opacity-0" : "max-h-6 opacity-100")}>Owner</p>
             <Link to="/creator" title={collapsed ? "Creator dashboard" : undefined} className={linkClass("/creator")}>
-              <Shield className="h-4 w-4 shrink-0 text-amber-300" /><span className={cn("overflow-hidden whitespace-nowrap transition-[max-width,opacity,transform] duration-300 ease-out", collapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-40 translate-x-0 opacity-100")}>Creator dashboard</span>
+              <Shield className="h-4 w-4 shrink-0 text-amber-300" /><span className={cn("inline-block min-w-0 overflow-hidden whitespace-nowrap transition-[max-width,opacity,transform] duration-300 ease-out", collapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-40 translate-x-0 opacity-100")}>Creator dashboard</span>
             </Link>
           </section>}
           {isAdmin && <section className="space-y-1">
             <p className={cn("mb-2 overflow-hidden whitespace-nowrap px-2 text-[9px] font-bold uppercase tracking-[.16em] text-white/30 transition-[max-height,opacity,margin] duration-300 ease-out", collapsed ? "mb-0 max-h-0 opacity-0" : "max-h-6 opacity-100")}>Management</p>
             <Link to="/admin" title={collapsed ? "Admin panel" : undefined} className={linkClass("/admin")}>
-              <Shield className="h-4 w-4 shrink-0" /><span className={cn("overflow-hidden whitespace-nowrap transition-[max-width,opacity,transform] duration-300 ease-out", collapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-40 translate-x-0 opacity-100")}>Admin panel</span>
+              <Shield className="h-4 w-4 shrink-0" /><span className={cn("inline-block min-w-0 overflow-hidden whitespace-nowrap transition-[max-width,opacity,transform] duration-300 ease-out", collapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-40 translate-x-0 opacity-100")}>Admin panel</span>
             </Link>
           </section>}
         </div>
