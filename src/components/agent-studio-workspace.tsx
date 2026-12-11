@@ -221,6 +221,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const hydratedRef = useRef("");
   const persistedFilesRef = useRef<ProjectFiles | null>(null);
   const autoBootStarted = useRef(false);
+  const previewRetryCount = useRef(0);
 
   // Tab and route remounts must not stop the shared browser runtime.
   // The WebContainer/dev server belongs to the project session, not this view.
@@ -472,6 +473,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         },
       );
       runtimeActiveRef.current = true;
+      previewRetryCount.current = 0;
       setRuntimeReady(true);
       setPreviewUrl(result.url);
       setPreviewPorts(result.ports);
@@ -503,6 +505,21 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     autoBootStarted.current = true;
     void openPreview();
   }, [filesReady, projectQuery.data, daytonaSandboxName, files]);
+
+  // Retry transient browser-worker failures without asking the user to reload.
+  // The saved project snapshot is already persisted before the runtime boots.
+  useEffect(() => {
+    if (!filesReady || !runtimeOutput || runtimeActiveRef.current || previewBootingRef.current) return;
+    if (previewRetryCount.current >= 2) return;
+    if (!/(unreachable|worker.*(?:closed|terminated)|runtime.*(?:crash|unreachable)|already.*booted|timed?\s*out|service.?worker)/i.test(runtimeOutput)) return;
+    const timer = window.setTimeout(() => {
+      if (runtimeActiveRef.current || previewBootingRef.current || previewRetryCount.current >= 2) return;
+      previewRetryCount.current += 1;
+      console.info("[Agent Studio] Retrying preview startup automatically (attempt " + previewRetryCount.current + "/2).");
+      void openPreview();
+    }, 1400);
+    return () => window.clearTimeout(timer);
+  }, [filesReady, runtimeOutput]);
 
   const publishProject = async () => {
     if (publishing) return;
