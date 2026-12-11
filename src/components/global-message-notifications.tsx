@@ -103,7 +103,10 @@ export function MessageNotificationBadge() {
         .limit(1000);
       if (messageError || disposed) return;
       const unreadConversations = new Set((messages ?? [])
-        .filter((message) => new Date(message.created_at).getTime() > (readAtByConversation.get(message.conversation_id) ?? 0))
+        .filter((message) => {
+          const lastReadAt = readAtByConversation.get(message.conversation_id) ?? 0;
+          return Date.now() - lastReadAt > 25_000 && new Date(message.created_at).getTime() > lastReadAt;
+        })
         .map((message) => message.conversation_id));
       setUnreadCount(unreadConversations.size);
     };
@@ -271,8 +274,10 @@ export function GlobalMessageNotifications() {
           supabase.from("profiles").select("username,display_name")
             .eq("id", row.sender_id).maybeSingle(),
         ]);
+        const lastReadAt = readState?.last_read_at ? new Date(readState.last_read_at).getTime() : 0;
         if (disposed || hiddenState || !readState ||
-            new Date(readState.last_read_at).getTime() >= new Date(row.created_at).getTime()) return;
+            lastReadAt >= new Date(row.created_at).getTime() ||
+            Date.now() - lastReadAt <= 25_000) return;
         const senderName = sender?.display_name?.trim() || sender?.username?.trim() || "Community member";
         pendingMessagesRef.current += 1;
         if (messageToastTimerRef.current) clearTimeout(messageToastTimerRef.current);
