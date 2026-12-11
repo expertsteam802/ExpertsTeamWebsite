@@ -93,7 +93,7 @@ function renderInline(text: string, animateCharacters = false) {
     else {
       const link = token.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
       nodes.push(link
-        ? <a key={key++} href={link[2]} target="_blank" rel="noreferrer" className="text-primary underline underline-offset-2">{link[1]}</a>
+        ? <a key={key++} href={link[2] ?? ""} target="_blank" rel="noreferrer" className="text-primary underline underline-offset-2">{link[1]}</a>
         : token);
     }
     cursor = match.index + token.length;
@@ -198,7 +198,8 @@ function MessageBody({ content, animateCharacters = false }: { content: string; 
             const nextType = bullet ? "ul" : "ol";
             if (listType && listType !== nextType) flushList();
             listType = nextType;
-            listItems.push((bullet ?? numbered)![1]);
+            const listItem = (bullet ?? numbered)?.[1];
+      if (listItem) listItems.push(listItem);
             continue;
           }
           flushList();
@@ -293,7 +294,7 @@ async function compressImageForAi(file: File): Promise<UploadedFile> {
       size: blob.size,
     };
   } finally {
-    URL.revokeObjectURL(objectUrl);
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
   }
 }
 
@@ -833,9 +834,9 @@ export function ChrisAiChat({
           throw new Error("ExpertAI took too long to respond. Your chat is still here—try a shorter prompt or retry in a moment.");
         }
         if (response.status === 503 || response.status === 502) {
-          throw new Error(errorBody.error ?? "ExpertAI is temporarily unavailable. Please retry shortly.");
+          throw new Error(typeof errorBody.error === "string" ? errorBody.error : "ExpertAI is temporarily unavailable. Please retry shortly.");
         }
-        throw new Error(errorBody.error ?? `ExpertAI request failed (${response.status}).`);
+        throw new Error(typeof errorBody.error === "string" ? errorBody.error : `ExpertAI request failed (${response.status}).`);
       }
       if (!response.body) throw new Error("The AI response stream was unavailable.");
 
