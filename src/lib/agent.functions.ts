@@ -1225,21 +1225,19 @@ async function loadProjectSourceFiles(
   userId: string,
 ): Promise<Record<string, string>> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data: ownerRoles, error: ownerRolesError } = await supabaseAdmin.from("user_roles").select("role").eq("user_id", userId);
+  const { data: ownerRoles, error: ownerRolesError } = await supabaseAdmin
+    .from("user_roles").select("role").eq("user_id", userId);
   if (ownerRolesError) throw new Error("Could not verify project storage permissions.");
   const ownerUsesDrive = !(ownerRoles ?? []).some((row) => row.role === "admin" || row.role === "developer" || row.role === "creator");
-  if (ownerUsesDrive) {
-    try {
-      const { downloadPlatformDriveFile } = await import("./platform-storage.server");
-      const stored = await downloadPlatformDriveFile("Users/" + userId + "/Projects/" + projectId + "/project-files.json");
-      const parsed: unknown = JSON.parse(new TextDecoder().decode(stored.bytes));
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("The Drive project manifest is invalid.");
-      return Object.fromEntries(Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (!/Drive file not found/i.test(message)) throw new Error("Google Drive is unavailable. Project files were not loaded from Supabase. " + message);
-    }
-  }
+
+  const { data: projectMeta, error: metaError } = await supabase
+    .from("agent_projects")
+    .select("file_storage_ready_at,files")
+    .eq("id", projectId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (metaError) throw new Error("Could not verify the saved project file snapshot.");
+
   const readRows = async () => {
     const allRows: { file_path: string; content: string }[] = [];
     const pageSize = 500;
@@ -1255,84 +1253,43 @@ async function loadProjectSourceFiles(
       allRows.push(...(data ?? []));
       if (!data || data.length < pageSize) break;
     }
-    return allRows;
+    return allRows
+      .filter((row) => !isInternalRuntimeProjectPath(row.file_path))
+      .map((row) => [row.file_path, row.content] as const);
   };
 
-  const { data: projectMeta, error: metaError } = await supabase
-    .from("agent_projects")
-    .select("file_storage_ready_at")
-    .eq("id", projectId)
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (metaError) throw new Error("Could not verify the saved project file snapshot.");
-  if (!projectMeta?.file_storage_ready_at) {
-    const { data: legacyProject, error: legacyError } = await supabase
-      .from("agent_projects")
-      .select("files")
-      .eq("id", projectId)
-      .eq("user_id", userId)
-      .maybeSingle();
-    if (legacyError) throw new Error("Could not load the legacy project snapshot.");
-    const legacy = legacyProject?.files;
-    const recoveredSnapshot =
-      legacy && typeof legacy === "object" && !Array.isArray(legacy)
-        ? Object.fromEntries(Object.entries(legacy).filter((entry): entry is [string, string] => typeof entry[1] === "string"))
-        : {};
-    if (Object.keys(recoveredSnapshot).length) return recoveredSnapshot;
-
-    // A cleared legacy snapshot is expected after successful per-file migration.
-    // If the readiness marker is missing, still recover any intact file rows.
-    const recoveredRows = await readRows();
-    return Object.fromEntries(recoveredRows.map((row) => [row.file_path, row.content]));
+  // This marker means Supabase rows are authoritative, including an intentional
+  // empty save. Never prefer an older Drive manifest once it has been set.
+  if (projectMeta?.file_storage_ready_at) {
+    return Object.fromEntries(await readRows());
   }
 
-  const rows = await readRows();
-  return Object.fromEntries(rows.map((row) => [row.file_path, row.content]));
-}
-
-async function assertProjectOwnership(
-  supabase: typeof import("@/integrations/supabase/client").supabase,
-  projectId: string,
-  userId: string,
-): Promise<string> {
-  const { data, error } = await supabase
-    .from("agent_projects")
-    .select("id,user_id")
-    .eq("id", projectId)
-    .maybeSingle();
-  if (error) throw new Error("Could not verify project access.");
-  if (!data) throw new Error("This project is not available in your account.");
-  if (data.user_id === userId) return data.user_id;
-  const { data: creatorRole, error: roleError } = await supabase.rpc("has_role", { _user_id: userId, _role: "creator" });
-  if (roleError || !creatorRole) throw new Error("This project is not available in your account.");
-  return data.user_id;
-}
-
-const publishRequest = z.object({
-  projectId: z.string().uuid(),
-  slug: z.string().regex(/^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/),
-  environment: z.enum(["production", "staging"]).default("production"),
-});
-
-
-const terminalStartRequest = z.object({
-  projectId: z.string().uuid(),
-  username: z.string().trim().min(1).max(39).regex(/^[a-zA-Z0-9_-]+$/).optional(),
-  cli: z.enum(["kilo", "opencode", "aider"]).optional(),
-});
-
-async function downloadStoredProjectAsset(
-  supabase: typeof import("@/integrations/supabase/client").supabase,
-  asset: { storage_path: string; file_path: string },
-) {
-  if (asset.storage_path.startsWith("Users/")) {
-    const { downloadPlatformDriveFile } = await import("./platform-storage.server");
-    const result = await downloadPlatformDriveFile(asset.storage_path);
-    return Buffer.from(result.bytes);
+  if (ownerUsesDrive) {
+    try {
+      const { downloadPlatformDriveFile } = await import("./platform-storage.server");
+      const stored = await downloadPlatformDriveFile("Users/" + userId + "/Projects/" + projectId + "/project-files.json");
+      const parsed: unknown = JSON.parse(new TextDecoder().decode(stored.bytes));
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("The Drive project manifest is invalid.");
+      return Object.fromEntries(Object.entries(parsed).filter((entry): entry is [string, string] =>
+        typeof entry[1] === "string" && !isInternalRuntimeProjectPath(entry[0]),
+      ));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/Drive file not found/i.test(message)) {
+        throw new Error("Google Drive is unavailable. Project files were not loaded from Supabase. " + message);
+      }
+    }
   }
-  const { data: blob, error } = await supabase.storage.from("builder-project-assets").download(asset.storage_path);
-  if (error || !blob) throw new Error("Could not restore project asset " + asset.file_path + ": " + (error?.message ?? "asset unavailable"));
-  return Buffer.from(await blob.arrayBuffer());
+
+  const legacy = projectMeta?.files;
+  const recoveredSnapshot =
+    legacy && typeof legacy === "object" && !Array.isArray(legacy)
+      ? Object.fromEntries(Object.entries(legacy).filter((entry): entry is [string, string] =>
+          typeof entry[1] === "string" && !isInternalRuntimeProjectPath(entry[0]),
+        ))
+      : {};
+  if (Object.keys(recoveredSnapshot).length) return recoveredSnapshot;
+  return Object.fromEntries(await readRows());
 }
 
 export const startAgentTerminal = createServerFn({ method: "POST" })
