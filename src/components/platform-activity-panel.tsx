@@ -84,7 +84,7 @@ async function listPlatformActivity(args: PlatformActivityArgs) {
   };
 }
 
-export function PlatformActivityPanel() {
+export function PlatformActivityPanel({ userId }: { userId?: string | null } = {}) {
   const activity = useInfiniteQuery({
     queryKey: ["admin", "platform-activity"],
     initialPageParam: null as ActivityCursor,
@@ -107,7 +107,8 @@ export function PlatformActivityPanel() {
     refetchOnReconnect: false,
   });
 
-  const rows = activity.data?.pages.flatMap((page) => page) ?? [];
+  const allRows = activity.data?.pages.flatMap((page) => page) ?? [];
+  const rows = userId ? allRows.filter((event) => event.user_id === userId) : allRows;
 
   return (
     <div className="space-y-4">
@@ -115,7 +116,7 @@ export function PlatformActivityPanel() {
         <div>
           <h2 className="font-display text-xl font-semibold">Platform activity</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            User actions across ExpertAI Studio, projects, deployments, GitHub, uploads and community.
+            Classified events across ExpertAI Studio, projects, deployments, GitHub, uploads, messaging and community.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => void activity.refetch()} disabled={activity.isFetching}>
@@ -159,7 +160,7 @@ export function PlatformActivityPanel() {
           </Button>
         </div>
       )}
-      <p className="text-xs text-muted-foreground">Showing {rows.length} events. Activity loads 50 records at a time and does not poll in the background.</p>
+      <p className="text-xs text-muted-foreground">Showing {rows.length} {userId ? "events for this member from the loaded recent feed" : "platform events"}. Activity loads 50 records at a time and updates when realtime events arrive.</p>
     </div>
   );
 }
