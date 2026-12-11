@@ -158,6 +158,21 @@ export function GlobalMessageNotifications() {
 
   useEffect(() => {
     if (!user?.id) return;
+    const presenceChannel = supabase.channel("expertsteam-live-presence", {
+      config: { presence: { key: user.id } },
+    });
+    presenceChannel.subscribe(async (status) => {
+      if (status === "SUBSCRIBED") {
+        await presenceChannel.track({ user_id: user.id, online_at: new Date().toISOString() });
+      }
+    });
+    return () => {
+      void supabase.removeChannel(presenceChannel);
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id) return;
     const unlockAudio = () => {
       const AudioContextConstructor = window.AudioContext;
       if (!AudioContextConstructor) return;
