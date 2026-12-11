@@ -364,6 +364,13 @@ export function ExpertAiLiveVoice({
           const session = event.session as { usage?: { seconds?: number } } | undefined;
           const seconds = usage?.seconds ?? session?.usage?.seconds;
           if (typeof seconds === "number") setUsageSeconds(Math.max(0, Math.round(seconds)));
+          if (type === "session.closed" && !closedRef.current) {
+            flushInputTranscript();
+            flushOutputTranscript();
+            cleanupMedia(false);
+            setError("The live voice session ended. Start a new conversation when you are ready.");
+            setStatus("error");
+          }
           return;
         }
         if (type === "session.delegation.created") {
