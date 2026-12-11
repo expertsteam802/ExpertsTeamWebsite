@@ -168,11 +168,16 @@ export const deployProjectToNetlify=createServerFn({method:"POST"})
     const packageFile=files["package.json"];
     let manifest:{scripts?:Record<string,unknown>;dependencies?:Record<string,unknown>;devDependencies?:Record<string,unknown>}={};
     if(packageFile){try{manifest=JSON.parse(packageFile) as typeof manifest;}catch{throw new Error("package.json contains invalid JSON.");}}
-    const buildOutput=["dist/","build/","out/"].find(prefix=>entries.some(entry=>entry.path.startsWith(prefix)));
+    const hasRootIndex=entries.some(entry=>entry.path==="index.html");
+    // Only prefer a generated output folder when it contains the actual site
+    // entry point. A stale dist/ directory must not hide a valid root index.html.
+    const buildOutput=["dist/","build/","out/"].find(prefix=>entries.some(entry=>entry.path===prefix+"index.html"));
     const packageNames=new Set([...Object.keys(manifest.dependencies??{}),...Object.keys(manifest.devDependencies??{})]);
-    const needsBuild=typeof manifest.scripts?.build==="string"||["vite","next","@sveltejs/kit","react-scripts","astro","nuxt","@angular/cli"].some(name=>packageNames.has(name));
+    const hasBuildScript=typeof manifest.scripts?.build==="string";
+    const frameworkNeedsBuild=!hasRootIndex&&["vite","next","@sveltejs/kit","react-scripts","astro","nuxt","@angular/cli"].some(name=>packageNames.has(name));
+    const needsBuild=hasBuildScript||frameworkNeedsBuild;
     if(packageFile&&needsBuild&&!buildOutput){
-      throw new Error("This project needs a production build before Netlify can publish it. Build the project first so its dist/, build/, or out/ output exists, then deploy again. Netlify's file-digest API publishes built files; it does not run your package build.");
+      throw new Error("This project needs a production build before Netlify can publish it. Build the project first so dist/index.html, build/index.html, or out/index.html exists, then deploy again. Netlify's file-digest API publishes built files; it does not run your package build.");
     }
     const deployEntries=buildOutput?entries.filter(entry=>entry.path.startsWith(buildOutput)).map(entry=>({...entry,path:entry.path.slice(buildOutput.length)})):entries;
     if(!deployEntries.some(entry=>entry.path==="index.html")) throw new Error("Netlify needs a deployable index.html in the project root or in dist/, build/, or out/.");
