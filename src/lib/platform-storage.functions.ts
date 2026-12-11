@@ -69,6 +69,14 @@ export const loadNormalUserProjectFilesFromDrive = createServerFn({ method: "GET
   .handler(async ({ data, context }) => {
     const ownerUserId = await ownedProject(data.projectId, context.userId);
     if (await isPrivileged(ownerUserId)) return { handled: false as const, files: null };
+    const { data: projectMeta, error: projectMetaError } = await supabaseAdmin
+      .from("agent_projects").select("file_storage_ready_at")
+      .eq("id", data.projectId).eq("user_id", ownerUserId).maybeSingle();
+    if (projectMetaError) throw new Error("Could not verify the saved project file snapshot.");
+    // Once the Supabase readiness marker exists, the per-file rows are the
+    // source of truth. Do not resurrect an older Drive manifest after edits
+    // or an intentional empty-project save.
+    if (projectMeta?.file_storage_ready_at) return { handled: false as const, files: null };
     try {
       const result = await downloadPlatformDriveFile(projectObjectPath(ownerUserId, data.projectId));
       const parsed: unknown = JSON.parse(new TextDecoder().decode(result.bytes));
