@@ -33,7 +33,8 @@ export const Route = createFileRoute("/api/plugins/vercel/callback")({
       });
       const token = await response.json() as { access_token?: string; token_type?: string; expires_in?: number; installation_id?: string; user_id?: string; team_id?: string | null; scope?: string; error?: string; message?: string; error_description?: string };
       if (!response.ok || !token.access_token) throw new Error(token.error_description || token.message || token.error || "Vercel token exchange failed.");
-      if (!token.installation_id || !token.installation_id.startsWith("icfg_")) {
+      const installationId = token.installation_id;
+      if (!installationId || !installationId.startsWith("icfg_")) {
         throw new Error("Vercel did not return an installation ID. Check that this is the correct Vercel integration callback and reconnect after fixing its configuration.");
       }
       // Never use the deprecated authorization-code token for Vercel API calls.
@@ -47,7 +48,7 @@ export const Route = createFileRoute("/api/plugins/vercel/callback")({
         },
         body: new URLSearchParams({
           grant_type: "client_credentials",
-          installation_id: token.installation_id,
+          installation_id: installationId,
         }),
         signal: AbortSignal.timeout(15000),
       });
@@ -94,7 +95,7 @@ export const Route = createFileRoute("/api/plugins/vercel/callback")({
           token_type: shortToken.token_type ?? "Bearer",
           expires_at: Date.now() + Number(shortToken.expires_in) * 1000,
           team_id: shortToken.team_id ?? token.team_id ?? null,
-          installation_id: token.installation_id,
+          installation_id: installationId,
           user_id: shortToken.user_id ?? token.user_id ?? user.id,
           auth_method: "vercel_client_credentials",
         },
