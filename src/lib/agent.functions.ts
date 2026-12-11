@@ -130,6 +130,27 @@ export async function loadUserAiProvider(userId: string) {
   }
 }
 
+async function assertProjectOwnership(
+  supabase: typeof import("@/integrations/supabase/client").supabase,
+  projectId: string,
+  userId: string,
+): Promise<string> {
+  const { data, error } = await supabase
+    .from("agent_projects")
+    .select("id,user_id")
+    .eq("id", projectId)
+    .maybeSingle();
+  if (error) throw new Error("Could not verify project access.");
+  if (!data) throw new Error("This project is not available in your account.");
+  if (data.user_id === userId) return data.user_id;
+  const { data: creatorRole, error: roleError } = await supabase.rpc("has_role", {
+    _user_id: userId,
+    _role: "creator",
+  });
+  if (roleError || !creatorRole) throw new Error("This project is not available in your account.");
+  return data.user_id;
+}
+
 export const runCodingAgent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => codingRequest.parse(input))
@@ -1290,6 +1311,26 @@ async function loadProjectSourceFiles(
       : {};
   if (Object.keys(recoveredSnapshot).length) return recoveredSnapshot;
   return Object.fromEntries(await readRows());
+}
+
+const terminalStartRequest = z.object({
+  projectId: z.string().uuid(),
+  username: z.string().trim().min(1).max(39).regex(/^[a-zA-Z0-9_-]+$/).optional(),
+  cli: z.enum(["kilo", "opencode", "aider"]).optional(),
+});
+
+async function downloadStoredProjectAsset(
+  supabase: typeof import("@/integrations/supabase/client").supabase,
+  asset: { storage_path: string; file_path: string },
+) {
+  if (asset.storage_path.startsWith("Users/")) {
+    const { downloadPlatformDriveFile } = await import("./platform-storage.server");
+    const result = await downloadPlatformDriveFile(asset.storage_path);
+    return Buffer.from(result.bytes);
+  }
+  const { data: blob, error } = await supabase.storage.from("builder-project-assets").download(asset.storage_path);
+  if (error || !blob) throw new Error("Could not restore project asset " + asset.file_path + ": " + (error?.message ?? "asset unavailable"));
+  return Buffer.from(await blob.arrayBuffer());
 }
 
 export const startAgentTerminal = createServerFn({ method: "POST" })
