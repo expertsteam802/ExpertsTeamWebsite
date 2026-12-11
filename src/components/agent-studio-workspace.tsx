@@ -1165,6 +1165,31 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let connectedBefore = false;
     let connecting = false;
     let pendingInput = "";
+    // Coalesce high-frequency PTY frames before handing them to xterm. xterm.write()
+    // is asynchronous; feeding every socket frame independently can let its parser
+    // queue outrun the browser's paint cycle and make the TUI appear frozen.
+    let pendingOutput = "";
+    let outputFrame = 0;
+    const outputDecoder = new TextDecoder();
+    const queueTerminalOutput = (chunk: string) => {
+      if (!chunk || disposed) return;
+      pendingOutput += chunk;
+      if (outputFrame) return;
+      outputFrame = window.requestAnimationFrame(() => {
+        outputFrame = 0;
+        const output = pendingOutput;
+        pendingOutput = "";
+        if (!disposed && output) {
+          terminal.write(output, () => {
+            if (!disposed) terminal.refresh(0, Math.max(0, terminal.rows - 1));
+          });
+        }
+      });
+    };
+    const flushTerminalDecoder = () => {
+      const trailing = outputDecoder.decode();
+      if (trailing) queueTerminalOutput(trailing);
+    };
     const fitTerminal = () => {
       const host = chatTerminalHost.current;
       if (disposed || !host || host.clientWidth <= 0 || host.clientHeight <= 0) return;
@@ -1179,6 +1204,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       }
     };
     chatTerminalRef.current = terminal;
+    // xterm parses writes asynchronously. Request a full viewport repaint after
+    // each parsed batch so interactive TUIs that redraw in-place stay visible.
+    const terminalPaintSync = terminal.onWriteParsed(() => {
+      if (!disposed && terminal.rows > 0) terminal.refresh(0, terminal.rows - 1);
+    });
     terminal.writeln("\x1b[90mConnecting to your saved ExpertAI agent session…\x1b[0m");
 
     const scheduleDaytonaReconnect = () => {
@@ -1230,12 +1260,22 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         };
         nextSocket.onmessage = (event) => {
           if (disposed) return;
-          if (typeof event.data === "string") terminal.write(event.data);
-          else if (event.data instanceof ArrayBuffer) terminal.write(new TextDecoder().decode(event.data));
-          else if (event.data instanceof Blob) void event.data.text().then((value) => { if (!disposed) terminal.write(value); });
+          if (typeof event.data === "string") {
+            // Flush any incomplete UTF-8 sequence before switching to text frames.
+            queueTerminalOutput(outputDecoder.decode() + event.data);
+          } else if (event.data instanceof ArrayBuffer) {
+            queueTerminalOutput(outputDecoder.decode(new Uint8Array(event.data), { stream: true }));
+          } else if (event.data instanceof Blob) {
+            // binaryType is arraybuffer; retain a safe fallback for browser implementations
+            // that still deliver Blob frames, without decoding each frame independently.
+            void event.data.arrayBuffer().then((value) => {
+              if (!disposed) queueTerminalOutput(outputDecoder.decode(new Uint8Array(value), { stream: true }));
+            });
+          }
         };
         nextSocket.onerror = () => { if (!disposed) setTerminalConnected(false); };
         nextSocket.onclose = () => {
+          flushTerminalDecoder();
           connecting = false;
           if (socket === nextSocket) socket = null;
           setTerminalConnected(false);
@@ -1315,6 +1355,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pageshow", onVisible);
       if (retryTimer !== null) window.clearTimeout(retryTimer);
+      if (outputFrame) window.cancelAnimationFrame(outputFrame);
+      pendingOutput = "";
+      terminalPaintSync.dispose();
       observer.disconnect();
       if (fitFrame) window.cancelAnimationFrame(fitFrame);
       socket?.close();
