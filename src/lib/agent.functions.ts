@@ -1476,7 +1476,7 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     let stage = "checking project ownership";
     try {
-      await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+      const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
       const { assertDaytonaTerminalSandboxName, readDaytonaProjectFiles } = await import("./daytona-terminal.server");
       stage = "reading files from your Daytona workspace";
       const snapshot = await readDaytonaProjectFiles(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId));
@@ -1486,15 +1486,15 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
 
       stage = "verifying your project storage permissions";
       const [adminCheck, developerCheck] = await Promise.all([
-        context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" }),
-        context.supabase.rpc("has_role", { _user_id: context.userId, _role: "developer" }),
+        context.supabase.rpc("has_role", { _user_id: ownerUserId, _role: "admin" }),
+        context.supabase.rpc("has_role", { _user_id: ownerUserId, _role: "developer" }),
       ]);
       if (adminCheck.error || developerCheck.error) throw new Error("Could not verify project storage permissions.");
       const useDrive = !adminCheck.data && !developerCheck.data;
       stage = "loading the existing binary asset index";
       const { data: previousAssets, error: previousAssetsError } = await context.supabase
         .from("agent_project_assets").select("file_path,storage_path,sha256")
-        .eq("project_id", data.projectId).eq("user_id", context.userId);
+        .eq("project_id", data.projectId).eq("user_id", ownerUserId);
       if (previousAssetsError) throw new Error("Could not load existing project assets: " + previousAssetsError.message);
       const previousByPath = new Map((previousAssets ?? []).map((asset) => [asset.file_path, asset]));
       const nextAssetRows: Array<{
@@ -1515,17 +1515,17 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
           if (previous?.sha256 === asset.sha256) continue;
           stage = "uploading binary asset " + asset.filePath;
           if (useDrive) {
-            const storagePath = "Users/" + context.userId + "/Projects/" + data.projectId + "/Assets/" + asset.filePath;
-            await uploadPlatformDriveFile({ objectPath: storagePath, bytes: asset.buffer, mimeType: asset.mimeType, category: "builder-project-asset", ownerUserId: context.userId, projectId: data.projectId, visibility: "private" });
+            const storagePath = "Users/" + ownerUserId + "/Projects/" + data.projectId + "/Assets/" + asset.filePath;
+            await uploadPlatformDriveFile({ objectPath: storagePath, bytes: asset.buffer, mimeType: asset.mimeType, category: "builder-project-asset", ownerUserId, projectId: data.projectId, visibility: "private" });
             uploadedDrivePaths.push(storagePath);
-            nextAssetRows.push({ project_id: data.projectId, user_id: context.userId, file_path: asset.filePath, storage_path: storagePath, mime_type: asset.mimeType, size_bytes: asset.buffer.byteLength, sha256: asset.sha256 });
+            nextAssetRows.push({ project_id: data.projectId, user_id: ownerUserId, file_path: asset.filePath, storage_path: storagePath, mime_type: asset.mimeType, size_bytes: asset.buffer.byteLength, sha256: asset.sha256 });
           } else {
             const storagePath = context.userId + "/" + data.projectId + "/" + crypto.randomUUID() + "/" + asset.filePath;
             const { error: uploadError } = await context.supabase.storage.from("builder-project-assets")
               .upload(storagePath, asset.buffer, { contentType: asset.mimeType, upsert: false });
             if (uploadError) throw new Error("Could not save binary asset " + asset.filePath + ": " + uploadError.message);
             uploadedStoragePaths.push(storagePath);
-            nextAssetRows.push({ project_id: data.projectId, user_id: context.userId, file_path: asset.filePath, storage_path: storagePath, mime_type: asset.mimeType, size_bytes: asset.buffer.byteLength, sha256: asset.sha256 });
+            nextAssetRows.push({ project_id: data.projectId, user_id: ownerUserId, file_path: asset.filePath, storage_path: storagePath, mime_type: asset.mimeType, size_bytes: asset.buffer.byteLength, sha256: asset.sha256 });
           }
         }
         if (nextAssetRows.length) {
@@ -1539,14 +1539,14 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
         const stale = (previousAssets ?? []).filter((asset) => !retained.has(asset.file_path));
         if (stale.length) {
           const { error: deleteError } = await context.supabase.from("agent_project_assets")
-            .delete().eq("project_id", data.projectId).eq("user_id", context.userId)
+            .delete().eq("project_id", data.projectId).eq("user_id", ownerUserId)
             .in("file_path", stale.map((asset) => asset.file_path));
           if (deleteError) throw new Error("Could not remove deleted asset records: " + deleteError.message);
         }
         stage = "cleaning up replaced binary assets";
         const oldRows = (previousAssets ?? []).filter((asset) =>
           !retained.has(asset.file_path) || nextAssetRows.some((row) => row.file_path === asset.file_path));
-        const oldDrive = oldRows.filter((row) => row.storage_path.startsWith("Users/" + context.userId + "/Projects/" + data.projectId + "/Assets/"));
+        const oldDrive = oldRows.filter((row) => row.storage_path.startsWith("Users/" + ownerUserId + "/Projects/" + data.projectId + "/Assets/"));
         for (const old of oldDrive) {
           if (!uploadedDrivePaths.includes(old.storage_path)) await deletePlatformDriveFile(old.storage_path);
         }
@@ -1579,16 +1579,16 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => nodeDeploymentRequest.parse(input))
   .handler(async ({ data, context }) => {
-    await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     const { data: project, error: projectError } = await context.supabase
       .from("agent_projects").select("id,name,framework,slug,published,deployment_url,daytona_deployment_account")
-      .eq("id", data.projectId).eq("user_id", context.userId).single();
+      .eq("id", data.projectId).eq("user_id", ownerUserId).single();
     if (projectError || !project) throw new Error("Project not found or access denied.");
     if (!["node", "node.js", "nodejs"].includes(String(project.framework).toLowerCase())) {
       throw new Error("This deployment target is reserved for Node.js API projects.");
     }
 
-    const files = await loadProjectSourceFiles(context.supabase, data.projectId, context.userId);
+    const files = await loadProjectSourceFiles(context.supabase, data.projectId, ownerUserId);
     if (!Object.keys(files).length) throw new Error("Add your Node.js API source files before deploying.");
     let manifest: { scripts?: Record<string, string> };
     try { manifest = JSON.parse(files["package.json"] ?? "{}") as { scripts?: Record<string, string> }; }
@@ -1600,7 +1600,7 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
     await assertBuilderResourcePolicy(context.supabase, context.userId, files);
     const { data: assetRows, error: assetError } = await context.supabase
       .from("agent_project_assets").select("file_path,storage_path,mime_type,sha256")
-      .eq("project_id", data.projectId).eq("user_id", context.userId);
+      .eq("project_id", data.projectId).eq("user_id", ownerUserId);
     if (assetError) throw new Error("Could not load the Node.js project's binary assets: " + assetError.message);
     const binaryAssets: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }> = [];
     for (const asset of (assetRows ?? []).filter((item) => !isInternalRuntimeProjectPath(item.file_path))) {
