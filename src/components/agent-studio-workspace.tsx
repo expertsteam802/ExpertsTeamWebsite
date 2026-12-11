@@ -1265,7 +1265,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     terminal.writeln("\x1b[90mStarting your free browser terminal…\x1b[0m");
     void (async () => {
       // Keep the terminal tab visible while the selected project is synchronized.
-      await syncBrowserProject(projectId, withVisualInspector({ ...files, ...binaryAssets }));
+      await syncBrowserProject(projectId, withVisualInspector({ ...latestFilesRef.current, ...latestBinaryAssetsRef.current }));
       if (disposed) return;
       const session = await openBrowserTerminal((chunk) => terminal.write(chunk), { cols: terminal.cols, rows: terminal.rows });
       if (disposed) { session.close(); return; }
