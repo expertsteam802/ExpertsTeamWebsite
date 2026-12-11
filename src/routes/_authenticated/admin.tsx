@@ -29,6 +29,7 @@ import { toast } from "sonner";
 
 import { PageShell } from "@/components/layout/page-shell";
 import { AdminApiUsagePanel } from "@/components/admin-platform-panels";
+import { PlatformActivityPanel } from "@/components/platform-activity-panel";
 import { AdminCpaPanel } from "@/components/admin-cpa-panel";
 import { AdminCreditTopupsPanel } from "@/components/admin-credit-topups-panel";
 import { AdminSupabaseBackupsPanel } from "@/components/admin-supabase-backups-panel";
@@ -353,25 +354,7 @@ function AdminPage() {
     onError: (error: Error) => toast.error(error.message),
   });
 
-  const { data: sessions } = useQuery({
-    queryKey: ["admin", "auth-events"],
-    enabled: isAdmin,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("auth_events")
-        .select("id, event, created_at, user_id, profiles(username, display_name)")
-        .order("created_at", { ascending: false })
-        .limit(50);
-      if (error) throw error;
-      return data as unknown as Array<{
-        id: string;
-        event: string;
-        created_at: string;
-        user_id: string;
-        profiles: { username: string; display_name: string | null } | null;
-      }>;
-    },
-  });
+
 
   useEffect(() => {
     if (settings && !form) {
@@ -1880,29 +1863,7 @@ function AdminPage() {
                 <AdminSupabaseBackupsPanel />
               </TabsContent>
               <TabsContent value="sessions" className="mt-0">
-                <Card className="divide-y divide-border p-0">
-                  {(sessions ?? []).map((event) => (
-                    <div
-                      key={event.id}
-                      className="flex items-center justify-between gap-3 px-4 py-3"
-                    >
-                      <span className="text-sm">
-                        {event.profiles?.display_name ||
-                          event.profiles?.username ||
-                          "Unknown member"}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {event.event === "signed_in" ? "logged in" : "logged out"} ·{" "}
-                        {formatDate(event.created_at)}
-                      </span>
-                    </div>
-                  ))}
-                  {!sessions?.length && (
-                    <p className="px-4 py-6 text-sm text-muted-foreground">
-                      No sign-in activity yet.
-                    </p>
-                  )}
-                </Card>
+                <PlatformActivityPanel />
               </TabsContent>
 
               <TabsContent value="cpa-rewards" className="mt-0 space-y-4">
