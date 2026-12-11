@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { AgentStudioWorkspace } from "@/components/agent-studio-workspace";
@@ -16,23 +15,7 @@ function AgentProjectPage() {
   const { user, loading, isCreator } = useAuth();
   const isProjectId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(projectName);
 
-  // Client-side navigation from a non-Studio page keeps that page's response
-  // headers. Reload once so Vercel serves this workspace document with COOP/COEP.
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const reloadKey = "experts-agent-isolation-reload:" + window.location.pathname;
-    try {
-      if (window.crossOriginIsolated) {
-        window.sessionStorage.removeItem(reloadKey);
-        return;
-      }
-      if (window.sessionStorage.getItem(reloadKey) === "1") return;
-      window.sessionStorage.setItem(reloadKey, "1");
-      window.location.replace(window.location.href);
-    } catch (error) {
-      console.warn("[Agent Studio] Could not verify one-time isolation navigation:", error);
-    }
-  }, [projectName]);
+
 
   const projects = useQuery({
     queryKey: ["agent-project-route", user?.id, isCreator, projectName], enabled: Boolean(user && !isProjectId),
