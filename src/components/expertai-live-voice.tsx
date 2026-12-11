@@ -124,7 +124,7 @@ export function ExpertAiLiveVoice({
             // Ignore unrelated Live events.
           }
         };
-        const timeout = window.setTimeout(finish, 1500);
+        const timeout = window.setTimeout(finish, 5000);
         channel.addEventListener("message", onMessage);
         try {
           channel.send(JSON.stringify({ type: "session.close" }));
@@ -359,9 +359,11 @@ export function ExpertAiLiveVoice({
           }, 5 * 60 * 1000);
           return;
         }
-        if (type === "session.usage.updated") {
+        if (type === "session.usage.updated" || type === "session.closed") {
           const usage = event.usage as { seconds?: number } | undefined;
-          if (typeof usage?.seconds === "number") setUsageSeconds(Math.max(0, Math.round(usage.seconds)));
+          const session = event.session as { usage?: { seconds?: number } } | undefined;
+          const seconds = usage?.seconds ?? session?.usage?.seconds;
+          if (typeof seconds === "number") setUsageSeconds(Math.max(0, Math.round(seconds)));
           return;
         }
         if (type === "session.delegation.created") {
