@@ -102,6 +102,12 @@ export function GlobalMessageNotifications() {
         }, 1800);
       })
       .on("postgres_changes", {
+        event: "UPDATE",
+        schema: "public",
+        table: "direct_conversation_members",
+        filter: "user_id=eq." + user.id,
+      }, () => { void refreshUnread(); })
+      .on("postgres_changes", {
         event: "INSERT",
         schema: "public",
         table: "direct_call_signals",
