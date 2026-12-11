@@ -22,25 +22,70 @@ export const getPluginCenterData = createServerFn({ method: "GET" })
   .validator((input: unknown) => z.object({}).parse(input))
   .handler(async ({ context }) => {
     const db = context.supabase as any;
-    const [connections, permissions, audit] = await Promise.all([
+    const [connections, permissions] = await Promise.all([
       db.from("user_plugin_connections")
         .select("id,provider,display_name,provider_username,provider_avatar_url,scopes,status,connected_at,last_used_at")
-        .eq("user_id", context.userId).order("connected_at", { ascending: false }),
+        .eq("user_id", context.userId)
+        .in("provider", ["github", "netlify", "supabase"])
+        .order("connected_at", { ascending: false }),
       db.from("user_plugin_permissions")
         .select("id,connection_id,project_id,actions,require_approval_for,updated_at")
         .eq("user_id", context.userId),
-      db.from("plugin_audit_logs")
-        .select("id,connection_id,provider,action,resource,success,created_at")
-        .eq("user_id", context.userId).order("created_at", { ascending: false }).limit(30),
     ]);
-    for (const result of [connections, permissions, audit]) {
-      if (result.error) throw new Error("Could not load plugin center: " + result.error.message);
+    for (const result of [connections, permissions]) {
+      if (result.error) throw new Error("Could not load account connections: " + result.error.message);
     }
+
+    const connectionRows = connections.data ?? [];
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    for (const connection of connectionRows.filter((item: any) => item.provider === "github")) {
+      try {
+        const { data: secret, error: secretError } = await supabaseAdmin.rpc("get_user_plugin_connection_secret", {
+          p_connection_id: connection.id,
+          p_user_id: context.userId,
+        });
+        const tokenPayload = (secret as { token_payload?: { access_token?: string } } | null)?.token_payload;
+        const accessToken = tokenPayload?.access_token;
+        if (secretError || !accessToken) {
+          connection.status = "needs_reauth";
+          await db.from("user_plugin_connections").update({ status: "needs_reauth" })
+            .eq("id", connection.id).eq("user_id", context.userId);
+          continue;
+        }
+        const response = await fetch("https://api.github.com/user", {
+          headers: {
+            Authorization: "Bearer " + accessToken,
+            Accept: "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "ExpertsTeam-Connect-Accounts",
+          },
+          signal: AbortSignal.timeout(10000),
+        });
+        if (response.status === 401) {
+          connection.status = "needs_reauth";
+          await db.from("user_plugin_connections").update({ status: "needs_reauth" })
+            .eq("id", connection.id).eq("user_id", context.userId);
+        } else if (response.ok && connection.status === "needs_reauth") {
+          connection.status = "connected";
+          await db.from("user_plugin_connections").update({ status: "connected" })
+            .eq("id", connection.id).eq("user_id", context.userId);
+        }
+      } catch {
+        // A network/provider outage must not incorrectly mark a valid account as expired.
+      }
+    }
+
     return {
-      connections: connections.data ?? [],
+      connections: connectionRows,
       permissions: permissions.data ?? [],
-      audit: audit.data ?? [],
-      catalog: Object.entries(PROVIDER_ACTIONS).map(([provider, actions]) => ({ provider, actions })),
+      catalog: Object.entries(PROVIDER_ACTIONS)
+        .filter(([provider]) => ["github", "supabase"].includes(provider))
+        .map(([provider, actions]) => ({ provider, actions })),
+      availableProviders: {
+        github: Boolean(process.env["GITHUB_OAUTH_CLIENT_ID"] && process.env["GITHUB_OAUTH_CLIENT_SECRET"]),
+        netlify: Boolean(process.env["NETLIFY_OAUTH_CLIENT_ID"] && process.env["NETLIFY_OAUTH_CLIENT_SECRET"]),
+        supabase: Boolean(process.env["SUPABASE_OAUTH_CLIENT_ID"] && process.env["SUPABASE_OAUTH_CLIENT_SECRET"]),
+      },
     };
   });
 
