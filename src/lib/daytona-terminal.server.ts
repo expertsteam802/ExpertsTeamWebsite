@@ -60,8 +60,17 @@ function client(accountId: DaytonaAccountId = "daytona1", useConfiguredTarget = 
     ? "The second Daytona account is not configured. Add DAYTONA_API_KEY_2 to the Vercel server environment."
     : "Daytona is not configured. Add DAYTONA_API_KEY to the Vercel server environment.");
   const target = useConfiguredTarget ? daytonaTarget(accountId) : undefined;
-  const api = new Daytona({ apiKey, ...(target ? { target } : {}) }) as unknown as DaytonaApi;
-  return { api };
+  // The SDK also reads DAYTONA_TARGET from process.env when target is omitted.
+  // Temporarily mask that global override so the organization default is used
+  // for the fallback client; restore it immediately after synchronous setup.
+  const environmentTarget = process.env.DAYTONA_TARGET;
+  delete process.env.DAYTONA_TARGET;
+  try {
+    const api = new Daytona({ apiKey, ...(target ? { target } : {}) }) as unknown as DaytonaApi;
+    return { api };
+  } finally {
+    if (environmentTarget !== undefined) process.env.DAYTONA_TARGET = environmentTarget;
+  }
 }
 
 function isDaytonaRegionError(error: unknown): boolean {
