@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 type LiveHistoryItem = { role: string; content: string };
 type TranscriptLine = { id: string; role: "user" | "assistant"; content: string };
-type LiveStatus = "idle" | "connecting" | "listening" | "thinking" | "speaking" | "error";
+type LiveStatus = "idle" | "connecting" | "listening" | "thinking" | "speaking" | "paused" | "error";
 
 export function ExpertAiLiveVoice({
   history,
@@ -19,6 +19,7 @@ export function ExpertAiLiveVoice({
   const [status, setStatus] = useState<LiveStatus>("idle");
   const [error, setError] = useState("");
   const [muted, setMuted] = useState(false);
+  const [usageSeconds, setUsageSeconds] = useState(0);
   const [lines, setLines] = useState<TranscriptLine[]>([]);
   const [draft, setDraft] = useState("");
   const peerRef = useRef<RTCPeerConnection | null>(null);
@@ -62,10 +63,10 @@ export function ExpertAiLiveVoice({
     addTranscript("assistant", text);
   }
 
-  function cleanupMedia() {
+  function cleanupMedia(sendClose = true) {
     closedRef.current = true;
     try {
-      if (channelRef.current?.readyState === "open") {
+      if (sendClose && channelRef.current?.readyState === "open") {
         channelRef.current.send(JSON.stringify({ type: "session.close" }));
       }
     } catch {
@@ -89,10 +90,38 @@ export function ExpertAiLiveVoice({
     }
   }
 
-  function endConversation(closePanel = true) {
+  async function endConversation(closePanel = true) {
     flushInputTranscript();
     flushOutputTranscript();
-    cleanupMedia();
+    const channel = channelRef.current;
+    if (channel?.readyState === "open") {
+      await new Promise<void>((resolve) => {
+        let finished = false;
+        const finish = () => {
+          if (finished) return;
+          finished = true;
+          window.clearTimeout(timeout);
+          channel.removeEventListener("message", onMessage);
+          resolve();
+        };
+        const onMessage = (message: MessageEvent) => {
+          try {
+            const event = JSON.parse(String(message.data)) as { type?: string };
+            if (event.type === "session.closed") finish();
+          } catch {
+            // Ignore unrelated Live events.
+          }
+        };
+        const timeout = window.setTimeout(finish, 1500);
+        channel.addEventListener("message", onMessage);
+        try {
+          channel.send(JSON.stringify({ type: "session.close" }));
+        } catch {
+          finish();
+        }
+      });
+    }
+    cleanupMedia(false);
     setStatus("idle");
     if (closePanel) onClose();
   }
@@ -302,6 +331,15 @@ export function ExpertAiLiveVoice({
           setStatus("listening");
           return;
         }
+        if (type === "session.paused") {
+          setStatus("paused");
+          return;
+        }
+        if (type === "session.usage.updated") {
+          const usage = event.usage as { seconds?: number } | undefined;
+          if (typeof usage?.seconds === "number") setUsageSeconds(Math.max(0, Math.round(usage.seconds)));
+          return;
+        }
         if (type === "session.delegation.created") {
           const delegation = event.delegation as { id?: string; target?: string } | undefined;
           if (delegation?.target === "client" && delegation.id) {
@@ -431,6 +469,7 @@ export function ExpertAiLiveVoice({
     listening: "Listening",
     thinking: "Thinking",
     speaking: "Speaking",
+    paused: "Standby — speak to resume",
     error: "Connection needs attention",
   };
 
@@ -463,6 +502,14 @@ export function ExpertAiLiveVoice({
           <p className="text-base font-semibold">{statusLabel[status]}</p>
           <p className="mt-1 max-w-sm text-center text-xs leading-relaxed text-slate-400">
             Speak naturally. You can interrupt ExpertAI while it is responding.
+          </p>
+          {usageSeconds > 0 && (
+            <p className="mt-2 text-[10px] tabular-nums text-slate-500">
+              Live session: {Math.floor(usageSeconds / 60)}m {usageSeconds % 60}s
+            </p>
+          )}
+          <p className="mt-1 text-center text-[10px] text-slate-500">
+            After 30 seconds of silence, voice enters lower-cost standby and wakes when you speak.
           </p>
 
           {error && (
