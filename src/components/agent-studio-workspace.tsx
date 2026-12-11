@@ -562,6 +562,25 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         return true;
       }
       setPreviewHtml("");
+      if (!window.crossOriginIsolated) {
+        const reloadKey = "experts-agent-preview-isolation-reload:" + window.location.pathname;
+        const failureKey = "experts-agent-preview-isolation-failed:" + window.location.pathname;
+        try {
+          if (window.sessionStorage.getItem(failureKey) === "1") {
+            throw new Error("Browser preview still needs the COOP/COEP isolation headers after a full page reload. The deployment must serve this /agent page with COOP: same-origin and COEP: credentialless.");
+          }
+          window.sessionStorage.setItem(reloadKey, "1");
+          window.location.replace(window.location.href);
+          return false;
+        } catch (isolationError) {
+          if (isolationError instanceof Error && isolationError.message.includes("COOP/COEP")) throw isolationError;
+          throw new Error("Browser preview needs a full page load with COOP: same-origin and COEP: credentialless headers. Reload the workspace after the deployment finishes.");
+        }
+      }
+      try {
+        window.sessionStorage.removeItem("experts-agent-preview-isolation-reload:" + window.location.pathname);
+        window.sessionStorage.removeItem("experts-agent-preview-isolation-failed:" + window.location.pathname);
+      } catch { /* session storage may be disabled */ }
       const publicEnvironment = await getProjectPublicEnvironment({ data: { projectId } });
       const result = await startBrowserPreview(
         projectId,
@@ -600,6 +619,28 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       setPreviewBooting(false);
     }
   }, [binaryAssets, files, isCreator, projectId, projectQuery.data, workspaceOwnerId]);
+
+  useEffect(() => {
+    const reloadKey = "experts-agent-preview-isolation-reload:" + window.location.pathname;
+    const failureKey = "experts-agent-preview-isolation-failed:" + window.location.pathname;
+    try {
+      if (window.sessionStorage.getItem(reloadKey) !== "1") return;
+      if (!window.crossOriginIsolated) {
+        window.sessionStorage.removeItem(reloadKey);
+        window.sessionStorage.setItem(failureKey, "1");
+        setRuntimeOutput("Browser preview cannot start because the /agent page is still missing its COOP/COEP isolation headers after a full reload. Static HTML previews do not require these headers.");
+        return;
+      }
+      const timer = window.setTimeout(() => {
+        window.sessionStorage.removeItem(reloadKey);
+        window.sessionStorage.removeItem(failureKey);
+        void openPreview();
+      }, 80);
+      return () => window.clearTimeout(timer);
+    } catch (error) {
+      console.warn("[Agent Studio] Could not restore the pending preview after isolation navigation:", error);
+    }
+  }, [openPreview, projectId]);
 
   useEffect(() => {
     if (!filesReady || !projectQuery.data || autoBootStarted.current) return;
