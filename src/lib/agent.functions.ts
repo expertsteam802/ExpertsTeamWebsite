@@ -770,36 +770,17 @@ export const importGitHubProject = createServerFn({ method: "POST" })
   });
 
 async function resolveGitHubAccessToken(
-  supabase: typeof import("@/integrations/supabase/client").supabase,
+  _supabase: typeof import("@/integrations/supabase/client").supabase,
   userId: string,
   suppliedToken: string,
 ): Promise<string> {
-  // Prefer the dedicated Plugin Center credential because the sign-in provider token may not include repository scopes.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const db = supabase as any;
-  const { data: connection, error: connectionError } = await db
-    .from("user_plugin_connections")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("provider", "github")
-    .eq("status", "connected")
-    .order("connected_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (connectionError && !suppliedToken) throw new Error("Could not read the connected GitHub account.");
-  if (connection?.id) {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: secret, error: secretError } = await supabaseAdmin.rpc("get_user_plugin_connection_secret", {
-      p_connection_id: connection.id!,
-      p_user_id: userId,
-    });
-    const payload = (secret as unknown as { token_payload?: Record<string, unknown> } | null)?.token_payload;
-    const token = typeof payload?.access_token === "string" ? payload.access_token : "";
-    if (!secretError && token) return token;
-    if (!suppliedToken) throw new Error("The connected GitHub credential is unavailable. Reconnect GitHub in Plugin Center.");
+  const { getGitHubAccessToken } = await import("@/lib/github-token.server");
+  try {
+    return await getGitHubAccessToken(userId);
+  } catch (error) {
+    if (suppliedToken) return suppliedToken;
+    throw error;
   }
-  if (suppliedToken) return suppliedToken;
-  throw new Error("Connect GitHub in ExpertsTeam Plugin Center first, or provide a one-time token.");
 }
 
 export const listGitHubRepositories = createServerFn({ method: "POST" })
