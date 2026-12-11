@@ -70,17 +70,26 @@ function metadataSummary(metadata: Record<string, unknown> | null) {
   return parts.join(" · ");
 }
 
-const listPlatformActivity = supabase.rpc as unknown as (
-  name: "admin_list_platform_activity",
-  args: { p_before: string | null; p_before_id: string | null; p_limit: number },
-) => Promise<{ data: ActivityRow[] | null; error: { message: string } | null }>;
+type PlatformActivityArgs = {
+  p_before: string | null;
+  p_before_id: string | null;
+  p_limit: number;
+};
+
+async function listPlatformActivity(args: PlatformActivityArgs) {
+  // Keep rpc invoked as a SupabaseClient method. Detaching it loses the method binding.
+  return (await supabase.rpc("admin_list_platform_activity" as never, args as never)) as unknown as {
+    data: ActivityRow[] | null;
+    error: { message: string } | null;
+  };
+}
 
 export function PlatformActivityPanel() {
   const activity = useInfiniteQuery({
     queryKey: ["admin", "platform-activity"],
     initialPageParam: null as ActivityCursor,
     queryFn: async ({ pageParam }) => {
-      const { data, error } = await listPlatformActivity("admin_list_platform_activity", {
+      const { data, error } = await listPlatformActivity({
         p_before: pageParam?.created_at ?? null,
         p_before_id: pageParam?.id ?? null,
         p_limit: PAGE_SIZE,
