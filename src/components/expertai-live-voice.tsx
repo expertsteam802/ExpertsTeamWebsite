@@ -123,8 +123,8 @@ export function ExpertAiLiveVoice({
     try {
       const transcriptLines = linesRef.current;
       const hasCurrentUserAtEnd = transcriptLines.at(-1)?.role === "user" && transcriptLines.at(-1)?.content === userPrompt;
-      const priorHistory = transcriptLines
-        .slice(0, hasCurrentUserAtEnd ? -1 : undefined)
+      const historySource = hasCurrentUserAtEnd ? transcriptLines.slice(0, -1) : transcriptLines;
+      const priorHistory = historySource
         .slice(-20)
         .map((line) => ({
           role: line.role === "user" ? "user" : "assistant",
@@ -303,6 +303,7 @@ export function ExpertAiLiveVoice({
           return;
         }
         if (type === "session.input_transcript.delta") {
+          if (!inputTranscriptRef.current) lastUserPromptRef.current = "";
           const delta = typeof event.delta === "string" ? event.delta : "";
           inputTranscriptRef.current += delta;
           setDraft(inputTranscriptRef.current);
@@ -332,6 +333,7 @@ export function ExpertAiLiveVoice({
         if (type === "session.output_transcript.done" || type === "session.output_transcript.completed") {
           if (typeof event.transcript === "string") outputTranscriptRef.current = event.transcript;
           flushOutputTranscript();
+          lastUserPromptRef.current = "";
           setStatus("listening");
           return;
         }
