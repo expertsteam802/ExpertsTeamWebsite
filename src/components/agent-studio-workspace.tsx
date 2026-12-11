@@ -1042,6 +1042,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let socket: WebSocket | null = null;
     let retryTimer: number | null = null;
     let retryDelay = 1000;
+    let reconnectAttempts = 0;
     let session: Awaited<ReturnType<typeof startAgentTerminal>> | null = null;
     let browserShell: Awaited<ReturnType<typeof openIndependentBrowserTerminal>> | null = null;
     let connectedBefore = false;
@@ -1064,6 +1065,30 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     chatTerminalRef.current = terminal;
     terminal.writeln("\x1b[90mConnecting to your saved ExpertAI agent session…\x1b[0m");
 
+    const scheduleDaytonaReconnect = () => {
+      if (disposed || session?.provider !== "daytona") return;
+      if (reconnectAttempts >= 8) {
+        terminal.writeln("\r\n\x1b[31mDaytona terminal could not reconnect after several attempts. Reopen the workspace or switch this rank to Browser CLI.\x1b[0m");
+        return;
+      }
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+      const delay = retryDelay;
+      reconnectAttempts += 1;
+      retryDelay = Math.min(15000, retryDelay * 1.7);
+      retryTimer = window.setTimeout(() => {
+        retryTimer = null;
+        void refreshAgentTerminal({ data: { projectId, sandboxName: session.sandboxName } })
+          .then(() => {
+            if (!disposed) connectSocket();
+          })
+          .catch((error) => {
+            if (disposed) return;
+            console.warn("[Agent Studio] Daytona reconnect attempt failed:", error);
+            scheduleDaytonaReconnect();
+          });
+      }, delay);
+    };
+
     const connectSocket = () => {
       const activeSession = session;
       if (disposed || !activeSession || activeSession.provider !== "daytona" || connecting || socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
@@ -1076,6 +1101,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           connecting = false;
           if (disposed) { nextSocket.close(); return; }
           retryDelay = 1000;
+          reconnectAttempts = 0;
           setTerminalConnected(true);
           if (!connectedBefore) terminal.writeln("\r\n\x1b[90mConnected · " + activeSession.cli + " · Daytona account " + (activeSession.accountId === "daytona2" ? "2" : "1") + "\x1b[0m");
           connectedBefore = true;
@@ -1095,12 +1121,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           if (socket === nextSocket) socket = null;
           setTerminalConnected(false);
           if (disposed) return;
-          if (retryTimer !== null) window.clearTimeout(retryTimer);
-          retryTimer = window.setTimeout(() => {
-            retryTimer = null;
-            connectSocket();
-          }, retryDelay);
-          retryDelay = Math.min(15000, retryDelay * 1.7);
+          scheduleDaytonaReconnect();
         };
       } catch (error) {
         connecting = false;
@@ -1125,13 +1146,15 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         // Wake a stopped Daytona sandbox before opening its WebSocket.
         // Connecting immediately races the asynchronous sandbox start and can
         // leave the terminal in a reconnect loop with a dead session.
+        if (retryTimer !== null) window.clearTimeout(retryTimer);
+        retryTimer = null;
         void refreshAgentTerminal({ data: { projectId, sandboxName: session.sandboxName } })
           .then(() => {
             if (!disposed && socket?.readyState !== WebSocket.OPEN) connectSocket();
           })
           .catch((error) => {
             console.warn("[Agent Studio] Daytona session refresh failed:", error);
-            if (!disposed) terminal.writeln("\r\n\x1b[31mDaytona session could not be restored. Reopen the workspace or switch this rank to Browser CLI.\x1b[0m");
+            if (!disposed) scheduleDaytonaReconnect();
           });
         return;
       }
