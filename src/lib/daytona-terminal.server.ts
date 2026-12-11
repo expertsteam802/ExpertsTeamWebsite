@@ -47,23 +47,26 @@ type DaytonaApi = {
 /* eslint-disable no-control-regex */
 export type DaytonaAccountId = "daytona1" | "daytona2";
 
-function daytonaTarget(accountId: DaytonaAccountId) {
+function daytonaTarget(accountId: DaytonaAccountId): string | undefined {
   const configured = (accountId === "daytona2" ? process.env.DAYTONA_TARGET_2 : process.env.DAYTONA_TARGET)?.trim();
-  // The v0 SDK uses "us"/"eu" targets. "earth" belongs to the newer v2 region API.
-  // Keep the second account on EU by default: it may belong to a different
-  // organization whose container entitlement does not include the US region.
-  return configured && configured !== "earth" ? configured : accountId === "daytona2" ? "eu" : "us";
+  // Never guess "us" or "eu": Daytona organizations can have different
+  // container-region entitlements and each organization owns its default.
+  return configured && configured !== "earth" ? configured : undefined;
 }
 
-function client(accountId: DaytonaAccountId = "daytona1") {
+function client(accountId: DaytonaAccountId = "daytona1", useConfiguredTarget = true) {
   const apiKey = (accountId === "daytona2" ? process.env.DAYTONA_API_KEY_2 : process.env.DAYTONA_API_KEY)?.trim();
   if (!apiKey) throw new Error(accountId === "daytona2"
     ? "The second Daytona account is not configured. Add DAYTONA_API_KEY_2 to the Vercel server environment."
     : "Daytona is not configured. Add DAYTONA_API_KEY to the Vercel server environment.");
-  // Region must be configured on the client too: list()/get() run before create(),
-  // so setting target only on create still leaves reconnect dependent on org defaults.
-  const api = new Daytona({ apiKey, target: daytonaTarget(accountId) }) as unknown as DaytonaApi;
+  const target = useConfiguredTarget ? daytonaTarget(accountId) : undefined;
+  const api = new Daytona({ apiKey, ...(target ? { target } : {}) }) as unknown as DaytonaApi;
   return { api };
+}
+
+function isDaytonaRegionError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /region.{0,60}(not available|unavailable)|no default region|default region.{0,40}(missing|not set)/i.test(message);
 }
 
 function accountFromSandboxName(name: string): DaytonaAccountId {
@@ -124,25 +127,25 @@ async function findSandboxByName(api: DaytonaApi, name: string): Promise<Daytona
   return undefined;
 }
 
-async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES, persistentTerminal = false): Promise<DaytonaSandbox> {
+async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES, persistentTerminal = false, targetOverride?: string): Promise<DaytonaSandbox> {
   const autoStopInterval = persistentTerminal ? 0 : idleTimeoutMinutes;
   const autoDeleteInterval = persistentTerminal ? -1 : 120;
   // Only privileged persistent sessions have a deterministic name worth
-  // looking up. Member sessions include a fresh random session ID, so listing
-  // Daytona first is wasted work and can fail on an organization region that
-  // is not entitled for this account.
-  let sandbox = persistentTerminal ? await findSandboxByName(api, name) : undefined;
+  // looking up. If listing fails, still try creation rather than leaving the
+  // terminal stuck on a lookup for a stale session.
+  let sandbox: DaytonaSandbox | undefined;
+  if (persistentTerminal) {
+    try { sandbox = await findSandboxByName(api, name); }
+    catch (lookupError) { console.warn("[Agent Studio] Existing Daytona session lookup failed; attempting creation:", lookupError); }
+  }
 
   if (!sandbox) {
     try {
-      const target = persistentTerminal
-        ? daytonaTarget(name.startsWith("experts-terminal-2-") ? "daytona2" : "daytona1")
-        : undefined;
       sandbox = await api.create({
         name,
         language: "typescript",
         public: true,
-        ...(persistentTerminal ? { ephemeral: false, target } : {}),
+        ...(persistentTerminal ? { ephemeral: false, ...(targetOverride ? { target: targetOverride } : {}) } : {}),
         autoStopInterval,
         autoDeleteInterval,
       });
@@ -887,10 +890,19 @@ export async function startDaytonaProjectTerminal(
     throw new Error("Cannot start the CLI with an empty workspace. Reload the saved project files and reconnect.");
   }
 
-  const { api } = client(accountId);
+  let { api } = client(accountId);
+  const configuredTarget = daytonaTarget(accountId);
   let stage = restoreExistingSession ? "checking for your saved Daytona workspace" : "creating a fresh Daytona workspace";
   try {
-    const sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, restoreExistingSession);
+    let sandbox: DaytonaSandbox;
+    try {
+      sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, restoreExistingSession, configuredTarget);
+    } catch (regionError) {
+      if (!configuredTarget || !isDaytonaRegionError(regionError)) throw regionError;
+      console.warn("[Agent Studio] Configured Daytona target is unavailable; retrying with the organization default region.");
+      api = client(accountId, false).api;
+      sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, restoreExistingSession);
+    }
     const workdir = await workspacePath(sandbox);
     stage = "preparing the project directory";
     await command(sandbox, "mkdir -p " + shellQuote(path.join(workdir, BRIDGE_DIR)), workdir, undefined, 30);
