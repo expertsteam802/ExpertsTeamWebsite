@@ -229,6 +229,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const projectQuery = useQuery({
     queryKey: ["agent-studio-workspace", projectId, user?.id],
     enabled: Boolean(projectId && user),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     queryFn: async () => {
       if (!user) throw new Error("Sign in to open this private project.");
       const { data, error } = await supabase.from("agent_projects")
