@@ -20,9 +20,11 @@ async function readProjectFileRows(projectId: string) {
   return rows;
 }
 
-export async function loadProjectFiles(projectId: string): Promise<ProjectFiles> {
-  const driveResult = await (await import("@/lib/platform-storage.functions")).loadNormalUserProjectFilesFromDrive({ data: { projectId } });
-  if (driveResult.handled && driveResult.files) return driveResult.files;
+export async function loadProjectFiles(projectId: string, skipDrive = false): Promise<ProjectFiles> {
+  if (!skipDrive) {
+    const driveResult = await (await import("@/lib/platform-storage.functions")).loadNormalUserProjectFilesFromDrive({ data: { projectId } });
+    if (driveResult.handled && driveResult.files) return driveResult.files;
+  }
   const { data: project, error: projectError } = await supabase
     .from("agent_projects")
     .select("file_storage_ready_at")
@@ -171,11 +173,13 @@ async function persistProjectFiles(projectId: string, userId: string, files: Pro
 // and let an older snapshot replace a newer edit.
 const projectSaveQueues = new Map<string, Promise<void>>();
 
-export function saveProjectFiles(projectId: string, userId: string, files: ProjectFiles) {
+export function saveProjectFiles(projectId: string, userId: string, files: ProjectFiles, skipDrive = false) {
   const previous = projectSaveQueues.get(projectId) ?? Promise.resolve();
   const next = previous.catch(() => undefined).then(async () => {
-    const driveResult = await (await import("@/lib/platform-storage.functions")).saveNormalUserProjectFilesToDrive({ data: { projectId, files } });
-    if (driveResult.handled) return;
+    if (!skipDrive) {
+      const driveResult = await (await import("@/lib/platform-storage.functions")).saveNormalUserProjectFilesToDrive({ data: { projectId, files } });
+      if (driveResult.handled) return;
+    }
     await persistProjectFiles(projectId, userId, files);
   });
   projectSaveQueues.set(projectId, next);
@@ -189,13 +193,15 @@ export function saveProjectFiles(projectId: string, userId: string, files: Proje
  * Text source files remain in agent_project_files; binary bytes are never routed
  * through the AI prompt or the JSON project snapshot.
  */
-export async function loadProjectBinaryAssets(projectId: string, userId: string): Promise<Record<string, Uint8Array>> {
+export async function loadProjectBinaryAssets(projectId: string, userId: string, skipDrive = false): Promise<Record<string, Uint8Array>> {
   if (!projectId || projectId === "undefined" || !userId || userId === "undefined") {
     throw new Error("Cannot load project assets: the project ID or signed-in user ID is missing. Your saved project files are unchanged.");
   }
-  const driveResult = await (await import("@/lib/platform-storage.functions")).loadNormalUserProjectBinaryAssetsFromDrive({ data: { projectId } });
-  if (driveResult.handled) {
-    return Object.fromEntries(driveResult.assets.map((asset) => [asset.filePath, Uint8Array.from(atob(asset.base64), (char) => char.charCodeAt(0))]));
+  if (!skipDrive) {
+    const driveResult = await (await import("@/lib/platform-storage.functions")).loadNormalUserProjectBinaryAssetsFromDrive({ data: { projectId } });
+    if (driveResult.handled) {
+      return Object.fromEntries(driveResult.assets.map((asset) => [asset.filePath, Uint8Array.from(atob(asset.base64), (char) => char.charCodeAt(0))]));
+    }
   }
   const { data: assets, error } = await supabase
     .from("agent_project_assets")
