@@ -745,18 +745,18 @@ function MessagesPage() {
         .eq("user_id", user.id);
       if (hiddenError) throw hiddenError;
       const hiddenIds = new Set((hiddenRows ?? []).map((row) => row.conversation_id));
-      let conversation = (matches ?? []).find((item) => !hiddenIds.has(item.id)) ?? null;
-      if (!conversation) {
+      let conversationId = (matches ?? []).find((item) => !hiddenIds.has(item.id))?.id ?? null;
+      if (!conversationId) {
         const created = await supabase
           .from("direct_conversations")
           .insert({ pair_key: pairKey + ":" + crypto.randomUUID(), created_by: user.id })
           .select("id")
           .single();
         if (created.error) throw created.error;
-        conversation = created.data;
+        conversationId = created.data.id;
         const { error: memberError } = await supabase.from("direct_conversation_members").insert([
-          { conversation_id: conversation.id, user_id: user.id },
-          { conversation_id: conversation.id, user_id: person.id },
+          { conversation_id: conversationId, user_id: user.id },
+          { conversation_id: conversationId, user_id: person.id },
         ]);
         if (memberError) throw memberError;
       }
