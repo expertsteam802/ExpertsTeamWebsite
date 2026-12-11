@@ -351,10 +351,16 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
       if (driveFiles.handled && driveFiles.files) {
         files = driveFiles.files;
       } else if (projectSnapshot.file_storage_ready_at) {
-        const { data: fileRows, error: fileRowsError } = await context.supabase.from("agent_project_files")
-          .select("file_path,content").eq("project_id", data.projectId).eq("user_id", ownerUserId);
-        if (fileRowsError) throw new Error("Could not load saved source files: " + fileRowsError.message);
-        files = Object.fromEntries((fileRows ?? []).map((file) => [file.file_path, file.content]));
+        const fileRows: { file_path: string; content: string }[] = [];
+        for (let offset = 0; ; offset += 500) {
+          const { data: page, error: fileRowsError } = await context.supabase.from("agent_project_files")
+            .select("file_path,content").eq("project_id", data.projectId).eq("user_id", ownerUserId)
+            .order("file_path", { ascending: true }).range(offset, offset + 499);
+          if (fileRowsError) throw new Error("Could not load saved source files: " + fileRowsError.message);
+          fileRows.push(...(page ?? []));
+          if (!page || page.length < 500) break;
+        }
+        files = Object.fromEntries(fileRows.map((file) => [file.file_path, file.content]));
       } else {
         files = (projectSnapshot.files ?? {}) as Record<string, string>;
       }
