@@ -31,6 +31,7 @@ export function ExpertAiLiveVoice({
   const lastUserPromptRef = useRef("");
   const pendingDelegationsRef = useRef<string[]>([]);
   const pendingDelegationTimerRef = useRef<number | null>(null);
+  const standbyTimerRef = useRef<number | null>(null);
   const linesRef = useRef<TranscriptLine[]>([]);
   const closedRef = useRef(false);
   const accessTokenRef = useRef("");
@@ -77,6 +78,10 @@ export function ExpertAiLiveVoice({
     if (pendingDelegationTimerRef.current !== null) {
       window.clearTimeout(pendingDelegationTimerRef.current);
       pendingDelegationTimerRef.current = null;
+    }
+    if (standbyTimerRef.current !== null) {
+      window.clearTimeout(standbyTimerRef.current);
+      standbyTimerRef.current = null;
     }
     channelRef.current?.close();
     channelRef.current = null;
@@ -130,6 +135,7 @@ export function ExpertAiLiveVoice({
     closedRef.current = true;
     delegationAbortRef.current?.abort();
     if (pendingDelegationTimerRef.current !== null) window.clearTimeout(pendingDelegationTimerRef.current);
+    if (standbyTimerRef.current !== null) window.clearTimeout(standbyTimerRef.current);
     channelRef.current?.close();
     peerRef.current?.close();
     microphoneRef.current?.getTracks().forEach((track) => track.stop());
@@ -328,11 +334,21 @@ export function ExpertAiLiveVoice({
         }
         const type = String(event.type ?? "");
         if (type === "session.started" || type === "session.resumed") {
+          if (standbyTimerRef.current !== null) {
+            window.clearTimeout(standbyTimerRef.current);
+            standbyTimerRef.current = null;
+          }
           setStatus("listening");
           return;
         }
         if (type === "session.paused") {
           setStatus("paused");
+          if (standbyTimerRef.current !== null) window.clearTimeout(standbyTimerRef.current);
+          standbyTimerRef.current = window.setTimeout(() => {
+            standbyTimerRef.current = null;
+            toast.message("Live voice closed after 5 minutes in standby to limit usage.");
+            void endConversation(true);
+          }, 5 * 60 * 1000);
           return;
         }
         if (type === "session.usage.updated") {
@@ -361,6 +377,10 @@ export function ExpertAiLiveVoice({
           return;
         }
         if (type === "session.input_transcript.delta") {
+          if (standbyTimerRef.current !== null) {
+            window.clearTimeout(standbyTimerRef.current);
+            standbyTimerRef.current = null;
+          }
           if (!inputTranscriptRef.current) {
             lastUserPromptRef.current = "";
             if (outputTranscriptRef.current.trim()) flushOutputTranscript();
@@ -509,7 +529,7 @@ export function ExpertAiLiveVoice({
             </p>
           )}
           <p className="mt-1 text-center text-[10px] text-slate-500">
-            After 30 seconds of silence, voice enters lower-cost standby and wakes when you speak.
+            After 30 seconds of silence, voice enters lower-cost standby and closes after 5 idle minutes.
           </p>
 
           {error && (
