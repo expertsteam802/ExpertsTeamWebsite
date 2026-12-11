@@ -1066,7 +1066,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     terminal.writeln("\x1b[90mConnecting to your saved ExpertAI agent session…\x1b[0m");
 
     const scheduleDaytonaReconnect = () => {
-      if (disposed || session?.provider !== "daytona") return;
+      const activeSession = session;
+      if (disposed || activeSession?.provider !== "daytona") return;
       if (reconnectAttempts >= 8) {
         terminal.writeln("\r\n\x1b[31mDaytona terminal could not reconnect after several attempts. Reopen the workspace or switch this rank to Browser CLI.\x1b[0m");
         return;
@@ -1077,7 +1078,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       retryDelay = Math.min(15000, retryDelay * 1.7);
       retryTimer = window.setTimeout(() => {
         retryTimer = null;
-        void refreshAgentTerminal({ data: { projectId, sandboxName: session.sandboxName } })
+        void refreshAgentTerminal({ data: { projectId, sandboxName: activeSession.sandboxName } })
           .then(() => {
             if (!disposed) connectSocket();
           })
@@ -1142,13 +1143,14 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     const onVisible = () => {
       if (document.visibilityState !== "visible" || disposed) return;
       window.requestAnimationFrame(fitTerminal);
-      if (session?.provider === "daytona") {
+      const activeSession = session;
+      if (activeSession?.provider === "daytona") {
         // Wake a stopped Daytona sandbox before opening its WebSocket.
         // Connecting immediately races the asynchronous sandbox start and can
         // leave the terminal in a reconnect loop with a dead session.
         if (retryTimer !== null) window.clearTimeout(retryTimer);
         retryTimer = null;
-        void refreshAgentTerminal({ data: { projectId, sandboxName: session.sandboxName } })
+        void refreshAgentTerminal({ data: { projectId, sandboxName: activeSession.sandboxName } })
           .then(() => {
             if (!disposed && socket?.readyState !== WebSocket.OPEN) connectSocket();
           })
