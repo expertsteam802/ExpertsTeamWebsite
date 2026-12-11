@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Crown, ShieldCheck, Sparkles, Users } from "lucide-react";
 
 import { PageShell } from "@/components/layout/page-shell";
@@ -6,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useAuth } from "@/hooks/use-auth";
 import { PlatformActivityPanel } from "@/components/platform-activity-panel";
+import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/_authenticated/creator")({
   head: () => ({
@@ -21,6 +23,20 @@ export const Route = createFileRoute("/_authenticated/creator")({
 function CreatorDashboard() {
   const { user, isCreator } = useAuth();
   const authorized = isCreator && user?.email?.toLowerCase() === "expertsteam2011@gmail.com";
+  const workspaces = useQuery({
+    queryKey: ["creator-owner-workspaces", user?.id],
+    enabled: authorized,
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("agent_projects")
+        .select("id,user_id,name,framework,updated_at,published")
+        .order("updated_at", { ascending: false })
+        .limit(100);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
 
   if (!authorized) {
     return (
