@@ -1456,7 +1456,7 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
       const { data: ownerRoles, error: ownerRolesError } = await (await import("@/integrations/supabase/client.server")).supabaseAdmin
         .from("user_roles").select("role").eq("user_id", ownerUserId);
       if (ownerRolesError) throw new Error("Could not verify project storage permissions.");
-      const useDrive = !(ownerRoles ?? []).some((row) => row.role === "admin" || row.role === "developer" || row.role === "creator");
+      const useDrive = ownerUserId === context.userId && !(ownerRoles ?? []).some((row) => row.role === "admin" || row.role === "developer" || row.role === "creator");
       stage = "loading the existing binary asset index";
       const { data: previousAssets, error: previousAssetsError } = await context.supabase
         .from("agent_project_assets").select("file_path,storage_path,sha256")
