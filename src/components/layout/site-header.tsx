@@ -14,6 +14,7 @@ import {
   Users,
   BriefcaseBusiness,
   FolderKanban,
+  Gift,
 } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -235,6 +236,21 @@ export function SiteHeader() {
               </Link>
             );
           })}
+          {user && (
+            <Link
+              to="/earn"
+              onClick={() => setOpen(false)}
+              aria-current={isActive("/earn") ? "page" : undefined}
+              className={cn(
+                "flex items-center gap-2 rounded-xl border px-3 py-3 text-xs font-semibold",
+                isActive("/earn")
+                  ? "border-primary/35 bg-primary/10 text-primary"
+                  : "border-border text-muted-foreground",
+              )}
+            >
+              <Gift className="h-4 w-4" /> Earn AI credits
+            </Link>
+          )}
           <Link
             to="/messages"
             onClick={() => setOpen(false)}
