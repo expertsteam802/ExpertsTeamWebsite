@@ -358,7 +358,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
       } else {
         files = (projectSnapshot.files ?? {}) as Record<string, string>;
       }
-      if (ownerUserId !== context.userId && !Object.keys(files).length) {
+      if (ownerUserId !== context.userId && !projectSnapshot.file_storage_ready_at && !Object.keys(files).length) {
         const driveFallback = await loadNormalUserProjectFilesFromDrive({ data: { projectId: data.projectId } });
         if (driveFallback.handled && driveFallback.files) files = driveFallback.files;
       }
