@@ -77,7 +77,7 @@ type DirectMessagePreview = {
 };
 
 function personName(person?: Person | null) {
-  return person?.display_name || person?.username || "Community member";
+  return person?.display_name?.trim() || person?.username?.trim() || "Community member";
 }
 function initials(value: string) {
   return value.trim().slice(0, 1).toUpperCase() || "E";
@@ -892,7 +892,7 @@ function MessagesPage() {
                   </Avatar>
                   <div>
                     <p className="text-sm font-semibold">
-                      {profile?.display_name || profile?.username || "Your inbox"}
+                      {profile?.display_name?.trim() || profile?.username?.trim() || "Your inbox"}
                     </p>
                     <p className="text-xs text-muted-foreground">Your inbox</p>
                   </div>
