@@ -31,8 +31,7 @@ function CreatorDashboard() {
     queryFn: async () => {
       const { data, error } = await supabase.from("agent_projects")
         .select("id,user_id,name,framework,updated_at,published")
-        .order("updated_at", { ascending: false })
-;
+        .order("updated_at", { ascending: false });
       if (error) throw error;
       return data ?? [];
     },
@@ -79,7 +78,6 @@ function CreatorDashboard() {
           </Card>
         </div>
         <section className="space-y-4">
-          <section className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div><h2 className="text-xl font-semibold">All user workspaces</h2><p className="mt-1 text-sm text-muted-foreground">Open the owner's actual Agent Studio project. Changes are saved to that project, not a duplicate.</p></div>
             <span className="rounded-full border border-border bg-muted/40 px-3 py-1 text-xs text-muted-foreground">{workspaces.data?.length ?? 0} loaded</span>
@@ -94,8 +92,7 @@ function CreatorDashboard() {
                 <Link to="/agent/$projectName" params={{ projectName: project.id }} className="mt-auto inline-flex h-9 items-center justify-center gap-2 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground hover:opacity-90">Open owner workspace <ArrowUpRight className="h-3.5 w-3.5" /></Link>
               </Card>)}
             </div>}
-        </section>
-        <PlatformActivityPanel />
+          <PlatformActivityPanel />
         </section>
       </section>
     </PageShell>
