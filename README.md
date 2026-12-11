@@ -12,9 +12,14 @@ Google sign-in and email/password authentication are handled by Supabase Auth:
 
 Guest ExpertAI tries Groq (`GROQ_API_KEY`) first and uses OpenRouter (`OPENROUTER_API_KEY`) as fallback; signed-in chat and the coding agent use the configured server-side AI gateway. Supabase provider, redirect, and server environment settings must match the active project. See `docs/AI_PROVIDER_SETUP.md` for the required server-only variables and guest-chat verification steps.
 
-## Production deployment
+## Production deployment (Netlify)
 
-The website is connected to Vercel. Pushes to `main` should trigger the production deployment through the Vercel Git integration. Verify the resulting deployment in the Vercel project dashboard before announcing a release. The repository's `.github/workflows/ci.yml` runs tests, lint and a production build; it does not deploy to Vercel.
+ExpertsTeam is configured for Netlify. Connect the GitHub repository to the Netlify site and use the repository's `netlify.toml` settings: `npm run build` with `dist/client` as the publish directory. The official Netlify TanStack Start Vite plugin packages server routes and server functions as Netlify Functions; do not add a static SPA catch-all because it would bypass server rendering and API routes.
 
-Keep Vercel environment variables configured for the correct environments (Production, Preview and Development). AI provider keys and Supabase secret/service-role keys must remain server-only and must never use a `VITE_*` prefix.
+Pushes to `main` should trigger the production deployment through Netlify's Git integration. The repository's GitHub Actions workflow verifies formatting, tests, lint, type-checking, and the production build; it does not deploy the production site.
 
+Configure the required Supabase and server-only AI/provider environment variables in Netlify's site environment settings. Values needed by server functions must be available to Functions as well as Builds. Never expose provider or Supabase service credentials through a `VITE_*` variable.
+
+## Netlify project deployment from ExpertAI Studio
+
+Users can connect their own Netlify account in Connections and deploy a project from ExpertAI Studio. A plain static project containing a root `index.html` can be published directly; framework projects must have a built `dist/`, `build/`, or `out/` directory before using the direct file-deploy flow.
