@@ -825,13 +825,14 @@ export async function* streamExpertAiWithWebSearch(
           plannerResponse = await callKilo(plannerRequest, signal);
         }
       } else {
-        plannerResponse = await callKilo(plannerRequest);
+        plannerResponse = await callKilo(plannerRequest, signal);
       }
       const plannerText = plannerResponse.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("") ?? "";
       const parsedPlan = parseResearchPlan(plannerText);
       if (parsedPlan) plan = parsedPlan;
       else console.warn("[ExpertAI research planner] Invalid plan response; using conservative fallback.");
     } catch (error) {
+      if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
       console.warn("[ExpertAI research planner] Planner unavailable; using explicit-intent fallback:", error);
     }
   }
@@ -873,6 +874,7 @@ export async function* streamExpertAiWithWebSearch(
       toolResult = await runExpertAiWebSearch(query);
     }
   } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
     const reason = error instanceof Error ? error.message : String(error);
     console.warn("[ExpertAI tool] " + toolName + " failed:", reason);
     const fallbackRequest: GatewayRequest = {
@@ -932,6 +934,7 @@ export async function* streamExpertAiText(
       yield answer;
       return;
     } catch (error) {
+      if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
       console.warn("[ExpertAI] Connected personal provider failed; falling back to the default gateway:", error);
     }
   }
