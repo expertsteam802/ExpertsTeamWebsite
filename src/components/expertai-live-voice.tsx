@@ -291,13 +291,16 @@ export function ExpertAiLiveVoice({
         if (type === "session.delegation.created") {
           const delegation = event.delegation as { id?: string; target?: string } | undefined;
           if (delegation?.target === "client" && delegation.id) {
-            if (inputTranscriptRef.current.trim()) flushInputTranscript();
-            const prompt = lastUserPromptRef.current;
-            if (prompt) {
-              lastUserPromptRef.current = "";
-              void delegateToExpertAi(delegation.id, prompt);
-            } else {
+            if (inputTranscriptRef.current.trim()) {
               pendingDelegationsRef.current.push(delegation.id);
+            } else {
+              const prompt = lastUserPromptRef.current;
+              if (prompt) {
+                lastUserPromptRef.current = "";
+                void delegateToExpertAi(delegation.id, prompt);
+              } else {
+                pendingDelegationsRef.current.push(delegation.id);
+              }
             }
           }
           return;
