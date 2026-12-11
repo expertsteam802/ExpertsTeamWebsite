@@ -18,22 +18,15 @@ type IncomingCall = {
 
 type MemberReadState = { conversation_id: string; last_read_at: string | null };
 
-export function GlobalMessageNotifications() {
+export function MessageNotificationBadge() {
   const { user } = useAuth();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [unreadCount, setUnreadCount] = useState(0);
-  const [incomingCall, setIncomingCall] = useState<IncomingCall | null>(null);
-  const pendingMessagesRef = useRef(0);
-  const messageToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const seenCallIdsRef = useRef(new Set<string>());
 
   useEffect(() => {
     if (!user?.id) {
       setUnreadCount(0);
-      setIncomingCall(null);
       return;
     }
-
     let disposed = false;
     const refreshUnread = async () => {
       const { data: memberships, error: memberError } = await supabase
@@ -56,20 +49,66 @@ export function GlobalMessageNotifications() {
         .order("created_at", { ascending: false })
         .limit(500);
       if (messageError || disposed) return;
-      const count = (messages ?? []).filter((message) =>
+      setUnreadCount((messages ?? []).filter((message) =>
         new Date(message.created_at).getTime() > (readAtByConversation.get(message.conversation_id) ?? 0),
-      ).length;
-      setUnreadCount(count);
+      ).length);
     };
 
     void refreshUnread();
     const channel = supabase
+      .channel("message-unread-badge-" + user.id)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "direct_messages" }, () => void refreshUnread())
+      .on("postgres_changes", {
+        event: "UPDATE", schema: "public", table: "direct_conversation_members",
+        filter: "user_id=eq." + user.id,
+      }, () => void refreshUnread())
+      .subscribe();
+    const onFocus = () => void refreshUnread();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      disposed = true;
+      window.removeEventListener("focus", onFocus);
+      void supabase.removeChannel(channel);
+    };
+  }, [user?.id]);
+
+  if (!user) return null;
+  return (
+    <Link
+      to="/messages"
+      aria-label={unreadCount ? "Messages, " + unreadCount + " unread" : "Messages"}
+      title="Messages"
+      className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground transition hover:bg-muted hover:text-foreground"
+    >
+      <MessageCircle className="h-4 w-4" />
+      {unreadCount > 0 && (
+        <span className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-background bg-rose-500 px-1 text-[9px] font-bold leading-none text-white">
+          {unreadCount > 99 ? "99+" : unreadCount}
+        </span>
+      )}
+    </Link>
+  );
+}
+
+export function GlobalMessageNotifications() {
+  const { user } = useAuth();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const [incomingCall, setIncomingCall] = useState<IncomingCall | null>(null);
+  const pendingMessagesRef = useRef(0);
+  const messageToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seenCallIdsRef = useRef(new Set<string>());
+
+  useEffect(() => {
+    if (!user?.id) {
+      setIncomingCall(null);
+      return;
+    }
+    let disposed = false;
+    const channel = supabase
       .channel("global-message-notifications-" + user.id)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "direct_messages" }, (payload) => {
-        const row = payload.new as { id?: string; conversation_id?: string; sender_id?: string; body?: string };
+        const row = payload.new as { conversation_id?: string; sender_id?: string };
         if (!row.conversation_id || row.sender_id === user.id) return;
-        void refreshUnread();
-
         const currentConversation = pathname === "/messages"
           ? new URLSearchParams(window.location.search).get("conversation")
           : null;
@@ -102,18 +141,12 @@ export function GlobalMessageNotifications() {
         }, 1800);
       })
       .on("postgres_changes", {
-        event: "UPDATE",
-        schema: "public",
-        table: "direct_conversation_members",
-        filter: "user_id=eq." + user.id,
-      }, () => { void refreshUnread(); })
-      .on("postgres_changes", {
         event: "INSERT",
         schema: "public",
         table: "direct_call_signals",
         filter: "to_user_id=eq." + user.id,
       }, async (payload) => {
-        const signal = payload.new as { id: string; conversation_id: string; from_user_id: string; to_user_id: string; signal_type: string };
+        const signal = payload.new as { id: string; conversation_id: string; from_user_id: string; signal_type: string };
         if (signal.signal_type !== "offer" || seenCallIdsRef.current.has(signal.id)) return;
         seenCallIdsRef.current.add(signal.id);
         const activeConversation = pathname === "/messages"
@@ -136,11 +169,8 @@ export function GlobalMessageNotifications() {
       })
       .subscribe();
 
-    const onFocus = () => void refreshUnread();
-    window.addEventListener("focus", onFocus);
     return () => {
       disposed = true;
-      window.removeEventListener("focus", onFocus);
       if (messageToastTimerRef.current) clearTimeout(messageToastTimerRef.current);
       void supabase.removeChannel(channel);
     };
@@ -160,53 +190,34 @@ export function GlobalMessageNotifications() {
     await supabase.from("direct_call_signals").delete().eq("id", call.id);
   }
 
-  if (!user) return null;
-
+  if (!user || !incomingCall) return null;
   return (
-    <>
-      <Link
-        to="/messages"
-        aria-label={unreadCount ? "Messages, " + unreadCount + " unread" : "Messages"}
-        title="Messages"
-        className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground transition hover:bg-muted hover:text-foreground"
-      >
-        <MessageCircle className="h-4.5 w-4.5" />
-        {unreadCount > 0 && (
-          <span className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-background bg-rose-500 px-1 text-[9px] font-bold leading-none text-white">
-            {unreadCount > 99 ? "99+" : unreadCount}
-          </span>
-        )}
-      </Link>
-
-      {incomingCall && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm" role="presentation">
-          <section role="alertdialog" aria-modal="true" aria-labelledby="incoming-call-title" className="w-full max-w-sm overflow-hidden rounded-3xl border border-primary/30 bg-card p-6 text-center shadow-2xl shadow-black/40">
-            <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-primary/15 text-primary animate-pulse">
-              <Phone className="h-6 w-6" />
-            </div>
-            <p className="text-xs font-bold uppercase tracking-[.18em] text-primary">Incoming video call</p>
-            <div className="mt-4 flex flex-col items-center gap-2">
-              <Avatar className="h-16 w-16">
-                <AvatarImage src={incomingCall.avatar_url ?? undefined} />
-                <AvatarFallback>{incomingCall.name.slice(0, 1).toUpperCase()}</AvatarFallback>
-              </Avatar>
-              <h2 id="incoming-call-title" className="text-xl font-semibold">{incomingCall.name}</h2>
-              <p className="text-sm text-muted-foreground">is calling you on ExpertsTeam</p>
-            </div>
-            <div className="mt-7 grid grid-cols-2 gap-3">
-              <Button variant="destructive" className="h-11 rounded-xl" onClick={() => void declineCall()}>
-                <PhoneOff className="mr-2 h-4 w-4" /> Decline
-              </Button>
-              <Button className="h-11 rounded-xl" onClick={() => { const conversationId = incomingCall.conversation_id; setIncomingCall(null); window.location.href = "/messages?conversation=" + encodeURIComponent(conversationId); }}>
-                <Phone className="mr-2 h-4 w-4" /> Answer
-              </Button>
-            </div>
-            <button type="button" onClick={() => setIncomingCall(null)} aria-label="Dismiss call alert" className="mt-4 text-xs text-muted-foreground hover:text-foreground">
-              Dismiss alert
-            </button>
-          </section>
+    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm" role="presentation">
+      <section role="alertdialog" aria-modal="true" aria-labelledby="incoming-call-title" className="w-full max-w-sm overflow-hidden rounded-3xl border border-primary/30 bg-card p-6 text-center shadow-2xl shadow-black/40">
+        <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-primary/15 text-primary animate-pulse">
+          <Phone className="h-6 w-6" />
         </div>
-      )}
-    </>
+        <p className="text-xs font-bold uppercase tracking-[.18em] text-primary">Incoming video call</p>
+        <div className="mt-4 flex flex-col items-center gap-2">
+          <Avatar className="h-16 w-16">
+            <AvatarImage src={incomingCall.avatar_url ?? undefined} />
+            <AvatarFallback>{incomingCall.name.slice(0, 1).toUpperCase()}</AvatarFallback>
+          </Avatar>
+          <h2 id="incoming-call-title" className="text-xl font-semibold">{incomingCall.name}</h2>
+          <p className="text-sm text-muted-foreground">is calling you on ExpertsTeam</p>
+        </div>
+        <div className="mt-7 grid grid-cols-2 gap-3">
+          <Button variant="destructive" className="h-11 rounded-xl" onClick={() => void declineCall()}>
+            <PhoneOff className="mr-2 h-4 w-4" /> Decline
+          </Button>
+          <Button className="h-11 rounded-xl" onClick={() => { const conversationId = incomingCall.conversation_id; setIncomingCall(null); window.location.href = "/messages?conversation=" + encodeURIComponent(conversationId); }}>
+            <Phone className="mr-2 h-4 w-4" /> Open call
+          </Button>
+        </div>
+        <button type="button" onClick={() => setIncomingCall(null)} aria-label="Dismiss call alert" className="mt-4 text-xs text-muted-foreground hover:text-foreground">
+          Dismiss alert
+        </button>
+      </section>
+    </div>
   );
 }
