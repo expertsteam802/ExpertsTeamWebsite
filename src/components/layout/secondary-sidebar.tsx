@@ -24,30 +24,12 @@ const MORE_LINKS = [
 ] as const;
 
 export function SecondarySidebar() {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const sidebarRef = useRef<HTMLElement | null>(null);
   const previousPathRef = useRef(pathname);
   const { user, isAdmin, isCreator, isDeveloper } = useAuth();
   const active = (to: string) => pathname === to || pathname.startsWith(to + "/");
-
-  useEffect(() => {
-    if (collapsed) return;
-    const closeOnOutside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !sidebarRef.current?.contains(event.target)) {
-        setCollapsed(true);
-      }
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setCollapsed(true);
-    };
-    document.addEventListener("pointerdown", closeOnOutside);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", closeOnOutside);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [collapsed]);
 
   useEffect(() => {
     if (previousPathRef.current !== pathname) {
@@ -62,7 +44,7 @@ export function SecondarySidebar() {
   );
   return (
     <>
-      <aside ref={sidebarRef} className={cn("et-secondary-sidebar relative z-20 hidden shrink-0 border-r border-border bg-background/75 transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[width] lg:flex lg:flex-col", width)}>
+      <aside ref={sidebarRef} onMouseEnter={() => setCollapsed(false)} onMouseLeave={() => setCollapsed(true)} onFocusCapture={() => setCollapsed(false)} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setCollapsed(true); }} className={cn("et-secondary-sidebar relative z-20 hidden shrink-0 border-r border-border bg-background/75 transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[width] lg:flex lg:flex-col", width)}>
         <div className={cn("flex h-12 items-center border-b border-border", collapsed ? "justify-center px-2" : "justify-between px-4")}>
           {!collapsed && <span className="text-[10px] font-bold uppercase tracking-[.18em] text-muted-foreground transition-opacity duration-200">Your space</span>}
           <button type="button" onClick={() => setCollapsed((v) => !v)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"} className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground">
