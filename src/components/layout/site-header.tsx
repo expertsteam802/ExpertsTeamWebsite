@@ -29,6 +29,7 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { useSiteSettings } from "@/hooks/use-site-settings";
 import { cn } from "@/lib/utils";
+import { GlobalMessageNotifications } from "@/components/global-message-notifications";
 
 const PRIMARY_LINKS = [
   { to: "/", key: "home", label: "Home", icon: Compass, exact: true },
@@ -128,6 +129,7 @@ export function SiteHeader() {
         </nav>
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          {user && <GlobalMessageNotifications />}
           {user ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
