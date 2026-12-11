@@ -482,6 +482,7 @@ export function ChrisAiChat({
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const streamUpdateTimerRef = useRef<number | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const readerRef = useRef<ReadableStreamDefaultReader<Uint8Array> | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const voiceModeRef = useRef(false);
   const voiceTranscriptRef = useRef("");
@@ -839,6 +840,7 @@ export function ChrisAiChat({
       if (!response.body) throw new Error("The AI response stream was unavailable.");
 
       const reader = response.body.getReader();
+      readerRef.current = reader;
       const decoder = new TextDecoder();
       let buffer = "";
       let streamedText = "";
@@ -882,6 +884,8 @@ export function ChrisAiChat({
         buffer = events.pop() ?? "";
         for (const event of events) await consumeEvent(event);
       }
+      if (controller.signal.aborted) throw new DOMException("Response generation stopped.", "AbortError");
+      readerRef.current = null;
       buffer += decoder.decode();
       if (buffer.trim()) await consumeEvent(buffer);
       if (voiceModeRef.current) finishVoiceStream();
@@ -945,6 +949,7 @@ export function ChrisAiChat({
       setAttachments([]);
       setStreamingReply("");
       abortControllerRef.current = null;
+      readerRef.current = null;
       return reply;
     },
     onSuccess: (reply) => {
@@ -957,6 +962,8 @@ export function ChrisAiChat({
     onError: (error: Error) => {
       voiceGeneratingRef.current = false;
       abortControllerRef.current = null;
+      void readerRef.current?.cancel().catch(() => undefined);
+      readerRef.current = null;
       if (streamUpdateTimerRef.current !== null) {
         window.clearInterval(streamUpdateTimerRef.current);
         streamUpdateTimerRef.current = null;
@@ -974,7 +981,7 @@ export function ChrisAiChat({
           if (voiceModeRef.current) beginVoiceCapture();
         }, 900);
       }
-      void queryClient.invalidateQueries({ queryKey: ["ai-chats", user?.id] });
+      if (error.name !== "AbortError") void queryClient.invalidateQueries({ queryKey: ["ai-chats", user?.id] });
     },
   });
 
@@ -1778,6 +1785,15 @@ export function ChrisAiChat({
                 variant="destructive"
                 onClick={() => {
                   abortControllerRef.current?.abort();
+                  void readerRef.current?.cancel().catch(() => undefined);
+                  if (streamUpdateTimerRef.current !== null) {
+                    window.clearInterval(streamUpdateTimerRef.current);
+                    streamUpdateTimerRef.current = null;
+                  }
+                  voiceSpeechQueueRef.current = [];
+                  voiceSpeechBufferRef.current = "";
+                  voiceSpeechActiveRef.current = false;
+                  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
                   toast.message("Response generation stopped.");
                 }}
                 aria-label="Stop generating"
