@@ -7,52 +7,110 @@ const secretKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")
   ?? (Deno.env.get("SUPABASE_SECRET_KEYS") ? JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")!)["default"] : undefined);
 if (!secretKey) throw new Error("Supabase server secret is not configured.");
 const admin = createClient(supabaseUrl, secretKey, { auth: { persistSession: false, autoRefreshToken: false } });
-const vapidPublicKey = "BJKqO5JdZbDXw6R4U0aUZFRqy5xaNiIImgEAdXGu6pwjHpcvWlm89NlQyTGiTgxyPczUFQUAINZvZUSM7p2no1A";
-const vapidSubject = "https://expertsteam.giize.com";
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "https://expertsteam.giize.com",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Content-Type": "application/json",
+  "Cache-Control": "no-store",
+};
+
+function base64Url(bytes: Uint8Array) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+async function getVapidKeys() {
+  const { data, error } = await admin.rpc("get_web_push_runtime_secrets");
+  if (error) throw new Error("Could not load Web Push runtime configuration.");
+  let jwk = data?.[0]?.vapid_private_jwk ? JSON.parse(data[0].vapid_private_jwk) : null;
+  if (!jwk) {
+    const pair = await crypto.subtle.generateKey(
+      { name: "ECDSA", namedCurve: "P-256" },
+      true,
+      ["sign", "verify"],
+    );
+    jwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
+    await admin.rpc("store_web_push_vapid_private_jwk", { secret_value: JSON.stringify(jwk) });
+    const refreshed = await admin.rpc("get_web_push_runtime_secrets");
+    if (refreshed.error || !refreshed.data?.[0]?.vapid_private_jwk) {
+      throw new Error("Could not persist the Web Push signing key in Vault.");
+    }
+    jwk = JSON.parse(refreshed.data[0].vapid_private_jwk);
+  }
+  if (!jwk?.d || !jwk?.x || !jwk?.y) throw new Error("The stored Web Push signing key is invalid.");
+  const publicBytes = new Uint8Array([
+    4,
+    ...Uint8Array.from(atob(jwk.x.replace(/-/g, "+").replace(/_/g, "/") + "==".slice((jwk.x.length + 2) % 4)), (c) => c.charCodeAt(0)),
+    ...Uint8Array.from(atob(jwk.y.replace(/-/g, "+").replace(/_/g, "/") + "==".slice((jwk.y.length + 2) % 4)), (c) => c.charCodeAt(0)),
+  ]);
+  return { publicKey: base64Url(publicBytes), privateKey: jwk.d };
+}
 
 Deno.serve(async (request: Request) => {
-  if (request.method !== "POST") return Response.json({ error: "Method not allowed" }, { status: 405 });
-  const hookKey = request.headers.get("x-webpush-hook-key");
-  const { data: secretRows, error: secretError } = await admin.rpc("get_web_push_runtime_secrets");
-  if (secretError || !secretRows?.[0]?.webhook_secret || hookKey !== secretRows[0].webhook_secret) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  const { user_id, title, body, url, tag, kind } = await request.json();
-  if (typeof user_id !== "string" || typeof title !== "string" || typeof body !== "string") {
-    return Response.json({ error: "Invalid notification payload" }, { status: 400 });
-  }
-  const { data: secrets, error: keyError } = await admin.rpc("get_web_push_runtime_secrets");
-  const vapidPrivateKey = secrets?.[0]?.vapid_private_key;
-  if (keyError || !vapidPrivateKey) return Response.json({ error: "VAPID key unavailable" }, { status: 500 });
+  if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (request.method !== "POST") return Response.json({ error: "Method not allowed" }, { status: 405, headers: corsHeaders });
 
-  webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+  let input: Record<string, unknown>;
+  try { input = await request.json(); } catch {
+    return Response.json({ error: "Invalid JSON" }, { status: 400, headers: corsHeaders });
+  }
+
+  const { data: secretRows, error: secretError } = await admin.rpc("get_web_push_runtime_secrets");
+  const runtime = secretRows?.[0];
+  if (secretError || !runtime?.webhook_secret) {
+    return Response.json({ error: "Web Push is not initialized" }, { status: 503, headers: corsHeaders });
+  }
+
+  const hookKey = request.headers.get("x-webpush-hook-key");
+  const isDatabaseWebhook = Boolean(hookKey && hookKey === runtime.webhook_secret);
+  if (!isDatabaseWebhook) {
+    const token = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
+    if (!token) return Response.json({ error: "Sign in required" }, { status: 401, headers: corsHeaders });
+    const { data: authData, error: authError } = await admin.auth.getUser(token);
+    if (authError || !authData.user) return Response.json({ error: "Invalid session" }, { status: 401, headers: corsHeaders });
+    if (input.action !== "public-key") return Response.json({ error: "Unsupported action" }, { status: 400, headers: corsHeaders });
+    const keys = await getVapidKeys();
+    return Response.json({ publicKey: keys.publicKey }, { headers: corsHeaders });
+  }
+
+  const userId = input.user_id;
+  if (typeof userId !== "string" || typeof input.title !== "string" || typeof input.body !== "string") {
+    return Response.json({ error: "Invalid notification payload" }, { status: 400, headers: corsHeaders });
+  }
+  const keys = await getVapidKeys();
+  webpush.setVapidDetails("https://expertsteam.giize.com", keys.publicKey, keys.privateKey);
   const { data: subscriptions, error } = await admin
     .from("web_push_subscriptions")
     .select("id,endpoint,p256dh,auth")
-    .eq("user_id", user_id);
-  if (error) return Response.json({ error: "Could not load push subscriptions" }, { status: 500 });
+    .eq("user_id", userId);
+  if (error) return Response.json({ error: "Could not load push subscriptions" }, { status: 500, headers: corsHeaders });
 
   const payload = JSON.stringify({
-    title,
-    body,
-    url: typeof url === "string" && url.startsWith("/") ? url : "/messages",
-    tag: typeof tag === "string" ? tag : "expertsteam-notification",
-    kind: kind === "call" ? "call" : "message",
+    title: input.title,
+    body: input.body,
+    url: typeof input.url === "string" && input.url.startsWith("/") ? input.url : "/messages",
+    tag: typeof input.tag === "string" ? input.tag : "expertsteam-notification",
+    kind: input.kind === "call" ? "call" : "message",
   });
   const results = await Promise.all((subscriptions ?? []).map(async (subscription) => {
     try {
       await webpush.sendNotification({
         endpoint: subscription.endpoint,
         keys: { p256dh: subscription.p256dh, auth: subscription.auth },
-      }, payload, { TTL: 90, urgency: kind === "call" ? "high" : "normal" });
-      return { id: subscription.id, ok: true };
+      }, payload, { TTL: 90, urgency: input.kind === "call" ? "high" : "normal" });
+      return { id: subscription.id, ok: true, statusCode: 201 };
     } catch (pushError) {
-      const statusCode = (pushError as { statusCode?: number }).statusCode;
+      const statusCode = (pushError as { statusCode?: number }).statusCode ?? 0;
       if (statusCode === 404 || statusCode === 410) {
         await admin.from("web_push_subscriptions").delete().eq("id", subscription.id);
       }
       return { id: subscription.id, ok: false, statusCode };
     }
   }));
-  return Response.json({ delivered: results.filter((item) => item.ok).length, removed: results.filter((item) => !item.ok && (item.statusCode === 404 || item.statusCode === 410)).length });
+  return Response.json({
+    delivered: results.filter((item) => item.ok).length,
+    removed: results.filter((item) => !item.ok && (item.statusCode === 404 || item.statusCode === 410)).length,
+  }, { headers: corsHeaders });
 });
