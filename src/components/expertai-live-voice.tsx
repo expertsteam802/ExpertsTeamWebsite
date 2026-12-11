@@ -29,6 +29,7 @@ export function ExpertAiLiveVoice({
   const outputTranscriptRef = useRef("");
   const lastUserPromptRef = useRef("");
   const pendingDelegationsRef = useRef<string[]>([]);
+  const pendingDelegationTimerRef = useRef<number | null>(null);
   const linesRef = useRef<TranscriptLine[]>([]);
   const closedRef = useRef(false);
   const accessTokenRef = useRef("");
@@ -72,6 +73,10 @@ export function ExpertAiLiveVoice({
     }
     delegationAbortRef.current?.abort();
     delegationAbortRef.current = null;
+    if (pendingDelegationTimerRef.current !== null) {
+      window.clearTimeout(pendingDelegationTimerRef.current);
+      pendingDelegationTimerRef.current = null;
+    }
     channelRef.current?.close();
     channelRef.current = null;
     peerRef.current?.close();
@@ -95,6 +100,7 @@ export function ExpertAiLiveVoice({
   useEffect(() => () => {
     closedRef.current = true;
     delegationAbortRef.current?.abort();
+    if (pendingDelegationTimerRef.current !== null) window.clearTimeout(pendingDelegationTimerRef.current);
     channelRef.current?.close();
     peerRef.current?.close();
     microphoneRef.current?.getTracks().forEach((track) => track.stop());
@@ -103,6 +109,14 @@ export function ExpertAiLiveVoice({
       audioRef.current.srcObject = null;
     }
   }, []);
+
+  function dispatchPendingDelegations() {
+    const prompt = lastUserPromptRef.current;
+    if (!prompt || pendingDelegationsRef.current.length === 0) return;
+    lastUserPromptRef.current = "";
+    const pending = pendingDelegationsRef.current.splice(0);
+    for (const delegationId of pending) void delegateToExpertAi(delegationId, prompt);
+  }
 
   async function delegateToExpertAi(delegationId: string, promptOverride?: string) {
     const latestUserMessage = [...linesRef.current].reverse().find((line) => line.role === "user");
@@ -291,22 +305,28 @@ export function ExpertAiLiveVoice({
         if (type === "session.delegation.created") {
           const delegation = event.delegation as { id?: string; target?: string } | undefined;
           if (delegation?.target === "client" && delegation.id) {
-            if (inputTranscriptRef.current.trim()) {
-              pendingDelegationsRef.current.push(delegation.id);
-            } else {
+            if (inputTranscriptRef.current.trim()) flushInputTranscript();
+            if (lastUserPromptRef.current) {
               const prompt = lastUserPromptRef.current;
-              if (prompt) {
-                lastUserPromptRef.current = "";
-                void delegateToExpertAi(delegation.id, prompt);
-              } else {
-                pendingDelegationsRef.current.push(delegation.id);
-              }
+              lastUserPromptRef.current = "";
+              void delegateToExpertAi(delegation.id, prompt);
+            } else {
+              pendingDelegationsRef.current.push(delegation.id);
+              if (pendingDelegationTimerRef.current !== null) window.clearTimeout(pendingDelegationTimerRef.current);
+              pendingDelegationTimerRef.current = window.setTimeout(() => {
+                pendingDelegationTimerRef.current = null;
+                if (inputTranscriptRef.current.trim()) flushInputTranscript();
+                dispatchPendingDelegations();
+              }, 1200);
             }
           }
           return;
         }
         if (type === "session.input_transcript.delta") {
-          if (!inputTranscriptRef.current) lastUserPromptRef.current = "";
+          if (!inputTranscriptRef.current) {
+            lastUserPromptRef.current = "";
+            if (outputTranscriptRef.current.trim()) flushOutputTranscript();
+          }
           const delta = typeof event.delta === "string" ? event.delta : "";
           inputTranscriptRef.current += delta;
           setDraft(inputTranscriptRef.current);
@@ -315,6 +335,7 @@ export function ExpertAiLiveVoice({
         }
         if (type === "session.output_transcript.delta") {
           if (inputTranscriptRef.current.trim()) flushInputTranscript();
+          dispatchPendingDelegations();
           const delta = typeof event.delta === "string" ? event.delta : "";
           outputTranscriptRef.current += delta;
           setDraft(outputTranscriptRef.current);
@@ -325,12 +346,7 @@ export function ExpertAiLiveVoice({
           if (typeof event.transcript === "string") inputTranscriptRef.current = event.transcript;
           flushInputTranscript();
           setStatus("thinking");
-          if (pendingDelegationsRef.current.length && lastUserPromptRef.current) {
-            const prompt = lastUserPromptRef.current;
-            lastUserPromptRef.current = "";
-            const pending = pendingDelegationsRef.current.splice(0);
-            for (const delegationId of pending) void delegateToExpertAi(delegationId, prompt);
-          }
+          dispatchPendingDelegations();
           return;
         }
         if (type === "session.output_transcript.done" || type === "session.output_transcript.completed") {
