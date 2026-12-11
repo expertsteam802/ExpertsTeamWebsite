@@ -54,7 +54,7 @@ export const saveProjectEnvironmentVariable = createServerFn({ method: "POST" })
     value: z.string().min(1).max(32_768),
   }).parse(input))
   .handler(async ({ data, context }) => {
-    await assertOwnedProject(context.supabase, context.userId, data.projectId);
+    const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
     const { encryptProjectSecret } = await import("./project-secrets.server");
     const encrypted = encryptProjectSecret(data.value);
     const { error } = await (context.supabase as any).from("agent_project_env_vars").upsert({
@@ -71,7 +71,7 @@ export const deleteProjectEnvironmentVariable = createServerFn({ method: "POST" 
     projectId: projectIdSchema, key: envKeySchema,
   }).parse(input))
   .handler(async ({ data, context }) => {
-    await assertOwnedProject(context.supabase, context.userId, data.projectId);
+    const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
     const { error } = await (context.supabase as any).from("agent_project_env_vars")
       .delete().eq("project_id", data.projectId).eq("user_id", ownerUserId).eq("key", data.key);
     if (error) throw new Error("Could not delete the environment variable: " + error.message);
