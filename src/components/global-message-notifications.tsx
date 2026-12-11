@@ -18,6 +18,48 @@ type IncomingCall = {
 
 type MemberReadState = { conversation_id: string; last_read_at: string | null };
 
+function decodeVapidPublicKey(value: string) {
+  const padding = "=".repeat((4 - (value.length % 4)) % 4);
+  const base64 = (value + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = window.atob(base64);
+  return Uint8Array.from(raw, (character) => character.charCodeAt(0));
+}
+
+async function enableWebPushForUser(userId: string) {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+    throw new Error("This browser does not support desktop push notifications.");
+  }
+  const { data: pushConfig, error: configError } = await supabase.functions.invoke("web-push-delivery", {
+    body: { action: "public-key" },
+  });
+  if (configError || typeof pushConfig?.publicKey !== "string") {
+    throw new Error(configError?.message || "Could not initialize desktop notifications.");
+  }
+  const registration = await navigator.serviceWorker.ready;
+  const subscription = await registration.pushManager.getSubscription()
+    ?? await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: decodeVapidPublicKey(pushConfig.publicKey),
+    });
+  const serialized = subscription.toJSON();
+  const p256dh = serialized.keys?.p256dh;
+  const auth = serialized.keys?.auth;
+  if (!subscription.endpoint || !p256dh || !auth) {
+    throw new Error("The browser returned an incomplete push subscription.");
+  }
+  const { error } = await supabase.from("web_push_subscriptions").upsert({
+    user_id: userId,
+    endpoint: subscription.endpoint,
+    p256dh,
+    auth,
+    expiration_time: subscription.expirationTime
+      ? new Date(subscription.expirationTime).toISOString()
+      : null,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "endpoint" });
+  if (error) throw error;
+}
+
 export function MessageNotificationBadge() {
   const { user } = useAuth();
   const [unreadCount, setUnreadCount] = useState(0);
@@ -97,6 +139,84 @@ export function GlobalMessageNotifications() {
   const pendingMessagesRef = useRef(0);
   const messageToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seenCallIdsRef = useRef(new Set<string>());
+  const audioContextRef = useRef<AudioContext | null>(null);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const unlockAudio = () => {
+      const AudioContextConstructor = window.AudioContext;
+      if (!AudioContextConstructor) return;
+      if (!audioContextRef.current) audioContextRef.current = new AudioContextConstructor();
+      if (audioContextRef.current.state === "suspended") void audioContextRef.current.resume();
+    };
+    window.addEventListener("pointerdown", unlockAudio, { passive: true });
+    window.addEventListener("keydown", unlockAudio);
+    return () => {
+      window.removeEventListener("pointerdown", unlockAudio);
+      window.removeEventListener("keydown", unlockAudio);
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id || !("Notification" in window)) return;
+    let cancelled = false;
+    if (Notification.permission === "granted") {
+      void enableWebPushForUser(user.id).catch((error: unknown) => {
+        console.warn("[ExpertsTeam Push] Could not restore push subscription:", error);
+      });
+      return;
+    }
+    if (Notification.permission !== "default" || !("PushManager" in window)) return;
+    const promptKey = "expertsteam-notification-permission-prompted-" + user.id;
+    if (window.sessionStorage.getItem(promptKey)) return;
+    window.sessionStorage.setItem(promptKey, "1");
+    const promptTimer = window.setTimeout(() => {
+      if (cancelled) return;
+      toast("Turn on message alerts?", {
+        description: "Get message and call alerts even when ExpertsTeam is closed.",
+        duration: 14000,
+        action: {
+          label: "Enable",
+          onClick: async () => {
+            try {
+              const permission = await Notification.requestPermission();
+              if (permission !== "granted") {
+                toast.message("Desktop alerts are blocked. Enable notifications in Chrome site settings.");
+                return;
+              }
+              await enableWebPushForUser(user.id);
+              toast.success("Desktop message and call alerts enabled.");
+            } catch (error) {
+              toast.error(error instanceof Error ? error.message : "Could not enable desktop alerts.");
+            }
+          },
+        },
+      });
+    }, 1400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(promptTimer);
+    };
+  }, [user?.id]);
+
+  const playAlertSound = () => {
+    const context = audioContextRef.current;
+    if (!context || context.state !== "running") return;
+    const now = context.currentTime;
+    [0, 0.16].forEach((offset, index) => {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(index === 0 ? 880 : 1174, now + offset);
+      gain.gain.setValueAtTime(0.0001, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.12, now + offset + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.13);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start(now + offset);
+      oscillator.stop(now + offset + 0.14);
+    });
+  };
 
   useEffect(() => {
     if (!user?.id) {
@@ -126,17 +246,8 @@ export function GlobalMessageNotifications() {
             id: "expertsteam-incoming-messages",
             duration: 5000,
           });
-          if (document.visibilityState === "hidden" && "Notification" in window && Notification.permission === "granted") {
-            const notification = new Notification("ExpertsTeam · " + title, {
-              body: "You have unread messages.",
-              icon: "/favicon.png",
-              tag: "expertsteam-messages",
-            });
-            notification.onclick = () => {
-              window.focus();
-              window.location.href = "/messages";
-              notification.close();
-            };
+          if (document.visibilityState === "hidden" && (!("Notification" in window) || Notification.permission !== "granted")) {
+            playAlertSound();
           }
         }, 1800);
       })
@@ -149,6 +260,9 @@ export function GlobalMessageNotifications() {
         const signal = payload.new as { id: string; conversation_id: string; from_user_id: string; signal_type: string };
         if (signal.signal_type !== "offer" || seenCallIdsRef.current.has(signal.id)) return;
         seenCallIdsRef.current.add(signal.id);
+        if (document.visibilityState === "hidden" && (!("Notification" in window) || Notification.permission !== "granted")) {
+          playAlertSound();
+        }
         const activeConversation = pathname === "/messages"
           ? new URLSearchParams(window.location.search).get("conversation")
           : null;
