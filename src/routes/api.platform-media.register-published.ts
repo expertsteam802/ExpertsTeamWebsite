@@ -22,13 +22,20 @@ export const Route = createFileRoute("/api/platform-media/register-published")({
       return Response.json({ error: "Invalid published file path." }, { status: 400 });
     }
     const { data: project, error: projectError } = await supabaseAdmin.from("agent_projects")
-      .select("id").eq("id", projectId).eq("user_id", auth.user.id).maybeSingle();
+      .select("id,user_id").eq("id", projectId).maybeSingle();
     if (projectError) return Response.json({ error: "Could not verify project ownership." }, { status: 503 });
     if (!project) return Response.json({ error: "Project not found or access denied." }, { status: 404 });
+    const ownerUserId = String(project.user_id);
+    if (ownerUserId !== auth.user.id) {
+      const { data: roles, error: roleError } = await supabaseAdmin.from("user_roles").select("role").eq("user_id", auth.user.id);
+      if (roleError || !(roles ?? []).some((row) => row.role === "creator" || row.role === "admin")) {
+        return Response.json({ error: "Project not found or access denied." }, { status: 404 });
+      }
+    }
     if (!Number.isSafeInteger(sizeBytes) || sizeBytes <= 0 || sizeBytes > 50 * 1024 * 1024) {
       return Response.json({ error: "Published files must be 50 MB or smaller." }, { status: 413 });
     }
-    const objectPath = "Published_Apps/" + auth.user.id + "/" + projectId + "/" + releaseId + "/" + relativePath;
+    const objectPath = "Published_Apps/" + ownerUserId + "/" + projectId + "/" + releaseId + "/" + relativePath;
     const { data: signed, error: signedError } = await supabaseAdmin.storage.from("published-apps").createSignedUrl(objectPath, 60);
     if (signedError || !signed?.signedUrl) return Response.json({ error: "The uploaded Supabase object could not be verified." }, { status: 404 });
     const head = await fetch(signed.signedUrl, { method: "HEAD", cache: "no-store" });
@@ -36,7 +43,7 @@ export const Route = createFileRoute("/api/platform-media/register-published")({
     const actualSize = Number(head.headers.get("content-length") || sizeBytes);
     if (actualSize !== sizeBytes) return Response.json({ error: "The uploaded file size did not match its metadata." }, { status: 409 });
     const { data, error } = await (supabaseAdmin as any).from("platform_storage_objects").upsert({
-      storage_class: "supabase", owner_user_id: auth.user.id, project_id: projectId,
+      storage_class: "supabase", owner_user_id: ownerUserId, project_id: projectId,
       category: "published-app", object_path: objectPath, fallback_bucket: "published-apps",
       fallback_path: objectPath, mime_type: mimeType, size_bytes: sizeBytes,
       visibility: "public", sync_status: "ready", updated_at: new Date().toISOString(),
