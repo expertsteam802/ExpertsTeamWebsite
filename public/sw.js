@@ -44,7 +44,14 @@ self.addEventListener("push", (event) => {
     vibrate: isCall ? [250, 100, 250, 100, 450] : [120, 70, 120],
     data: { url: typeof payload.url === "string" && payload.url.startsWith("/") ? payload.url : "/messages" },
   };
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const appIsFocused = windows.some(
+      (client) => client.visibilityState === "visible" && client.focused,
+    );
+    if (appIsFocused) return;
+    await self.registration.showNotification(title, options);
+  })());
 });
 
 self.addEventListener("notificationclick", (event) => {
