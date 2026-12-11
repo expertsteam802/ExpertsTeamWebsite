@@ -246,21 +246,8 @@ export function GlobalMessageNotifications() {
             id: "expertsteam-incoming-messages",
             duration: 5000,
           });
-          if (document.visibilityState === "hidden") {
+          if (document.visibilityState === "hidden" && (!("Notification" in window) || Notification.permission !== "granted")) {
             playAlertSound();
-          }
-          if (document.visibilityState === "hidden" && "Notification" in window && Notification.permission === "granted") {
-            const notification = new Notification("ExpertsTeam · " + title, {
-              body: "You have unread messages.",
-              icon: "/favicon.png",
-              tag: "expertsteam-messages",
-              renotify: true,
-            });
-            notification.onclick = () => {
-              window.focus();
-              window.location.href = "/messages";
-              notification.close();
-            };
           }
         }, 1800);
       })
@@ -273,21 +260,8 @@ export function GlobalMessageNotifications() {
         const signal = payload.new as { id: string; conversation_id: string; from_user_id: string; signal_type: string };
         if (signal.signal_type !== "offer" || seenCallIdsRef.current.has(signal.id)) return;
         seenCallIdsRef.current.add(signal.id);
-        if (document.visibilityState === "hidden") {
+        if (document.visibilityState === "hidden" && (!("Notification" in window) || Notification.permission !== "granted")) {
           playAlertSound();
-          if ("Notification" in window && Notification.permission === "granted") {
-            const callNotification = new Notification("Incoming ExpertsTeam call", {
-              body: "Someone is calling you. Click to open the call.",
-              icon: "/favicon.png",
-              tag: "expertsteam-incoming-call",
-              renotify: true,
-            });
-            callNotification.onclick = () => {
-              window.focus();
-              window.location.href = "/messages?conversation=" + encodeURIComponent(signal.conversation_id);
-              callNotification.close();
-            };
-          }
         }
         const activeConversation = pathname === "/messages"
           ? new URLSearchParams(window.location.search).get("conversation")
