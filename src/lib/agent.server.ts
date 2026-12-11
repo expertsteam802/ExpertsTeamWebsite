@@ -488,7 +488,7 @@ export async function runAgent(
             },
           ],
         },
-        { userProvider, fallbackToKilo: allowProviderFallback },
+        { ...(userProvider ? { userProvider } : {}), fallbackToKilo: allowProviderFallback },
       );
 
       if (response.providerUsed === "experts") providerUsed = "experts";
@@ -916,7 +916,7 @@ export async function runAgentSelfHeal(input: {
     systemInstruction: { parts: [{ text: systemPrompt }] },
     contents: [{ role: "user", parts: [{ text: errorText + "\n\nPROJECT FILES:\n" + context }] }],
     generationConfig: { maxOutputTokens: 3600, responseMimeType: "application/json" },
-  }, { userProvider: input.userProvider });
+  }, { ...(input.userProvider ? { userProvider: input.userProvider } : {}) });
   const raw = response.candidates?.[0]?.content?.parts?.filter((part) => !part.thought).map((part) => part.text ?? "").join("").trim();
   if (!raw) throw new Error("The repair model did not return a patch.");
   let parsed: { message?: string; files?: Record<string, unknown> };
