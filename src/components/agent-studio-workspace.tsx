@@ -1049,7 +1049,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let retryDelay = 1000;
     let reconnectAttempts = 0;
     let session: Awaited<ReturnType<typeof startAgentTerminal>> | null = null;
-    let browserShell: Awaited<ReturnType<typeof openIndependentBrowserTerminal>> | null = null;
     let connectedBefore = false;
     let connecting = false;
     let pendingInput = "";
@@ -1059,8 +1058,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       try {
         fit.fit();
         const size = { cols: terminal.cols, rows: terminal.rows };
-        if (browserShell) browserShell.resize(size);
-        else if (socket?.readyState === WebSocket.OPEN) {
+        if (socket?.readyState === WebSocket.OPEN) {
           socket.send("\0" + JSON.stringify({ type: "resize", ...size }));
         }
       } catch (error) {
@@ -1139,13 +1137,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     };
 
     terminal.onData((value) => {
-      if (browserShell) browserShell.write(value);
-      else if (socket?.readyState === WebSocket.OPEN) socket.send(value);
+      if (socket?.readyState === WebSocket.OPEN) socket.send(value);
       else pendingInput += value;
     });
     terminal.onResize(({ cols, rows }) => {
-      if (browserShell) browserShell.resize({ cols, rows });
-      else if (socket?.readyState === WebSocket.OPEN) socket.send("\0" + JSON.stringify({ type: "resize", cols, rows }));
+      if (socket?.readyState === WebSocket.OPEN) socket.send("\0" + JSON.stringify({ type: "resize", cols, rows }));
     });
 
     const onVisible = () => {
@@ -1168,25 +1164,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           });
         return;
       }
-      if (session?.provider === "browser" && (!browserShell || !browserShell.isAlive())) {
-        browserShell?.close();
-        browserShell = null;
-        void openIndependentBrowserTerminal((chunk) => terminal.write(chunk), { cols: terminal.cols, rows: terminal.rows })
-          .then((reattachedShell) => {
-            if (disposed) { reattachedShell.close(); return; }
-            browserShell = reattachedShell;
-            setTerminalConnected(true);
-            setTerminalError(false);
-            terminal.writeln("\r\n\x1b[32mBrowser CLI session reattached.\x1b[0m");
-          })
-          .catch((error) => {
-            if (!disposed) {
-              setTerminalConnected(false);
-              setTerminalError(true);
-              terminal.writeln("\r\n\x1b[31mBrowser CLI reconnect failed: " + (error instanceof Error ? error.message : "unknown error") + "\x1b[0m");
-            }
-          });
-      }
+
     };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("pageshow", onVisible);
@@ -1196,23 +1174,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     }).then(async (startedSession) => {
       if (disposed) return;
       session = startedSession;
-      if (startedSession.provider === "browser") {
-        setTerminalProvider("browser");
-        setDaytonaSandboxName(null);
-        terminal.writeln("\r\n\x1b[90mStarting administrator-assigned Browser CLI…\x1b[0m");
-        await syncBrowserProject(projectId, withVisualInspector({ ...latestFilesRef.current, ...latestBinaryAssetsRef.current }));
-        if (disposed) return;
-        browserShell = await openIndependentBrowserTerminal((chunk) => terminal.write(chunk), { cols: terminal.cols, rows: terminal.rows });
-        if (disposed) { browserShell.close(); browserShell = null; return; }
-        setTerminalConnected(true);
-        setTerminalError(false);
-        terminal.writeln("\r\n\x1b[32mBrowser CLI connected · project files mounted in this browser.\x1b[0m");
-      } else {
-        session = startedSession;
-        setTerminalProvider("daytona");
-        setDaytonaSandboxName(startedSession.sandboxName);
-        connectSocket();
-      }
+      session = startedSession;
+      setTerminalProvider("daytona");
+      setDaytonaSandboxName(startedSession.sandboxName);
+      connectSocket();
     }).catch((error) => {
       connecting = false;
       setTerminalConnected(false);
@@ -1241,7 +1206,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       observer.disconnect();
       if (fitFrame) window.cancelAnimationFrame(fitFrame);
       socket?.close();
-      browserShell?.close();
       terminalSessionRef.current = null;
       chatTerminalRef.current = null;
       setTerminalConnected(false);
