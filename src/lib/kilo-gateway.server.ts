@@ -512,7 +512,7 @@ async function runDuckDuckGoInstantSearch(query: string): Promise<string> {
     const entries = "Topics" in topic && Array.isArray(topic.Topics) ? topic.Topics : [topic];
     for (const entry of entries) {
       if (entry.Text && entry.FirstURL && /^https?:\/\//i.test(entry.FirstURL)) {
-        results.push({ title: entry.Text.split(" - ")[0].slice(0, 240), url: entry.FirstURL, snippet: entry.Text.slice(0, 600) });
+        results.push({ title: (entry.Text.split(" - ")[0] ?? entry.Text).slice(0, 240), url: entry.FirstURL, snippet: entry.Text.slice(0, 600) });
       }
       if (results.length >= 8) break;
     }
