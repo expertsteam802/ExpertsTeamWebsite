@@ -565,7 +565,7 @@ function MessagesPage() {
   useEffect(() => {
     if (!userId) return;
     const presenceChannel = supabase.channel("expertsteam-live-presence", {
-      config: { presence: { key: "messages-viewer-" + userId } },
+      config: { presence: { key: userId } },
     });
     presenceChannel
       .on("presence", { event: "sync" }, () => {
@@ -578,7 +578,11 @@ function MessagesPage() {
         );
         setOnlineIds([...activeUsers]);
       })
-      .subscribe();
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          void presenceChannel.track({ user_id: userId, online_at: new Date().toISOString() });
+        }
+      });
     return () => {
       setOnlineIds([]);
       void supabase.removeChannel(presenceChannel);
@@ -890,9 +894,9 @@ function MessagesPage() {
           </Button>
         </div>
 
-        <section className="grid min-h-0 flex-1 overflow-hidden rounded-3xl border border-border/70 bg-card shadow-2xl shadow-black/5 md:grid-cols-[320px_minmax(0,1fr)]">
+        <section className="relative grid min-h-0 flex-1 overflow-hidden rounded-3xl border border-border/70 bg-card shadow-2xl shadow-black/5 md:grid-cols-[320px_minmax(0,1fr)]">
           <aside
-            className={`flex min-h-0 flex-col overflow-hidden border-r border-border/70 bg-background/70 ${mobileChatOpen ? "hidden md:flex" : "flex"}`}
+            className={`absolute inset-0 z-10 flex min-h-0 flex-col overflow-hidden border-r border-border/70 bg-background/70 transition-[transform,opacity] duration-300 ease-in-out md:relative md:inset-auto md:z-auto md:translate-x-0 md:opacity-100 ${mobileChatOpen ? "-translate-x-full opacity-0 pointer-events-none md:pointer-events-auto" : "translate-x-0 opacity-100"}`}
           >
             <div className="border-b border-border/70 p-4">
               <div className="mb-4 flex items-center justify-between">
@@ -1047,7 +1051,7 @@ function MessagesPage() {
           </aside>
 
           <div
-            className={`flex min-h-0 min-w-0 flex-col overflow-hidden bg-gradient-to-b from-background to-secondary/20 ${mobileChatOpen ? "flex" : "hidden md:flex"}`}
+            className={`absolute inset-0 z-20 flex min-h-0 min-w-0 flex-col overflow-hidden bg-gradient-to-b from-background to-secondary/20 transition-[transform,opacity] duration-300 ease-in-out md:relative md:inset-auto md:z-auto md:translate-x-0 md:opacity-100 ${mobileChatOpen ? "translate-x-0 opacity-100" : "translate-x-full opacity-0 pointer-events-none md:pointer-events-auto"}`}
           >
             {activeConversation && recipient ? (
               <>
@@ -1075,7 +1079,7 @@ function MessagesPage() {
                       <p className="truncate text-sm font-bold">{personName(recipient)}</p>
                       <p className="truncate text-[11px] text-muted-foreground">
                         {recipient.username ? "@" + recipient.username + " · " : ""}
-                        {onlineIds.includes(recipient.id) ? "Active now" : typing ? "Typing…" : "Offline"}
+                        {typing ? "Typing…" : onlineIds.includes(recipient.id) ? "Active now" : "Offline"}
                       </p>
                     </div>
                   </div>
