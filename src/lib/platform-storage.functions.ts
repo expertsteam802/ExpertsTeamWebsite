@@ -39,6 +39,14 @@ export const saveNormalUserProjectFilesToDrive = createServerFn({ method: "POST"
   .handler(async ({ data, context }) => {
     const ownerUserId = await ownedProject(data.projectId, context.userId);
     if (await isPrivileged(ownerUserId)) return { handled: false as const };
+    const { data: projectMeta, error: projectMetaError } = await supabaseAdmin
+      .from("agent_projects").select("file_storage_ready_at")
+      .eq("id", data.projectId).eq("user_id", ownerUserId).maybeSingle();
+    if (projectMetaError) throw new Error("Could not verify the saved project file snapshot.");
+    // A Creator or prior migration may have moved this project to Supabase.
+    // Keep that storage mode stable instead of writing a new Drive manifest
+    // and deleting the now-authoritative Supabase rows.
+    if (projectMeta?.file_storage_ready_at) return { handled: false as const };
     const safeFiles = Object.fromEntries(Object.entries(data.files).filter(([path]) =>
       typeof path === "string" && path.length > 0 && !path.startsWith("/") && !path.split("/").some((part) => part === "." || part === ".."),
     ));
