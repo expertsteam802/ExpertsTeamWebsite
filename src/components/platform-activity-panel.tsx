@@ -56,6 +56,16 @@ function describeAction(action: string) {
   return action.replaceAll("_", " ");
 }
 
+function activityCategory(action: string) {
+  if (action.startsWith("project_") || action.startsWith("agent_run_") || action.startsWith("deployment_") || action.includes("checkpoint")) return "Build & projects";
+  if (action.startsWith("auth_") || action.includes("sign_in") || action.includes("profile_")) return "Account";
+  if (action.includes("repository") || action.includes("integration") || action.includes("custom_domain")) return "Connections";
+  if (action.includes("message") || action.includes("comment") || action.includes("community") || action.includes("reaction")) return "Community & messages";
+  if (action.includes("upload") || action.includes("video")) return "Media & uploads";
+  if (action.includes("request") || action.includes("subscription")) return "Requests";
+  return "Platform";
+}
+
 function metadataSummary(metadata: Record<string, unknown> | null) {
   if (!metadata) return "";
   const parts: string[] = [];
@@ -76,24 +86,27 @@ type PlatformActivityArgs = {
   p_limit: number;
 };
 
-async function listPlatformActivity(args: PlatformActivityArgs) {
+async function listPlatformActivity(args: PlatformActivityArgs, userId?: string | null) {
   // Keep rpc invoked as a SupabaseClient method. Detaching it loses the method binding.
-  return (await supabase.rpc("admin_list_platform_activity" as never, args as never)) as unknown as {
+  const result = userId
+    ? await supabase.rpc("creator_list_member_activity" as never, { p_user_id: userId, ...args } as never)
+    : await supabase.rpc("admin_list_platform_activity" as never, args as never);
+  return result as unknown as {
     data: ActivityRow[] | null;
     error: { message: string } | null;
   };
 }
 
-export function PlatformActivityPanel() {
+export function PlatformActivityPanel({ userId }: { userId?: string | null } = {}) {
   const activity = useInfiniteQuery({
-    queryKey: ["admin", "platform-activity"],
+    queryKey: ["admin", "platform-activity", userId ?? "all"],
     initialPageParam: null as ActivityCursor,
     queryFn: async ({ pageParam }) => {
       const { data, error } = await listPlatformActivity({
         p_before: pageParam?.created_at ?? null,
         p_before_id: pageParam?.id ?? null,
         p_limit: PAGE_SIZE,
-      });
+      }, userId);
       if (error) throw error;
       return (data ?? []) as ActivityRow[];
     },
@@ -115,7 +128,7 @@ export function PlatformActivityPanel() {
         <div>
           <h2 className="font-display text-xl font-semibold">Platform activity</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            User actions across ExpertAI Studio, projects, deployments, GitHub, uploads and community.
+            Classified events across ExpertAI Studio, projects, deployments, GitHub, uploads, messaging and community.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => void activity.refetch()} disabled={activity.isFetching}>
@@ -139,7 +152,7 @@ export function PlatformActivityPanel() {
                 <p className="text-sm"><span className="font-semibold">{actor}</span>{" "}{describeAction(event.action)}</p>
                 {event.entity_name && <p className="mt-0.5 truncate text-xs font-medium text-foreground/80">{event.entity_name}</p>}
                 {details && <p className="mt-0.5 truncate text-xs text-muted-foreground">{details}</p>}
-                <p className="mt-1 text-[11px] text-muted-foreground">{new Date(event.created_at).toLocaleString()} · {event.entity_type.replaceAll("_", " ")}</p>
+                <p className="mt-1 text-[11px] text-muted-foreground">{activityCategory(event.action)} · {new Date(event.created_at).toLocaleString()} · {event.entity_type.replaceAll("_", " ")}</p>
               </div>
             </div>
           );
@@ -159,7 +172,7 @@ export function PlatformActivityPanel() {
           </Button>
         </div>
       )}
-      <p className="text-xs text-muted-foreground">Showing {rows.length} events. Activity loads 50 records at a time and does not poll in the background.</p>
+      <p className="text-xs text-muted-foreground">Showing {rows.length} {userId ? "events in this member’s complete activity history" : "platform events"}. Each page loads 50 records; older history is fetched from the server.</p>
     </div>
   );
 }
