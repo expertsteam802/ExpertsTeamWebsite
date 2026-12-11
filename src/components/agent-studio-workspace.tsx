@@ -1179,7 +1179,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       }
     };
     chatTerminalRef.current = terminal;
-    terminal.writeln("\x1b[90mConnecting to your saved ExpertAI agent session…\x1b[0m");
+    terminal.writeln("\x1b[90mStarting your selected ExpertAI coding agent…\x1b[0m");
 
     const scheduleDaytonaReconnect = () => {
       const activeSession = session;
