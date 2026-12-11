@@ -30,12 +30,16 @@ async function loadSavedProjectFiles(db: any, ownerUserId: string, projectId: st
   if (projectError || !project) throw new Error("Project not found.");
 
   let files: Record<string, string> = {};
+  let driveHandled = false;
   if (!skipDriveFiles) {
     const driveFiles = await loadNormalUserProjectFilesFromDrive({ data: { projectId } });
-    if (driveFiles.handled && driveFiles.files) files = driveFiles.files;
+    if (driveFiles.handled && driveFiles.files) {
+      files = driveFiles.files;
+      driveHandled = true;
+    }
   }
 
-  if (!Object.keys(files).length && project.file_storage_ready_at) {
+  if (!driveHandled && project.file_storage_ready_at) {
     const rows: { file_path: string; content: string }[] = [];
     for (let offset = 0; ; offset += 500) {
       const { data, error } = await db.from("agent_project_files")
