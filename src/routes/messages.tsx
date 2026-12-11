@@ -610,7 +610,7 @@ function MessagesPage() {
   }, [activeConversation?.id, userId, queryClient]);
 
   useEffect(() => {
-    if (!activeConversationId || !userId) return;
+    if (!activeConversationId || !userId || (!mobileChatOpen && window.matchMedia("(max-width: 767px)").matches)) return;
     const markRead = () => {
       if (document.visibilityState !== "visible") return;
       void supabase
@@ -626,7 +626,7 @@ function MessagesPage() {
       window.clearInterval(heartbeat);
       document.removeEventListener("visibilitychange", markRead);
     };
-  }, [activeConversationId, userId, messages.length]);
+  }, [activeConversationId, userId, messages.length, mobileChatOpen]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
