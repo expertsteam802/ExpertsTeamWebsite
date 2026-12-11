@@ -31,6 +31,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { formatDateOnly } from "@/lib/format";
+import { ExpertAiLiveVoice } from "@/components/expertai-live-voice";
 
 type ChatRow = {
   id: string;
@@ -450,6 +451,7 @@ export function ChrisAiChat({
   const [streamingReply, setStreamingReply] = useState("");
   const [isListening, setIsListening] = useState(false);
   const [isVoiceMode, setIsVoiceMode] = useState(false);
+  const [liveVoiceOpen, setLiveVoiceOpen] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [threadSearch, setThreadSearch] = useState("");
@@ -1172,24 +1174,20 @@ export function ChrisAiChat({
   }
 
   function toggleVoiceMode() {
-    if (voiceModeRef.current) {
-      stopVoiceConversation("Voice conversation stopped.");
+    if (liveVoiceOpen) {
+      setLiveVoiceOpen(false);
+      return;
+    }
+    if (!user) {
+      toast.message("Sign in to start a live ExpertAI voice conversation.");
+      window.location.assign("/auth?next=%2Fchat");
       return;
     }
     if (send.isPending) {
-      toast.message("Wait for the current AI response to finish before starting voice chat.");
+      toast.message("Wait for the current text response to finish before starting live voice.");
       return;
     }
-    if (!getSpeechRecognitionConstructor()) {
-      toast.error("Live voice recognition is unavailable in this browser. Use Chrome or Edge and allow microphone access.");
-      return;
-    }
-    voiceTranscriptRef.current = "";
-    voiceCaptureSuppressedRef.current = false;
-    voiceModeRef.current = true;
-    setIsVoiceMode(true);
-    beginVoiceCapture();
-    toast.success("Voice chat is ready. Speak after the microphone indicator appears.");
+    setLiveVoiceOpen(true);
   }
 
   function startVoiceInput() {
@@ -1283,6 +1281,21 @@ export function ChrisAiChat({
     };
     window.speechSynthesis.resume();
     window.speechSynthesis.speak(utterance);
+  }
+
+  async function saveLiveMessage(role: "user" | "ai", content: string) {
+    if (!user || !content.trim()) return;
+    const activeThreadId = threadId ?? crypto.randomUUID();
+    if (!threadId) setThreadId(activeThreadId);
+    const { error } = await supabase.from("ai_chats").insert({
+      user_id: user.id,
+      thread_id: activeThreadId,
+      role,
+      content: content.trim(),
+    });
+    if (error) throw error;
+    void queryClient.invalidateQueries({ queryKey: ["ai-chats", user.id, activeThreadId] });
+    void queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", user.id] });
   }
 
   function exportConversation() {
@@ -1437,6 +1450,13 @@ export function ChrisAiChat({
             Private conversations · saved to your account
           </div>
         </aside>
+      )}
+      {liveVoiceOpen && (
+        <ExpertAiLiveVoice
+          history={messages.slice(-20).map((message) => ({ role: message.role, content: message.content }))}
+          onClose={() => setLiveVoiceOpen(false)}
+          onSaveMessage={saveLiveMessage}
+        />
       )}
       <Card className="glow-panel flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <div className="flex items-center justify-between border-b border-border/70 px-4 py-3">
@@ -1747,11 +1767,11 @@ export function ChrisAiChat({
             </Button>
             <Button
               type="button"
-              variant={isVoiceMode ? "destructive" : "secondary"}
+              variant={liveVoiceOpen ? "destructive" : "secondary"}
               size="icon"
               onClick={toggleVoiceMode}
-              aria-label={isVoiceMode ? "Stop voice conversation" : "Start voice conversation"}
-              title={isVoiceMode ? "Stop voice chat" : "Start spoken voice chat"}
+              aria-label={liveVoiceOpen ? "Close live voice conversation" : "Start live voice conversation"}
+              title={liveVoiceOpen ? "Close live voice chat" : "Start natural live AI voice chat"}
             >
               {isVoiceMode ? <MicOff className="h-4 w-4" /> : <Headphones className="h-4 w-4" />}
             </Button>
