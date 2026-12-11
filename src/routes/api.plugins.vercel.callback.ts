@@ -87,7 +87,7 @@ export const Route = createFileRoute("/api/plugins/vercel/callback")({
         p_display_name: (user.name || user.username || "Vercel") + ((shortToken.team_id ?? token.team_id) ? " · Team" : " · Personal"),
         // Vercel can issue a separate installation for each team/personal account.
         // Key by installation ID so connecting another team never overwrites this grant.
-        p_provider_account_id: token.installation_id,
+        p_provider_account_id: installationId,
         p_provider_username: user.username ?? user.email ?? user.id,
         p_scopes: (shortToken.scope || token.scope || "").split(/[ ,]+/).filter(Boolean),
         p_token_payload: {
@@ -108,8 +108,9 @@ export const Route = createFileRoute("/api/plugins/vercel/callback")({
         .update({ connection_id: connectionId, updated_at: new Date().toISOString() })
         .eq("user_id", signed.userId)
         .neq("connection_id", connectionId);
-      relinkQuery = (shortToken.team_id ?? token.team_id)
-        ? relinkQuery.eq("team_id", shortToken.team_id ?? token.team_id)
+      const relinkTeamId = shortToken.team_id ?? token.team_id ?? null;
+      relinkQuery = relinkTeamId
+        ? relinkQuery.eq("team_id", relinkTeamId)
         : relinkQuery.is("team_id", null);
       const { error: relinkError } = await relinkQuery;
       if (relinkError) {
