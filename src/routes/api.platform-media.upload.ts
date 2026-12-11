@@ -40,6 +40,7 @@ export const Route = createFileRoute("/api/platform-media/upload")({
     const { data: roles, error: roleError } = await supabaseAdmin.from("user_roles").select("role").eq("user_id", auth.user.id);
     if (roleError) return Response.json({ error: "Could not verify your platform storage permissions. Please retry." }, { status: 503 });
     const privileged = (roles ?? []).some((row) => row.role === "admin" || row.role === "developer");
+    const creatorAccess = (roles ?? []).some((row) => row.role === "admin" || row.role === "creator");
     const safeName = file.name.replace(/[^\w.-]+/g, "_").slice(0, 160) || "upload.bin";
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (scope === "published") {
@@ -47,21 +48,22 @@ export const Route = createFileRoute("/api/platform-media/upload")({
         return Response.json({ error: "Invalid published release metadata." }, { status: 400 });
       }
       const { data: project, error: projectError } = await supabaseAdmin.from("agent_projects")
-        .select("id").eq("id", projectId).eq("user_id", auth.user.id).maybeSingle();
+        .select("id,user_id").eq("id", projectId).maybeSingle();
       if (projectError) return Response.json({ error: "Could not verify project ownership." }, { status: 503 });
-      if (!project) return Response.json({ error: "Project not found or access denied." }, { status: 404 });
+      if (!project || (project.user_id !== auth.user.id && !creatorAccess)) return Response.json({ error: "Project not found or access denied." }, { status: 404 });
+      const projectOwnerId = String(project.user_id);
       const cleanPath = relativePath.replace(/\\/g, "/");
       const parts = cleanPath.split("/");
       if (!cleanPath || cleanPath.startsWith("/") || parts.some((part) => !part || part === "." || part === ".." || part.includes("\\"))) {
         return Response.json({ error: "Invalid published file path." }, { status: 400 });
       }
-      const objectPath = "Published_Apps/" + auth.user.id + "/" + projectId + "/" + releaseId + "/" + cleanPath;
+      const objectPath = "Published_Apps/" + projectOwnerId + "/" + projectId + "/" + releaseId + "/" + cleanPath;
       const sha256 = createHash("sha256").update(bytes).digest("hex");
       if (privileged) {
         const { error: uploadError } = await supabaseAdmin.storage.from("published-apps").upload(objectPath, bytes, { contentType: type, cacheControl: "31536000", upsert: false });
         if (uploadError) return Response.json({ error: "Supabase published-app upload failed: " + uploadError.message }, { status: 502 });
         const { error: indexError } = await (supabaseAdmin as any).from("platform_storage_objects").upsert({
-          storage_class: "supabase", owner_user_id: auth.user.id, project_id: projectId, category: "published-app",
+          storage_class: "supabase", owner_user_id: projectOwnerId, project_id: projectId, category: "published-app",
           object_path: objectPath, fallback_bucket: "published-apps", fallback_path: objectPath,
           mime_type: type, size_bytes: bytes.byteLength, sha256, visibility: "public", sync_status: "ready", updated_at: new Date().toISOString(),
         }, { onConflict: "storage_class,object_path" });
@@ -71,7 +73,7 @@ export const Route = createFileRoute("/api/platform-media/upload")({
         }
       } else {
         try {
-          await uploadPlatformDriveFile({ objectPath, bytes, mimeType: type, category: "published-app", ownerUserId: auth.user.id, projectId, visibility: "public" });
+          await uploadPlatformDriveFile({ objectPath, bytes, mimeType: type, category: "published-app", ownerUserId: projectOwnerId, projectId, visibility: "public" });
         } catch (error) {
           return Response.json({ error: "Google Drive is unavailable. The published file was not saved. " + (error instanceof Error ? error.message : "Try again.") }, { status: 503 });
         }
@@ -79,7 +81,7 @@ export const Route = createFileRoute("/api/platform-media/upload")({
       const { data: indexed, error: lookupError } = await (supabaseAdmin as any).from("platform_storage_objects")
         .select("id").eq("storage_class", privileged ? "supabase" : "drive").eq("object_path", objectPath).single();
       if (lookupError || !indexed?.id) return Response.json({ error: "Published file was saved but its storage index could not be read." }, { status: 502 });
-      const url = "/api/published-app/" + auth.user.id + "/" + projectId + "/" + releaseId + "/" + parts.map(encodeURIComponent).join("/");
+      const url = "/api/published-app/" + projectOwnerId + "/" + projectId + "/" + releaseId + "/" + parts.map(encodeURIComponent).join("/");
       return Response.json({ path: url, storage: privileged ? "supabase" : "drive", objectPath, objectId: indexed.id });
     }
     if (scope !== "shared") return Response.json({ error: "Unsupported upload scope." }, { status: 400 });
