@@ -639,6 +639,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       return () => window.clearTimeout(timer);
     } catch (error) {
       console.warn("[Agent Studio] Could not restore the pending preview after isolation navigation:", error);
+      return undefined;
     }
   }, [filesReady, openPreview, projectId, projectQuery.data, user]);
 
@@ -665,7 +666,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     return () => window.clearTimeout(timer);
   }, [filesReady, runtimeOutput, openPreview]);
 
-  const publishProject = async () => {
+  const publishProject = async (): Promise<void> => {
     if (publishing) return;
     setPublishing(true);
     const uploadedObjectIds: string[] = [];
