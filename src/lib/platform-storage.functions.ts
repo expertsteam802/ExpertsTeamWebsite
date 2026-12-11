@@ -15,13 +15,17 @@ const projectInput = z.object({
 async function isPrivileged(userId: string) {
   const { data, error } = await supabaseAdmin.from("user_roles").select("role").eq("user_id", userId);
   if (error) throw new Error("Could not verify project storage permissions.");
-  return (data ?? []).some((row) => row.role === "admin" || row.role === "developer");
+  return (data ?? []).some((row) => row.role === "admin" || row.role === "developer" || row.role === "creator");
 }
 
 async function ownedProject(projectId: string, userId: string) {
   const { data, error } = await supabaseAdmin.from("agent_projects")
-    .select("id,user_id").eq("id", projectId).eq("user_id", userId).maybeSingle();
+    .select("id,user_id").eq("id", projectId).maybeSingle();
   if (error || !data) throw new Error("Project not found or access denied.");
+  if (data.user_id !== userId) {
+    const { data: roles, error: roleError } = await supabaseAdmin.from("user_roles").select("role").eq("user_id", userId);
+    if (roleError || !(roles ?? []).some((row) => row.role === "creator")) throw new Error("Project not found or access denied.");
+  }
 }
 
 function projectObjectPath(userId: string, projectId: string) {
