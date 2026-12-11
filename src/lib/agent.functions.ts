@@ -1417,8 +1417,11 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
         ? "daytona1"
         : rawPolicy.defaultAccount === "daytona2" ? "daytona2" : "daytona1";
     const preferred = requestedProvider === "daytona2" ? "daytona2" : "daytona1";
-    if (requestedProvider === "browser" && browserEnabled) {
-      return { provider: "browser" as const, cli, sandboxName: null };
+    if (requestedProvider === "browser") {
+      if (!browserEnabled) throw new Error("Browser CLI is disabled for your rank. Ask an administrator to enable it.");
+      throw new Error(
+        "Browser CLI is not available for " + cli + " yet. The WebContainer terminal is a manual shell, not a native CLI runner. OpenCode requires a platform binary and Aider requires Python; use a Daytona account for the selected agent.",
+      );
     }
     if (!allowedAccounts.length && !browserEnabled) {
       throw new Error("Your rank has no terminal provider assigned. Ask an administrator to enable Browser CLI or a Daytona account.");
@@ -1429,8 +1432,9 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
       account === "daytona1" ? Boolean(process.env.DAYTONA_API_KEY?.trim()) : Boolean(process.env.DAYTONA_API_KEY_2?.trim()),
     );
     if (!configuredAccounts.length) {
-      if (browserEnabled) return { provider: "browser" as const, cli, sandboxName: null, fallbackReason: "No assigned Daytona account is configured." };
-      throw new Error("No Daytona account assigned to your rank is configured on the server.");
+      const detail = "No Daytona account assigned to your rank is configured on the server.";
+      if (browserEnabled) throw new Error(detail + " Browser fallback is enabled but cannot run this native CLI inside WebContainers yet.");
+      throw new Error(detail);
     }
 
     const { loadProjectEnvironment, loadProjectPublicEnvironment } = await import("./project-secrets.server");
@@ -1467,8 +1471,14 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
         failures.push(accountId + ": " + (error instanceof Error ? error.message : String(error)));
       }
     }
-    if (browserEnabled) return { provider: "browser" as const, cli, sandboxName: null, fallbackReason: failures.join(" | ") };
-    throw new Error("All Daytona accounts assigned to your rank failed. " + failures.join(" | "));
+    const failureDetail = failures.join(" | ");
+    if (browserEnabled) {
+      throw new Error(
+        "All Daytona accounts assigned to your rank failed. " + failureDetail +
+        " Browser fallback is enabled but cannot run this native CLI inside WebContainers yet. Configure an available Daytona organization region or use a web-native agent runner.",
+      );
+    }
+    throw new Error("All Daytona accounts assigned to your rank failed. " + failureDetail + " Check that each Daytona organization has an enabled container region and a default region, and remove any invalid DAYTONA_TARGET override.");
   });
 
 export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
