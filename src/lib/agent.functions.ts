@@ -304,20 +304,22 @@ export const runAgentSelfHeal = createServerFn({ method: "POST" })
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: project, error: projectError } = await context.supabase
+    const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: project, error: projectError } = await supabaseAdmin
       .from("agent_projects")
       .select("id")
       .eq("id", data.projectId)
-      .eq("user_id", context.userId)
+      .eq("user_id", ownerUserId)
       .maybeSingle();
     if (projectError) throw new Error(projectError.message);
     if (!project) throw new Error("This project is unavailable or you do not have permission to repair it.");
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    const { count, error: attemptsError } = await context.supabase
+    const { count, error: attemptsError } = await supabaseAdmin
       .from("agent_project_checkpoints")
       .select("id", { count: "exact", head: true })
       .eq("project_id", data.projectId)
-      .eq("user_id", context.userId)
+      .eq("user_id", ownerUserId)
       .eq("name", "Before free runtime repair")
       .gte("created_at", since);
     if (attemptsError) throw new Error(attemptsError.message);
