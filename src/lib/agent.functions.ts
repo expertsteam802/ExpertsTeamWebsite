@@ -232,11 +232,12 @@ export const getProjectPublicEnvironment = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
-    const { loadProjectPublicEnvironment } = await import("./project-secrets.server");
-    // Only explicitly public project variables are returned to the browser runtime.
-    return loadProjectPublicEnvironment(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      context.supabase as any,
+    const [{ loadProjectPublicEnvironment }, { supabaseAdmin }] = await Promise.all([
+      import("./project-secrets.server"),
+      import("@/integrations/supabase/client.server"),
+    ]);
+    // Read encrypted owner settings server-side; only the explicitly public allowlist is returned.
+    return loadProjectPublicEnvironment(supabaseAdmin,
       ownerUserId,
       data.projectId,
     );
@@ -265,8 +266,11 @@ export const startAgentProjectPreview = createServerFn({ method: "POST" })
     for (const asset of (assets ?? []).filter((item) => !isInternalRuntimeProjectPath(item.file_path))) {
       binaryAssets.push({ filePath: asset.file_path, buffer: await downloadStoredProjectAsset(context.supabase, asset), mimeType: asset.mime_type, sha256: asset.sha256 });
     }
-    const { loadProjectEnvironment, loadProjectPublicEnvironment } = await import("./project-secrets.server");
-    const secretsClient = context.supabase as unknown as Parameters<typeof loadProjectEnvironment>[0];
+    const [{ loadProjectEnvironment, loadProjectPublicEnvironment }, { supabaseAdmin }] = await Promise.all([
+      import("./project-secrets.server"),
+      import("@/integrations/supabase/client.server"),
+    ]);
+    const secretsClient = supabaseAdmin as unknown as Parameters<typeof loadProjectEnvironment>[0];
     const [privateEnvironment, publicEnvironment, settingsResult] = await Promise.all([
       loadProjectEnvironment(secretsClient, context.userId, data.projectId),
       loadProjectPublicEnvironment(secretsClient, context.userId, data.projectId),
