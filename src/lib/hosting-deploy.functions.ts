@@ -58,7 +58,101 @@ async function loadSavedProjectFiles(db: any, ownerUserId: string, projectId: st
     }
   }
 
-  return { project, files };
+  const safeFiles = Object.fromEntries(
+    Object.entries(files).filter(([filePath]) => !isInternalRuntimeProjectPath(filePath)),
+  );
+  const binaryAssets: Array<{ path: string; buffer: Buffer }> = [];
+  const driveAssets = skipDriveFiles
+    ? { handled: false as const, assets: [] as Array<{ filePath: string; base64: string }> }
+    : await loadNormalUserProjectBinaryAssetsFromDrive({ data: { projectId } });
+  if (driveAssets.handled) {
+    for (const asset of driveAssets.assets) {
+      if (isInternalRuntimeProjectPath(asset.filePath)) continue;
+      binaryAssets.push({ path: asset.filePath, buffer: Buffer.from(asset.base64, "base64") });
+    }
+  } else {
+    const { data: assets, error: assetsError } = await supabaseAdmin
+      .from("agent_project_assets")
+      .select("file_path,storage_path")
+      .eq("project_id", projectId)
+      .eq("user_id", ownerUserId);
+    if (assetsError) throw new Error("Could not load project binary assets: " + assetsError.message);
+    for (const asset of assets ?? []) {
+      if (isInternalRuntimeProjectPath(asset.file_path)) continue;
+      let buffer: Buffer;
+      if (asset.storage_path.startsWith("Users/" + ownerUserId + "/Projects/" + projectId + "/Assets/")) {
+        const stored = await downloadPlatformDriveFile(asset.storage_path);
+        buffer = Buffer.from(stored.bytes);
+      } else {
+        const { data: blob, error: downloadError } = await supabaseAdmin.storage
+          .from("builder-project-assets").download(asset.storage_path);
+        if (downloadError || !blob) throw new Error("Could not download project asset " + asset.file_path + ".");
+        buffer = Buffer.from(await blob.arrayBuffer());
+      }
+      binaryAssets.push({ path: asset.file_path, buffer });
+    }
+  }
+
+  return { project, files: safeFiles, binaryAssets };
+}
+
+async function getProviderToken(
+  db: any,
+  userId: string,
+  provider: "netlify" | "github",
+): Promise<{ token: string; connectionId: string }> {
+  const { data: connection, error: connectionError } = await db
+    .from("user_plugin_connections")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("provider", provider)
+    .eq("status", "connected")
+    .order("connected_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (connectionError || !connection?.id) {
+    throw new Error("Connect " + (provider === "netlify" ? "Netlify" : "GitHub") + " in Connections before deploying.");
+  }
+  const { data: secret, error: secretError } = await supabaseAdmin.rpc("get_user_plugin_oauth_secret", {
+    p_user_id: userId,
+    p_provider: provider,
+  });
+  const payload = secret as { access_token?: unknown } | null;
+  if (secretError || !payload || typeof payload.access_token !== "string" || !payload.access_token) {
+    throw new Error("The connected " + provider + " account has no usable access token. Reconnect it in Connections.");
+  }
+  return { token: payload.access_token, connectionId: connection.id };
+}
+
+async function netlifyRequest<T>(
+  url: string,
+  token: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", "Bearer " + token);
+  headers.set("Accept", "application/json");
+  if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  const response = await fetch(url, {
+    ...init,
+    headers,
+    signal: init.signal ?? AbortSignal.timeout(30_000),
+  });
+  const responseText = await response.text();
+  let payload: unknown = {};
+  if (responseText) {
+    try { payload = JSON.parse(responseText) as unknown; }
+    catch { payload = { message: responseText.slice(0, 1000) }; }
+  }
+  if (!response.ok) {
+    const detail = payload && typeof payload === "object"
+      ? String((payload as Record<string, unknown>).message ?? (payload as Record<string, unknown>).error ?? "")
+      : "";
+    if (response.status === 401) throw new Error("Your Netlify connection expired. Reconnect Netlify and try again.");
+    if (response.status === 403) throw new Error("Netlify denied this operation. Check the connected account's site permissions.");
+    throw new Error(detail || "Netlify API request failed (HTTP " + response.status + ").");
+  }
+  return payload as T;
 }
 
 export const deployProjectToNetlify=createServerFn({method:"POST"})
