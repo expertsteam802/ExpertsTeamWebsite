@@ -418,9 +418,11 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
       !/(^|\/)\.env(?:\.|$)/i.test(item.path) &&
       !/(^|\/)(?:id_rsa|id_ed25519|credentials\.json|secrets\.json|service-account(?:-key)?\.json|firebase-adminsdk[^/]*\.json)$/i.test(item.path) &&
       !/(^|\/)(?:\.npmrc|\.pypirc|\.netrc)$/i.test(item.path) &&
-      !/\.(pem|key|p12|pfx)$/i.test(item.path) &&
-      (item.size ?? 0) <= 2_000_000
-    ).slice(0, 400);
+      !/\.(pem|key|p12|pfx)$/i.test(item.path)
+    );
+    if (sourceFiles.length > 400) throw new Error("This GitHub branch contains more than 400 importable files. No project files were changed.");
+    if (sourceFiles.some(file => (file.size ?? 0) > 30_000_000)) throw new Error("A GitHub file exceeds the 30 MB binary import limit. No project files were changed.");
+    if (sourceFiles.reduce((total, file) => total + (file.size ?? 0), 0) > 38_000_000) throw new Error("The GitHub branch exceeds the 38 MB total import limit. No project files were changed.");
     const pulled: Record<string, string> = {};
     const pulledBinary: Array<{ path: string; buffer: Buffer; mimeType: string; sha256: string }> = [];
     const observedRemotePaths = new Set<string>();
@@ -453,12 +455,12 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
       for (const item of batch) {
         if (!item) continue;
         if (item.kind === "text") {
-          if (item.content.includes("\uFFFD") || pulledTextBytes + item.size > 8_000_000) continue;
+          if (pulledTextBytes + item.size > 8_000_000) throw new Error("The GitHub branch exceeds the 8 MB text import limit. No project files were changed.");
           pulled[item.path] = item.content;
           observedRemotePaths.add(item.path);
           pulledTextBytes += item.size;
         } else {
-          if (pulledBinaryBytes + item.bytes.byteLength > 30_000_000) continue;
+          if (pulledBinaryBytes + item.bytes.byteLength > 30_000_000) throw new Error("The GitHub branch exceeds the 30 MB binary import limit. No project files were changed.");
           const extension = item.path.split(".").at(-1)?.toLowerCase() ?? "";
           pulledBinary.push({
             path: item.path, buffer: item.bytes, sha256: item.sha256,
@@ -524,6 +526,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
         p_project_id: data.projectId, p_import_id: fileImportId, p_revision: fileRevision,
       });
       if (finalizeError) throw new Error("Could not finalize GitHub source files: " + finalizeError.message);
+      if (typeof finalizedCount !== "number") throw new Error("GitHub pull finalization returned an invalid result. The saved project files were not changed.");
       if (finalizedCount === -1) throw new Error("Newer project edits superseded this GitHub pull. Save or reload the latest workspace, then retry Pull.");
       if (nextAssetRows.length) {
         const { error: upsertError } = await supabaseAdmin.from("agent_project_assets")
