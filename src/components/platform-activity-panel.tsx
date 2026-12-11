@@ -117,7 +117,7 @@ export function PlatformActivityPanel() {
 
       <Card className="divide-y divide-border p-0">
         {activity.isError ? (
-          <div className="p-5 text-sm text-destructive">Could not load platform activity. Check creator/admin permissions and try again.</div>
+          <div className="space-y-2 p-5 text-sm text-destructive"><p>Could not load platform activity.</p><p className="break-words text-xs text-muted-foreground">{activity.error instanceof Error ? activity.error.message : "The activity request failed. Refresh and try again."}</p></div>
         ) : activity.isLoading ? (
           <div className="flex items-center gap-2 p-5 text-sm text-muted-foreground"><LoaderCircle className="h-4 w-4 animate-spin" /> Loading recent activity…</div>
         ) : rows.length ? rows.map((event) => {
