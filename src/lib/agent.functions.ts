@@ -371,8 +371,8 @@ export const importGitHubProject = createServerFn({ method: "POST" })
     const parts = parsed.pathname.split("/").filter(Boolean);
     if (parsed.hostname.toLowerCase() !== "github.com" || parts.length < 2)
       throw new Error("Use a repository URL like https://github.com/owner/repository.");
-    const owner = parts[0];
-    const repo = parts[1].replace(/\.git$/i, "");
+    const owner = parts[0] ?? "";
+    const repo = (parts[1] ?? "").replace(/\.git$/i, "");
     if (!/^[A-Za-z0-9_.-]{1,100}$/.test(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repo))
       throw new Error("The GitHub owner or repository name is invalid.");
 
