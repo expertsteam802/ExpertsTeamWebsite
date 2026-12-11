@@ -37,41 +37,18 @@ export const getPluginCenterData = createServerFn({ method: "GET" })
     }
 
     const connectionRows = connections.data ?? [];
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    for (const connection of connectionRows.filter((item: any) => item.provider === "github")) {
+    const githubConnection = connectionRows.find((item: any) => item.provider === "github" && item.status === "connected");
+    if (githubConnection) {
       try {
-        const { data: secret, error: secretError } = await supabaseAdmin.rpc("get_user_plugin_connection_secret", {
-          p_connection_id: connection.id,
-          p_user_id: context.userId,
-        });
-        const tokenPayload = (secret as { token_payload?: { access_token?: string } } | null)?.token_payload;
-        const accessToken = tokenPayload?.access_token;
-        if (secretError || !accessToken) {
-          connection.status = "needs_reauth";
-          await db.from("user_plugin_connections").update({ status: "needs_reauth" })
-            .eq("id", connection.id).eq("user_id", context.userId);
-          continue;
+        const { getGitHubAccessToken } = await import("@/lib/github-token.server");
+        await getGitHubAccessToken(context.userId);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        if (/expired|revoked|reconnect|no usable access token|refresh token/i.test(message)) {
+          githubConnection.status = "needs_reauth";
+        } else {
+          console.warn("[Connect Accounts] GitHub status check temporarily unavailable:", message);
         }
-        const response = await fetch("https://api.github.com/user", {
-          headers: {
-            Authorization: "Bearer " + accessToken,
-            Accept: "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "ExpertsTeam-Connect-Accounts",
-          },
-          signal: AbortSignal.timeout(10000),
-        });
-        if (response.status === 401) {
-          connection.status = "needs_reauth";
-          await db.from("user_plugin_connections").update({ status: "needs_reauth" })
-            .eq("id", connection.id).eq("user_id", context.userId);
-        } else if (response.ok && connection.status === "needs_reauth") {
-          connection.status = "connected";
-          await db.from("user_plugin_connections").update({ status: "connected" })
-            .eq("id", connection.id).eq("user_id", context.userId);
-        }
-      } catch {
-        // A network/provider outage must not incorrectly mark a valid account as expired.
       }
     }
 
