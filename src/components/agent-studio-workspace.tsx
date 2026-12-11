@@ -129,7 +129,7 @@ function hasPackageDevServer(projectFiles: ProjectFiles) {
 function buildStaticPreviewDocument(projectFiles: ProjectFiles) {
   let document = projectFiles["index.html"] ?? Object.entries(projectFiles).find(([path]) => /\.html?$/i.test(path))?.[1] ?? "<!doctype html><html><head></head><body></body></html>";
   const resolveProjectAsset = (reference: string) => {
-    const clean = reference.split(/[?#]/, 1)[0].replace(/^\.\//, "").replace(/^\//, "");
+    const clean = (reference.split(/[?#]/, 1)[0] ?? "").replace(/^\.\//, "").replace(/^\//, "");
     try { return projectFiles[clean] ?? projectFiles[decodeURIComponent(clean)] ?? null; }
     catch { return projectFiles[clean] ?? null; }
   };
