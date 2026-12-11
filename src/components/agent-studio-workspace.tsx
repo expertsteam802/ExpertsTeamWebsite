@@ -227,7 +227,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   // The WebContainer/dev server belongs to the project session, not this view.
 
   const projectQuery = useQuery({
-    queryKey: ["agent-studio-workspace", projectId, user?.id],
+    queryKey: ["agent-studio-workspace", projectId, user?.id, isCreator],
     enabled: Boolean(projectId && user),
     staleTime: 60_000,
     refetchOnWindowFocus: false,
