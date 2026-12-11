@@ -556,23 +556,20 @@ function MessagesPage() {
   useEffect(() => {
     if (!userId) return;
     const presenceChannel = supabase.channel("expertsteam-live-presence", {
-      config: { presence: { key: userId } },
+      config: { presence: { key: "messages-viewer-" + userId } },
     });
     presenceChannel
       .on("presence", { event: "sync" }, () => {
         const state = presenceChannel.presenceState() as Record<string, { user_id?: string }[]>;
-        setOnlineIds(
+        const activeUsers = new Set(
           Object.values(state)
             .flat()
             .map((entry) => entry.user_id ?? "")
             .filter((id) => id && id !== userId),
         );
+        setOnlineIds([...activeUsers]);
       })
-      .subscribe(async (status) => {
-        if (status === "SUBSCRIBED") {
-          await presenceChannel.track({ user_id: userId, online_at: new Date().toISOString() });
-        }
-      });
+      .subscribe();
     return () => {
       setOnlineIds([]);
       void supabase.removeChannel(presenceChannel);
