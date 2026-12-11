@@ -1334,15 +1334,15 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => terminalStartRequest.parse(input))
   .handler(async ({ data, context }) => {
-    await assertProjectOwnership(context.supabase, data.projectId, context.userId);
-    const files = await loadProjectSourceFiles(context.supabase, data.projectId, context.userId);
+    const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    const files = await loadProjectSourceFiles(context.supabase, data.projectId, ownerUserId);
     if (!Object.keys(files).length) throw new Error("This project has no saved source files for the terminal.");
     await assertBuilderResourcePolicy(context.supabase, context.userId, files);
     const { data: savedAssets, error: assetQueryError } = await context.supabase
       .from("agent_project_assets")
       .select("file_path, storage_path, mime_type, sha256")
       .eq("project_id", data.projectId)
-      .eq("user_id", context.userId);
+      .eq("user_id", ownerUserId);
     if (assetQueryError) throw new Error("Could not load the project's saved binary assets: " + assetQueryError.message);
     const binaryAssets: { filePath: string; buffer: Buffer; mimeType: string; sha256: string }[] = [];
     for (const asset of (savedAssets ?? []).filter((item) => !isInternalRuntimeProjectPath(item.file_path))) {
@@ -1431,8 +1431,8 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     const { loadProjectEnvironment, loadProjectPublicEnvironment } = await import("./project-secrets.server");
     const secretsClient = context.supabase as unknown as Parameters<typeof loadProjectEnvironment>[0];
     const [privateEnvironment, publicEnvironment] = await Promise.all([
-      loadProjectEnvironment(secretsClient, context.userId, data.projectId),
-      loadProjectPublicEnvironment(secretsClient, context.userId, data.projectId),
+      loadProjectEnvironment(secretsClient, ownerUserId, data.projectId),
+      loadProjectPublicEnvironment(secretsClient, ownerUserId, data.projectId),
     ]);
     const projectEnvironment = { ...publicEnvironment, ...privateEnvironment };
     const { daytonaTerminalSandboxName, startDaytonaProjectTerminal } = await import("./daytona-terminal.server");
