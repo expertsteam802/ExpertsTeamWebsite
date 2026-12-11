@@ -12,12 +12,14 @@ export const Route = createFileRoute("/agent/$projectName")({
 
 function AgentProjectPage() {
   const { projectName } = Route.useParams();
-  const { user, loading } = useAuth();
+  const { user, loading, isCreator } = useAuth();
   const projects = useQuery({
-    queryKey: ["agent-project-route", user?.id, projectName], enabled: Boolean(user),
+    queryKey: ["agent-project-route", user?.id, isCreator, projectName], enabled: Boolean(user),
     queryFn: async () => {
       if (!user) return [];
-      const { data, error } = await supabase.from("agent_projects").select("id,name").eq("user_id", user.id);
+      const query = supabase.from("agent_projects").select("id,user_id,name");
+      if (!isCreator) query.eq("user_id", user.id);
+      const { data, error } = await query.order("updated_at", { ascending: false });
       if (error) throw error;
       return data ?? [];
     },
