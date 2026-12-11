@@ -263,13 +263,14 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   }, [explorerPanelWidth, panelSizesLoaded, projectId]);
 
   const saveTimerRef = useRef<number | null>(null);
-  const latestSaveRef = useRef<{ projectId: string; userId: string | null; files: ProjectFiles; shouldSave: boolean }>({
-    projectId, userId: workspaceOwnerId || null, files, shouldSave: false,
+  const latestSaveRef = useRef<{ projectId: string; userId: string | null; files: ProjectFiles; shouldSave: boolean; skipDrive: boolean }>({
+    projectId, userId: workspaceOwnerId || null, files, shouldSave: false, skipDrive: isCreator,
   });
   latestSaveRef.current = {
     projectId,
     userId: workspaceOwnerId || null,
     files,
+    skipDrive: isCreator,
     shouldSave: Boolean(
       user && projectQuery.data && filesReady &&
       hydratedRef.current === `${projectId}:${projectQuery.data.project.updated_at}` &&
@@ -284,7 +285,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     saveTimerRef.current = null;
     const latest = latestSaveRef.current;
     if (latest.shouldSave && latest.userId) {
-      void saveProjectFiles(latest.projectId, latest.userId, latest.files).catch((error) => {
+      void saveProjectFiles(latest.projectId, latest.userId, latest.files, latest.skipDrive).catch((error) => {
         console.error("[Agent Studio] Final workspace save failed:", error);
       });
     }
@@ -1257,8 +1258,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         <button type="button" onClick={() => setMobilePane("workbench")} className={`flex-1 rounded-md px-3 py-2 text-[11px] font-medium ${mobilePane === "workbench" ? "bg-[#1E293B] text-[#93C5FD]" : "text-[#94A3B8]"}`}>Preview · Code · Terminal</button>
       </div>
       <div className="flex min-h-0 flex-1">
-        <WorkspaceControls projectId={projectId} userId={workspaceOwnerId} files={files} onRestore={async (next) => { await saveProjectFiles(projectId, workspaceOwnerId, next); persistedFilesRef.current = next; setFiles(next); setActivePath(preferredProjectPath(next)); if (runtimeActiveRef.current) await syncBrowserProject(projectId, withVisualInspector({ ...next, ...binaryAssets })); setSaveStatus("saved"); }} onSave={async () => { if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null; if (!projectFilesEqual(persistedFilesRef.current, files)) { setSaveStatus("saving"); await saveProjectFiles(projectId, workspaceOwnerId, files, isCreator); persistedFilesRef.current = files; } setSaveStatus("saved"); }} onReload={async () => {
-          const [next, assets] = await Promise.all([loadProjectFiles(projectId), loadProjectBinaryAssets(projectId, workspaceOwnerId, isCreator)]);
+        <WorkspaceControls projectId={projectId} userId={workspaceOwnerId} files={files} onRestore={async (next) => { await saveProjectFiles(projectId, workspaceOwnerId, next, isCreator); persistedFilesRef.current = next; setFiles(next); setActivePath(preferredProjectPath(next)); if (runtimeActiveRef.current) await syncBrowserProject(projectId, withVisualInspector({ ...next, ...binaryAssets })); setSaveStatus("saved"); }} onSave={async () => { if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null; if (!projectFilesEqual(persistedFilesRef.current, files)) { setSaveStatus("saving"); await saveProjectFiles(projectId, workspaceOwnerId, files, isCreator); persistedFilesRef.current = files; } setSaveStatus("saved"); }} onReload={async () => {
+          const [next, assets] = await Promise.all([loadProjectFiles(projectId, isCreator), loadProjectBinaryAssets(projectId, workspaceOwnerId, isCreator)]);
           setFiles(next);
           persistedFilesRef.current = next;
           setBinaryAssets(assets);
