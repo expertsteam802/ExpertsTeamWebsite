@@ -247,11 +247,11 @@ export const startAgentProjectPreview = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ projectId: z.string().uuid(), sandboxName: z.string().min(20).max(80) }).parse(input))
   .handler(async ({ data, context }) => {
-    await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     const { assertDaytonaTerminalSandboxName, startDaytonaProjectPreview } = await import("./daytona-terminal.server");
     const sandboxName = assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId);
     const accountId = sandboxName.startsWith("experts-terminal-2-") ? "daytona2" : "daytona1";
-    const files = await loadProjectSourceFiles(context.supabase, data.projectId, context.userId);
+    const files = await loadProjectSourceFiles(context.supabase, data.projectId, ownerUserId);
     if (!files["package.json"]) throw new Error("This project does not contain a package.json dev server.");
     let manifest: { scripts?: Record<string, unknown> };
     try { manifest = JSON.parse(files["package.json"]) as { scripts?: Record<string, unknown> }; }
@@ -260,7 +260,7 @@ export const startAgentProjectPreview = createServerFn({ method: "POST" })
       throw new Error("No package.json dev or start script was found. This project should use Static HTML preview.");
     }
     const { data: assets, error: assetsError } = await context.supabase.from("agent_project_assets")
-      .select("file_path,storage_path,mime_type,sha256").eq("project_id", data.projectId).eq("user_id", context.userId);
+      .select("file_path,storage_path,mime_type,sha256").eq("project_id", data.projectId).eq("user_id", ownerUserId);
     if (assetsError) throw new Error("Could not load project preview assets: " + assetsError.message);
     const binaryAssets: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }> = [];
     for (const asset of (assets ?? []).filter((item) => !isInternalRuntimeProjectPath(item.file_path))) {
@@ -272,8 +272,8 @@ export const startAgentProjectPreview = createServerFn({ method: "POST" })
     ]);
     const secretsClient = supabaseAdmin as unknown as Parameters<typeof loadProjectEnvironment>[0];
     const [privateEnvironment, publicEnvironment, settingsResult] = await Promise.all([
-      loadProjectEnvironment(secretsClient, context.userId, data.projectId),
-      loadProjectPublicEnvironment(secretsClient, context.userId, data.projectId),
+      loadProjectEnvironment(secretsClient, ownerUserId, data.projectId),
+      loadProjectPublicEnvironment(secretsClient, ownerUserId, data.projectId),
       context.supabase.from("site_settings").select("site_branding_settings").eq("id", 1).single(),
     ]);
     if (settingsResult.error) throw new Error("Could not load the administrator's preview timeout policy.");
