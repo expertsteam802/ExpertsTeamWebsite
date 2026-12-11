@@ -52,6 +52,7 @@ function describeAction(action: string) {
 function metadataSummary(metadata: Record<string, unknown> | null) {
   if (!metadata) return "";
   const parts: string[] = [];
+  if (typeof metadata.project_name === "string") parts.push("project: " + metadata.project_name);
   if (typeof metadata.run_type === "string") parts.push(metadata.run_type);
   if (typeof metadata.status === "string") parts.push(metadata.status);
   const repo = [metadata.repo_owner, metadata.repo_name].filter((v): v is string => typeof v === "string" && Boolean(v)).join("/");
