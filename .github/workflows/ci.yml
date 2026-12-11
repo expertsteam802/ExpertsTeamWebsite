@@ -45,6 +45,7 @@ jobs:
           nl -ba src/lib/supabase-database.functions.ts | sed -n '174,184p'
           for spec in \
             "src/components/agent-studio-workspace.tsx:205" \
+            "src/components/agent-studio-workspace.tsx:868" \
             "src/components/chris-ai.tsx:297" \
             "src/components/chris-ai.tsx:315" \
             "src/components/chris-ai.tsx:831" \
