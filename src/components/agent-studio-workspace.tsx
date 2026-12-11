@@ -217,7 +217,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [runtimeReady, setRuntimeReady] = useState(false);
   const [terminalConnected, setTerminalConnected] = useState(false);
   const [terminalError, setTerminalError] = useState(false);
-  const [terminalProvider, setTerminalProvider] = useState<"browser" | "daytona" | "">("");
+  const [terminalProvider, setTerminalProvider] = useState<"daytona" | "">("");
   const [daytonaSandboxName, setDaytonaSandboxName] = useState<string | null>(null);
   const hydratedRef = useRef("");
   const persistedFilesRef = useRef<ProjectFiles | null>(null);
@@ -386,7 +386,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const activeContent = files[activePath] ?? "";
 
   useEffect(() => {
-    if (!runtimeActiveRef.current && !browserTerminalRef.current && terminalProvider !== "browser") return;
+    if (!runtimeActiveRef.current && !browserTerminalRef.current) return;
     const timer = window.setTimeout(() => {
       void syncBrowserProject(projectId, withVisualInspector({ ...files, ...binaryAssets })).catch((error) => {
         console.error("[Agent Studio] Browser runtime file sync failed:", error);
@@ -1353,7 +1353,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         }} onPublish={() => void publishProject()} publishing={publishing} publishedUrl={publishedUrl} onFocusChat={() => { setMobilePane("chat"); chatTerminalHost.current?.scrollIntoView({ block: "nearest" }); }} modal={workspaceModal} onModalChange={setWorkspaceModal}/>
         <aside style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[55vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-lg:!w-full lg:min-w-[340px] lg:flex`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
-            <span className="flex items-center gap-2 text-[11px] font-semibold text-[#E2E8F0]"><MessageSquare size={13} className="text-[#60A5FA]"/> {terminalProvider === "browser" ? "Browser CLI" : "ExpertAI Chat"}</span>
+            <span className="flex items-center gap-2 text-[11px] font-semibold text-[#E2E8F0]"><MessageSquare size={13} className="text-[#60A5FA]"/> ExpertAI Chat</span>
             <span className={`rounded-full border px-2 py-1 text-[9px] ${terminalConnected ? "border-[#10B981]/25 bg-[#10B981]/10 text-[#6EE7B7]" : terminalError ? "border-rose-500/25 bg-rose-500/10 text-rose-300" : "border-[#1E293B] bg-[#070B14] text-[#94A3B8]"}`}>{terminalConnected ? "Ready" : terminalError ? "Unavailable" : "Launching agent"}</span>
           </div>
           <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 text-[10px] text-[#94A3B8]">
