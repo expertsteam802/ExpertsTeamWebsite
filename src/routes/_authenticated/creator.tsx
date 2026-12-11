@@ -78,7 +78,6 @@ function CreatorDashboard() {
 
   const projectRows = workspaces.data ?? [];
   const memberRows = members.data ?? [];
-  const memberIds = useMemo(() => new Set(memberRows.map((member) => member.id)), [memberRows]);
   const owners = useMemo(() => {
     const known = new Map(memberRows.map((member) => [member.id, member]));
     for (const project of projectRows) {
