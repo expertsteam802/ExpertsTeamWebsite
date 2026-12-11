@@ -216,6 +216,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [runtimeOutput, setRuntimeOutput] = useState("");
   const [runtimeReady, setRuntimeReady] = useState(false);
   const [terminalConnected, setTerminalConnected] = useState(false);
+  const [terminalError, setTerminalError] = useState(false);
   const [terminalProvider, setTerminalProvider] = useState<"browser" | "daytona" | "">("");
   const [daytonaSandboxName, setDaytonaSandboxName] = useState<string | null>(null);
   const hydratedRef = useRef("");
@@ -1069,6 +1070,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       const activeSession = session;
       if (disposed || activeSession?.provider !== "daytona") return;
       if (reconnectAttempts >= 8) {
+        setTerminalError(true);
         terminal.writeln("\r\n\x1b[31mDaytona terminal could not reconnect after several attempts. Reopen the workspace or switch this rank to Browser CLI.\x1b[0m");
         return;
       }
@@ -1104,6 +1106,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           retryDelay = 1000;
           reconnectAttempts = 0;
           setTerminalConnected(true);
+          setTerminalError(false);
           if (!connectedBefore) terminal.writeln("\r\n\x1b[90mConnected · " + activeSession.cli + " · Daytona account " + (activeSession.accountId === "daytona2" ? "2" : "1") + "\x1b[0m");
           connectedBefore = true;
           if (pendingInput) { nextSocket.send(pendingInput); pendingInput = ""; }
@@ -1121,6 +1124,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           connecting = false;
           if (socket === nextSocket) socket = null;
           setTerminalConnected(false);
+          setTerminalError(false);
           if (disposed) return;
           scheduleDaytonaReconnect();
         };
@@ -1168,11 +1172,13 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             if (disposed) { reattachedShell.close(); return; }
             browserShell = reattachedShell;
             setTerminalConnected(true);
+            setTerminalError(false);
             terminal.writeln("\r\n\x1b[32mBrowser CLI session reattached.\x1b[0m");
           })
           .catch((error) => {
             if (!disposed) {
               setTerminalConnected(false);
+              setTerminalError(true);
               terminal.writeln("\r\n\x1b[31mBrowser CLI reconnect failed: " + (error instanceof Error ? error.message : "unknown error") + "\x1b[0m");
             }
           });
@@ -1195,6 +1201,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         browserShell = await openIndependentBrowserTerminal((chunk) => terminal.write(chunk), { cols: terminal.cols, rows: terminal.rows });
         if (disposed) { browserShell.close(); browserShell = null; return; }
         setTerminalConnected(true);
+        setTerminalError(false);
         terminal.writeln("\r\n\x1b[32mBrowser CLI connected · project files mounted in this browser.\x1b[0m");
       } else {
         session = startedSession;
@@ -1205,6 +1212,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     }).catch((error) => {
       connecting = false;
       setTerminalConnected(false);
+      setTerminalError(true);
       if (!disposed) terminal.writeln("\r\n\x1b[31m" + (error instanceof Error ? error.message : "Could not launch the ExpertAI coding agent.") + "\x1b[0m");
     });
 
@@ -1342,7 +1350,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         <aside style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[55vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-lg:!w-full lg:min-w-[340px] lg:flex`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
             <span className="flex items-center gap-2 text-[11px] font-semibold text-[#E2E8F0]"><MessageSquare size={13} className="text-[#60A5FA]"/> {terminalProvider === "browser" ? "Browser CLI" : "ExpertAI Chat"}</span>
-            <span className="rounded-full border border-[#10B981]/25 bg-[#10B981]/10 px-2 py-1 text-[9px] text-[#6EE7B7]">{terminalConnected ? "Ready" : "Launching agent"}</span>
+            <span className={`rounded-full border px-2 py-1 text-[9px] ${terminalConnected ? "border-[#10B981]/25 bg-[#10B981]/10 text-[#6EE7B7]" : terminalError ? "border-rose-500/25 bg-rose-500/10 text-rose-300" : "border-[#1E293B] bg-[#070B14] text-[#94A3B8]"}`}>{terminalConnected ? "Ready" : terminalError ? "Unavailable" : "Launching agent"}</span>
           </div>
           <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 text-[10px] text-[#94A3B8]">
             <span>Administrator-selected agent</span>
