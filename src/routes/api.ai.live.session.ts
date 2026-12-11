@@ -169,7 +169,8 @@ export const Route = createFileRoute("/api/ai/live/session")({
             body: JSON.stringify({
               session: {
                 model: "gpt-live-1.1",
-                instructions,
+                instructions: instructions + "\n\nDelegate substantive questions, coding, research, project tasks, and requests requiring verified or account-specific information to the existing ExpertsTeam AI backend using client delegation. Handle greetings and light conversational exchanges directly. Never invent the backend result.",
+                delegation: { type: "client", acknowledgement_delay_ms: 500 },
                 audio: { output: { voice: { id: voiceId } } },
               },
               transport: { type: "webrtc", sdp: parsed.data.sdp },
