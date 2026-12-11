@@ -8,7 +8,7 @@ import { MyLeadOfferwall } from "@/components/mylead-offerwall";
 import { DeploymentHistoryPanel } from "@/components/deployment-history-panel";
 import { supabase } from "@/integrations/supabase/client";
 import { beginGitHubPluginOAuth, beginSupabasePluginOAuth } from "@/lib/plugin-oauth.functions";
-import { createPrivateGitHubRepositoryForProject, listConnectedGitHubRepositories, syncAgentProjectGitHub } from "@/lib/github-import.functions";
+import { createPrivateGitHubRepositoryForProject, getConnectedGitHubAccount, listConnectedGitHubRepositories, syncAgentProjectGitHub } from "@/lib/github-import.functions";
 import { deleteProjectEnvironmentVariable, listProjectEnvironmentKeys, saveProjectEnvironmentVariable } from "@/lib/project-secrets.functions";
 import { addProjectCustomDomain, removeProjectCustomDomain, verifyProjectCustomDomain } from "@/lib/deployment.functions";
 import { deployProjectToGitHubPages, deployProjectToNetlify } from "@/lib/hosting-deploy.functions";
@@ -35,6 +35,7 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
   const [githubPagesRunUrl, setGithubPagesRunUrl] = useState("");
   const queryClient = useQueryClient();
   const githubOAuth = useServerFn(beginGitHubPluginOAuth);
+  const getGitHubAccount = useServerFn(getConnectedGitHubAccount);
   const listRepos = useServerFn(listConnectedGitHubRepositories);
   const createPrivateRepo = useServerFn(createPrivateGitHubRepositoryForProject);
   const syncGitHub = useServerFn(syncAgentProjectGitHub);
@@ -61,7 +62,7 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
   });
   const ownSupabaseProjects = useQuery({ queryKey:["user-supabase-projects"], enabled:Boolean(userId && modal==="db"), queryFn:()=>listSupabaseProjects({data:{}}) });
   const githubRepositories = useQuery({ queryKey: ["agent-github-repositories"], enabled: Boolean(userId && modal === "github"), queryFn: () => listRepos({ data: {} }) });
-  const githubLink = useQuery({ queryKey: ["agent-github-link", projectId], enabled: Boolean(userId && (modal === "github" || modal === "deploy")), queryFn: async () => { const { data, error } = await (supabase as any).from("project_repos").select("repo_owner,repo_name,default_branch,active_branch,last_synced_sha").eq("project_id",projectId).eq("user_id",userId).maybeSingle(); if(error)throw error; return data; } });
+  const githubLink = useQuery({ queryKey: ["agent-github-link", projectId], enabled: Boolean(userId && (modal === "github" || modal === "deploy")), queryFn: async () => { await getGitHubAccount({ data: {} }); const { data, error } = await (supabase as any).from("project_repos").select("repo_owner,repo_name,default_branch,active_branch,last_synced_sha").eq("project_id",projectId).eq("user_id",userId).maybeSingle(); if(error)throw error; return data; } });
   const domains = useQuery({
     queryKey: ["agent-project-domains", projectId], enabled: Boolean(userId && modal === "deploy"),
     queryFn: async () => { const { data, error } = await (supabase as any).from("agent_project_domains").select("id,domain,status,verification_host,verification_token,dns_target").eq("project_id",projectId).eq("user_id",userId).order("created_at",{ascending:false}); if(error)throw error; return data ?? []; },
