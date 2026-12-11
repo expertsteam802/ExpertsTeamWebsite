@@ -182,6 +182,24 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
   return sandbox;
 }
 
+async function getOrCreateSandboxForAccount(
+  accountId: DaytonaAccountId,
+  name: string,
+  idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES,
+  persistentTerminal = false,
+): Promise<DaytonaSandbox> {
+  const configuredTarget = daytonaTarget(accountId);
+  let api = client(accountId).api;
+  try {
+    return await getOrCreateSandbox(api, name, idleTimeoutMinutes, persistentTerminal, configuredTarget);
+  } catch (error) {
+    if (!configuredTarget || !isDaytonaRegionError(error)) throw error;
+    console.warn("[Agent Studio] Configured Daytona target is unavailable; retrying with the organization default region.");
+    api = client(accountId, false).api;
+    return getOrCreateSandbox(api, name, idleTimeoutMinutes, persistentTerminal);
+  }
+}
+
 async function workspacePath(sandbox: DaytonaSandbox) {
   const candidate = typeof sandbox.getWorkDir === "function" ? await sandbox.getWorkDir() : "";
   return typeof candidate === "string" && candidate.startsWith("/") ? candidate : "/workspace";
@@ -524,12 +542,17 @@ export async function startDaytonaProjectPreview(
   try {
     if (accountId === "daytona1") {
       const legacyName = "experts-preview-" + projectId.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 36);
-      const legacySandbox = await findSandboxByName(api, legacyName);
-      if (legacySandbox && !["stopped", "archived"].includes(String(legacySandbox.state ?? "").toLowerCase())) {
-        await legacySandbox.delete(60, true);
+      try {
+        const legacySandbox = await findSandboxByName(api, legacyName);
+        if (legacySandbox && !["stopped", "archived"].includes(String(legacySandbox.state ?? "").toLowerCase())) {
+          try { await legacySandbox.delete(60, true); }
+          catch (deleteError) { console.warn("[Agent Studio] Legacy preview cleanup failed; continuing with the current workspace:", deleteError); }
+        }
+      } catch (lookupError) {
+        console.warn("[Agent Studio] Legacy preview lookup failed; continuing with the current workspace:", lookupError);
       }
     }
-    const sandbox = await getOrCreateSandbox(api, name, options.idleTimeoutMinutes);
+    const sandbox = await getOrCreateSandboxForAccount(accountId, name, options.idleTimeoutMinutes);
     const workdir = await workspacePath(sandbox);
     stage = "syncing project files";
     await command(sandbox, "mkdir -p " + shellQuote(workdir), workdir, undefined, 20);
@@ -729,11 +752,10 @@ export async function publishDaytonaProject(
     throw new Error("The project contains no publishable source files or has an invalid file path.");
   }
 
-  const { api } = client();
   const name = previewSandboxName(projectId);
   let stage = "connecting to Daytona";
   try {
-    const sandbox = await getOrCreateSandbox(api, name);
+    const sandbox = await getOrCreateSandboxForAccount("daytona1", name);
     const workdir = await workspacePath(sandbox);
     stage = "syncing project files";
     await command(sandbox, "mkdir -p " + shellQuote(workdir), workdir, undefined, 20);
