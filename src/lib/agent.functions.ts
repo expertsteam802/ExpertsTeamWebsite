@@ -541,7 +541,7 @@ export const importGitHubProject = createServerFn({ method: "POST" })
         .eq("project_id", project.id)
         .eq("user_id", context.userId);
       if (oldAssetsError) throw new Error("Could not prepare existing project assets for GitHub sync.");
-      previousAssetPaths = (oldAssets ?? []).map((asset) => asset.storage_path);
+      previousAssetPaths = (oldAssets ?? []).map((asset) => asset.storage_path).filter((path): path is string => typeof path === "string" && path.length > 0);
       preservedWorkspaceFiles = await loadProjectSourceFiles(context.supabase, project.id, context.userId);
     } else {
       const { data: createdProject, error: projectError } = await context.supabase
