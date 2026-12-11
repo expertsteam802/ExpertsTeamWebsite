@@ -76,7 +76,7 @@ async function handleRefreshFailure(
   connection: GitHubConnection,
   originalPayload: GitHubOAuthPayload,
   reason: string,
-): Promise<never> {
+): Promise<string> {
   // GitHub refresh tokens are single-use. Two serverless requests can race:
   // one rotates the token while the other receives bad_refresh_token. Re-read
   // Vault before changing connection state so the losing request cannot mark
@@ -98,7 +98,7 @@ async function handleRefreshFailure(
 
   const validation = await verifyGitHubToken(latestToken);
   if (validation.ok) {
-    if (tokenWasRotated) return latestToken as never;
+    if (tokenWasRotated) return latestToken;
     // The access token can remain valid briefly even if renewal failed. Do not
     // falsely mark the account disconnected; let a later request retry renewal.
     throw new Error("GitHub could not renew its authorization right now. Try again shortly.");
