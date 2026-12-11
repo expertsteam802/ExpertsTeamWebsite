@@ -13,7 +13,7 @@ export const Route = createFileRoute("/api/platform-media/chunk")({
     if (!/^[0-9a-f-]{36}$/i.test(objectId) || !contentRange) return Response.json({ error: "Invalid upload chunk metadata." }, { status: 400 });
     const bytes = new Uint8Array(await request.arrayBuffer());
     if (!bytes.byteLength || bytes.byteLength > 4 * 1024 * 1024) return Response.json({ error: "Upload chunks must be 1 byte to 4 MiB." }, { status: 413 });
-    const { data: upload, error: uploadError } = await (supabaseAdmin as any)
+    const { data: upload, error: uploadError } = await supabaseAdmin
       .from("platform_storage_objects")
       .select("owner_user_id")
       .eq("id", objectId)
