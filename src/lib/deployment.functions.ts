@@ -50,14 +50,15 @@ export const setStagingPassword = createServerFn({ method: "POST" })
     password: z.string().min(8).max(128),
   }).parse(input))
   .handler(async ({ data, context }) => {
+    const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
     const { data: project, error: projectError } = await context.supabase
-      .from("agent_projects").select("id").eq("id", data.projectId).eq("user_id", context.userId).maybeSingle();
+      .from("agent_projects").select("id").eq("id", data.projectId).eq("user_id", ownerUserId).maybeSingle();
     if (projectError || !project) throw new Error("Project not found or access denied.");
     const salt = randomBytes(16).toString("hex");
     const passwordHash = scryptSync(data.password, salt, 64).toString("hex");
     const { error } = await supabaseAdmin.from("agent_project_staging_access").upsert({
       project_id: data.projectId,
-      user_id: context.userId,
+      user_id: ownerUserId,
       password_salt: salt,
       password_hash: passwordHash,
       updated_at: new Date().toISOString(),
@@ -131,6 +132,20 @@ export const getStagingDeployment = createServerFn({ method: "POST" })
     return { deploymentUrl: verification.url, name: project.name ?? "Staging app" };
   });
 
+async function resolveProjectOwner(db: any, viewerUserId: string, projectId: string): Promise<string> {
+  const { data: project, error } = await db.from("agent_projects")
+    .select("id,user_id").eq("id", projectId).maybeSingle();
+  if (error || !project) throw new Error("Project not found or access denied.");
+  if (project.user_id !== viewerUserId) {
+    const { data: isCreator, error: roleError } = await db.rpc("has_role", {
+      _user_id: viewerUserId,
+      _role: "creator",
+    });
+    if (roleError || !isCreator) throw new Error("Project not found or access denied.");
+  }
+  return project.user_id;
+}
+
 function normalizeCustomDomain(input: string): string {
   const domain = input.trim().toLowerCase().replace(/\.$/, "");
   if (!domain || domain.length > 253 || domain.includes("*")) throw new Error("Enter a valid custom domain.");
@@ -166,8 +181,9 @@ export const addProjectCustomDomain = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ projectId: z.string().uuid(), domain: z.string().min(3).max(253) }).parse(input))
   .handler(async ({ data, context }) => {
     const domain = normalizeCustomDomain(data.domain);
+    const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
     const { data: project, error: projectError } = await context.supabase
-      .from("agent_projects").select("id,slug,published").eq("id", data.projectId).eq("user_id", context.userId).maybeSingle();
+      .from("agent_projects").select("id,slug,published").eq("id", data.projectId).eq("user_id", ownerUserId).maybeSingle();
     if (projectError || !project || !project.published || !project.slug) throw new Error("Publish this project to production before adding a custom domain.");
     const dnsTarget = process.env["NETLIFY_SITE_HOSTNAME"]?.trim().toLowerCase();
     if (!dnsTarget || !dnsTarget.endsWith(".netlify.app")) throw new Error("Set NETLIFY_SITE_HOSTNAME to this site's assigned .netlify.app hostname.");
@@ -175,7 +191,7 @@ export const addProjectCustomDomain = createServerFn({ method: "POST" })
     const verificationHost = "_expertsteam-verification." + domain;
     const { data: row, error } = await supabaseAdmin.from("agent_project_domains").insert({
       project_id: data.projectId,
-      user_id: context.userId,
+      user_id: ownerUserId,
       slug: project.slug,
       domain,
       verification_host: verificationHost,
@@ -201,9 +217,13 @@ export const verifyProjectCustomDomain = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ domainId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
+    const { data: domainRecord, error: domainLookupError } = await context.supabase.from("agent_project_domains")
+      .select("id,project_id").eq("id", data.domainId).maybeSingle();
+    if (domainLookupError || !domainRecord) throw new Error("Custom-domain request not found.");
+    const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, domainRecord.project_id);
     const { data: row, error } = await context.supabase.from("agent_project_domains")
       .select("id,domain,verification_host,verification_token,dns_target,status")
-      .eq("id", data.domainId).eq("user_id", context.userId).maybeSingle();
+      .eq("id", data.domainId).eq("user_id", ownerUserId).maybeSingle();
     if (error || !row) throw new Error("Custom-domain request not found.");
     if (row.status === "active") return { status: "active", sslReady: true, domain: row.domain };
     let txt: string[] = [];
@@ -256,8 +276,12 @@ export const removeProjectCustomDomain = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ domainId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
+    const { data: domainRecord, error: domainLookupError } = await context.supabase.from("agent_project_domains")
+      .select("id,project_id").eq("id", data.domainId).maybeSingle();
+    if (domainLookupError || !domainRecord) throw new Error("Custom-domain request not found.");
+    const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, domainRecord.project_id);
     const { data: row, error } = await context.supabase.from("agent_project_domains")
-      .select("id,domain").eq("id", data.domainId).eq("user_id", context.userId).maybeSingle();
+      .select("id,domain").eq("id", data.domainId).eq("user_id", ownerUserId).maybeSingle();
     if (error || !row) throw new Error("Custom-domain request not found.");
     const site = await netlifyRequest("", "GET");
     const aliases = site.domain_aliases ?? [];
