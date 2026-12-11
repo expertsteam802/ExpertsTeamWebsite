@@ -292,6 +292,17 @@ async function clearRuntimeFiles() {
 export async function syncBrowserProject(projectId: string, files: BrowserProjectFiles) {
   runtimeState.syncQueue = runtimeState.syncQueue.catch(() => undefined).then(async () => {
     const runtime = await getBrowserRuntime();
+    const entries = Object.entries(files).map(([rawPath, contents]) => ({
+      path: normalizePath(rawPath),
+      contents,
+    }));
+    const makeParentDirectories = async (paths: string[]) => {
+      const parents = [...new Set(paths.map((path) => path.split("/").slice(0, -1).join("/")).filter(Boolean))];
+      await Promise.all(parents.map((parent) =>
+        runtime.fs.mkdir(runtime.workdir + "/" + parent, { recursive: true }),
+      ));
+    };
+
     if (runtimeState.activeProjectId !== projectId) {
       runtimeState.previewPortUnsubscribe?.();
       runtimeState.previewPortUnsubscribe = null;
@@ -300,48 +311,45 @@ export async function syncBrowserProject(projectId: string, files: BrowserProjec
       runtimeState.devProcess = null;
       runtimeState.shellProcess = null;
       await clearRuntimeFiles();
-      // Write directly into workdir so npm's default cwd always contains the project.
-      for (const [rawPath, contents] of Object.entries(files)) {
-        const safePath = normalizePath(rawPath);
-        const parent = safePath.split("/").slice(0, -1).join("/");
-        if (parent) await runtime.fs.mkdir(runtime.workdir + "/" + parent, { recursive: true });
-        await runtime.fs.writeFile(runtime.workdir + "/" + safePath, contents);
-      }
+      // Create directories and write distinct files concurrently. Serial FS
+      // round-trips made large workspaces take much longer to open.
+      await makeParentDirectories(entries.map((entry) => entry.path));
+      await Promise.all(entries.map(({ path, contents }) =>
+        runtime.fs.writeFile(runtime.workdir + "/" + path, contents),
+      ));
       runtimeState.activeProjectId = projectId;
       runtimeState.installedDependencySignature = null;
-      runtimeState.activePaths = new Set(Object.keys(files).map(normalizePath));
-      runtimeState.lastSyncedFiles = new Map(Object.entries(files).map(([path, contents]) => [normalizePath(path), contents]));
+      runtimeState.activePaths = new Set(entries.map((entry) => entry.path));
+      runtimeState.lastSyncedFiles = new Map(entries.map(({ path, contents }) => [path, contents]));
       return;
     }
 
-    const nextPaths = new Set(Object.keys(files).map(normalizePath));
-    for (const previousPath of runtimeState.activePaths) {
-      if (!nextPaths.has(previousPath)) {
-        await runtime.fs.rm(runtime.workdir + "/" + previousPath, { recursive: true, force: true });
-        runtimeState.lastSyncedFiles.delete(previousPath);
-      }
+    const nextPaths = new Set(entries.map((entry) => entry.path));
+    const removed = [...runtimeState.activePaths].filter((previousPath) => !nextPaths.has(previousPath));
+    if (removed.length) {
+      await Promise.all(removed.map((previousPath) =>
+        runtime.fs.rm(runtime.workdir + "/" + previousPath, { recursive: true, force: true }),
+      ));
+      for (const previousPath of removed) runtimeState.lastSyncedFiles.delete(previousPath);
     }
-    for (const [path, contents] of Object.entries(files)) {
-      const safePath = normalizePath(path);
-      const previous = runtimeState.lastSyncedFiles.get(safePath);
-      const unchanged = typeof contents === "string"
-        ? previous === contents
-        : previous instanceof Uint8Array
+
+    // The runtime's own sync cache is authoritative for files written by this
+    // module. Avoid reading every existing file back (especially large binary
+    // assets) just to decide whether it needs rewriting.
+    const changed = entries.filter(({ path, contents }) => {
+      const previous = runtimeState.lastSyncedFiles.get(path);
+      return typeof contents === "string"
+        ? previous !== contents
+        : !(previous instanceof Uint8Array
           && previous.byteLength === contents.byteLength
-          && previous.every((byte, index) => byte === contents[index]);
-      // The in-memory sync cache can outlive an HMR update even if an earlier
-      // mount placed files outside workdir. Confirm the actual file exists.
-      let existsInWorkdir = true;
-      try {
-        await runtime.fs.readFile(runtime.workdir + "/" + safePath);
-      } catch {
-        existsInWorkdir = false;
-      }
-      if (unchanged && existsInWorkdir) continue;
-      const parent = safePath.split("/").slice(0, -1).join("/");
-      if (parent) await runtime.fs.mkdir(runtime.workdir + "/" + parent, { recursive: true });
-      await runtime.fs.writeFile(runtime.workdir + "/" + safePath, contents);
-      runtimeState.lastSyncedFiles.set(safePath, contents);
+          && previous.every((byte, index) => byte === contents[index]));
+    });
+    if (changed.length) {
+      await makeParentDirectories(changed.map((entry) => entry.path));
+      await Promise.all(changed.map(({ path, contents }) =>
+        runtime.fs.writeFile(runtime.workdir + "/" + path, contents),
+      ));
+      for (const { path, contents } of changed) runtimeState.lastSyncedFiles.set(path, contents);
     }
     runtimeState.activePaths = nextPaths;
   });
