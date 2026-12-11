@@ -32,7 +32,7 @@ function CreatorDashboard() {
       const { data, error } = await supabase.from("agent_projects")
         .select("id,user_id,name,framework,updated_at,published")
         .order("updated_at", { ascending: false })
-        .limit(100);
+;
       if (error) throw error;
       return data ?? [];
     },
