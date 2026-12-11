@@ -295,7 +295,7 @@ async function compressImageForAi(file: File): Promise<UploadedFile> {
       size: blob.size,
     };
   } finally {
-    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    if (typeof objectUrl === "string") URL.revokeObjectURL(String(objectUrl));
   }
 }
 
@@ -836,9 +836,9 @@ export function ChrisAiChat({
           throw new Error("ExpertAI took too long to respond. Your chat is still here—try a shorter prompt or retry in a moment.");
         }
         if (response.status === 503 || response.status === 502) {
-          throw new Error(typeof errorBody.error === "string" ? errorBody.error : "ExpertAI is temporarily unavailable. Please retry shortly.");
+          throw new Error(String(typeof errorBody.error === "string" ? errorBody.error : "ExpertAI is temporarily unavailable. Please retry shortly."));
         }
-        throw new Error(typeof errorBody.error === "string" ? errorBody.error : `ExpertAI request failed (${response.status}).`);
+        throw new Error(String(typeof errorBody.error === "string" ? errorBody.error : `ExpertAI request failed (${response.status}).`));
       }
       if (!response.body) throw new Error("The AI response stream was unavailable.");
 
