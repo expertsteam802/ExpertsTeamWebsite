@@ -193,15 +193,16 @@ export function saveProjectFiles(projectId: string, userId: string, files: Proje
  * Text source files remain in agent_project_files; binary bytes are never routed
  * through the AI prompt or the JSON project snapshot.
  */
-export async function loadProjectBinaryAssets(projectId: string, userId: string, skipDrive = false): Promise<Record<string, Uint8Array>> {
+export async function loadProjectBinaryAssets(projectId: string, userId: string, _skipDrive = false): Promise<Record<string, Uint8Array>> {
   if (!projectId || projectId === "undefined" || !userId || userId === "undefined") {
     throw new Error("Cannot load project assets: the project ID or signed-in user ID is missing. Your saved project files are unchanged.");
   }
-  if (!skipDrive) {
-    const driveResult = await (await import("@/lib/platform-storage.functions")).loadNormalUserProjectBinaryAssetsFromDrive({ data: { projectId } });
-    if (driveResult.handled) {
-      return Object.fromEntries(driveResult.assets.map((asset) => [asset.filePath, Uint8Array.from(atob(asset.base64), (char) => char.charCodeAt(0))]));
-    }
+  // Binary assets can predate Creator's Supabase-only text-file path. Resolve
+  // mixed Drive/Supabase asset rows even when skipDrive is true; the server
+  // helper only downloads Drive objects when their storage paths require it.
+  const driveResult = await (await import("@/lib/platform-storage.functions")).loadNormalUserProjectBinaryAssetsFromDrive({ data: { projectId } });
+  if (driveResult.handled) {
+    return Object.fromEntries(driveResult.assets.map((asset) => [asset.filePath, Uint8Array.from(atob(asset.base64), (char) => char.charCodeAt(0))]));
   }
   const { data: assets, error } = await supabase
     .from("agent_project_assets")
