@@ -196,7 +196,9 @@ function RootShell({ children }: { children: ReactNode }) {
       void navigator.serviceWorker.getRegistrations().then((registrations) => {
         for (const registration of registrations) {
           const scriptUrl = registration.active?.scriptURL ?? registration.waiting?.scriptURL ?? registration.installing?.scriptURL ?? "";
-          if (/5gvci\.com|n6wxm\.com|nap5k\.com/i.test(scriptUrl) || new URL(scriptUrl, window.location.origin).pathname === "/sw.js") {
+          // Keep the ExpertsTeam root service worker: it powers offline support and Web Push.
+          // Only unregister service workers still hosted by the retired Monetag domains.
+          if (/5gvci\.com|n6wxm\.com|nap5k\.com/i.test(scriptUrl)) {
             void registration.unregister();
           }
         }
