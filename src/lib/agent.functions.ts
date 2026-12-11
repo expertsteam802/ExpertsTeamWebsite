@@ -1485,12 +1485,10 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
       await assertBuilderResourcePolicy(context.supabase, context.userId, snapshot.files, undefined, safeBinaryAssets.map((asset) => asset.buffer.byteLength));
 
       stage = "verifying your project storage permissions";
-      const [adminCheck, developerCheck] = await Promise.all([
-        context.supabase.rpc("has_role", { _user_id: ownerUserId, _role: "admin" }),
-        context.supabase.rpc("has_role", { _user_id: ownerUserId, _role: "developer" }),
-      ]);
-      if (adminCheck.error || developerCheck.error) throw new Error("Could not verify project storage permissions.");
-      const useDrive = !adminCheck.data && !developerCheck.data;
+      const { data: ownerRoles, error: ownerRolesError } = await (await import("@/integrations/supabase/client.server")).supabaseAdmin
+        .from("user_roles").select("role").eq("user_id", ownerUserId);
+      if (ownerRolesError) throw new Error("Could not verify project storage permissions.");
+      const useDrive = !(ownerRoles ?? []).some((row) => row.role === "admin" || row.role === "developer" || row.role === "creator");
       stage = "loading the existing binary asset index";
       const { data: previousAssets, error: previousAssetsError } = await context.supabase
         .from("agent_project_assets").select("file_path,storage_path,sha256")
@@ -1520,7 +1518,7 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
             uploadedDrivePaths.push(storagePath);
             nextAssetRows.push({ project_id: data.projectId, user_id: ownerUserId, file_path: asset.filePath, storage_path: storagePath, mime_type: asset.mimeType, size_bytes: asset.buffer.byteLength, sha256: asset.sha256 });
           } else {
-            const storagePath = context.userId + "/" + data.projectId + "/" + crypto.randomUUID() + "/" + asset.filePath;
+            const storagePath = ownerUserId + "/" + data.projectId + "/" + crypto.randomUUID() + "/" + asset.filePath;
             const { error: uploadError } = await context.supabase.storage.from("builder-project-assets")
               .upload(storagePath, asset.buffer, { contentType: asset.mimeType, upsert: false });
             if (uploadError) throw new Error("Could not save binary asset " + asset.filePath + ": " + uploadError.message);
