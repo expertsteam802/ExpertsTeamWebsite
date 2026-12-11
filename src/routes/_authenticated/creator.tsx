@@ -1,14 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, Activity, Crown, FolderKanban, History, RefreshCw, ShieldCheck, Sparkles, Users, Wifi } from "lucide-react";
+import { ArrowUpRight, Activity, Crown, FolderKanban, History, RefreshCw, ShieldCheck, Sparkles, Users, Wifi, LayoutDashboard, Server } from "lucide-react";
 
 import { PageShell } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/use-auth";
-import { PlatformActivityPanel } from "@/components/platform-activity-panel";
+import { PlatformActivityPanel } from "@/components/platform-activity-panel";\nimport { CreatorOperationsPanel, CreatorPlatformOverview } from "@/components/creator-control-room-panels";\nimport { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/_authenticated/creator")({
@@ -30,7 +30,7 @@ function CreatorDashboard() {
   const queryClient = useQueryClient();
   const authorized = isCreator && user?.email?.toLowerCase() === "expertsteam2011@gmail.com";
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
-  const [tab, setTab] = useState("users");
+  const [tab, setTab] = useState("overview");\n  const [memberSearch, setMemberSearch] = useState("");\n  const [realtimeStatus, setRealtimeStatus] = useState("CONNECTING");
 
   const workspaces = useQuery({
     queryKey: ["creator-owner-workspaces", user?.id],
@@ -87,7 +87,7 @@ function CreatorDashboard() {
     }
     return [...known.values()];
   }, [memberRows, projectRows]);
-  const selectedUser = owners.find((member) => member.id === selectedUserId) ?? null;
+  const selectedUser = owners.find((member) => member.id === selectedUserId) ?? null;\n  const visibleOwners = useMemo(() => {\n    const needle = memberSearch.trim().toLowerCase();\n    if (!needle) return owners;\n    return owners.filter((member) => [member.display_name, member.username, member.id].some((value) => value?.toLowerCase().includes(needle)));\n  }, [owners, memberSearch]);
   const selectedProjects = selectedUserId ? projectRows.filter((project) => project.user_id === selectedUserId) : projectRows;
 
   if (!authorized) {
@@ -114,7 +114,7 @@ function CreatorDashboard() {
               <h1 className="font-display text-3xl font-bold sm:text-4xl">Creator control room</h1>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-blue-100/75">Classified member activity, direct access to every member's projects, and live platform operations.</p>
             </div>
-            <div className="flex items-center gap-2 rounded-xl border border-emerald-300/20 bg-emerald-300/10 px-3 py-2 text-xs text-emerald-100"><Wifi className="h-4 w-4" /> Live subscriptions enabled</div>
+            <div className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs ${realtimeStatus === "SUBSCRIBED" ? "border-emerald-300/20 bg-emerald-300/10 text-emerald-100" : "border-amber-300/20 bg-amber-300/10 text-amber-100"}`}><Wifi className="h-4 w-4" /> {realtimeStatus === "SUBSCRIBED" ? "Realtime live" : realtimeStatus === "CONNECTING" ? "Connecting realtime…" : `Realtime ${realtimeStatus.toLowerCase().replaceAll("_", " ")}`}</div>
           </div>
           <div className="relative mt-6 flex flex-wrap gap-5 border-t border-white/10 pt-4 text-xs text-blue-100/70">
             <span>{owners.length} members indexed</span><span>{projectRows.length} projects</span><span>Signed in as <strong className="text-white">{user?.email}</strong></span>
@@ -144,7 +144,7 @@ function CreatorDashboard() {
             {workspaces.isError && <Card className="p-4 text-sm text-destructive">Could not load projects: {workspaces.error.message}</Card>}
             {(members.isLoading || workspaces.isLoading) ? <Card className="p-5 text-sm text-muted-foreground">Loading members and workspace access…</Card> :
               <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                {owners.map((member) => {
+                {visibleOwners.map((member) => {
                   const count = projectRows.filter((project) => project.user_id === member.id).length;
                   const label = member.display_name || member.username || "Member";
                   return <Card key={member.id} className={`flex flex-col gap-3 p-4 ${selectedUserId === member.id ? "border-primary/60 bg-primary/5" : ""}`}>
@@ -153,7 +153,7 @@ function CreatorDashboard() {
                     <div className="mt-auto flex gap-2"><Button size="sm" className="flex-1" onClick={() => { setSelectedUserId(member.id); setTab("projects"); }}>Open member projects <ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Button><Button size="sm" variant="outline" onClick={() => { setSelectedUserId(member.id); setTab("activity"); }}>Activity</Button></div>
                   </Card>;
                 })}
-                {!owners.length && <Card className="col-span-full p-6 text-sm text-muted-foreground">No members are visible to the creator account.</Card>}
+                {!visibleOwners.length && <Card className="col-span-full p-6 text-sm text-muted-foreground">{memberSearch ? "No members match this search." : "No members are visible to the creator account."}</Card>}
               </div>}
           </TabsContent>
 
@@ -164,7 +164,7 @@ function CreatorDashboard() {
               <Card className="p-6 text-sm text-muted-foreground">No projects found for this selection.</Card>}
           </TabsContent>
 
-          <TabsContent value="activity" className="space-y-4">
+          <TabsContent value="operations" className="space-y-4">\n            <div><h3 className="font-semibold">Build, deployment & workspace operations</h3><p className="text-xs text-muted-foreground">Live run history, deployment status, custom domains, SSL and saved checkpoints across member projects.</p></div>\n            <CreatorOperationsPanel />\n          </TabsContent>\n\n          <TabsContent value="activity" className="space-y-4">
             {selectedUser && <Card className="flex flex-wrap items-center justify-between gap-3 p-4"><div><p className="text-sm font-semibold">Activity context: {selectedUser.display_name || selectedUser.username || "Member"}</p><p className="text-xs text-muted-foreground">Member ID {selectedUser.id}</p></div><Button variant="outline" size="sm" onClick={() => setSelectedUserId(null)}>View platform-wide activity</Button></Card>}
             <PlatformActivityPanel userId={selectedUserId} />
           </TabsContent>
