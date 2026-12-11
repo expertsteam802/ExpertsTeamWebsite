@@ -6,28 +6,70 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { pushToGithub } from "@/lib/agent.server";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
+import { loadNormalUserProjectBinaryAssetsFromDrive, loadNormalUserProjectFilesFromDrive } from "@/lib/platform-storage.functions";
+import { downloadPlatformDriveFile } from "@/lib/platform-storage.server";
 
-async function loadSavedProjectFiles(db: any, userId: string, projectId: string) {
-  const { data: project, error: projectError } = await db.from("agent_projects")
-    .select("id,name,framework,files,file_storage_ready_at").eq("id",projectId).eq("user_id",userId).single();
-  if(projectError||!project) throw new Error("Project not found.");
-  let files: Record<string,string> = {};
-  if(project.file_storage_ready_at) {
-    const {data,error}=await db.from("agent_project_files").select("file_path,content").eq("project_id",projectId).eq("user_id",userId);
-    if(error) throw new Error("Could not load saved project files: "+error.message);
-    files=Object.fromEntries((data??[]).map((row:any)=>[row.file_path,row.content]));
-  } else files=(project.files??{}) as Record<string,string>;
-  const {data:assets,error:assetError}=await db.from("agent_project_assets").select("file_path,storage_path").eq("project_id",projectId).eq("user_id",userId);
-  if(assetError) throw new Error("Could not load project assets.");
-  const binaryAssets:Array<{path:string;buffer:Buffer}>=[];
-  for(const asset of assets??[]) {
-    if(isInternalRuntimeProjectPath(asset.file_path)||asset.file_path.startsWith(".git/")||asset.file_path.startsWith(".env")) continue;
-    const {data:blob,error}=await supabaseAdmin.storage.from("builder-project-assets").download(asset.storage_path);
-    if(error||!blob) throw new Error("Could not load project asset "+asset.file_path);
-    binaryAssets.push({path:asset.file_path,buffer:Buffer.from(await blob.arrayBuffer())});
+async function resolveProjectOwner(db: any, viewerUserId: string, projectId: string): Promise<string> {
+  const { data: project, error } = await db.from("agent_projects")
+    .select("id,user_id").eq("id", projectId).maybeSingle();
+  if (error || !project) throw new Error("Project not found or access denied.");
+  if (project.user_id !== viewerUserId) {
+    const { data: isCreator, error: roleError } = await db.rpc("has_role", {
+      _user_id: viewerUserId,
+      _role: "creator",
+    });
+    if (roleError || !isCreator) throw new Error("Project not found or access denied.");
   }
-  const safeFiles=Object.fromEntries(Object.entries(files).filter(([path])=>!isInternalRuntimeProjectPath(path)&&!path.startsWith(".git/")&&!path.startsWith(".env")));
-  return {project,files:safeFiles,binaryAssets};
+  return project.user_id;
+}
+
+async function loadSavedProjectFiles(db: any, ownerUserId: string, projectId: string) {
+  const { data: project, error: projectError } = await db.from("agent_projects")
+    .select("id,name,framework,files,file_storage_ready_at")
+    .eq("id", projectId).eq("user_id", ownerUserId).single();
+  if (projectError || !project) throw new Error("Project not found.");
+
+  let files: Record<string, string> = {};
+  const driveFiles = await loadNormalUserProjectFilesFromDrive({ data: { projectId } });
+  if (driveFiles.handled && driveFiles.files) {
+    files = driveFiles.files;
+  } else if (project.file_storage_ready_at) {
+    const { data, error } = await db.from("agent_project_files")
+      .select("file_path,content").eq("project_id", projectId).eq("user_id", ownerUserId);
+    if (error) throw new Error("Could not load saved project files: " + error.message);
+    files = Object.fromEntries((data ?? []).map((row: any) => [row.file_path, row.content]));
+  } else {
+    files = (project.files ?? {}) as Record<string, string>;
+  }
+
+  const binaryAssets: Array<{ path: string; buffer: Buffer }> = [];
+  const driveAssets = await loadNormalUserProjectBinaryAssetsFromDrive({ data: { projectId } });
+  if (driveAssets.handled) {
+    for (const asset of driveAssets.assets) {
+      if (isInternalRuntimeProjectPath(asset.filePath) || asset.filePath.startsWith(".git/") || asset.filePath.startsWith(".env")) continue;
+      binaryAssets.push({ path: asset.filePath, buffer: Buffer.from(asset.base64, "base64") });
+    }
+  } else {
+    const { data: assets, error: assetError } = await db.from("agent_project_assets")
+      .select("file_path,storage_path").eq("project_id", projectId).eq("user_id", ownerUserId);
+    if (assetError) throw new Error("Could not load project assets.");
+    for (const asset of assets ?? []) {
+      if (isInternalRuntimeProjectPath(asset.file_path) || asset.file_path.startsWith(".git/") || asset.file_path.startsWith(".env")) continue;
+      if (asset.storage_path.startsWith("Users/")) {
+        const result = await downloadPlatformDriveFile(asset.storage_path);
+        binaryAssets.push({ path: asset.file_path, buffer: Buffer.from(result.bytes) });
+      } else {
+        const { data: blob, error } = await supabaseAdmin.storage.from("builder-project-assets").download(asset.storage_path);
+        if (error || !blob) throw new Error("Could not load project asset " + asset.file_path);
+        binaryAssets.push({ path: asset.file_path, buffer: Buffer.from(await blob.arrayBuffer()) });
+      }
+    }
+  }
+
+  const safeFiles = Object.fromEntries(Object.entries(files).filter(([filePath]) =>
+    !isInternalRuntimeProjectPath(filePath) && !filePath.startsWith(".git/") && !filePath.startsWith(".env"),
+  ));
+  return { project, files: safeFiles, binaryAssets };
 }
 
 async function getProviderToken(db:any,userId:string,provider:"netlify"|"github") {
@@ -56,7 +98,8 @@ export const deployProjectToNetlify=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
   .validator((input:unknown)=>z.object({projectId:z.string().uuid()}).parse(input))
   .handler(async({data,context})=>{
-    const {project,files,binaryAssets}=await loadSavedProjectFiles(context.supabase,data.projectId,context.userId);
+    const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
+    const {project,files,binaryAssets}=await loadSavedProjectFiles(context.supabase,ownerUserId,data.projectId);
     const entries:Array<{path:string;bytes:Buffer}>=[
       ...Object.entries(files).map(([path,content])=>({path,bytes:Buffer.from(content,"utf8")})),
       ...binaryAssets.map(asset=>({path:asset.path,bytes:asset.buffer})),
@@ -118,9 +161,10 @@ export const deployProjectToGitHubPages=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
   .validator((input:unknown)=>z.object({projectId:z.string().uuid()}).parse(input))
   .handler(async({data,context})=>{
-    const {files,binaryAssets}=await loadSavedProjectFiles(context.supabase,data.projectId,context.userId);
+    const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
+    const {files,binaryAssets}=await loadSavedProjectFiles(context.supabase,ownerUserId,data.projectId);
     const {data:link,error:linkError}=await context.supabase.from("project_repos")
-      .select("repo_owner,repo_name,active_branch,default_branch").eq("project_id",data.projectId).eq("user_id",context.userId).maybeSingle();
+      .select("repo_owner,repo_name,active_branch,default_branch").eq("project_id",data.projectId).eq("user_id",ownerUserId).maybeSingle();
     if(linkError||!link) throw new Error("Link a GitHub repository to this project before deploying to GitHub Pages.");
     const {token}=await getProviderToken(context.supabase,context.userId,"github");
     const branch=String(link.default_branch||link.active_branch||"main");
