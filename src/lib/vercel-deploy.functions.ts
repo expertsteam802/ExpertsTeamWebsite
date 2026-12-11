@@ -332,6 +332,10 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
     } else {
       files = (project.files ?? {}) as Record<string, string>;
     }
+    if (ownerUserId !== context.userId && !Object.keys(files).length) {
+      const driveFallback = await loadNormalUserProjectFilesFromDrive({ data: { projectId: data.projectId } });
+      if (driveFallback.handled && driveFallback.files) files = driveFallback.files;
+    }
 
     const deploymentFileMap = new Map<string, DeploymentFile>();
     for (const [path, content] of Object.entries(files)) {
