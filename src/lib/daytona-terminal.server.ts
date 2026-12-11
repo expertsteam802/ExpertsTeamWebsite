@@ -129,11 +129,22 @@ export async function getDaytonaProjectPortForwardUrl(sandboxName: string, port:
 }
 
 
-async function findSandboxByName(api: DaytonaApi, name: string): Promise<DaytonaSandbox | undefined> {
-  for await (const sandbox of api.list()) {
-    if (sandbox?.name === name) return sandbox;
+function isDaytonaNotFound(error: unknown): boolean {
+  const value = error && typeof error === "object" ? error as { status?: unknown; statusCode?: unknown } : {};
+  const status = value.status ?? value.statusCode;
+  const message = error instanceof Error ? error.message : String(error);
+  return status === 404 || /\\b404\\b|sandbox.{0,80}(not found|does not exist)|not found/i.test(message);
+}
+
+async function getExistingSandboxByName(api: DaytonaApi, name: string): Promise<DaytonaSandbox | undefined> {
+  try {
+    // Daytona v0 supports get() by exact sandbox ID or name. This avoids
+    // listing every sandbox on the account whenever an Agent workspace opens.
+    return await api.get(name);
+  } catch (error) {
+    if (isDaytonaNotFound(error)) return undefined;
+    throw error;
   }
-  return undefined;
 }
 
 async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES, persistentTerminal = false, targetOverride?: string): Promise<DaytonaSandbox> {
@@ -163,7 +174,7 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
       // random suffix and must never reconnect to an unrelated old workspace.
       if (!persistentTerminal) throw createError;
       try {
-        const racedSandbox = await findSandboxByName(api, name);
+        const racedSandbox = await getExistingSandboxByName(api, name);
         if (!racedSandbox) throw createError;
         sandbox = racedSandbox;
       } catch {
@@ -543,7 +554,7 @@ export async function startDaytonaProjectPreview(
     if (accountId === "daytona1") {
       const legacyName = "experts-preview-" + projectId.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 36);
       try {
-        const legacySandbox = await findSandboxByName(api, legacyName);
+        const legacySandbox = await getExistingSandboxByName(api, legacyName);
         if (legacySandbox && !["stopped", "archived"].includes(String(legacySandbox.state ?? "").toLowerCase())) {
           try { await legacySandbox.delete(60, true); }
           catch (deleteError) { console.warn("[Agent Studio] Legacy preview cleanup failed; continuing with the current workspace:", deleteError); }
