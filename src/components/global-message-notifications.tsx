@@ -118,10 +118,13 @@ export function MessageNotificationBadge() {
       }, () => void refreshUnread())
       .subscribe();
     const onFocus = () => void refreshUnread();
+    const onInboxChanged = () => void refreshUnread();
     window.addEventListener("focus", onFocus);
+    window.addEventListener("expertsteam-inbox-changed", onInboxChanged);
     return () => {
       disposed = true;
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("expertsteam-inbox-changed", onInboxChanged);
       void supabase.removeChannel(channel);
     };
   }, [user?.id]);
