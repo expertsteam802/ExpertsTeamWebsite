@@ -56,6 +56,16 @@ function describeAction(action: string) {
   return action.replaceAll("_", " ");
 }
 
+function activityCategory(action: string) {
+  if (action.startsWith("project_") || action.startsWith("agent_run_") || action.startsWith("deployment_") || action.includes("checkpoint")) return "Build & projects";
+  if (action.startsWith("auth_") || action.includes("sign_in") || action.includes("profile_")) return "Account";
+  if (action.includes("repository") || action.includes("integration") || action.includes("custom_domain")) return "Connections";
+  if (action.includes("message") || action.includes("comment") || action.includes("community") || action.includes("reaction")) return "Community & messages";
+  if (action.includes("upload") || action.includes("video")) return "Media & uploads";
+  if (action.includes("request") || action.includes("subscription")) return "Requests";
+  return "Platform";
+}
+
 function metadataSummary(metadata: Record<string, unknown> | null) {
   if (!metadata) return "";
   const parts: string[] = [];
@@ -140,7 +150,7 @@ export function PlatformActivityPanel({ userId }: { userId?: string | null } = {
                 <p className="text-sm"><span className="font-semibold">{actor}</span>{" "}{describeAction(event.action)}</p>
                 {event.entity_name && <p className="mt-0.5 truncate text-xs font-medium text-foreground/80">{event.entity_name}</p>}
                 {details && <p className="mt-0.5 truncate text-xs text-muted-foreground">{details}</p>}
-                <p className="mt-1 text-[11px] text-muted-foreground">{new Date(event.created_at).toLocaleString()} · {event.entity_type.replaceAll("_", " ")}</p>
+                <p className="mt-1 text-[11px] text-muted-foreground">{activityCategory(event.action)} · {new Date(event.created_at).toLocaleString()} · {event.entity_type.replaceAll("_", " ")}</p>
               </div>
             </div>
           );
