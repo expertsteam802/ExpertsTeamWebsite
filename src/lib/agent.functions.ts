@@ -231,13 +231,13 @@ export const getProjectPublicEnvironment = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     const { loadProjectPublicEnvironment } = await import("./project-secrets.server");
     // Only explicitly public project variables are returned to the browser runtime.
     return loadProjectPublicEnvironment(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       context.supabase as any,
-      context.userId,
+      ownerUserId,
       data.projectId,
     );
   });
@@ -1289,15 +1289,18 @@ async function assertProjectOwnership(
   supabase: typeof import("@/integrations/supabase/client").supabase,
   projectId: string,
   userId: string,
-) {
+): Promise<string> {
   const { data, error } = await supabase
     .from("agent_projects")
-    .select("id")
+    .select("id,user_id")
     .eq("id", projectId)
-    .eq("user_id", userId)
     .maybeSingle();
   if (error) throw new Error("Could not verify project access.");
   if (!data) throw new Error("This project is not available in your account.");
+  if (data.user_id === userId) return data.user_id;
+  const { data: creatorRole, error: roleError } = await supabase.rpc("has_role", { _user_id: userId, _role: "creator" });
+  if (roleError || !creatorRole) throw new Error("This project is not available in your account.");
+  return data.user_id;
 }
 
 const publishRequest = z.object({
