@@ -1122,10 +1122,17 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (document.visibilityState !== "visible" || disposed) return;
       window.requestAnimationFrame(fitTerminal);
       if (session?.provider === "daytona") {
-        void refreshAgentTerminal({ data: { projectId, sandboxName: session.sandboxName } }).catch((error) => {
-          console.warn("[Agent Studio] Daytona session refresh failed:", error);
-        });
-        if (socket?.readyState !== WebSocket.OPEN) connectSocket();
+        // Wake a stopped Daytona sandbox before opening its WebSocket.
+        // Connecting immediately races the asynchronous sandbox start and can
+        // leave the terminal in a reconnect loop with a dead session.
+        void refreshAgentTerminal({ data: { projectId, sandboxName: session.sandboxName } })
+          .then(() => {
+            if (!disposed && socket?.readyState !== WebSocket.OPEN) connectSocket();
+          })
+          .catch((error) => {
+            console.warn("[Agent Studio] Daytona session refresh failed:", error);
+            if (!disposed) terminal.writeln("\r\n\x1b[31mDaytona session could not be restored. Reopen the workspace or switch this rank to Browser CLI.\x1b[0m");
+          });
         return;
       }
       if (session?.provider === "browser" && (!browserShell || !browserShell.isAlive())) {
