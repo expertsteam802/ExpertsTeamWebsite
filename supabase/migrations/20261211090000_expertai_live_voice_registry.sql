@@ -9,3 +9,4 @@ create table if not exists public.expertai_live_voice_registry (
 
 alter table public.expertai_live_voice_registry enable row level security;
 revoke all on public.expertai_live_voice_registry from anon, authenticated, public;
+grant all on public.expertai_live_voice_registry to service_role;
