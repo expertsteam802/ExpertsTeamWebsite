@@ -1719,16 +1719,16 @@ export const stopNodeProjectDeployment = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => nodeDeploymentRequest.parse(input))
   .handler(async ({ data, context }) => {
-    await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     const { data: project, error } = await context.supabase.from("agent_projects")
-      .select("framework,daytona_deployment_account").eq("id", data.projectId).eq("user_id", context.userId).single();
+      .select("framework,daytona_deployment_account").eq("id", data.projectId).eq("user_id", ownerUserId).single();
     if (error || !project) throw new Error("Project not found or access denied.");
     if (!["node", "node.js", "nodejs"].includes(String(project.framework).toLowerCase())) return { stopped: true, skipped: true };
     const accountId = project.daytona_deployment_account === "daytona2" ? "daytona2" : "daytona1";
     const { deleteDaytonaProjectPreview } = await import("./daytona-terminal.server");
     const result = await deleteDaytonaProjectPreview(data.projectId, accountId);
     const { error: clearError } = await context.supabase.from("agent_projects")
-      .update({ daytona_deployment_account: null }).eq("id", data.projectId).eq("user_id", context.userId);
+      .update({ daytona_deployment_account: null }).eq("id", data.projectId).eq("user_id", ownerUserId);
     if (clearError) throw new Error("Node.js server stopped, but its Daytona account assignment could not be cleared: " + clearError.message);
     return result;
   });
