@@ -39,7 +39,7 @@ self.addEventListener("push", (event) => {
     icon: "/favicon.png",
     badge: "/favicon.png",
     tag: payload.tag || "expertsteam-notification",
-    renotify: true,
+    renotify: isCall,
     requireInteraction: isCall,
     vibrate: isCall ? [250, 100, 250, 100, 450] : [120, 70, 120],
     data: { url: typeof payload.url === "string" && payload.url.startsWith("/") ? payload.url : "/messages" },
