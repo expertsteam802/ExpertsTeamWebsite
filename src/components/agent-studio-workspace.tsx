@@ -1168,22 +1168,14 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     // Coalesce high-frequency PTY frames before handing them to xterm. xterm.write()
     // is asynchronous; feeding every socket frame independently can let its parser
     // queue outrun the browser's paint cycle and make the TUI appear frozen.
-    let pendingOutput = "";
-    let outputFrame = 0;
     const outputDecoder = new TextDecoder();
+    // Do not wait for requestAnimationFrame here: background-tab frame throttling
+    // can hold typed-character echo until a later keypress or paint. Hand each
+    // incoming PTY frame to xterm immediately; xterm serializes its parser queue.
     const queueTerminalOutput = (chunk: string) => {
       if (!chunk || disposed) return;
-      pendingOutput += chunk;
-      if (outputFrame) return;
-      outputFrame = window.requestAnimationFrame(() => {
-        outputFrame = 0;
-        const output = pendingOutput;
-        pendingOutput = "";
-        if (!disposed && output) {
-          terminal.write(output, () => {
-            if (!disposed) terminal.refresh(0, Math.max(0, terminal.rows - 1));
-          });
-        }
+      terminal.write(chunk, () => {
+        if (!disposed) terminal.refresh(0, Math.max(0, terminal.rows - 1));
       });
     };
     const flushTerminalDecoder = () => {
@@ -1355,8 +1347,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pageshow", onVisible);
       if (retryTimer !== null) window.clearTimeout(retryTimer);
-      if (outputFrame) window.cancelAnimationFrame(outputFrame);
-      pendingOutput = "";
       terminalPaintSync.dispose();
       observer.disconnect();
       if (fitFrame) window.cancelAnimationFrame(fitFrame);
@@ -1380,21 +1370,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     fit.fit();
     let disposed = false;
     let closeSession: (() => void) | null = null;
-    let pendingOutput = "";
-    let outputFrame = 0;
+    // Write terminal output immediately so local PTY echo is not gated on a
+    // future animation frame. xterm handles asynchronous parsing internally.
     const queueTerminalOutput = (chunk: string) => {
       if (!chunk || disposed) return;
-      pendingOutput += chunk;
-      if (outputFrame) return;
-      outputFrame = window.requestAnimationFrame(() => {
-        outputFrame = 0;
-        const output = pendingOutput;
-        pendingOutput = "";
-        if (!disposed && output) {
-          terminal.write(output, () => {
-            if (!disposed) terminal.refresh(0, Math.max(0, terminal.rows - 1));
-          });
-        }
+      terminal.write(chunk, () => {
+        if (!disposed) terminal.refresh(0, Math.max(0, terminal.rows - 1));
       });
     };
     const terminalPaintSync = terminal.onWriteParsed(() => {
