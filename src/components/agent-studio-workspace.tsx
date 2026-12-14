@@ -312,6 +312,17 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   });
   const workspaceOwnerId = projectQuery.data?.project.user_id ?? user?.id ?? "";
 
+  // A route can reuse this component for another project. Never let the previous
+  // project's ready state or pending autosave leak into the newly selected tree.
+  const [hydratedFilesKey, setHydratedFilesKey] = useState("");
+  useEffect(() => {
+    setFilesReady(false);
+    setSaveStatus("loading");
+    setHydratedFilesKey("");
+    hydratedRef.current = "";
+    persistedFilesRef.current = null;
+  }, [projectId]);
+
   useEffect(() => {
     try {
       const savedChatWidth = Number(window.localStorage.getItem("experts-studio-chat-width-manual:" + projectId));
@@ -396,12 +407,25 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       setPreviewUrl(projectQuery.data.project.published ? projectQuery.data.project.deployment_url ?? "" : "");
     }
     setActivePath(preferredProjectPath(projectQuery.data.files));
-    setFilesReady(true);
-    setSaveStatus("saved");
+    // Keep autosave and the editor locked until React has committed this exact
+    // project's file tree into component state. The old tree must never be
+    // mistaken for the newly hydrated project's contents.
+    setFilesReady(false);
+    setHydratedFilesKey("");
+    setSaveStatus("loading");
   }, [projectQuery.data, projectId, projectQuery.data?.project.updated_at]);
 
   useEffect(() => {
-    if (!user || !projectQuery.data || !filesReady || hydratedRef.current !== `${projectId}:${projectQuery.data.project.updated_at}` || projectFilesEqual(persistedFilesRef.current, files)) return;
+    if (!projectQuery.data) return;
+    const hydrationKey = `${projectId}:${projectQuery.data.project.updated_at}`;
+    if (hydratedRef.current !== hydrationKey || !projectFilesEqual(files, projectQuery.data.files)) return;
+    setHydratedFilesKey(hydrationKey);
+    setFilesReady(true);
+    setSaveStatus("saved");
+  }, [files, projectQuery.data, projectId]);
+
+  useEffect(() => {
+    if (!user || !projectQuery.data || !filesReady || hydratedFilesKey !== `${projectId}:${projectQuery.data.project.updated_at}` || hydratedRef.current !== `${projectId}:${projectQuery.data.project.updated_at}` || projectFilesEqual(persistedFilesRef.current, files)) return;
     const timer = window.setTimeout(async () => {
       saveTimerRef.current = null;
       setSaveStatus("saving");
