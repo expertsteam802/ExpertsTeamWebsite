@@ -21,12 +21,12 @@ export const Route = createFileRoute("/explore")({
       {
         name: "description",
         content:
-          "Explore the ExpertsTeam platform: coding lessons, creator videos, developer community, project tools and ExpertAI Studio.",
+          "Explore the ExpertsTeam platform: coding lessons, creator videos, developer community, project tools and Expert Intelligence Studio.",
       },
       { property: "og:title", content: "Explore ExpertsTeam" },
       {
         property: "og:description",
-        content: "Choose a space to learn, connect, discover projects or build with ExpertAI.",
+        content: "Choose a space to learn, connect, discover projects or build with Expert Intelligence.",
       },
       { property: "og:url", content: "https://expertsteam.giize.com/explore" },
       { property: "og:image", content: "https://expertsteam.giize.com/experts-team-brand.svg?v=20261121-3" },
@@ -81,7 +81,7 @@ const DESTINATIONS = [
   },
   {
     to: "/ai",
-    title: "ExpertAI Studio",
+    title: "Expert Intelligence Studio",
     eyebrow: "Create with AI",
     description: "Describe an idea, build an app and preview your work.",
     icon: Sparkles,

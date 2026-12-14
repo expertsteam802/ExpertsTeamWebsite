@@ -55,7 +55,7 @@ export const askChrisAi = createServerFn({ method: "POST" })
         },
       );
     } catch (error) {
-      console.error("[ExpertAI] Request failed:", error);
-      throw new Error("ExpertAI is temporarily unavailable. Please try again in a moment.");
+      console.error("[Expert Intelligence] Request failed:", error);
+      throw new Error("Expert Intelligence is temporarily unavailable. Please try again in a moment.");
     }
   });

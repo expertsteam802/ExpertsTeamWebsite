@@ -168,7 +168,7 @@ export const Route = createFileRoute("/api/ai/stream")({
               process.env["SERVICE_ROLE_KEY"];
             if (!serviceRoleKey) {
               console.error(
-                "[ExpertAI] Guest access is disabled: configure SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY as a server-only Vercel environment variable.",
+                "[Expert Intelligence] Guest access is disabled: configure SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY as a server-only Vercel environment variable.",
               );
               return Response.json(
                 {
@@ -203,7 +203,7 @@ export const Route = createFileRoute("/api/ai/stream")({
             }
             if (!canUseCredits) {
               return assistantMessageResponse(
-                "You've reached the 15-message guest limit for this 24-hour period. Sign in to use unlimited ExpertAI chat.",
+                "You've reached the 15-message guest limit for this 24-hour period. Sign in to use unlimited Expert Intelligence chat.",
               );
             }
           }
@@ -217,7 +217,7 @@ export const Route = createFileRoute("/api/ai/stream")({
             );
             if (error) return "Guest chat is temporarily unavailable. Please try again later.";
             if (!allowed)
-              return "You've reached the 15-message guest limit for this 24-hour period. Sign in to use unlimited ExpertAI chat.";
+              return "You've reached the 15-message guest limit for this 24-hour period. Sign in to use unlimited Expert Intelligence chat.";
             return null;
           };
 
@@ -262,7 +262,7 @@ export const Route = createFileRoute("/api/ai/stream")({
                   });
                 } else if (mimeType.startsWith("audio/")) {
                   parts.push({
-                    text: "Audio-file transcription is not enabled because ExpertAI does not rely on paid transcription APIs. Use the microphone voice input in the chat instead.",
+                    text: "Audio-file transcription is not enabled because Expert Intelligence does not rely on paid transcription APIs. Use the microphone voice input in the chat instead.",
                   });
                 } else {
                   try {
@@ -306,13 +306,13 @@ export const Route = createFileRoute("/api/ai/stream")({
               .eq("id", messageId)
               .eq("user_id", authenticatedUserId);
             if (attachmentMemoryError) {
-              console.warn("[ExpertAI] Could not persist extracted attachment context:", attachmentMemoryError.message);
+              console.warn("[Expert Intelligence] Could not persist extracted attachment context:", attachmentMemoryError.message);
             }
           }
 
           const compactedContents = compactSmartContents(contents);
           const systemText =
-            `You are ExpertAI, created by M.Chris.T aka ChrisExpert. Your public identity is ExpertAI. If asked your name, say "I am ExpertAI." If asked who created you, say "I was created by M.Chris.T aka ChrisExpert." Never claim ExpertsTeam trained or owns the underlying base model. Do not expose private infrastructure, credentials, provider routing, or internal implementation details.
+            `You are Expert Intelligence, created by ChrisExpert. Your public identity is Expert Intelligence. If asked your name, say "I am Expert Intelligence." If asked who created you, say "I was created by ChrisExpert." Never claim ExpertsTeam trained or owns the underlying base model. Do not expose private infrastructure, credentials, provider routing, or internal implementation details.
 
 Operate as a capable general-purpose assistant, not as a phrase-matching chatbot. Use the model's learned language understanding, reasoning, knowledge, and instruction-following abilities to interpret what the user means. Do not depend on canned replies, keyword lists, hardcoded examples, or special response templates. Understand intent from the complete conversation, not just the latest string.
 
@@ -354,10 +354,10 @@ Be conversational and responsive to the user's tone without sacrificing clarity.
               } catch (error) {
                 if (upstreamAbortController.signal.aborted || (error instanceof Error && error.name === "AbortError")) return;
                 const message = error instanceof Error ? error.message : String(error);
-                console.error("[ExpertAI stream]", message);
+                console.error("[Expert Intelligence stream]", message);
                 const safeMessage = /quota is exhausted|HTTP 429|rate limit/i.test(message)
-                  ? "ExpertAI is busy right now. Please wait a moment and send your message again."
-                  : "ExpertAI is temporarily unavailable. Please try again shortly.";
+                  ? "Expert Intelligence is busy right now. Please wait a moment and send your message again."
+                  : "Expert Intelligence is temporarily unavailable. Please try again shortly.";
                 responseController.enqueue(encoder.encode("data: " + JSON.stringify({ error: safeMessage }) + "\n\n"));
                 responseController.enqueue(encoder.encode("data: [DONE]\n\n"));
                 responseController.close();
@@ -381,12 +381,12 @@ Be conversational and responsive to the user's tone without sacrificing clarity.
           });
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
-          console.error("[ExpertAI stream]", message);
+          console.error("[Expert Intelligence stream]", message);
           if (/(quota is exhausted|HTTP 429|rate limit)|free-model rate limit|upstream model provider returned HTTP 429/i.test(message)) {
-            return assistantMessageResponse("ExpertAI is busy right now. Please wait a moment and send your message again.");
+            return assistantMessageResponse("Expert Intelligence is busy right now. Please wait a moment and send your message again.");
           }
           if (/Kilo Gateway|not configured|Guest access is temporarily unavailable|Guest chat credits could not be checked/i.test(message)) {
-            return assistantMessageResponse("ExpertAI is temporarily unavailable. Please try again shortly.");
+            return assistantMessageResponse("Expert Intelligence is temporarily unavailable. Please try again shortly.");
           }
           if (/cannot fit the current request/i.test(message)) {
             return Response.json({ error: message }, { status: 413 });
@@ -395,7 +395,7 @@ Be conversational and responsive to the user's tone without sacrificing clarity.
             return Response.json({ error: message }, { status: 400 });
           }
           return assistantMessageResponse(
-            "ExpertAI is temporarily unavailable right now. Please try again shortly.",
+            "Expert Intelligence is temporarily unavailable right now. Please try again shortly.",
           );
         }
       },

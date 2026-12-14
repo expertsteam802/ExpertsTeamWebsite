@@ -72,15 +72,15 @@ export const Route = createFileRoute("/api/ai/chat")({
               p_description: `Agent chat · ${parsed.data.modelTier} model`,
             });
             if (creditError) {
-              console.error("[ExpertAI chat] Credit deduction failed:", creditError);
+              console.error("[Expert Intelligence chat] Credit deduction failed:", creditError);
               return Response.json({ error: "Your reply was generated, but credits could not be updated. Please contact support." }, { status: 500 });
             }
           }
           return Response.json({ reply: result.message, updatedFiles: {} }, { status: 200 });
         } catch (error) {
-          console.error("[ExpertAI chat API] Request failed:", error);
-          const rawMessage = error instanceof Error ? error.message : "ExpertAI could not complete your request.";
-          const message = rawMessage.replace(/Kilo(?: Gateway)?/gi, "ExpertAI");
+          console.error("[Expert Intelligence chat API] Request failed:", error);
+          const rawMessage = error instanceof Error ? error.message : "Expert Intelligence could not complete your request.";
+          const message = rawMessage.replace(/Kilo(?: Gateway)?/gi, "Expert Intelligence");
           const status = /rate limit|temporarily busy|temporarily unavailable|not configured/i.test(message) ? 503
             : /timeout|timed out|abort/i.test(message) ? 504 : 500;
           return Response.json({ error: message }, { status });

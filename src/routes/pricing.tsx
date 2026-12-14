@@ -32,7 +32,7 @@ const features = [
   "Isolated Linux terminal and cloud preview, subject to availability",
   "Save projects and publish shareable app URLs",
   "Project showcase and developer community",
-  "ExpertAI access with the credits available to your account",
+  "Expert Intelligence access with the credits available to your account",
 ];
 
 function PricingPage() {

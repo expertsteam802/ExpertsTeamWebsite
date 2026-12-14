@@ -683,7 +683,7 @@ export function ChrisAiChat({
     } else {
       utterance.lang = navigator.language || "en-US";
     }
-    // ExpertAI Signature: a slightly warmer, lower and quicker delivery than
+    // Expert Intelligence Signature: a slightly warmer, lower and quicker delivery than
     // the browser's default narrator, while staying clear at conversational speed.
     utterance.pitch = 0.86;
     utterance.rate = 1.08;
@@ -704,7 +704,7 @@ export function ChrisAiChat({
       voiceSpeechActiveRef.current = false;
       setIsSpeaking(false);
       if (event.error !== "canceled" && event.error !== "interrupted") {
-        stopVoiceConversation("The ExpertAI voice playback was interrupted. You can restart voice chat.");
+        stopVoiceConversation("The Expert Intelligence voice playback was interrupted. You can restart voice chat.");
       }
     };
     window.speechSynthesis.resume();
@@ -831,12 +831,12 @@ export function ChrisAiChat({
       if (!response.ok) {
         const errorBody = (await response.json().catch(() => ({}))) as { error?: string };
         if (response.status === 504) {
-          throw new Error("ExpertAI took too long to respond. Your chat is still here—try a shorter prompt or retry in a moment.");
+          throw new Error("Expert Intelligence took too long to respond. Your chat is still here—try a shorter prompt or retry in a moment.");
         }
         if (response.status === 503 || response.status === 502) {
-          throw new Error(typeof errorBody.error === "string" ? errorBody.error : "ExpertAI is temporarily unavailable. Please retry shortly.");
+          throw new Error(typeof errorBody.error === "string" ? errorBody.error : "Expert Intelligence is temporarily unavailable. Please retry shortly.");
         }
-        throw new Error(typeof errorBody.error === "string" ? errorBody.error : `ExpertAI request failed (${response.status}).`);
+        throw new Error(typeof errorBody.error === "string" ? errorBody.error : `Expert Intelligence request failed (${response.status}).`);
       }
       if (!response.body) throw new Error("The AI response stream was unavailable.");
 
@@ -904,7 +904,7 @@ export function ChrisAiChat({
       setStreamingReply(streamedText);
       const reply = streamedText.trim();
       if (!reply) {
-        throw new Error("ExpertAI returned an empty answer. Please try again.");
+        throw new Error("Expert Intelligence returned an empty answer. Please try again.");
       }
 
       if (user) {
@@ -914,7 +914,7 @@ export function ChrisAiChat({
           .select("id, role, content, created_at, thread_id")
           .single();
         if (aiMessageError || !savedAiMessage) {
-          throw new Error("ExpertAI replied, but the reply could not be saved. Please try again.");
+          throw new Error("Expert Intelligence replied, but the reply could not be saved. Please try again.");
         }
         // Cache the final row before removing the temporary stream bubble so
         // the reply never disappears during the database refetch.
@@ -935,7 +935,7 @@ export function ChrisAiChat({
         setGuestMessages((current) => [...current, guestReply]);
         setGuestCredits((current) => {
           const limitReached = /reached the 15-message guest limit/i.test(reply);
-          const temporaryProviderIssue = /^ExpertAI is (?:busy|temporarily unavailable)/i.test(reply);
+          const temporaryProviderIssue = /^Expert Intelligence is (?:busy|temporarily unavailable)/i.test(reply);
           const next = limitReached ? 0 : temporaryProviderIssue ? current : Math.max(0, current - 1);
           try {
             window.localStorage.setItem(
@@ -979,7 +979,7 @@ export function ChrisAiChat({
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
       if (error.name !== "AbortError") setChatNotice(error.message);
       if (voiceModeRef.current) {
-        toast.error("ExpertAI couldn't complete that voice turn. Listening will resume.");
+        toast.error("Expert Intelligence couldn't complete that voice turn. Listening will resume.");
         window.setTimeout(() => {
           if (voiceModeRef.current) beginVoiceCapture();
         }, 900);
@@ -1052,7 +1052,7 @@ export function ChrisAiChat({
         }
         return combined;
       });
-      if (loadingToast !== undefined) toast.success("PDF text is ready. Ask ExpertAI about its contents.", { id: loadingToast });
+      if (loadingToast !== undefined) toast.success("PDF text is ready. Ask Expert Intelligence about its contents.", { id: loadingToast });
     } catch (error) {
       if (loadingToast !== undefined) toast.error(error instanceof Error ? error.message : "Could not read that PDF.", { id: loadingToast });
       else toast.error(error instanceof Error ? error.message : "Could not load that attachment.");
@@ -1092,7 +1092,7 @@ export function ChrisAiChat({
   }
 
   function beginVoiceCapture() {
-    // Never reopen the microphone while ExpertAI audio is playing or queued.
+    // Never reopen the microphone while Expert Intelligence audio is playing or queued.
     if (!voiceModeRef.current || recognitionRef.current || voiceGeneratingRef.current ||
       voiceCaptureSuppressedRef.current || voiceSpeechActiveRef.current ||
       voiceSpeechQueueRef.current.length > 0 ||
@@ -1144,7 +1144,7 @@ export function ChrisAiChat({
       setIsListening(false);
       if (!voiceModeRef.current || voiceCaptureSuppressedRef.current || voiceGeneratingRef.current) return;
       // Speech recognition can end as playback starts. Discard anything captured
-      // during playback instead of sending ExpertAI's own spoken words back to it.
+      // during playback instead of sending Expert Intelligence's own spoken words back to it.
       if (voiceSpeechActiveRef.current || ("speechSynthesis" in window && window.speechSynthesis.speaking)) {
         voiceTranscriptRef.current = "";
         return;
@@ -1292,9 +1292,9 @@ export function ChrisAiChat({
       return;
     }
     const markdown = [
-      "# ExpertAI conversation",
+      "# Expert Intelligence conversation",
       "",
-      ...messages.map((message) => (message.role === "user" ? "## You" : "## ExpertAI") + "\n\n" + message.content),
+      ...messages.map((message) => (message.role === "user" ? "## You" : "## Expert Intelligence") + "\n\n" + message.content),
     ].join("\n\n---\n\n");
     const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -1307,11 +1307,11 @@ export function ChrisAiChat({
 
   function submit() {
     if (guestCreditsExhausted) {
-      setChatNotice("You've reached the guest message limit. Sign in to use unlimited ExpertAI chat.");
+      setChatNotice("You've reached the guest message limit. Sign in to use unlimited Expert Intelligence chat.");
       return;
     }
     if (chatIsFull) {
-      setChatNotice("This guest conversation is full. Sign in to continue with unlimited ExpertAI chat.");
+      setChatNotice("This guest conversation is full. Sign in to continue with unlimited Expert Intelligence chat.");
       return;
     }
     const prompt = input.trim();
@@ -1446,7 +1446,7 @@ export function ChrisAiChat({
               <img src="/expertai-mark.svg" alt="" className="h-7 w-7" />
             </span>
             <div>
-              <p className="text-sm font-semibold">ExpertAI</p>
+              <p className="text-sm font-semibold">Expert Intelligence</p>
               {isVoiceMode && (
                 <p className="mt-0.5 flex items-center gap-1 text-[10px] font-medium text-primary" role="status" aria-live="polite">
                   {isListening ? "Listening to you…" : send.isPending ? "Thinking…" : isSpeaking ? "Speaking…" : "Voice chat active"}
@@ -1474,8 +1474,8 @@ export function ChrisAiChat({
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Minimize ExpertAI"
-                title="Minimize ExpertAI"
+                aria-label="Minimize Expert Intelligence"
+                title="Minimize Expert Intelligence"
                 onClick={onMinimize}
               >
                 <Minimize2 className="h-4 w-4" />
@@ -1662,7 +1662,7 @@ export function ChrisAiChat({
                   <MessageBody content={streamingReply} animateCharacters />
                 ) : (
                   <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Loader2 className="h-3 w-3 animate-spin" /> ExpertAI is thinking…
+                    <Loader2 className="h-3 w-3 animate-spin" /> Expert Intelligence is thinking…
                   </p>
                 )}
               </div>
@@ -1771,7 +1771,7 @@ export function ChrisAiChat({
             <Textarea
               value={input}
               rows={1}
-              placeholder="Ask ExpertAI anything…"
+              placeholder="Ask Expert Intelligence anything…"
               onChange={(event) => setInput(event.target.value)}
               disabled={chatIsFull || guestCreditsExhausted}
               onKeyDown={(event) => {

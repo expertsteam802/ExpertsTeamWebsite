@@ -67,7 +67,7 @@ export async function askChrisAi(
 
   const candidate = json.candidates?.[0];
   if (candidate?.finishReason === "MAX_TOKENS") {
-    throw new Error("ExpertAI's answer was too long. Please try a shorter request.");
+    throw new Error("Expert Intelligence's answer was too long. Please try a shorter request.");
   }
 
   const reply =
@@ -80,8 +80,8 @@ export async function askChrisAi(
   if (!reply) {
     throw new Error(
       json.promptFeedback?.blockReason
-        ? "ExpertAI couldn't answer that request. Please rephrase it and try again."
-        : "ExpertAI returned an empty answer. Please try again.",
+        ? "Expert Intelligence couldn't answer that request. Please rephrase it and try again."
+        : "Expert Intelligence returned an empty answer. Please try again.",
     );
   }
 

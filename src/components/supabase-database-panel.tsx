@@ -230,7 +230,7 @@ export function SupabaseDatabasePanel({
       const fence = String.fromCharCode(96).repeat(3);
       const match = message.match(new RegExp(fence + "(?:json)?\\s*([\\s\\S]*?)" + fence, "i"));
       const parsed: unknown = JSON.parse((match && match[1] ? match[1] : message).trim());
-      if (!Array.isArray(parsed)) throw new Error("ExpertAI did not return a JSON array.");
+      if (!Array.isArray(parsed)) throw new Error("Expert Intelligence did not return a JSON array.");
       setSeedDraft(JSON.stringify(parsed, null, 2));
       setSeedOpen(true);
     } catch (error) {

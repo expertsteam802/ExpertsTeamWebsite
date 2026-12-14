@@ -13,7 +13,7 @@ Without the encryption key, save operations fail closed. Do not rotate the key u
 
 ## Connecting a user's own Supabase project
 
-Open **Connections & Integrations** and connect the Supabase project you own. ExpertsTeam verifies the URL and public key, stores the publishable key with the connection metadata, and stores the optional server secret in Supabase Vault. Then select that connection in the ExpertAI Studio project header. The selected project's public URL and publishable key are passed into its Daytona preview and static production build. Use **Environment** for other project-specific variables or explicit public overrides.
+Open **Connections & Integrations** and connect the Supabase project you own. ExpertsTeam verifies the URL and public key, stores the publishable key with the connection metadata, and stores the optional server secret in Supabase Vault. Then select that connection in the Expert Intelligence Studio project header. The selected project's public URL and publishable key are passed into its Daytona preview and static production build. Use **Environment** for other project-specific variables or explicit public overrides.
 
 For a Vite or Next.js app configured manually, the public variable names are:
 
