@@ -264,7 +264,7 @@ export function DeveloperVault() {
         <div>
           <div className="flex items-center gap-2 text-sm font-medium text-primary"><Archive className="h-4 w-4" /> Approved team storage</div>
           <h2 className="mt-1 font-display text-2xl font-bold">Developer Vault</h2>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">A shared private library for approved developers and admins. Store project folders and files here, then import project folders into ExpertAI Studio.</p>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">A shared private library for approved developers and admins. Store project folders and files here, then import project folders into Expert Intelligence Studio.</p>
           <p className="mt-2 text-xs text-muted-foreground">{items.length} files · {formatBytes(totalBytes)} stored</p>
           <p className="mt-1 text-xs text-amber-600 dark:text-amber-300">Shared with approved developers and admins. Do not upload passwords, API tokens, real .env files or private keys.</p>
         </div>
@@ -298,7 +298,7 @@ export function DeveloperVault() {
               <div className="flex items-start gap-3">
                 <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">{group.kind === "project" ? <Folder className="h-5 w-5" /> : group.name.toLowerCase().endsWith(".zip") ? <Archive className="h-5 w-5" /> : <FileIcon className="h-5 w-5" />}</div>
                 <div className="min-w-0 flex-1"><p className="truncate font-semibold">{group.name}</p><p className="text-xs text-muted-foreground">{group.kind === "project" ? "Project folder" : group.name.toLowerCase().endsWith(".zip") ? "ZIP archive" : "File group"} · {group.items.length} file(s) · {formatBytes(group.items.reduce((n, item) => n + item.size_bytes, 0))} · {formatDateOnly(group.createdAt)}</p></div>
-                <a href="/ai" className="shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90">Open ExpertAI</a>
+                <a href="/ai" className="shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90">Open Expert Intelligence</a>
               </div>
               <div className="max-h-44 space-y-1 overflow-y-auto border-t border-border/60 pt-2">
                 {group.items.map((item) => (
