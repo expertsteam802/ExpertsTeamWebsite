@@ -981,7 +981,20 @@ export async function startDaytonaProjectTerminal(
       await command(sandbox, removeScript, workdir, undefined, 60);
     }
 
-    const changed = nextPaths.filter((filePath) => previousManifest[filePath] !== nextManifest[filePath]);
+    // The manifest can outlive files deleted by a failed restore or external
+    // cleanup. Verify the actual sandbox bytes before trusting a matching hash;
+    // otherwise a missing imported file would be silently omitted from the repair.
+    const changed = (await Promise.all(nextPaths.map(async (filePath) => {
+      const expectedHash = nextManifest[filePath];
+      if (previousManifest[filePath] !== expectedHash) return filePath;
+      try {
+        const existingBytes = await sandbox.fs.downloadFile(path.join(workdir, filePath));
+        const actualHash = createHash("sha256").update(existingBytes).digest("hex");
+        return actualHash === expectedHash ? null : filePath;
+      } catch {
+        return filePath;
+      }
+    }))).filter((filePath): filePath is string => Boolean(filePath));
     if (changed.length) {
       const assetsByPath = new Map(binaryAssets.map((asset) => [asset.filePath, asset.buffer]));
       const uploads = changed.map((filePath) => ({
