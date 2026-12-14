@@ -33,6 +33,7 @@ function ConnectionsPage() {
   const [projectUrl, setProjectUrl] = useState("");
   const [publishableKey, setPublishableKey] = useState("");
   const [secretKey, setSecretKey] = useState("");
+  const [supabasePanelOpen, setSupabasePanelOpen] = useState(false);
 
   const connections = useQuery({
     queryKey: ["cloud-connections"],
@@ -87,7 +88,16 @@ function ConnectionsPage() {
           </p>
         </section>
 
-        <Card className="gap-5 p-5 sm:p-7">
+        <section className="flex flex-wrap items-center gap-3 border-y border-border/50 py-4">
+          <div className="mr-auto min-w-0">
+            <h2 className="text-sm font-semibold">Your Supabase project</h2>
+            <p className="text-xs text-muted-foreground">Open the project connection form only when you need it.</p>
+          </div>
+          <Button size="sm" variant="outline" aria-expanded={supabasePanelOpen} onClick={() => setSupabasePanelOpen((open) => !open)}>
+            {supabasePanelOpen ? "Close Supabase form" : "Connect Supabase project"}
+          </Button>
+        </section>
+        {supabasePanelOpen && <Card className="gap-5 p-5 sm:p-7">
           <div className="flex items-start gap-3">
             <Database className="mt-1 h-5 w-5 text-primary" />
             <div>
@@ -130,7 +140,7 @@ function ConnectionsPage() {
               </Button>
             </div>
           </form>
-        </Card>
+        </Card>}
 
         <section className="space-y-3">
           <div>
