@@ -1165,18 +1165,14 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let connectedBefore = false;
     let connecting = false;
     let pendingInput = "";
-    // Coalesce high-frequency PTY frames before handing them to xterm. xterm.write()
-    // is asynchronous; feeding every socket frame independently can let its parser
-    // queue outrun the browser's paint cycle and make the TUI appear frozen.
+    // Let xterm's renderer repaint only the rows changed by each PTY write.
+    // Forcing a full-screen refresh from every write callback and again from
+    // onWriteParsed makes fast OpenCode TUIs redraw the entire viewport twice
+    // per output batch, starving visible keystroke echo on slower browser frames.
     const outputDecoder = new TextDecoder();
-    // Do not wait for requestAnimationFrame here: background-tab frame throttling
-    // can hold typed-character echo until a later keypress or paint. Hand each
-    // incoming PTY frame to xterm immediately; xterm serializes its parser queue.
     const queueTerminalOutput = (chunk: string) => {
       if (!chunk || disposed) return;
-      terminal.write(chunk, () => {
-        if (!disposed) terminal.refresh(0, Math.max(0, terminal.rows - 1));
-      });
+      terminal.write(chunk);
     };
     const flushTerminalDecoder = () => {
       const trailing = outputDecoder.decode();
@@ -1196,11 +1192,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       }
     };
     chatTerminalRef.current = terminal;
-    // xterm parses writes asynchronously. Request a full viewport repaint after
-    // each parsed batch so interactive TUIs that redraw in-place stay visible.
-    const terminalPaintSync = terminal.onWriteParsed(() => {
-      if (!disposed && terminal.rows > 0) terminal.refresh(0, terminal.rows - 1);
-    });
     terminal.writeln("\x1b[90mConnecting to your saved ExpertAI agent session…\x1b[0m");
 
     const scheduleDaytonaReconnect = () => {
@@ -1347,7 +1338,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pageshow", onVisible);
       if (retryTimer !== null) window.clearTimeout(retryTimer);
-      terminalPaintSync.dispose();
       observer.disconnect();
       if (fitFrame) window.cancelAnimationFrame(fitFrame);
       socket?.close();
