@@ -195,10 +195,12 @@ export function AgentProjectDashboard() {
   const startProject = async (initialPrompt:string, blank=false) => {
     if(!user){toast.error("Sign in to create a project.");return;}
     if(busy)return;
-    if(!blank && !initialPrompt.trim()){toast.error("Describe what you want to build first.");return;}
+    if(!blank && !projectName.trim()){toast.error("Please enter a project name to get started.");return;}
+    if(!blank && !initialPrompt.trim()){toast.error("Please describe what you would like to build.");return;}
+    if(!blank && projectName.trim().length>100){toast.error("Project names must be 100 characters or fewer.");return;}
     setBusy(true);
     const chosen = framework==="auto" ? detectAgentFramework(initialPrompt) : framework;
-    const name = blank ? "Untitled Project" : (initialPrompt.trim().split(/[.!?\n]/)[0]?.slice(0,56) || "New Project");
+    const name = blank ? "Untitled Project" : projectName.trim().replace(/\s+/g," ");
     const starter = createFrameworkStarterFiles(chosen,name);
     try {
       const {data,error}=await supabase.from("agent_projects").insert({
@@ -531,7 +533,7 @@ export function AgentProjectDashboard() {
 
     <section className="relative z-10 mx-auto max-w-[1100px] px-4 pb-12 pt-14 sm:px-7 sm:pt-20">
       <div className="mx-auto max-w-[780px] text-center">
-        <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/5 px-3 py-1 text-[11px] font-medium tracking-wide text-emerald-300"><Sparkles size={13}/> EXPERTSTEAM AI BUILDER</div>
+        <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/5 px-3 py-1 text-[11px] font-medium tracking-wide text-emerald-300"><Sparkles size={13}/> EXPERT INTELLIGENCE BUILDER</div>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">What do you want to build today?</h1>
         <p className="mt-3 text-sm text-slate-400 sm:text-base">Build full-stack apps, games, and websites for free with Expert Intelligence.</p>
         <div className="mt-8 rounded-2xl border border-emerald-400/30 bg-[#111827] p-3 text-left shadow-[0_0_45px_rgba(16,185,129,0.08)] focus-within:border-emerald-300/60">
