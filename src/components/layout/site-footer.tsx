@@ -87,7 +87,7 @@ export function SiteFooter() {
       </div>
 
       <div className="border-t border-border px-4 py-4 text-center text-xs text-muted-foreground">
-        <p>© {year} {settings.site_name}. All rights reserved. Built by <span className="font-semibold text-foreground">Chris Expert</span> · Co-founders: <span className="font-semibold text-foreground">Dismas</span> &amp; <span className="font-semibold text-foreground">Angelo Codes</span>.</p>
+        <p>© {year} {settings.site_name}. All rights reserved. Built by <span className="font-semibold text-foreground">ChrisExpert</span> · Co-founders: <span className="font-semibold text-foreground">Dismas</span> &amp; <span className="font-semibold text-foreground">Angelo Codes</span>.</p>
       </div>
     </footer>
   );
