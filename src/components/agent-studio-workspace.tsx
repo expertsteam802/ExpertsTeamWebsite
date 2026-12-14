@@ -674,7 +674,15 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     try {
       if (!user) throw new Error("Sign in to publish this project.");
       // Persist the exact editor snapshot before either deployment target reads it.
-      await saveProjectFiles(projectId, workspaceOwnerId, files, isCreator);
+      // The synthetic Vite manifest used only for static preview must never be
+      // mistaken for a real runnable project during publishing.
+      const publishFiles = { ...files };
+      if (publishFiles["index.html"] && isGeneratedVitePreviewManifest(publishFiles["package.json"])) {
+        delete publishFiles["package.json"];
+      }
+      await saveProjectFiles(projectId, workspaceOwnerId, publishFiles, isCreator);
+      persistedFilesRef.current = publishFiles;
+      setFiles(publishFiles);
       const projectFramework = String(projectQuery.data?.project.framework ?? "").toLowerCase();
       if (["node", "node.js", "nodejs"].includes(projectFramework)) {
         const deployed = await deployNodeProject({ data: { projectId, recordDeployment: true } });
@@ -688,10 +696,21 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       }
       if (!runtimeActiveRef.current) {
         const previewStarted = await openPreview();
-        if (!previewStarted || !runtimeActiveRef.current) {
-          throw new Error("Browser preview could not start, so publishing was stopped. Open the Preview tab and check its Terminal output, then retry.");
+        if (!previewStarted) {
+          const detail = runtimeOutput.trim();
+          throw new Error(detail
+            ? "Browser preview could not start. " + detail.slice(-1800)
+            : "Browser preview could not start. Open the Preview tab for the startup diagnostics, then retry.");
         }
       }
+      // Static HTML previews render directly from srcDoc and intentionally do
+      // not start a dev-server process. Publishing still needs a populated
+      // WebContainer filesystem for the release walker/build pipeline, so sync
+      // the exact saved snapshot here instead of treating preview visibility
+      // as proof that a dev server is active.
+      await syncBrowserProject(projectId, withVisualInspector({ ...publishFiles, ...binaryAssets }));
+      runtimeActiveRef.current = true;
+      setRuntimeReady(true);
       const runtime = await getBrowserRuntime();
       const manifestText = await runtime.fs.readFile(runtime.workdir + "/package.json", "utf-8").catch(() => "");
       let manifest: { scripts?: Record<string, string>; packageManager?: string; dependencies?: Record<string, string>; devDependencies?: Record<string, string> } = {};
