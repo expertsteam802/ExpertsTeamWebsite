@@ -26,12 +26,20 @@ export const Route = createFileRoute("/api/plugins/github/callback")({
   server: { handlers: { GET: async ({ request }) => {
     const url = new URL(request.url);
     const providerError = url.searchParams.get("error");
-    if (providerError) return githubOAuthPopupResponse(url, { success: false, error: providerError }, "/connections?plugin_error=" + encodeURIComponent(providerError));
     const code = url.searchParams.get("code") ?? "";
     const state = url.searchParams.get("state") ?? "";
-    if (!code || !state) return githubOAuthPopupResponse(url, { success: false, error: "GitHub did not return an authorization code." }, "/connections?plugin_error=missing_code");
+    let fallbackPath = "/connections";
+    try {
+      if (state) {
+        const signed = verifyPluginOAuthState(state, "github");
+        if (signed.returnTo && /^\\/agent\\/[0-9a-f-]{36}$/i.test(signed.returnTo)) fallbackPath = signed.returnTo;
+      }
+    } catch { /* Invalid or missing state is rejected below; never trust a raw redirect URL. */ }
+    if (providerError) return githubOAuthPopupResponse(url, { success: false, error: providerError }, fallbackPath + "?github_error=" + encodeURIComponent(providerError));
+    if (!code || !state) return githubOAuthPopupResponse(url, { success: false, error: "GitHub did not return an authorization code." }, fallbackPath + "?github_error=missing_code");
     try {
       const signed = verifyPluginOAuthState(state, "github");
+      if (signed.returnTo && /^\\/agent\\/[0-9a-f-]{36}$/i.test(signed.returnTo)) fallbackPath = signed.returnTo;
       const clientId = process.env["GITHUB_OAUTH_CLIENT_ID"];
       const clientSecret = process.env["GITHUB_OAUTH_CLIENT_SECRET"];
       if (!clientId || !clientSecret) throw new Error("GitHub OAuth is not configured.");
@@ -68,11 +76,11 @@ export const Route = createFileRoute("/api/plugins/github/callback")({
           .eq("provider_account_id", String(user.id));
         if (profileError) console.warn("[Plugin OAuth] GitHub avatar metadata could not be saved:", profileError.message);
       }
-      return githubOAuthPopupResponse(url, { success: true }, "/connections?plugin_connected=github");
+      return githubOAuthPopupResponse(url, { success: true }, fallbackPath + "?github_connected=1");
     } catch (error) {
       console.error("[Plugin OAuth] GitHub callback failed:", error);
       const message = error instanceof Error ? error.message : "GitHub connection failed";
-      return githubOAuthPopupResponse(url, { success: false, error: message }, "/connections?plugin_error=" + encodeURIComponent(message));
+      return githubOAuthPopupResponse(url, { success: false, error: message }, fallbackPath + "?github_error=" + encodeURIComponent(message));
     }
   } } },
 });
