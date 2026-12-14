@@ -35,7 +35,7 @@ export function SiteFooter() {
             </div>
           </div>
           <p className="max-w-xs text-sm leading-6 text-muted-foreground">
-            A place to learn coding, share projects, connect with developers and build with ExpertAI.
+            A place to learn coding, share projects, connect with developers and build with Expert Intelligence.
           </p>
         </section>
 
@@ -45,7 +45,7 @@ export function SiteFooter() {
           <Link to="/explore" className="block text-muted-foreground transition hover:text-blue-200">Explore</Link>
           <Link to="/community" className="block text-muted-foreground transition hover:text-blue-200">Community</Link>
           <Link to="/messages" className="block text-muted-foreground transition hover:text-blue-200">Messages</Link>
-          <Link to="/ai" className="block text-muted-foreground transition hover:text-blue-200">ExpertAI Studio</Link>
+          <Link to="/ai" className="block text-muted-foreground transition hover:text-blue-200">Expert Intelligence Studio</Link>
           <Link to="/projects" className="block text-muted-foreground transition hover:text-blue-200">Workspace & projects</Link>
           <Link to="/software" className="block text-muted-foreground transition hover:text-blue-200">Request custom software</Link>
           {user && <Link to="/dashboard" className="block text-muted-foreground transition hover:text-blue-200">My dashboard</Link>}
