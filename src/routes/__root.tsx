@@ -293,6 +293,26 @@ function RootComponent() {
 function RootContent() {
   const currentPathname = useRouterState({ select: (state) => state.location.pathname });
 
+  // Every navigation to a different page/tab starts at the top instead of
+  // restoring the previous page's scroll position. Preserve independent
+  // scrolling inside editors, terminals, and other workspace panes.
+  useEffect(() => {
+    const resetPageScroll = () => {
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+      if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+      document.querySelectorAll<HTMLElement>("main, [role='main']").forEach((element) => {
+        const overflowY = window.getComputedStyle(element).overflowY;
+        if ((overflowY === "auto" || overflowY === "scroll") && element.scrollHeight > element.clientHeight) {
+          element.scrollTop = 0;
+        }
+      });
+    };
+
+    resetPageScroll();
+    const frame = window.requestAnimationFrame(resetPageScroll);
+    return () => window.cancelAnimationFrame(frame);
+  }, [currentPathname]);
+
   useEffect(() => {
     if (!window.isSecureContext || !("serviceWorker" in navigator)) return;
     void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((error: unknown) => {
