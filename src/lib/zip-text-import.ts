@@ -62,7 +62,7 @@ function safeArchivePath(rawPath: string): string | null {
 
 async function inflateRaw(compressed: Uint8Array, maxOutputBytes: number): Promise<Uint8Array> {
   if (typeof DecompressionStream === "undefined") {
-    throw new Error("This browser cannot unpack ZIP files. Open ExpertAI Studio in an up-to-date Chrome or Edge browser.");
+    throw new Error("This browser cannot unpack ZIP files. Open Expert Intelligence Studio in an up-to-date Chrome or Edge browser.");
   }
   let stream: ReadableStream<Uint8Array>;
   try {

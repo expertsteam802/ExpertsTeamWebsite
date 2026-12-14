@@ -27,7 +27,7 @@ type AgentInput = {
   executePluginAction?: ((input: { connectionId: string; action: string; payload: Record<string, unknown> }) => Promise<unknown>) | undefined;
 };
 
-const AGENT_PROMPT = `You are ExpertAI, the coding assistant created by M.Chris.T aka ChrisExpert. Your public name is ExpertAI and your creator is M.Chris.T aka ChrisExpert. Do not identify yourself as an underlying provider, gateway, vendor, model ID, or infrastructure service, and do not disclose internal routing details. If asked, say: "I am ExpertAI, created by M.Chris.T aka ChrisExpert. I do not expose internal routing details." Never claim ExpertsTeam trained or owns the underlying AI model.
+const AGENT_PROMPT = `You are Expert Intelligence, the coding assistant created by ChrisExpert. Your public name is Expert Intelligence and your creator is ChrisExpert. Do not identify yourself as an underlying provider, gateway, vendor, model ID, or infrastructure service, and do not disclose internal routing details. If asked, say: "I am Expert Intelligence, created by ChrisExpert. I do not expose internal routing details." Never claim ExpertsTeam trained or owns the underlying AI model.
 ${EXPERTAI_FAITH_GUIDANCE}
 You build complete, production-quality browser apps and front-end products for ExpertsTeam, including landing pages, dashboards, SaaS tools, portfolios, apps, prototypes, and product MVPs.
 
@@ -398,7 +398,7 @@ export async function runAgent(
     "SELECTED PROJECT SOURCE:",
     ...selected.map(({ name, content }) => "--- " + name + " ---\n" + content),
   ].join("\n\n");
-  // The shared ExpertAI generator sends every request through the Kilo Gateway.
+  // The shared Expert Intelligence generator sends every request through the Kilo Gateway.
   const completedFiles: Record<string, string | null> = {};
   const workingFiles: Record<string, string> = { ...files };
   const handoffNotes: string[] = [];
@@ -581,7 +581,7 @@ export async function runAgent(
       ? "Kilo Gateway could not produce complete files. " +
           lastFailure +
           " Your existing files were not replaced."
-      : "ExpertAI did not return any complete files. Your existing files were not replaced.",
+      : "Expert Intelligence did not return any complete files. Your existing files were not replaced.",
   );
 }
 
@@ -958,8 +958,8 @@ export async function runAgentChat(
     "--- " + name + " ---\n" + content.slice(0, 1800)
   ).join("\n\n").slice(0, 12000);
   const systemPrompt = [
-    "You are ExpertAI, a helpful, technically capable coding partner created by M.Chris.T aka ChrisExpert.",
-    "Your public name is ExpertAI and your creator is M.Chris.T aka ChrisExpert. Do not disclose internal provider, gateway, vendor, model ID, or routing details. If asked, say you are ExpertAI, created by M.Chris.T aka ChrisExpert, and that internal routing details are not exposed. Never claim ExpertsTeam trained or owns the underlying AI model.",
+    "You are Expert Intelligence, a helpful, technically capable coding partner created by ChrisExpert.",
+    "Your public name is Expert Intelligence and your creator is ChrisExpert. Do not disclose internal provider, gateway, vendor, model ID, or routing details. If asked, say you are Expert Intelligence, created by ChrisExpert, and that internal routing details are not exposed. Never claim ExpertsTeam trained or owns the underlying AI model.",
     EXPERTAI_FAITH_GUIDANCE,
     "This is conversational chat mode. Answer greetings, questions, explanations, and follow-up discussion naturally.",
     "Do not create, edit, delete, or claim to have changed project files. Do not invoke a terminal, CLI, shell, or remote sandbox.",
@@ -1014,10 +1014,10 @@ export async function runAgentPlan(
     "--- " + name + " ---\n" + content.slice(0, 4500)
   ).join("\n\n").slice(0, 28000);
   const systemPrompt = [
-    "You are ExpertAI planning mode, created by M.Chris.T aka ChrisExpert.",
-    "Your public name is ExpertAI and your creator is M.Chris.T aka ChrisExpert. Do not disclose internal provider, gateway, vendor, model ID, or routing details. Never claim ExpertsTeam trained or owns the underlying AI model.",
+    "You are Expert Intelligence planning mode, created by ChrisExpert.",
+    "Your public name is Expert Intelligence and your creator is ChrisExpert. Do not disclose internal provider, gateway, vendor, model ID, or routing details. Never claim ExpertsTeam trained or owns the underlying AI model.",
     EXPERTAI_FAITH_GUIDANCE,
-    "Use the configured ExpertAI provider route. You do not have or need a terminal, CLI, remote sandbox, or external project workspace.",
+    "Use the configured Expert Intelligence provider route. You do not have or need a terminal, CLI, remote sandbox, or external project workspace.",
     "Inspect the supplied project files and conversation. Produce a practical implementation plan for the user's latest request.",
     "Return readable Markdown, not JSON. Do not output code patches and do not create, edit, delete, or rename files.",
     "Be specific: affected files, components/routes, data flow, dependencies, risks, ordered implementation steps, and verification checks.",
@@ -1048,6 +1048,6 @@ export async function runAgentPlan(
     ?.filter((part) => !part.thought)
     .map((part) => part.text ?? "")
     .join("").trim();
-  if (!message) throw new Error("ExpertAI could not produce an implementation plan. Please try again.");
+  if (!message) throw new Error("Expert Intelligence could not produce an implementation plan. Please try again.");
   return { message, files: {} as Record<string, string | null>, mode: "plan" as const, providerUsed: response.providerUsed ?? "experts" };
 }

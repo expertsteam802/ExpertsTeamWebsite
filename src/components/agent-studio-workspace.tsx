@@ -1251,7 +1251,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       }
     };
     chatTerminalRef.current = terminal;
-    terminal.writeln("\x1b[90mConnecting to your saved ExpertAI agent session…\x1b[0m");
+    terminal.writeln("\x1b[90mConnecting to your saved Expert Intelligence agent session…\x1b[0m");
 
     const scheduleDaytonaReconnect = () => {
       const activeSession = session;
@@ -1376,7 +1376,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       connecting = false;
       setTerminalConnected(false);
       setTerminalError(true);
-      if (!disposed) terminal.writeln("\r\n\x1b[31m" + (error instanceof Error ? error.message : "Could not launch the ExpertAI coding agent.") + "\x1b[0m");
+      if (!disposed) terminal.writeln("\r\n\x1b[31m" + (error instanceof Error ? error.message : "Could not launch the Expert Intelligence coding agent.") + "\x1b[0m");
     });
 
     let fitFrame = 0;
@@ -1496,7 +1496,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       </header>
 
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-[#1E293B] bg-[#0D1322] px-2 lg:hidden">
-        <button type="button" onClick={() => setMobilePane("chat")} className={`flex-1 rounded-md px-3 py-2 text-[11px] font-medium ${mobilePane === "chat" ? "bg-[#1E293B] text-[#93C5FD]" : "text-[#94A3B8]"}`}>ExpertAI Chat</button>
+        <button type="button" onClick={() => setMobilePane("chat")} className={`flex-1 rounded-md px-3 py-2 text-[11px] font-medium ${mobilePane === "chat" ? "bg-[#1E293B] text-[#93C5FD]" : "text-[#94A3B8]"}`}>Expert Intelligence Chat</button>
         <button type="button" onClick={() => setMobilePane("workbench")} className={`flex-1 rounded-md px-3 py-2 text-[11px] font-medium ${mobilePane === "workbench" ? "bg-[#1E293B] text-[#93C5FD]" : "text-[#94A3B8]"}`}>Preview · Code · Terminal</button>
       </div>
       <div className="flex min-h-0 flex-1">
@@ -1523,7 +1523,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         }} onPublish={() => void publishProject()} publishing={publishing} publishedUrl={publishedUrl} onFocusChat={() => { setMobilePane("chat"); chatTerminalHost.current?.scrollIntoView({ block: "nearest" }); }} modal={workspaceModal} onModalChange={setWorkspaceModal}/>
         <aside style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[55vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-lg:!w-full lg:min-w-[340px] lg:flex`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
-            <span className="flex items-center gap-2 text-[11px] font-semibold text-[#E2E8F0]"><MessageSquare size={13} className="text-[#60A5FA]"/> ExpertAI Chat</span>
+            <span className="flex items-center gap-2 text-[11px] font-semibold text-[#E2E8F0]"><MessageSquare size={13} className="text-[#60A5FA]"/> Expert Intelligence Chat</span>
             <span className={`rounded-full border px-2 py-1 text-[9px] ${terminalConnected ? "border-[#10B981]/25 bg-[#10B981]/10 text-[#6EE7B7]" : terminalError ? "border-rose-500/25 bg-rose-500/10 text-rose-300" : "border-[#1E293B] bg-[#070B14] text-[#94A3B8]"}`}>{terminalConnected ? "Ready" : terminalError ? "Unavailable" : "Launching agent"}</span>
           </div>
           <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 text-[10px] text-[#94A3B8]">
@@ -1554,7 +1554,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             canRun={filesReady}
             visualEdit={previewVisualEdit}
             onToggleVisualEdit={setPreviewVisualEdit}
-            onElementSelected={(details) => { toast.info("Element selected in preview: " + details.slice(0, 180) + ". Use the ExpertAI chat to make the change."); }}
+            onElementSelected={(details) => { toast.info("Element selected in preview: " + details.slice(0, 180) + ". Use the Expert Intelligence chat to make the change."); }}
             onStart={() => void openPreview()}
             onSelectPort={(port) => {
               const selected = previewPorts.find((item) => item.port === port);
