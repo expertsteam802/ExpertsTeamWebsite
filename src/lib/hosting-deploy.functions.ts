@@ -354,11 +354,7 @@ export const deployProjectToGitHubPages=createServerFn({method:"POST"})
     }
     const repositoryInfo=await repositoryResponse.json() as {private?:boolean;visibility?:string;full_name?:string};
     const repositoryName=repositoryInfo.full_name||owner+"/"+repoName;
-    if(repositoryInfo.private===true) {
-      throw new Error(
-        "GitHub Pages cannot be enabled for private repository "+repositoryName+" on GitHub Free. GitHub Free requires a public repository for Pages; private-repository Pages requires GitHub Pro, Team, or Enterprise. Make this repository public in GitHub Settings → General → Change repository visibility, or upgrade the plan of the account that owns it, then retry. ExpertsTeam has not changed the repository visibility or synced project files."
-      );
-    }
+    const repositoryIsPrivate=repositoryInfo.private===true;
 
     const pagesEndpoint=apiBase+"/pages";
     const pagesCheck=await fetch(pagesEndpoint,{headers});
@@ -372,7 +368,10 @@ export const deployProjectToGitHubPages=createServerFn({method:"POST"})
           apiMessage=[payload.message,...(payload.errors??[]).map(error=>error.message)].filter(Boolean).join(" · ")||responseText;
         } catch { /* Keep the raw GitHub response for diagnostics. */ }
         if(createPages.status===422&&/current plan does not support github pages|plan does not support.*pages/i.test(apiMessage)) {
-          throw new Error("GitHub rejected Pages for "+repositoryName+" because the repository owner's current plan does not support it. GitHub Free requires public repositories; private repositories require Pro, Team, or Enterprise. Verify the repository visibility and the plan of its owner. GitHub response: "+apiMessage.slice(0,700));
+          const eligibilityGuidance=repositoryIsPrivate
+            ? " This repository is private. GitHub Free only supports Pages for public repositories; private-repository Pages requires Pro, Team, or Enterprise. Either make the repository public in GitHub Settings → General → Change repository visibility, or upgrade the plan of the account that owns it."
+            : " This repository is public, so check the plan and Pages policy of the repository owner (especially if it belongs to an organization) and confirm the connected account is acting on the expected repository.";
+          throw new Error("GitHub Pages is not available for "+repositoryName+" under the repository owner's current plan."+eligibilityGuidance+" ExpertsTeam has not changed repository visibility or synced project files. GitHub response: "+apiMessage.slice(0,700));
         }
         if(createPages.status===403) {
           throw new Error("GitHub denied Pages setup for "+repositoryName+". The connected GitHub app/token needs Pages: write and Administration: write permissions, and the account must have repository admin or Pages-settings access. GitHub response: "+apiMessage.slice(0,700));
