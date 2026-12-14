@@ -27,7 +27,7 @@ function describeAction(action: string) {
     project_renamed: "renamed a project",
     project_files_saved: "saved project files",
     project_published: "published a project",
-    ai_chat_message_sent: "sent an ExpertAI message",
+    ai_chat_message_sent: "sent an Expert Intelligence message",
     project_checkpoint_saved: "saved a project checkpoint",
     project_checkpoint_deleted: "deleted a project checkpoint",
     custom_domain_added: "added a custom domain",
@@ -115,7 +115,7 @@ export function PlatformActivityPanel() {
         <div>
           <h2 className="font-display text-xl font-semibold">Platform activity</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            User actions across ExpertAI Studio, projects, deployments, GitHub, uploads and community.
+            User actions across Expert Intelligence Studio, projects, deployments, GitHub, uploads and community.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => void activity.refetch()} disabled={activity.isFetching}>
