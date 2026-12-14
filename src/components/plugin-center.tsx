@@ -98,6 +98,7 @@ export function PluginCenterPanel() {
   const beginGoogleDrive = useServerFn(beginGoogleDrivePluginOAuth);
   const beginNetlify = useServerFn(beginNetlifyPluginOAuth);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [connectionPanel, setConnectionPanel] = useState<"ai" | "github-token" | null>(null);
   const query = useQuery({ queryKey: ["plugin-center"], queryFn: () => getData({ data: {} }) });
   const githubOAuth = useMutation({
     mutationFn: () => beginGithub({ data: {} }),
@@ -158,8 +159,20 @@ export function PluginCenterPanel() {
         </div>
       </div>
 
-      <AiProviderSettings />
-      <PluginAccessTokenSettings />
+      <div className="flex flex-wrap items-center gap-3 border-y border-border/50 py-4">
+        <div className="mr-auto min-w-0">
+          <h3 className="text-sm font-semibold">Personal credentials</h3>
+          <p className="text-xs text-muted-foreground">Open a connection form only when you need it.</p>
+        </div>
+        <Button size="sm" variant={connectionPanel === "ai" ? "secondary" : "outline"} aria-expanded={connectionPanel === "ai"} onClick={() => setConnectionPanel(connectionPanel === "ai" ? null : "ai")}>
+          {connectionPanel === "ai" ? "Close AI API" : "Connect own AI API"}
+        </Button>
+        <Button size="sm" variant={connectionPanel === "github-token" ? "secondary" : "outline"} aria-expanded={connectionPanel === "github-token"} onClick={() => setConnectionPanel(connectionPanel === "github-token" ? null : "github-token")}>
+          {connectionPanel === "github-token" ? "Close GitHub token" : "Connect GitHub token"}
+        </Button>
+      </div>
+      {connectionPanel === "ai" && <AiProviderSettings />}
+      {connectionPanel === "github-token" && <PluginAccessTokenSettings initialProvider="github" />}
 
       <div className="grid gap-3 md:grid-cols-2">
         <Card className="gap-3 p-5">
