@@ -347,7 +347,7 @@ async function getPublicSearxInstances(): Promise<string[]> {
         .map((url) => url.replace(/\/+$/, ""));
     }
   } catch (error) {
-    console.warn("[ExpertAI web search] Could not refresh the public SearXNG instance list:", error);
+    console.warn("[Expert Intelligence web search] Could not refresh the public SearXNG instance list:", error);
   }
 
   const combined = [...new Set([...discovered, ...KNOWN_PUBLIC_SEARXNG_INSTANCES])];
@@ -376,7 +376,7 @@ async function runSearxngSearch(query: string): Promise<string> {
     const response = await fetch(baseUrl + "/search?" + params.toString(), {
       headers: {
         Accept: "application/json",
-        "User-Agent": "ExpertsTeam-ExpertAI/1.0 (+https://expertsteam.giize.com)",
+        "User-Agent": "ExpertsTeam-Expert Intelligence/1.0 (+https://expertsteam.giize.com)",
       },
       signal: AbortSignal.timeout(9000),
     });
@@ -400,7 +400,7 @@ async function runSearxngSearch(query: string): Promise<string> {
   for (const attempt of attempts) {
     if (attempt.status === "fulfilled") {
       const { baseUrl, results } = attempt.value;
-      console.info("[ExpertAI web search] Retrieved", results.length, "results from community SearXNG:", baseUrl);
+      console.info("[Expert Intelligence web search] Retrieved", results.length, "results from community SearXNG:", baseUrl);
       return JSON.stringify({
         searchedAt: new Date().toISOString(),
         query,
@@ -420,7 +420,7 @@ async function runGoogleNewsRssSearch(query: string): Promise<string> {
   const response = await fetch(url, {
     headers: {
       Accept: "application/rss+xml, application/xml, text/xml",
-      "User-Agent": "ExpertsTeam-ExpertAI/1.0 (+https://expertsteam.giize.com)",
+      "User-Agent": "ExpertsTeam-Expert Intelligence/1.0 (+https://expertsteam.giize.com)",
     },
     signal: AbortSignal.timeout(9000),
   });
@@ -441,7 +441,7 @@ async function runGoogleNewsRssSearch(query: string): Promise<string> {
       : [];
   });
   if (!results.length) throw new Error("Google News RSS returned no matching articles.");
-  console.info("[ExpertAI web search] Retrieved", results.length, "articles from Google News RSS.");
+  console.info("[Expert Intelligence web search] Retrieved", results.length, "articles from Google News RSS.");
   return JSON.stringify({
     searchedAt: new Date().toISOString(),
     query,
@@ -465,7 +465,7 @@ async function runWikipediaSearch(query: string): Promise<string> {
   const response = await fetch("https://en.wikipedia.org/w/api.php?" + params.toString(), {
     headers: {
       Accept: "application/json",
-      "User-Agent": "ExpertsTeam-ExpertAI/1.0 (+https://expertsteam.giize.com)",
+      "User-Agent": "ExpertsTeam-Expert Intelligence/1.0 (+https://expertsteam.giize.com)",
     },
     signal: AbortSignal.timeout(9000),
   });
@@ -483,7 +483,7 @@ async function runWikipediaSearch(query: string): Promise<string> {
       ...(item.timestamp ? { published: item.timestamp } : {}),
     }));
   if (!results.length) throw new Error("Wikipedia did not return matching articles.");
-  console.info("[ExpertAI web search] Retrieved", results.length, "results from Wikipedia.");
+  console.info("[Expert Intelligence web search] Retrieved", results.length, "results from Wikipedia.");
   return JSON.stringify({
     searchedAt: new Date().toISOString(),
     query,
@@ -519,7 +519,7 @@ async function runDuckDuckGoInstantSearch(query: string): Promise<string> {
     if (results.length >= 8) break;
   }
   if (!results.length) throw new Error("DuckDuckGo Instant Answer returned no relevant results; it is not a full web index.");
-  console.info("[ExpertAI web search] Retrieved", results.length, "instant results from DuckDuckGo.");
+  console.info("[Expert Intelligence web search] Retrieved", results.length, "instant results from DuckDuckGo.");
   return JSON.stringify({
     searchedAt: new Date().toISOString(),
     query,
@@ -570,12 +570,12 @@ async function runExpertAiWebSearch(query: string): Promise<string> {
       const relevant = (payload.results ?? []).filter((result) => isRelevantSearchResult(query, result));
       if (!relevant.length) throw new Error("No results matched the requested topic; unrelated results were rejected.");
       payload.results = relevant;
-      console.info("[ExpertAI web search] Kept", relevant.length, "relevant results from", provider.name);
+      console.info("[Expert Intelligence web search] Kept", relevant.length, "relevant results from", provider.name);
       return JSON.stringify(payload, null, 2);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       failures.push(provider.name + ": " + reason);
-      console.warn("[ExpertAI web search] " + provider.name + " failed relevance/availability checks; trying the next free source:", reason);
+      console.warn("[Expert Intelligence web search] " + provider.name + " failed relevance/availability checks; trying the next free source:", reason);
     }
   }
   throw new Error("All free search sources failed. " + failures.join(" | "));
@@ -790,7 +790,7 @@ export async function* streamExpertAiWithWebSearch(
   const userText = latestUser.parts.map((part) => part.text ?? "").join("\n").trim();
   const faithQuestion = /\b(?:bible|scripture|biblical|verse|verses|jesus|christ|christian|god|lord|holy spirit|prayer|faith|salvation|sin|heaven|hell|gospel|psalm|psalms|genesis|exodus|matthew|mark|luke|john|acts|romans|corinthians|revelation)\b/i.test(userText);
   if (faithQuestion) {
-    // Bible and Christian questions use ExpertAI's built-in knowledge and faith
+    // Bible and Christian questions use Expert Intelligence's built-in knowledge and faith
     // instructions. They do not invoke a Bible API or external search provider.
     yield* streamExpertAiText(activeRequest, signal, userProvider);
     return;
@@ -826,7 +826,7 @@ export async function* streamExpertAiWithWebSearch(
         try {
           plannerResponse = await generateWithUserAiProvider(plannerRequest, userProvider, signal);
         } catch (providerError) {
-          console.warn("[ExpertAI] Personal provider failed during research planning; using the default gateway:", providerError);
+          console.warn("[Expert Intelligence] Personal provider failed during research planning; using the default gateway:", providerError);
           plannerResponse = await callKilo(plannerRequest, signal);
         }
       } else {
@@ -835,10 +835,10 @@ export async function* streamExpertAiWithWebSearch(
       const plannerText = plannerResponse.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("") ?? "";
       const parsedPlan = parseResearchPlan(plannerText);
       if (parsedPlan) plan = parsedPlan;
-      else console.warn("[ExpertAI research planner] Invalid plan response; using conservative fallback.");
+      else console.warn("[Expert Intelligence research planner] Invalid plan response; using conservative fallback.");
     } catch (error) {
       if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
-      console.warn("[ExpertAI research planner] Planner unavailable; using explicit-intent fallback:", error);
+      console.warn("[Expert Intelligence research planner] Planner unavailable; using explicit-intent fallback:", error);
     }
   }
 
@@ -875,13 +875,13 @@ export async function* streamExpertAiWithWebSearch(
         : userText;
       const query = (plan.query || contextualFallbackQuery).trim().slice(0, 300);
       if (!query) throw new Error("I couldn't determine what to search for.");
-      console.info("[ExpertAI web search] Executing server-side research plan:", query);
+      console.info("[Expert Intelligence web search] Executing server-side research plan:", query);
       toolResult = await runExpertAiWebSearch(query);
     }
   } catch (error) {
     if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
     const reason = error instanceof Error ? error.message : String(error);
-    console.warn("[ExpertAI tool] " + toolName + " failed:", reason);
+    console.warn("[Expert Intelligence tool] " + toolName + " failed:", reason);
     const fallbackRequest: GatewayRequest = {
       ...activeRequest,
       systemInstruction: {
@@ -940,7 +940,7 @@ export async function* streamExpertAiText(
       return;
     } catch (error) {
       if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
-      console.warn("[ExpertAI] Connected personal provider failed; falling back to the default gateway:", error);
+      console.warn("[Expert Intelligence] Connected personal provider failed; falling back to the default gateway:", error);
     }
   }
   const response = await fetch(KILO_GATEWAY_URL, {
@@ -1012,7 +1012,7 @@ export async function generateExpertAiContent(
       const response = await generateWithUserAiProvider(activeRequest, options.userProvider);
       return { ...response, providerUsed: "user" };
     } catch (error) {
-      console.warn("[ExpertAI] User-owned provider failed; falling back to ExpertsTeam AI:", error);
+      console.warn("[Expert Intelligence] User-owned provider failed; falling back to ExpertsTeam AI:", error);
       if (options.fallbackToKilo === false) throw error;
       const fallback = provider === "openapis"
         ? await callOpenApis(activeRequest).catch(() => callKilo(activeRequest))
@@ -1021,7 +1021,7 @@ export async function generateExpertAiContent(
     }
   }
   if (provider !== "kilo" && provider !== "openapis") {
-    throw new Error("Unknown ExpertAI provider. Set EXPERTS_AI_PROVIDER to kilo or openapis.");
+    throw new Error("Unknown Expert Intelligence provider. Set EXPERTS_AI_PROVIDER to kilo or openapis.");
   }
 
   if (provider === "kilo") return { ...(await callKilo(activeRequest)), providerUsed: "experts" };
@@ -1031,7 +1031,7 @@ export async function generateExpertAiContent(
   } catch (error) {
     // Chat can disable fallback during provider validation so test results cannot be masked.
     if (options.fallbackToKilo === false || !isRetryableOpenApisFailure(error)) throw error;
-    console.warn("[ExpertAI] OpenAPIs failed transiently; falling back to Kilo Gateway:", error);
+    console.warn("[Expert Intelligence] OpenAPIs failed transiently; falling back to Kilo Gateway:", error);
     return { ...(await callKilo(activeRequest)), providerUsed: "experts" };
   }
 }

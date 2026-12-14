@@ -342,7 +342,7 @@ function AuthPage() {
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="signup-assistance">3. How should ExpertAI help?</Label>
+                  <Label htmlFor="signup-assistance">3. How should Expert Intelligence help?</Label>
                   <select id="signup-assistance" required value={assistanceStyle} onChange={(event) => setAssistanceStyle(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
                     <option value="">Choose one</option>
                     <option value="step_by_step">Guide me step by step</option>
@@ -417,7 +417,7 @@ function AuthPage() {
               if (shouldContinueToDestination) window.location.replace(getPostAuthPath());
             }}
           >
-            {signupResult?.needsConfirmation ? "Back to sign in" : "Continue to ExpertAI"}
+            {signupResult?.needsConfirmation ? "Back to sign in" : "Continue to Expert Intelligence"}
           </Button>
         </DialogContent>
       </Dialog>
@@ -454,7 +454,7 @@ function AuthPage() {
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="welcome-assistance">3. How should ExpertAI help?</Label>
+              <Label htmlFor="welcome-assistance">3. How should Expert Intelligence help?</Label>
               <select id="welcome-assistance" value={assistanceStyle} onChange={(event) => setAssistanceStyle(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
                 <option value="">Choose one</option>
                 <option value="step_by_step">Guide me step by step</option>
