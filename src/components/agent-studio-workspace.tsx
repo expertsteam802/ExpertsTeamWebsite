@@ -1380,13 +1380,33 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     fit.fit();
     let disposed = false;
     let closeSession: (() => void) | null = null;
+    let pendingOutput = "";
+    let outputFrame = 0;
+    const queueTerminalOutput = (chunk: string) => {
+      if (!chunk || disposed) return;
+      pendingOutput += chunk;
+      if (outputFrame) return;
+      outputFrame = window.requestAnimationFrame(() => {
+        outputFrame = 0;
+        const output = pendingOutput;
+        pendingOutput = "";
+        if (!disposed && output) {
+          terminal.write(output, () => {
+            if (!disposed) terminal.refresh(0, Math.max(0, terminal.rows - 1));
+          });
+        }
+      });
+    };
+    const terminalPaintSync = terminal.onWriteParsed(() => {
+      if (!disposed && terminal.rows > 0) terminal.refresh(0, terminal.rows - 1);
+    });
     browserTerminalRef.current = terminal;
     terminal.writeln("\x1b[90mStarting your free browser terminal…\x1b[0m");
     void (async () => {
       // Keep the terminal tab visible while the selected project is synchronized.
       await syncBrowserProject(projectId, withVisualInspector({ ...latestFilesRef.current, ...latestBinaryAssetsRef.current }));
       if (disposed) return;
-      const session = await openBrowserTerminal((chunk) => terminal.write(chunk), { cols: terminal.cols, rows: terminal.rows });
+      const session = await openBrowserTerminal(queueTerminalOutput, { cols: terminal.cols, rows: terminal.rows });
       if (disposed) { session.close(); return; }
       terminalSessionRef.current = session;
       closeSession = session.close;
@@ -1412,6 +1432,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       disposed = true;
       observer.disconnect();
       if (fitFrame) window.cancelAnimationFrame(fitFrame);
+      if (outputFrame) window.cancelAnimationFrame(outputFrame);
+      pendingOutput = "";
+      terminalPaintSync.dispose();
       closeSession?.();
       terminalSessionRef.current = null;
       browserTerminalRef.current = null;
