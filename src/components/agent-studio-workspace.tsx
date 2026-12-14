@@ -1413,8 +1413,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       disposed = true;
       observer.disconnect();
       if (fitFrame) window.cancelAnimationFrame(fitFrame);
-      if (outputFrame) window.cancelAnimationFrame(outputFrame);
-      pendingOutput = "";
       terminalPaintSync.dispose();
       closeSession?.();
       terminalSessionRef.current = null;
