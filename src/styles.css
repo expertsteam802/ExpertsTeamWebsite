@@ -1569,3 +1569,95 @@ html, body, .et-shell, .et-topbar, .et-secondary-sidebar, .et-main,
   overflow-x: hidden;
   scrollbar-width: thin;
 }
+
+
+/* ExpertsTeam flat interface system.
+   Remove nested card-on-card framing while preserving meaningful controls,
+   media, code previews, and intentionally distinct content tiles. */
+html.platform-flat-ui main [data-slot="card"] {
+  border-color: transparent !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html.platform-flat-ui main [data-slot="card"] > [data-slot="card"],
+html.platform-flat-ui main [data-slot="card"] [data-slot="card"] {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html.platform-flat-ui main .panel-shadow,
+html.platform-flat-ui main .glow-panel {
+  box-shadow: none !important;
+}
+html.platform-flat-ui main [class*="shadow-2xl"],
+html.platform-flat-ui main [class*="shadow-xl"] {
+  box-shadow: none !important;
+}
+/* Content sections use spacing and subtle separators instead of nested boxes. */
+html.platform-flat-ui main [class*="bg-card"][class*="border"][class*="rounded-"] {
+  border-color: color-mix(in oklab, var(--border) 48%, transparent) !important;
+  box-shadow: none !important;
+}
+html.platform-flat-ui main [class*="bg-card"] [class*="bg-card"][class*="border"] {
+  border-color: transparent !important;
+  background: transparent !important;
+}
+html.platform-flat-ui main [class*="rounded-3xl"][class*="border"][class*="bg-card"] {
+  border-radius: 0 !important;
+  border-inline: 0 !important;
+  background: transparent !important;
+}
+/* Keep real media tiles and interactive preview canvases visually distinct. */
+html.platform-flat-ui main img,
+html.platform-flat-ui main video,
+html.platform-flat-ui main iframe {
+  max-width: 100%;
+}
+html.platform-flat-ui main :is(input, textarea, select, [role="combobox"]) {
+  border-radius: 0.65rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html.platform-flat-ui main [data-slot="card"] {
+    transition: border-color 160ms ease, background-color 160ms ease;
+  }
+}
+
+/* Messages: inbox and conversation are one continuous workspace, not nested cards. */
+html.platform-flat-ui .et-messages-workspace {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html.platform-flat-ui .et-messages-workspace > aside,
+html.platform-flat-ui .et-messages-workspace > div {
+  background: transparent !important;
+}
+html.platform-flat-ui .et-messages-workspace .et-message-empty-state {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html.platform-flat-ui .et-messages-workspace .et-message-composer {
+  border-radius: 0 !important;
+  border-inline: 0 !important;
+  border-bottom: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html.platform-flat-ui .et-messages-workspace .et-message-input-row {
+  border-radius: 0.75rem !important;
+  background: color-mix(in oklab, var(--muted) 45%, transparent) !important;
+  box-shadow: none !important;
+}
+html.platform-flat-ui .et-messages-workspace .et-message-bubble {
+  box-shadow: none !important;
+}
+html.platform-flat-ui .et-messages-workspace .et-message-bubble-incoming {
+  border: 0 !important;
+  border-radius: 0.9rem 0.9rem 0.9rem 0.2rem !important;
+  background: color-mix(in oklab, var(--muted) 62%, transparent) !important;
+}
