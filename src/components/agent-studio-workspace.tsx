@@ -312,6 +312,17 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   });
   const workspaceOwnerId = projectQuery.data?.project.user_id ?? user?.id ?? "";
 
+  // Project routes can reuse this component instance. Reset readiness before
+  // the next project's query result is committed so stale files can never autosave.
+  const [hydratedFilesKey, setHydratedFilesKey] = useState("");
+  useEffect(() => {
+    setFilesReady(false);
+    setSaveStatus("loading");
+    setHydratedFilesKey("");
+    hydratedRef.current = "";
+    persistedFilesRef.current = null;
+  }, [projectId]);
+
   useEffect(() => {
     try {
       const savedChatWidth = Number(window.localStorage.getItem("experts-studio-chat-width-manual:" + projectId));
@@ -396,12 +407,23 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       setPreviewUrl(projectQuery.data.project.published ? projectQuery.data.project.deployment_url ?? "" : "");
     }
     setActivePath(preferredProjectPath(projectQuery.data.files));
-    setFilesReady(true);
-    setSaveStatus("saved");
+    // Do not enable autosave until React has committed this exact file tree.
+    setFilesReady(false);
+    setHydratedFilesKey("");
+    setSaveStatus("loading");
   }, [projectQuery.data, projectId, projectQuery.data?.project.updated_at]);
 
   useEffect(() => {
-    if (!user || !projectQuery.data || !filesReady || hydratedRef.current !== `${projectId}:${projectQuery.data.project.updated_at}` || projectFilesEqual(persistedFilesRef.current, files)) return;
+    if (!projectQuery.data) return;
+    const hydrationKey = `${projectId}:${projectQuery.data.project.updated_at}`;
+    if (hydratedRef.current !== hydrationKey || !projectFilesEqual(files, projectQuery.data.files)) return;
+    setHydratedFilesKey(hydrationKey);
+    setFilesReady(true);
+    setSaveStatus("saved");
+  }, [files, projectQuery.data, projectId]);
+
+  useEffect(() => {
+    if (!user || !projectQuery.data || !filesReady || hydratedFilesKey !== `${projectId}:${projectQuery.data.project.updated_at}` || hydratedRef.current !== `${projectId}:${projectQuery.data.project.updated_at}` || projectFilesEqual(persistedFilesRef.current, files)) return;
     const timer = window.setTimeout(async () => {
       saveTimerRef.current = null;
       setSaveStatus("saving");
@@ -1127,13 +1149,27 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         .catch((error) => { if (!disposed) console.warn("[Agent Studio] Daytona heartbeat failed:", error); });
     };
     const syncAgentChanges = async () => {
-      if (disposed || syncing || document.visibilityState === "hidden") return;
+      const expectedHydrationKey = projectQuery.data
+        ? `${projectId}:${projectQuery.data.project.updated_at}`
+        : "";
+      if (disposed || syncing || document.visibilityState === "hidden"
+        || !filesReady || !terminalConnected || !expectedHydrationKey
+        || hydratedFilesKey !== expectedHydrationKey || hydratedRef.current !== expectedHydrationKey) return;
       syncing = true;
       try {
         const result = await syncAgentTerminalFiles({ data: { projectId, sandboxName: daytonaSandboxName } });
         if (disposed) return;
-        const nextFiles = result.files;
-        if (!projectFilesEqual(persistedFilesRef.current, nextFiles)) {
+        const terminalFiles = result.files;
+        if (!Object.keys(terminalFiles).length) {
+          console.warn("[Agent Studio] Ignoring an empty Daytona snapshot; saved project files are preserved.");
+          return;
+        }
+        // Automatic sync is additive/update-only. A partially initialized or stale
+        // sandbox must never delete files from the saved project. Explicit "Sync files"
+        // remains the path for intentional deletions.
+        const savedFiles = persistedFilesRef.current ?? latestFilesRef.current;
+        const nextFiles = { ...savedFiles, ...terminalFiles };
+        if (!projectFilesEqual(savedFiles, nextFiles)) {
           await saveProjectFiles(projectId, workspaceOwnerId, nextFiles, isCreator);
           if (disposed) return;
           persistedFilesRef.current = nextFiles;
@@ -1163,7 +1199,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       window.clearInterval(syncInterval);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [daytonaSandboxName, isCreator, projectId, user?.id, workspaceOwnerId]);
+  }, [daytonaSandboxName, filesReady, hydratedFilesKey, isCreator, projectId, projectQuery.data, terminalConnected, user?.id, workspaceOwnerId]);
 
   const projectLoaded = Boolean(projectQuery.data);
 
@@ -1193,9 +1229,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     // incoming PTY frame to xterm immediately; xterm serializes its parser queue.
     const queueTerminalOutput = (chunk: string) => {
       if (!chunk || disposed) return;
-      terminal.write(chunk, () => {
-        if (!disposed) terminal.refresh(0, Math.max(0, terminal.rows - 1));
-      });
+      // xterm owns dirty-row painting; forcing a full viewport refresh for
+      // every PTY frame causes redraw churn and visible flicker in interactive TUIs.
+      terminal.write(chunk);
     };
     const flushTerminalDecoder = () => {
       const trailing = outputDecoder.decode();
@@ -1215,11 +1251,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       }
     };
     chatTerminalRef.current = terminal;
-    // xterm parses writes asynchronously. Request a full viewport repaint after
-    // each parsed batch so interactive TUIs that redraw in-place stay visible.
-    const terminalPaintSync = terminal.onWriteParsed(() => {
-      if (!disposed && terminal.rows > 0) terminal.refresh(0, terminal.rows - 1);
-    });
     terminal.writeln("\x1b[90mConnecting to your saved ExpertAI agent session…\x1b[0m");
 
     const scheduleDaytonaReconnect = () => {
@@ -1366,7 +1397,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pageshow", onVisible);
       if (retryTimer !== null) window.clearTimeout(retryTimer);
-      terminalPaintSync.dispose();
       observer.disconnect();
       if (fitFrame) window.cancelAnimationFrame(fitFrame);
       socket?.close();
