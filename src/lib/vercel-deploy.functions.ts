@@ -39,6 +39,8 @@ function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: s
   const declared = (declaredFramework || "").toLowerCase().replace(/[\s_+]/g, "-");
   const hasNext = packageNames.has("next") || [...paths].some((p) => /^next\.config\.(js|mjs|ts|cjs)$/.test(p));
   const hasSvelte = packageNames.has("@sveltejs/kit") || [...paths].some((p) => /^svelte\.config\.(js|mjs|ts)$/.test(p));
+  const hasCreateReactApp = packageNames.has("react-scripts");
+  const hasExpress = packageNames.has("express");
   // Detect Vite from scripts too: generated projects often omit the actual dependency.
   const invokesVite = /(?:^|[\s&|])(?:npx\s+)?vite(?:\s|$)/.test(buildScript) || /(?:^|[\s&|])(?:npx\s+)?vite(?:\s|$)/.test(devScript);
   const hasVite = packageNames.has("vite") || invokesVite || declared.includes("vite") || [...paths].some((p) => /^vite\.config\.(js|mjs|ts|mts|cts)$/.test(p));
@@ -49,6 +51,11 @@ function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: s
   if (hasNext || declared === "nextjs") { framework = "nextjs"; detectedStack = "Next.js"; }
   else if (hasSvelte || declared === "sveltekit") { framework = "sveltekit"; detectedStack = "SvelteKit"; }
   else if (hasTanStack || declared === "tanstack" || declared === "tanstack-start") { framework = "tanstack-start"; detectedStack = "TanStack Start"; }
+  // CRA also has index.html + React, but its production output is build/, not dist/.
+  else if (hasCreateReactApp) { framework = "create-react-app"; detectedStack = "Create React App"; }
+  // The Node.js starter is Express. Pin the Express preset so Vercel detects
+  // src/server.js/app.listen as a server application instead of static files.
+  else if (hasExpress) { framework = "express"; detectedStack = "Node.js · Express"; }
   else if (hasVite || (declared === "vite" && Boolean(packageFile)) || (declared === "vue" && Boolean(packageFile)) || (hasHtmlEntry && (packageNames.has("vue") || packageNames.has("react") || packageNames.has("svelte")))) { framework = "vite"; detectedStack = packageNames.has("vue") || declared === "vue" ? "Vue + Vite" : "Vite"; }
   else if (declared === "node" || typeof scripts.start === "string") { detectedStack = "Node.js"; }
   else if (hasHtmlEntry) { detectedStack = "HTML/CSS/JavaScript"; }
@@ -93,7 +100,8 @@ function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: s
   else if (packageFile || framework === "vite") installCommand = "npm install";
   // Run the package script so the local node_modules/.bin directory is resolved.
   const buildCommand = typeof scripts.build === "string" ? "npm run build" : undefined;
-  return { framework, ...(buildCommand ? { buildCommand } : {}), ...(installCommand ? { installCommand } : {}), ...(framework === "vite" ? { outputDirectory: "dist" } : {}), detectedStack, repairs };
+  const outputDirectory = framework === "vite" ? "dist" : framework === "create-react-app" ? "build" : undefined;
+  return { framework, ...(buildCommand ? { buildCommand } : {}), ...(installCommand ? { installCommand } : {}), ...(outputDirectory ? { outputDirectory } : {}), detectedStack, repairs };
 }
 async function getVercelBuildDiagnostics(deploymentId: string, token: string, teamQuery: string): Promise<string | null> {
   try {
