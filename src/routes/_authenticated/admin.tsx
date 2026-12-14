@@ -509,7 +509,7 @@ function AdminPage() {
                   home: "Home",
                   learn: "Learn",
                   community: "Community",
-                  expertai: "ExpertAI",
+                  expertai: "Expert Intelligence",
                   messages: "Messages",
                   discover: "Discover",
                   explore: "Explore all spaces",
@@ -1254,7 +1254,7 @@ function AdminPage() {
                     <h2 className="font-display text-lg font-semibold">Linux terminal inactivity</h2>
                     <p className="mt-1 text-sm text-muted-foreground">
                       Choose how long a Linux terminal can remain without user activity before it
-                      closes automatically. This setting applies to everyone using ExpertAI Studio.
+                      closes automatically. This setting applies to everyone using Expert Intelligence Studio.
                     </p>
                   </div>
                   {form ? (
@@ -1687,7 +1687,7 @@ function AdminPage() {
                 <Card className="mt-4 max-w-3xl gap-4 p-6">
                   <div>
                     <h2 className="font-display text-lg font-semibold">
-                      ExpertAI service connections
+                      Expert Intelligence service connections
                     </h2>
                     <p className="mt-1 text-sm text-muted-foreground">
                       Create API keys with the providers below, then add them in Vercel → Project →
@@ -1716,7 +1716,7 @@ function AdminPage() {
                   </div>
                   <p className="text-xs text-muted-foreground">
                     Recommended order is managed automatically. Keep service keys in Vercel
-                    server-side environment variables. ExpertAI hides provider details from regular
+                    server-side environment variables. Expert Intelligence hides provider details from regular
                     users.
                   </p>
                   <a
