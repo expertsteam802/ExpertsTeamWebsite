@@ -877,7 +877,7 @@ function MessagesPage() {
           </Button>
         </div>
 
-        <section className="grid min-h-0 flex-1 overflow-hidden rounded-3xl border border-border/70 bg-card shadow-2xl shadow-black/5 md:grid-cols-[320px_minmax(0,1fr)]">
+        <section className="et-messages-workspace grid min-h-0 flex-1 overflow-hidden md:grid-cols-[320px_minmax(0,1fr)]">
           <aside
             className={`flex min-h-0 flex-col overflow-hidden border-r border-border/70 bg-background/70 ${mobileChatOpen ? "hidden md:flex" : "flex"}`}
           >
@@ -1214,7 +1214,7 @@ function MessagesPage() {
                     </p>
                   )}
                   {!messagesLoading && messages.length === 0 && (
-                    <div className="mx-auto max-w-xs rounded-2xl border border-border/70 bg-card p-5 text-center">
+                    <div className="et-message-empty-state mx-auto max-w-xs p-5 text-center">
                       <Sparkles className="mx-auto h-6 w-6 text-primary" />
                       <p className="mt-2 text-sm font-semibold">Say hello</p>
                       <p className="mt-1 text-xs text-muted-foreground">
@@ -1231,7 +1231,7 @@ function MessagesPage() {
                         className={`flex ${mine ? "justify-end" : "justify-start"}`}
                       >
                         <div
-                          className={`max-w-[min(82%,520px)] rounded-3xl px-4 py-3 shadow-sm ${mine ? "rounded-br-md bg-gradient-to-br from-primary to-primary/80 text-primary-foreground" : "rounded-bl-md border border-border/70 bg-card"}`}
+                          className={`et-message-bubble max-w-[min(82%,520px)] rounded-2xl px-4 py-3 ${mine ? "rounded-br-md bg-primary text-primary-foreground" : "et-message-bubble-incoming rounded-bl-md"}`}
                         >
                           {message.media_url &&
                             (message.media_path?.match(/\.(webm|ogg|m4a|mp3|wav)$/i) ? (
@@ -1293,7 +1293,7 @@ function MessagesPage() {
                     event.preventDefault();
                     if (!sendMessage.isPending) sendMessage.mutate();
                   }}
-                  className="border-t border-border/70 bg-background/80 p-3 sm:p-4"
+                  className="et-message-composer border-t border-border/70 p-3 sm:p-4"
                 >
                   {attachmentPreview && (
                     <div className="mb-3 flex items-center gap-3 rounded-xl border border-border bg-card p-2">
@@ -1320,7 +1320,7 @@ function MessagesPage() {
                       </Button>
                     </div>
                   )}
-                  <div className="flex items-end gap-2 rounded-2xl border border-border bg-card p-2 shadow-inner">
+                  <div className="et-message-input-row flex items-end gap-2 border border-border p-2">
                     <label
                       className="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-xl text-muted-foreground transition hover:bg-secondary hover:text-primary"
                       title="Attach photo"
