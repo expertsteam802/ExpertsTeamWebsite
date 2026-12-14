@@ -55,7 +55,7 @@ function PrivacyPage() {
             <p className="mt-2 text-sm leading-7 text-muted-foreground">
               We use information to operate accounts, provide learning and workspace features,
               deliver messages and calls, store files, answer support requests, prevent abuse,
-              protect the service, troubleshoot errors and improve reliability. If you use ExpertAI,
+              protect the service, troubleshoot errors and improve reliability. If you use Expert Intelligence,
               the prompt and any attachments you submit are processed by the AI service provider
               configured for that feature so it can generate a response.
             </p>
