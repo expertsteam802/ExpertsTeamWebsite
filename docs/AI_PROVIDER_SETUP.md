@@ -1,10 +1,10 @@
-# ExpertAI provider configuration
+# Expert Intelligence provider configuration
 
 Provider credentials must remain server-only. Never expose provider API keys through `VITE_*` variables.
 
 ## Current provider routing
 
-- Normal ExpertAI chat uses the Kilo Gateway with the `kilo-auto/free` model.
+- Normal Expert Intelligence chat uses the Kilo Gateway with the `kilo-auto/free` model.
 - Agent Builder uses the same Kilo Gateway transport.
 - Kilo's shared free endpoint is called without a user-supplied API key. Upstream model availability and rate limits still apply.
 - OpenAPIs support remains in the server adapter for controlled testing, but it is not selected by normal chat.
