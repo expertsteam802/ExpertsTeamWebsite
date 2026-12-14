@@ -8,17 +8,17 @@ export const Route = createFileRoute("/chat")({
   head: () => ({
     meta: [
       { name: "robots", content: "index, follow" },
-      { title: "AI Chat — Ask ExpertAI Anything | ExpertsTeam" },
+      { title: "AI Chat — Ask Expert Intelligence Anything | ExpertsTeam" },
       {
         name: "description",
         content:
-          "Chat with ExpertAI for help with coding, software, learning, ideas and everyday questions. Start a conversation with ExpertsTeam's AI assistant.",
+          "Chat with Expert Intelligence for help with coding, software, learning, ideas and everyday questions. Start a conversation with ExpertsTeam's AI assistant.",
       },
       { property: "og:title", content: "AI Chat — ExpertsTeam" },
       {
         property: "og:description",
         content:
-          "Ask ExpertAI about coding, software, learning, ideas and more. Start chatting for free on ExpertsTeam.",
+          "Ask Expert Intelligence about coding, software, learning, ideas and more. Start chatting for free on ExpertsTeam.",
       },
       { property: "og:url", content: "https://expertsteam.giize.com/chat" },
       { name: "twitter:card", content: "summary" },
@@ -47,13 +47,13 @@ function ChatPage() {
             <MessageSquare className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-sm font-semibold tracking-wide">ExpertAI Chat</h1>
+            <h1 className="text-sm font-semibold tracking-wide">Expert Intelligence Chat</h1>
             <p className="hidden text-[10px] text-muted-foreground sm:block">
               Ask questions. Explore ideas. Get help.
             </p>
           </div>
         </div>
-        <nav aria-label="ExpertAI navigation" className="flex shrink-0 items-center gap-2">
+        <nav aria-label="Expert Intelligence navigation" className="flex shrink-0 items-center gap-2">
           <Link
             to="/ai"
             className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
