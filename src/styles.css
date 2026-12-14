@@ -1690,7 +1690,7 @@ html.platform-flat-ui body :where(
 }
 html.platform-flat-ui body :where(
   [data-slot="card"] [data-slot="card"],
-  .et-page-content [data-slot="card] [data-slot="card"],
+  .et-page-content [data-slot="card"] [data-slot="card"],
   .et-main [data-slot="card"] [data-slot="card"]
 ) {
   border: 0 !important;
