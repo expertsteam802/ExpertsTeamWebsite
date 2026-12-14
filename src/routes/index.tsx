@@ -33,7 +33,7 @@ export const Route = createFileRoute("/")({
       { title: "ExpertsTeam — Learn Coding, Build Apps & Connect" },
       {
         name: "description",
-        content: "Learn coding, build apps with ExpertAI, share projects, connect with developers and discover useful tools on ExpertsTeam.",
+        content: "Learn coding, build apps with Expert Intelligence, share projects, connect with developers and discover useful tools on ExpertsTeam.",
       },
       { property: "og:title", content: "ExpertsTeam — Learn, Build & Connect" },
       {
@@ -81,9 +81,9 @@ const CAPABILITIES = [
   {
     icon: WandSparkles,
     number: "04",
-    title: "Build with ExpertAI.",
+    title: "Build with Expert Intelligence.",
     body: "Get AI help when you need to plan, code, test or improve a project.",
-    tag: "EXPERTAI STUDIO",
+    tag: "EXPERT INTELLIGENCE STUDIO",
   },
 ];
 
@@ -151,7 +151,7 @@ function Index() {
               </h1>
               <p className="max-w-xl text-base leading-8 text-muted-foreground sm:text-lg">
                 Learn coding, build apps, play games, find free downloads and connect with creators.
-                ExpertAI is one of the tools here when you need a hand.
+                Expert Intelligence is one of the tools here when you need a hand.
               </p>
             </div>
 
@@ -174,7 +174,7 @@ function Index() {
               <Link to="/ai">
                 <Button size="lg" variant="outline" className="h-12 w-full px-6 sm:w-auto">
                   <Sparkles className="mr-2 h-4 w-4" />
-                  Open ExpertAI
+                  Open Expert Intelligence
                 </Button>
               </Link>
             </div>
@@ -266,7 +266,7 @@ function Index() {
             </p>
             <Link to="/ai" className="mt-7 inline-flex">
               <Button size="lg" className="group">
-                Try ExpertAI{" "}
+                Try Expert Intelligence{" "}
                 <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
               </Button>
             </Link>
@@ -348,7 +348,7 @@ function Index() {
             </Link>
             , or open{" "}
             <Link to="/ai" className="font-medium text-primary hover:underline">
-              ExpertAI Studio
+              Expert Intelligence Studio
             </Link>{" "}
             when you want help building.
           </p>
