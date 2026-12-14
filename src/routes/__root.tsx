@@ -302,6 +302,14 @@ function RootContent() {
   const siteSettings = useSiteSettings();
   const isPublishedApp = currentPathname.startsWith("/apps/");
 
+  // Apply the platform's flat, page-first visual language consistently on every
+  // internal route. Published user apps keep their own authored styling.
+  useEffect(() => {
+    document.documentElement.classList.toggle("platform-flat-ui", !isPublishedApp);
+    return () => document.documentElement.classList.remove("platform-flat-ui");
+  }, [isPublishedApp]);
+
+
   // Keep browser icons, social previews and cinematic backdrops tied to the
   // single logo/background uploaded from Admin -> Site settings.
   useEffect(() => {
