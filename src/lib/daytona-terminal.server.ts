@@ -975,22 +975,27 @@ export async function startDaytonaProjectTerminal(
     const assetManifest = Object.fromEntries(binaryAssets.map((asset) => [asset.filePath, asset.sha256]));
     const nextManifest = { ...textManifest, ...assetManifest };
     const nextPaths = Object.keys(nextManifest);
-    const removed = Object.keys(previousManifest).filter((filePath) => !nextPaths.includes(filePath));
-    if (removed.length) {
-      const removeScript = removed.map((filePath) => "rm -rf -- " + shellQuote(path.join(workdir, filePath))).join(" && ");
-      await command(sandbox, removeScript, workdir, undefined, 60);
+    // Startup restoration must never delete sandbox-only files. They may be
+    // fresh CLI output that has not reached Supabase yet, or files omitted by a
+    // temporarily incomplete saved snapshot. Explicit project-file deletion is
+    // handled by the deliberate editor sync flow, not by reconnecting the CLI.
+    const staleManifestPaths = Object.keys(previousManifest).filter((filePath) => !nextPaths.includes(filePath));
+    if (staleManifestPaths.length) {
+      console.info("[Agent Studio] Preserving " + staleManifestPaths.length + " sandbox-only paths during CLI reconnect.");
     }
 
-    // The manifest can outlive files deleted by a failed restore or external
-    // cleanup. Verify the actual sandbox bytes before trusting a matching hash;
-    // otherwise a missing imported file would be silently omitted from the repair.
+    // The manifest records the last saved-project version we synchronized.
+    // If that expected hash is unchanged but the actual sandbox bytes differ,
+    // the difference is a newer CLI edit: preserve it for the background
+    // sandbox-to-project sync instead of overwriting it with stale DB content.
+    // Restore only genuinely missing files, or files whose saved-project version
+    // has changed since the previous synchronization.
     const changed = (await Promise.all(nextPaths.map(async (filePath) => {
       const expectedHash = nextManifest[filePath];
       if (previousManifest[filePath] !== expectedHash) return filePath;
       try {
-        const existingBytes = await sandbox.fs.downloadFile(path.join(workdir, filePath));
-        const actualHash = createHash("sha256").update(existingBytes).digest("hex");
-        return actualHash === expectedHash ? null : filePath;
+        await sandbox.fs.downloadFile(path.join(workdir, filePath));
+        return null;
       } catch {
         return filePath;
       }
