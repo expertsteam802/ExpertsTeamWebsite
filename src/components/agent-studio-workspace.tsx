@@ -1220,18 +1220,24 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let connectedBefore = false;
     let connecting = false;
     let pendingInput = "";
-    // Coalesce high-frequency PTY frames before handing them to xterm. xterm.write()
-    // is asynchronous; feeding every socket frame independently can let its parser
-    // queue outrun the browser's paint cycle and make the TUI appear frozen.
+    // Batch adjacent PTY frames briefly before writing to xterm. Do not gate
+    // output on requestAnimationFrame (background tabs throttle it), and do not
+    // force full-screen refreshes: xterm owns parsing and dirty-row rendering.
     const outputDecoder = new TextDecoder();
-    // Do not wait for requestAnimationFrame here: background-tab frame throttling
-    // can hold typed-character echo until a later keypress or paint. Hand each
-    // incoming PTY frame to xterm immediately; xterm serializes its parser queue.
+    let pendingTerminalOutput = "";
+    let terminalOutputTimer: number | null = null;
+    const flushTerminalOutput = () => {
+      if (terminalOutputTimer !== null) window.clearTimeout(terminalOutputTimer);
+      terminalOutputTimer = null;
+      if (disposed || !pendingTerminalOutput) return;
+      const output = pendingTerminalOutput;
+      pendingTerminalOutput = "";
+      terminal.write(output);
+    };
     const queueTerminalOutput = (chunk: string) => {
       if (!chunk || disposed) return;
-      // xterm owns dirty-row painting; forcing a full viewport refresh for
-      // every PTY frame causes redraw churn and visible flicker in interactive TUIs.
-      terminal.write(chunk);
+      pendingTerminalOutput += chunk;
+      if (terminalOutputTimer === null) terminalOutputTimer = window.setTimeout(flushTerminalOutput, 8);
     };
     const flushTerminalDecoder = () => {
       const trailing = outputDecoder.decode();
@@ -1397,6 +1403,13 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pageshow", onVisible);
       if (retryTimer !== null) window.clearTimeout(retryTimer);
+      if (terminalOutputTimer !== null) window.clearTimeout(terminalOutputTimer);
+      terminalOutputTimer = null;
+      if (pendingTerminalOutput) {
+        const finalOutput = pendingTerminalOutput;
+        pendingTerminalOutput = "";
+        terminal.write(finalOutput);
+      }
       observer.disconnect();
       if (fitFrame) window.cancelAnimationFrame(fitFrame);
       socket?.close();
@@ -1421,15 +1434,21 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let closeSession: (() => void) | null = null;
     // Write terminal output immediately so local PTY echo is not gated on a
     // future animation frame. xterm handles asynchronous parsing internally.
+    let pendingTerminalOutput = "";
+    let terminalOutputTimer: number | null = null;
+    const flushTerminalOutput = () => {
+      if (terminalOutputTimer !== null) window.clearTimeout(terminalOutputTimer);
+      terminalOutputTimer = null;
+      if (disposed || !pendingTerminalOutput) return;
+      const output = pendingTerminalOutput;
+      pendingTerminalOutput = "";
+      terminal.write(output);
+    };
     const queueTerminalOutput = (chunk: string) => {
       if (!chunk || disposed) return;
-      terminal.write(chunk, () => {
-        if (!disposed) terminal.refresh(0, Math.max(0, terminal.rows - 1));
-      });
+      pendingTerminalOutput += chunk;
+      if (terminalOutputTimer === null) terminalOutputTimer = window.setTimeout(flushTerminalOutput, 8);
     };
-    const terminalPaintSync = terminal.onWriteParsed(() => {
-      if (!disposed && terminal.rows > 0) terminal.refresh(0, terminal.rows - 1);
-    });
     browserTerminalRef.current = terminal;
     terminal.writeln("\x1b[90mStarting your free browser terminal…\x1b[0m");
     void (async () => {
@@ -1462,7 +1481,13 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       disposed = true;
       observer.disconnect();
       if (fitFrame) window.cancelAnimationFrame(fitFrame);
-      terminalPaintSync.dispose();
+      if (terminalOutputTimer !== null) window.clearTimeout(terminalOutputTimer);
+      terminalOutputTimer = null;
+      if (pendingTerminalOutput) {
+        const finalOutput = pendingTerminalOutput;
+        pendingTerminalOutput = "";
+        terminal.write(finalOutput);
+      }
       closeSession?.();
       terminalSessionRef.current = null;
       browserTerminalRef.current = null;
