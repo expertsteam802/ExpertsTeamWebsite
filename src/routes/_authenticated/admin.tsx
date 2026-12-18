@@ -28,7 +28,6 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { PageShell } from "@/components/layout/page-shell";
-import { AdminApiUsagePanel } from "@/components/admin-platform-panels";
 import { PlatformActivityPanel } from "@/components/platform-activity-panel";
 import { AdminCpaPanel } from "@/components/admin-cpa-panel";
 import { AdminCreditTopupsPanel } from "@/components/admin-credit-topups-panel";
@@ -915,12 +914,6 @@ function AdminPage() {
                   className="w-full justify-start gap-3 rounded-xl px-3 py-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
                 >
                   <Video className="h-4 w-4" /> Video analytics
-                </TabsTrigger>
-                <TabsTrigger
-                  value="api-usage"
-                  className="w-full justify-start gap-3 rounded-xl px-3 py-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
-                >
-                  <Database className="h-4 w-4" /> Supabase API usage
                 </TabsTrigger>
                 <TabsTrigger
                   value="backups"
@@ -2178,10 +2171,6 @@ function AdminPage() {
                       </Card>
                     ))}
                 </div>
-              </TabsContent>
-
-              <TabsContent value="api-usage" className="mt-0 space-y-4">
-                <AdminApiUsagePanel />
               </TabsContent>
 
               <TabsContent value="system" className="mt-0 space-y-4">
