@@ -21,20 +21,26 @@ export function FlutterwavePaymentReturn() {
     const status = params.get("status");
     const transactionId = params.get("transaction_id");
     const txRef = params.get("tx_ref");
-    window.history.replaceState(window.history.state, "", window.location.pathname);
-
     if (status !== "successful" || !transactionId || !txRef) {
+      window.history.replaceState(window.history.state, "", window.location.pathname);
       toast.info("Payment was not confirmed. If your wallet shows a debit, keep the transaction reference and contact support.");
       return;
     }
 
     void verifyPayment({ data: { transactionId, txRef } })
       .then(() => {
+        // Clear the callback only after the server has verified and settled it.
+        // If verification temporarily fails, a page refresh can safely retry it;
+        // the settlement RPC is idempotent for the same Flutterwave transaction.
+        window.history.replaceState(window.history.state, "", window.location.pathname);
         toast.success("Dev Studio plan activated. Your AI credits are ready.");
         return queryClient.invalidateQueries({ queryKey: ["profile", user.id] });
       })
       .catch((error: unknown) => {
-        toast.error(error instanceof Error ? error.message : "Payment confirmation is still pending.");
+        toast.error(
+          (error instanceof Error ? error.message : "Payment confirmation is still pending.") +
+          " Refresh this page to retry verification. Do not pay again.",
+        );
       });
   }, [user, verifyPayment, queryClient]);
 
