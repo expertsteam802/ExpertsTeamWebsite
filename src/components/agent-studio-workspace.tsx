@@ -1144,6 +1144,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     if (!daytonaSandboxName) return;
     let disposed = false;
     let syncing = false;
+    let activitySyncTimer: number | null = null;
     const refresh = () => {
       void refreshAgentTerminal({ data: { projectId, sandboxName: daytonaSandboxName } })
         .catch((error) => { if (!disposed) console.warn("[Agent Studio] Daytona heartbeat failed:", error); });
@@ -1152,7 +1153,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       const expectedHydrationKey = projectQuery.data
         ? `${projectId}:${projectQuery.data.project.updated_at}`
         : "";
-      if (disposed || syncing || document.visibilityState === "hidden"
+      if (disposed || syncing
         || !filesReady || !terminalConnected || !expectedHydrationKey
         || hydratedFilesKey !== expectedHydrationKey || hydratedRef.current !== expectedHydrationKey) return;
       syncing = true;
@@ -1187,14 +1188,27 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         syncing = false;
       }
     };
+    const scheduleActivitySync = () => {
+      if (activitySyncTimer !== null) window.clearTimeout(activitySyncTimer);
+      activitySyncTimer = window.setTimeout(() => {
+        activitySyncTimer = null;
+        void syncAgentChanges();
+      }, 1200);
+    };
     refresh();
     void syncAgentChanges();
     const heartbeat = window.setInterval(refresh, 60 * 1000);
-    const syncInterval = window.setInterval(() => { void syncAgentChanges(); }, 30 * 1000);
+    // A short fallback catches quiet/background CLI writes. Terminal input and
+    // output also trigger a debounced sync, so completed commands save sooner.
+    const syncInterval = window.setInterval(() => { void syncAgentChanges(); }, 5 * 1000);
+    const onTerminalActivity = () => scheduleActivitySync();
     const onVisible = () => { if (document.visibilityState === "visible") { refresh(); void syncAgentChanges(); } };
+    window.addEventListener("expersteam-terminal-activity", onTerminalActivity);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       disposed = true;
+      if (activitySyncTimer !== null) window.clearTimeout(activitySyncTimer);
+      window.removeEventListener("expersteam-terminal-activity", onTerminalActivity);
       window.clearInterval(heartbeat);
       window.clearInterval(syncInterval);
       document.removeEventListener("visibilitychange", onVisible);
@@ -1309,13 +1323,18 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           if (typeof event.data === "string") {
             // Flush any incomplete UTF-8 sequence before switching to text frames.
             queueTerminalOutput(outputDecoder.decode() + event.data);
+            window.dispatchEvent(new Event("expersteam-terminal-activity"));
           } else if (event.data instanceof ArrayBuffer) {
             queueTerminalOutput(outputDecoder.decode(new Uint8Array(event.data), { stream: true }));
+            window.dispatchEvent(new Event("expersteam-terminal-activity"));
           } else if (event.data instanceof Blob) {
             // binaryType is arraybuffer; retain a safe fallback for browser implementations
             // that still deliver Blob frames, without decoding each frame independently.
             void event.data.arrayBuffer().then((value) => {
-              if (!disposed) queueTerminalOutput(outputDecoder.decode(new Uint8Array(value), { stream: true }));
+              if (!disposed) {
+                queueTerminalOutput(outputDecoder.decode(new Uint8Array(value), { stream: true }));
+                window.dispatchEvent(new Event("expersteam-terminal-activity"));
+              }
             });
           }
         };
@@ -1388,6 +1407,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     terminal.onData((value) => {
       if (socket?.readyState === WebSocket.OPEN) socket.send(value);
       else pendingInput += value;
+      window.dispatchEvent(new Event("expersteam-terminal-activity"));
     });
     terminal.onResize(({ cols, rows }) => {
       if (socket?.readyState === WebSocket.OPEN) socket.send("\0" + JSON.stringify({ type: "resize", cols, rows }));
