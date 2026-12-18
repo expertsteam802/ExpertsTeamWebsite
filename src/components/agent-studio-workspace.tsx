@@ -1331,7 +1331,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
               try {
                 const control = JSON.parse(event.data.slice(1)) as { type?: string };
                 if (control.type === "pong") lastPongAt = Date.now();
-              } catch {}
+              } catch { /* Ignore malformed terminal control frames. */ }
               return;
             }
             // Flush any incomplete UTF-8 sequence before switching to text frames.
@@ -1376,7 +1376,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       socket = null;
       connecting = false;
       lastPongAt = 0;
-      try { staleSocket.close(4000, "Terminal heartbeat expired"); } catch {}
+      try { staleSocket.close(4000, "Terminal heartbeat expired"); } catch { /* The stale socket may already be closing. */ }
       scheduleDaytonaReconnect();
     };
 
