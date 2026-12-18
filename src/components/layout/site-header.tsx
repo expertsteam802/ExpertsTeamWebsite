@@ -49,7 +49,7 @@ const SECONDARY_LINKS = [
 
 export function SiteHeader() {
   const settings = useSiteSettings();
-  const { user, profile, isAdmin, isCreator, isDeveloper, signOut } = useAuth();
+  const { user, profile, isAdmin, isCreator, isDeveloper, signOut, loading: authLoading } = useAuth();
   const [open, setOpen] = useState(false);
   const headerRef = useRef<HTMLElement | null>(null);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -130,7 +130,9 @@ export function SiteHeader() {
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
           {user && <MessageNotificationBadge />}
-          {user ? (
+          {authLoading ? (
+            <div aria-label="Restoring account" className="h-9 w-[76px] animate-pulse rounded-xl border border-border bg-muted/60" />
+          ) : user ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -146,7 +148,7 @@ export function SiteHeader() {
                     </AvatarFallback>
                   </Avatar>
                   <span className="hidden truncate text-xs sm:inline">
-                    {profile?.display_name || profile?.username || "Account"}
+                    {profile?.display_name || profile?.username || user.user_metadata?.display_name || user.user_metadata?.username || "Account"}
                   </span>
                 </Button>
               </DropdownMenuTrigger>
