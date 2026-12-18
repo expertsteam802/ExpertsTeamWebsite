@@ -524,7 +524,7 @@ function MessagesPage() {
           event: "INSERT",
           schema: "public",
           table: "direct_call_signals",
-          filter: "to_user_id=eq." + userId,
+          filter: "conversation_id=eq." + activeConversationId,
         },
         (payload) => {
           const signal = payload.new as {
