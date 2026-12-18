@@ -591,6 +591,23 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
       throw new Error("Vercel deployment was created, but ExpertsTeam could not save its deployment link.");
     }
 
+    const { error: providerHistoryError } = await (supabaseAdmin as any).from("provider_deployment_history").upsert({
+      project_id: data.projectId,
+      user_id: context.userId,
+      provider: "vercel",
+      provider_deployment_id: deployment.id,
+      provider_project_id: vercelProjectId,
+      provider_project_name: projectName,
+      deployment_url: liveUrl,
+      status: readyState,
+      environment: "production",
+      details: { target: "production", fileCount: deploymentFiles.length, detectedStack: deploymentConfig.detectedStack },
+      provider_created_at: deployment.createdAt ? new Date(deployment.createdAt).toISOString() : new Date().toISOString(),
+    }, { onConflict: "provider,provider_deployment_id" });
+    if (providerHistoryError) {
+      throw new Error("Vercel deployment succeeded, but its history record could not be saved: " + providerHistoryError.message);
+    }
+
     await supabaseAdmin.from("plugin_audit_logs").insert({
       user_id: context.userId,
       connection_id: connection.id,
