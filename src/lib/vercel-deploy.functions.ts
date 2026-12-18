@@ -654,7 +654,6 @@ export const getVercelProjectAccessSettings = createServerFn({ method: "GET" })
   .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     const ownerUserId = await resolveDeploymentProjectOwner(context.supabase, context.userId, data.projectId);
-    if (ownerUserId !== context.userId) throw new Error("Only the project owner can manage its Vercel access settings.");
     const access = await loadVercelProjectAccessContext(context.supabase, context.userId, data.projectId);
     if (!access) return { connected: false as const, mode: "public-production" as const };
     const project = await vercelRequestForConnection<{ ssoProtection?: { deploymentType?: string } | null }>(
