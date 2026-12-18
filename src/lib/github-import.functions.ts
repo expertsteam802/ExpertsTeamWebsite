@@ -303,13 +303,26 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
         skippedCount: tree.tree.filter((item) => item.type === "blob").length - Object.keys(files).length - binaryAssets.length,
       };
     } catch (error) {
-      if (uploadedPaths.length) await context.supabase.storage.from("builder-project-assets").remove(uploadedPaths);
+      // An import failure must never destroy the project or files already
+      // committed to storage. A failure can happen after the source snapshot
+      // was finalized (for example, while linking the GitHub remote). Keep the
+      // recoverable project visible and remove only unreferenced uploads.
       if (projectId) {
-        await context.supabase.from("agent_project_assets").delete().eq("project_id", projectId).eq("user_id", context.userId);
-        await context.supabase.from("agent_project_files").delete().eq("project_id", projectId).eq("user_id", context.userId);
-        await context.supabase.from("agent_project_file_staging").delete().eq("project_id", projectId).eq("user_id", context.userId);
-        await context.supabase.from("project_repos").delete().eq("project_id", projectId).eq("user_id", context.userId);
-        await context.supabase.from("agent_projects").delete().eq("id", projectId).eq("user_id", context.userId);
+        const { data: registeredAssets } = await context.supabase.from("agent_project_assets")
+          .select("storage_path").eq("project_id", projectId).eq("user_id", context.userId);
+        const registeredPaths = new Set((registeredAssets ?? []).map((asset) => asset.storage_path));
+        const orphanedPaths = uploadedPaths.filter((path) => !registeredPaths.has(path));
+        if (orphanedPaths.length) {
+          await context.supabase.storage.from("builder-project-assets").remove(orphanedPaths);
+        }
+        await context.supabase.from("agent_project_file_staging").delete()
+          .eq("project_id", projectId).eq("user_id", context.userId);
+      } else if (uploadedPaths.length) {
+        await context.supabase.storage.from("builder-project-assets").remove(uploadedPaths);
+      }
+      const reason = error instanceof Error ? error.message : "Unknown GitHub import error.";
+      if (projectId) {
+        throw new Error(reason + " Your imported project was preserved (project ID: " + projectId + "). Reopen it from your project list and retry GitHub linking if needed.");
       }
       throw error;
     }
