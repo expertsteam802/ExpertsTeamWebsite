@@ -135,7 +135,7 @@ function isDaytonaNotFound(error: unknown): boolean {
   const value = error && typeof error === "object" ? error as { status?: unknown; statusCode?: unknown } : {};
   const status = value.status ?? value.statusCode;
   const message = error instanceof Error ? error.message : String(error);
-  return Number(status) === 404 || /\\b404\\b|sandbox.{0,80}(not found|does not exist)|not found/i.test(message);
+  return Number(status) === 404 || /\b404\b|sandbox.{0,80}(not found|does not exist)|not found/i.test(message);
 }
 
 async function getExistingSandboxByName(api: DaytonaApi, name: string): Promise<DaytonaSandbox | undefined> {

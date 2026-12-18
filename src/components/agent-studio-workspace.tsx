@@ -1305,7 +1305,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           window.requestAnimationFrame(fitTerminal);
         };
         nextSocket.onmessage = (event) => {
-          if (disposed) return;
+          if (disposed || session !== activeSession) return;
           if (typeof event.data === "string") {
             // Flush any incomplete UTF-8 sequence before switching to text frames.
             queueTerminalOutput(outputDecoder.decode() + event.data);
@@ -1319,7 +1319,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             });
           }
         };
-        nextSocket.onerror = () => { if (!disposed) setTerminalConnected(false); };
+        nextSocket.onerror = () => { if (!disposed && session === activeSession) setTerminalConnected(false); };
         nextSocket.onclose = () => {
           flushTerminalDecoder();
           connecting = false;
@@ -1376,7 +1376,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         return;
       }
 
-      if (/region.{0,80}(not available|unavailable)|no default region|default region.{0,40}(missing|not set)|401|unauthorized|invalid.*api.?key/i.test(message)) {
+      if (/region.{0,80}(not available|unavailable)|no default region|default region.{0,40}(missing|not set)|depleted credits|organization is suspended|insufficient credits|quota exceeded|401|unauthorized|invalid.*api.?key/i.test(message)) {
         setTerminalConnected(false);
         setTerminalError(true);
         terminal.writeln("\r\n\x1b[31mDaytona cannot restore this session because its account or region is unavailable: " + message + "\x1b[0m");
