@@ -182,11 +182,11 @@ function CodingLessonPage() {
                 floating={false}
                 workspaceId={`lesson-${lesson.id}`}
                 initialJs={lesson.example}
-                initialHtml={lesson.id === "5" ? `<main class="card">
+                {...(lesson.id === "5" ? { initialHtml: `<main class="card">
   <h1>My task list</h1>
   <form><label for="task">New task</label><input id="task" name="task" placeholder="What needs doing?" /><button type="submit">Add task</button></form>
   <ul aria-live="polite"></ul>
-</main>` : undefined}
+</main>` } : {})}
               />
             </Card>
             <Card className="gap-3 p-5 sm:p-6">
