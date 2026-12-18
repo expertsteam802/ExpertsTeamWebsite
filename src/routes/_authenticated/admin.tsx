@@ -2209,7 +2209,7 @@ function AdminPage() {
                           : "Connected"}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      Live database query, refreshed every 30 seconds
+                      Aggregated database metrics, refreshed every 5 minutes
                     </p>
                   </Card>
                   <Card className="gap-2 p-5">
