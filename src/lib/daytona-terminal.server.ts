@@ -161,7 +161,8 @@ async function getExistingSandboxForAccount(accountId: DaytonaAccountId, name: s
 
 async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES, persistentTerminal = false, targetOverride?: string): Promise<DaytonaSandbox> {
   const autoStopInterval = persistentTerminal ? 0 : idleTimeoutMinutes;
-  const autoDeleteInterval = persistentTerminal ? -1 : 120;
+  // Session sandboxes are disposable: delete immediately after Daytona stops them.
+  const autoDeleteInterval = 0;
   // Only create after a confirmed not-found response. A timeout, auth or region
   // error is ambiguous: creating now could duplicate the user's persistent CLI.
   let sandbox: DaytonaSandbox | undefined;
@@ -1205,9 +1206,13 @@ export async function writeDaytonaProjectFiles(
 
 export async function stopDaytonaProjectTerminal(name: string) {
   const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name);
-  if (!sandbox) return { stopped: true, preserved: true };
+  if (!sandbox) return { stopped: true, deleted: true, existed: false };
+  // Stop first so Daytona's auto-delete=0 policy removes the session sandbox.
   if (String(sandbox.state ?? "").toLowerCase() !== "stopped") await sandbox.stop();
-  return { stopped: true, preserved: true };
+  // Explicitly delete as a fallback in case the provider has not applied its
+  // immediate auto-delete policy yet. Project files are persisted separately.
+  await sandbox.delete(60, true);
+  return { stopped: true, deleted: true, existed: true };
 }
 
 export async function deleteDaytonaProjectTerminal(name: string) {
