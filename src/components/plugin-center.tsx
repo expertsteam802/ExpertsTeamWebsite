@@ -98,6 +98,7 @@ export function PluginCenterPanel() {
   const beginGoogleDrive = useServerFn(beginGoogleDrivePluginOAuth);
   const beginNetlify = useServerFn(beginNetlifyPluginOAuth);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [connectionPanel, setConnectionPanel] = useState<"ai" | "github" | "supabase" | null>(null);
   const query = useQuery({ queryKey: ["plugin-center"], queryFn: () => getData({ data: {} }) });
   const githubOAuth = useMutation({
     mutationFn: () => beginGithub({ data: {} }),
@@ -158,8 +159,23 @@ export function PluginCenterPanel() {
         </div>
       </div>
 
-      <AiProviderSettings />
-      <PluginAccessTokenSettings />
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border/70 bg-card/60 p-3">
+        <span className="mr-auto px-2 text-xs font-medium text-muted-foreground">Personal connections</span>
+        <Button size="sm" variant="outline" onClick={() => setConnectionPanel("ai")}>Connect own API</Button>
+        <Button size="sm" variant="outline" onClick={() => setConnectionPanel("github")}>GitHub token</Button>
+        <Button size="sm" variant="outline" onClick={() => setConnectionPanel("supabase")}>Supabase token</Button>
+      </div>
+      {connectionPanel && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setConnectionPanel(null); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="connection-panel-title" className="my-auto w-full max-w-2xl rounded-2xl border border-border bg-background p-4 shadow-2xl sm:p-6">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h2 id="connection-panel-title" className="text-lg font-semibold">{connectionPanel === "ai" ? "Connect your own API" : connectionPanel === "github" ? "Connect GitHub token" : "Connect Supabase token"}</h2>
+              <Button size="sm" variant="ghost" onClick={() => setConnectionPanel(null)}>Close</Button>
+            </div>
+            {connectionPanel === "ai" ? <AiProviderSettings /> : <PluginAccessTokenSettings key={connectionPanel} initialProvider={connectionPanel} />}
+          </section>
+        </div>
+      )}
 
       <div className="grid gap-3 md:grid-cols-2">
         <Card className="gap-3 p-5">
