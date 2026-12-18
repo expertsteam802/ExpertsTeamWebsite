@@ -35,9 +35,9 @@ const freeFeatures = [
 
 const starterFeatures = [
   "Everything in Free",
-  "A monthly Dev Studio AI allowance",
-  "More room for iterative builds",
-  "Priority access to available build capacity",
+  "Planned monthly Dev Studio AI allowance",
+  "Expanded room for iterative builds",
+  "Priority access when capacity is available",
   "30-day plan period",
 ];
 
@@ -137,7 +137,7 @@ function PricingPage() {
           <div>
             <h2 className="font-semibold">Payment methods for Rwanda</h2>
             <p className="mt-1 text-sm leading-6 text-muted-foreground">
-              The intended local checkout supports MTN Mobile Money, Airtel Money and Visa/Mastercard. International card checkout can be offered where the payment provider supports it.
+              Flutterwave supports MTN Mobile Money, Airtel Money and cards in Rwanda. Published local fees are 3.5% for mobile money and 4.8% for cards, before applicable taxes.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
@@ -150,7 +150,7 @@ function PricingPage() {
         <div className="mt-8 flex items-start gap-3 rounded-xl border border-border/70 p-4 text-sm text-muted-foreground">
           <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
           <p>
-            USD prices are rounded reference conversions of 500 RWF and 1,000 RWF using the 18 Dec 2026 rate. The final checkout must confirm the live amount, provider fees and currency before payment. Plan entitlements and automatic checkout must be enabled before paid plans are sold.
+            USD prices are rounded reference conversions of 500 RWF and 1,000 RWF using the 18 Dec 2026 rate. The final checkout must confirm the live amount, provider fees and currency before payment. Starter and Pro are proposed tiers. Their separate entitlements and verified checkout must be activated before either paid plan is sold.
           </p>
         </div>
 
