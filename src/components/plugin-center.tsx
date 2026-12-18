@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Activity, Check, Github, HardDrive, LockKeyhole, Plug, ShieldCheck, Triangle, Globe } from "lucide-react";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -148,6 +149,20 @@ export function PluginCenterPanel() {
   }, []);
   const permissions = query.data?.permissions ?? [];
 
+  useEffect(() => {
+    if (!connectionPanel) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setConnectionPanel(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [connectionPanel]);
+
   return (
     <section className="space-y-5">
       <div className="flex items-center gap-3">
@@ -165,16 +180,27 @@ export function PluginCenterPanel() {
         <Button size="sm" variant="outline" onClick={() => setConnectionPanel("github")}>GitHub token</Button>
         <Button size="sm" variant="outline" onClick={() => setConnectionPanel("supabase")}>Supabase token</Button>
       </div>
-      {connectionPanel && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setConnectionPanel(null); }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="connection-panel-title" className="my-auto w-full max-w-2xl rounded-2xl border border-border bg-background p-4 shadow-2xl sm:p-6">
-            <div className="mb-4 flex items-center justify-between gap-3">
+      {connectionPanel && typeof document !== "undefined" && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center overflow-y-auto overscroll-contain bg-black/75 p-3 backdrop-blur-sm sm:p-6"
+          role="presentation"
+          onMouseDown={(event) => { if (event.target === event.currentTarget) setConnectionPanel(null); }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="connection-panel-title"
+            tabIndex={-1}
+            className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-border bg-background p-4 shadow-2xl sm:max-h-[calc(100dvh-3rem)] sm:p-6"
+          >
+            <div className="sticky top-0 z-10 -mx-1 mb-4 flex items-center justify-between gap-3 border-b border-border bg-background/95 px-1 pb-3 backdrop-blur">
               <h2 id="connection-panel-title" className="text-lg font-semibold">{connectionPanel === "ai" ? "Connect your own API" : connectionPanel === "github" ? "Connect GitHub token" : "Connect Supabase token"}</h2>
               <Button size="sm" variant="ghost" onClick={() => setConnectionPanel(null)}>Close</Button>
             </div>
             {connectionPanel === "ai" ? <AiProviderSettings /> : <PluginAccessTokenSettings key={connectionPanel} initialProvider={connectionPanel} />}
           </section>
-        </div>
+        </div>,
+        document.body
       )}
 
       <div className="grid gap-3 md:grid-cols-2">
