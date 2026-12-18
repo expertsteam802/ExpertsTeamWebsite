@@ -12,7 +12,7 @@ import { createPrivateGitHubRepositoryForProject, listConnectedGitHubRepositorie
 import { deleteProjectEnvironmentVariable, listProjectEnvironmentKeys, saveProjectEnvironmentVariable } from "@/lib/project-secrets.functions";
 import { addProjectCustomDomain, removeProjectCustomDomain, verifyProjectCustomDomain } from "@/lib/deployment.functions";
 import { deployProjectToVercel, getVercelProjectAccessSettings, updateVercelProjectAccessSettings } from "@/lib/vercel-deploy.functions";
-import { deployProjectToGitHubPages, deployProjectToNetlify } from "@/lib/hosting-deploy.functions";
+import { deployProjectToGitHubPages, deployProjectToNetlify, syncExternalProviderDeploymentHistory } from "@/lib/hosting-deploy.functions";
 import { attachOwnSupabaseProject, listOwnSupabaseProjects } from "@/lib/supabase-project-link.functions";
 
 export type WorkspaceModal = "credits" | "db" | "github" | "deploy" | null;
@@ -53,6 +53,7 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
   const updateVercelAccess = useServerFn(updateVercelProjectAccessSettings);
   const deployNetlify = useServerFn(deployProjectToNetlify);
   const deployGitHubPages = useServerFn(deployProjectToGitHubPages);
+  const syncProviderHistory = useServerFn(syncExternalProviderDeploymentHistory);
   const listSupabaseProjects = useServerFn(listOwnSupabaseProjects);
   const attachSupabaseProject = useServerFn(attachOwnSupabaseProject);
   const [selectedSupabaseRef, setSelectedSupabaseRef] = useState("");
@@ -73,6 +74,17 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
     queryKey: ["agent-vercel-access", projectId],
     enabled: Boolean(userId && modal === "deploy"),
     queryFn: () => getVercelAccess({ data: { projectId } }),
+  });
+  const providerHistorySync = useQuery({
+    queryKey: ["provider-deployment-history-sync", projectId],
+    enabled: Boolean(userId && modal === "deploy"),
+    queryFn: async () => {
+      const result = await syncProviderHistory({ data: { projectId } });
+      await queryClient.invalidateQueries({ queryKey: ["provider-deployment-history", projectId] });
+      return result;
+    },
+    staleTime: 60_000,
+    retry: false,
   });
   const domains = useQuery({
     queryKey: ["agent-project-domains", projectId], enabled: Boolean(userId && modal === "deploy"),
