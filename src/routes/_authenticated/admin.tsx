@@ -41,6 +41,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/use-auth";
+import { siteSettingsQuery } from "@/hooks/use-site-settings";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { deleteUserAccount } from "@/lib/accounts.functions";
@@ -124,15 +125,9 @@ function AdminPage() {
   const [backgroundUploadPending, setBackgroundUploadPending] = useState(false);
   const [logoUploadPending, setLogoUploadPending] = useState(false);
 
-  const { data: settings } = useQuery({
-    queryKey: ["site-settings"],
-    enabled: isAdmin,
-    queryFn: async () => {
-      const { data, error } = await supabase.from("site_settings").select("*").eq("id", 1).single();
-      if (error) throw error;
-      return data;
-    },
-  });
+  // Reuse the exact public site-settings query already mounted by the root
+  // layout. Admin-only fields are included in its narrow projection.
+  const { data: settings } = useQuery(siteSettingsQuery);
 
   const { data: videoStats = [], isLoading: videoStatsLoading } = useQuery({
     queryKey: ["admin", "video-analytics"],

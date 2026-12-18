@@ -29,6 +29,7 @@ export type SiteSettings = {
   subscription_quota_bytes: number;
   ai_subscription_price: number;
   ai_subscription_credits: number;
+  ai_free_credits: number;
   payout_account: string | null;
   site_branding_settings: Json;
   error_dialog_enabled: boolean;
@@ -44,7 +45,7 @@ export const siteSettingsQuery = {
   queryFn: async () => {
     const { data, error } = await supabase
       .from("site_settings")
-      .select("id,site_name,tagline,logo_url,owner_email,youtube_url,instagram_url,subscription_price,subscription_quota_bytes,ai_subscription_price,ai_subscription_credits,payout_account,site_branding_settings,error_dialog_enabled")
+      .select("id,site_name,tagline,logo_url,owner_email,youtube_url,instagram_url,subscription_price,subscription_quota_bytes,ai_subscription_price,ai_subscription_credits,ai_free_credits,payout_account,site_branding_settings,error_dialog_enabled")
       .eq("id", 1)
       .maybeSingle();
     if (error) throw error;
@@ -135,6 +136,7 @@ export function useSiteSettings() {
         subscription_quota_bytes: 240000000,
         ai_subscription_price: 1,
         ai_subscription_credits: 100000,
+        ai_free_credits: 100,
         payout_account: null,
         site_branding_settings: {},
         error_dialog_enabled: true,
