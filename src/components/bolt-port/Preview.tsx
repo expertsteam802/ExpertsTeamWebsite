@@ -57,6 +57,7 @@ export function BoltPreviewPanel({ previewUrl, previewHtml = "", previewPorts, s
     if(!baseUrl||!address.startsWith(baseUrl))return;
     const next=address.slice(baseUrl.length);
     if(next&& !["/","?","#"].includes(next.charAt(0)))return;
+    setFrameLoaded(false);
     setFrameUrl(address);
   };
   const widths:Record<Viewport,string>={desktop:"w-full",tablet:"w-[768px] max-w-full",mobile:"w-[390px] max-w-full"};
