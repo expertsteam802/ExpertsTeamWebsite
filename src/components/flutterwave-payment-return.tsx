@@ -24,7 +24,7 @@ export function FlutterwavePaymentReturn() {
     window.history.replaceState(window.history.state, "", window.location.pathname);
 
     if (status !== "successful" || !transactionId || !txRef) {
-      toast.info("Payment was not completed. Your account has not been charged by ExpertsTeam.");
+      toast.info("Payment was not confirmed. If your wallet shows a debit, keep the transaction reference and contact support.");
       return;
     }
 
