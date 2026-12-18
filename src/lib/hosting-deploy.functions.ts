@@ -410,6 +410,65 @@ export const deployProjectToGitHubPages=createServerFn({method:"POST"})
     return {url:pagesUrl,workflowUrl:"https://github.com/"+owner+"/"+repoName+"/actions/workflows/deploy.yml",workflowRunUrl:workflowRun?.html_url||null,workflowRunId:workflowRun?.id||null,repository:owner+"/"+repoName,branch,state:runState,conclusion:workflowRun?.conclusion||null,failureStep,message:workflowRun?.conclusion==="failure"?"GitHub Actions failed"+(failureStep?" at "+failureStep:"")+". Open the workflow run for full logs.":null};
   });
 
+export const syncExternalProviderDeploymentHistory=createServerFn({method:"GET"})
+  .middleware([requireSupabaseAuth])
+  .validator((input:unknown)=>z.object({projectId:z.string().uuid()}).parse(input))
+  .handler(async({data,context})=>{
+    const ownerUserId=await resolveProjectOwner(context.supabase,context.userId,data.projectId);
+    const adminDb=supabaseAdmin as any;
+    let synced=0;
+    const {data:netlifyLink}=await adminDb.from("project_netlify_links")
+      .select("netlify_site_id,netlify_site_name,site_url").eq("project_id",data.projectId).eq("user_id",ownerUserId).maybeSingle();
+    if(netlifyLink?.netlify_site_id){
+      try{
+        const {token}=await getProviderToken(context.supabase,context.userId,"netlify");
+        const deploys=await netlifyRequest<Array<any>>("https://api.netlify.com/api/v1/sites/"+encodeURIComponent(netlifyLink.netlify_site_id)+"/deploys?per_page=30",token);
+        for(const deploy of deploys??[]){
+          const url=deploy.deploy_url||deploy.ssl_url||netlifyLink.site_url;
+          if(!deploy.id||!url)continue;
+          const {error}=await adminDb.from("provider_deployment_history").upsert({
+            project_id:data.projectId,user_id:context.userId,provider:"netlify",
+            provider_deployment_id:String(deploy.id),provider_project_id:netlifyLink.netlify_site_id,
+            provider_project_name:netlifyLink.netlify_site_name,deployment_url:url,
+            status:deploy.state||"unknown",environment:deploy.context==="production"?"production":"preview",
+            details:{deployUrl:deploy.deploy_url||null,context:deploy.context||null,branch:deploy.branch||null,commitRef:deploy.commit_ref||null},
+            provider_created_at:deploy.created_at||deploy.published_at||new Date().toISOString(),
+          },{onConflict:"provider,provider_deployment_id"});
+          if(!error)synced++;
+        }
+      }catch(error){console.warn("[Deploy history] Netlify sync skipped:",error);}
+    }
+    const {data:repoLink}=await context.supabase.from("project_repos")
+      .select("repo_owner,repo_name,active_branch,default_branch").eq("project_id",data.projectId).eq("user_id",ownerUserId).maybeSingle();
+    if(repoLink?.repo_owner&&repoLink?.repo_name){
+      try{
+        const {token}=await getProviderToken(context.supabase,context.userId,"github");
+        const response=await fetch("https://api.github.com/repos/"+encodeURIComponent(repoLink.repo_owner)+"/"+encodeURIComponent(repoLink.repo_name)+"/actions/workflows/deploy.yml/runs?per_page=30",{
+          headers:{Authorization:"Bearer "+token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","User-Agent":"ExpertsTeam-Studio"},
+          signal:AbortSignal.timeout(20000),
+        });
+        if(response.ok){
+          const payload=await response.json() as {workflow_runs?:Array<any>};
+          const pagesUrl=repoLink.repo_name.toLowerCase()===repoLink.repo_owner.toLowerCase()+".github.io"?"https://"+repoLink.repo_owner+".github.io/":"https://"+repoLink.repo_owner+".github.io/"+repoLink.repo_name+"/";
+          for(const run of payload.workflow_runs??[]){
+            if(!run.id)continue;
+            const state=run.status==="completed"?(run.conclusion==="success"?"ready":"error"):(run.status||"queued");
+            const {error}=await adminDb.from("provider_deployment_history").upsert({
+              project_id:data.projectId,user_id:context.userId,provider:"github-pages",
+              provider_deployment_id:String(run.id),provider_project_id:repoLink.repo_owner+"/"+repoLink.repo_name,
+              provider_project_name:repoLink.repo_owner+"/"+repoLink.repo_name,deployment_url:pagesUrl,
+              status:state,environment:"production",
+              details:{workflowUrl:run.html_url,workflowRunUrl:run.html_url,branch:run.head_branch||null,conclusion:run.conclusion||null},
+              provider_created_at:run.created_at||new Date().toISOString(),
+            },{onConflict:"provider,provider_deployment_id"});
+            if(!error)synced++;
+          }
+        }else if(response.status!==404){console.warn("[Deploy history] GitHub Pages history sync returned HTTP",response.status);}
+      }catch(error){console.warn("[Deploy history] GitHub Pages sync skipped:",error);}
+    }
+    return {synced};
+  });
+
 function createSha1(bytes:Buffer):string{
   return createHash("sha1").update(bytes).digest("hex");
 }
