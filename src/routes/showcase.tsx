@@ -188,7 +188,7 @@ function ShowcasePage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {user ? <Button onClick={() => setSubmitOpen(true)}><ImagePlus className="mr-2 h-4 w-4" /> Share a project</Button> : <Button asChild variant="outline"><Link to="/login">Sign in to share</Link></Button>}
+            {user ? <Button onClick={() => setSubmitOpen(true)}><ImagePlus className="mr-2 h-4 w-4" /> Share a project</Button> : <Button asChild variant="outline"><a href="/auth?next=%2Fshowcase">Sign in to share</a></Button>}
             <Button asChild variant="outline"><Link to="/ai"><Rocket className="mr-2 h-4 w-4" /> Build with ExpertsTeam</Link></Button>
           </div>
         </div>
