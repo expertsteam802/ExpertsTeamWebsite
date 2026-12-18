@@ -25,7 +25,7 @@ function ExpertBackground() {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
-    let width = 0, height = 0, frame = 0, raf = 0;
+    let width = 0, height = 0, frame = 0, raf = 0, lastFrameAt = 0;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const particles = Array.from({ length: 76 }, (_, i) => ({
       x: ((i * 7919) % 1000) / 1000,
@@ -35,7 +35,7 @@ function ExpertBackground() {
       speed: 0.12 + ((i * 7) % 10) / 45,
     }));
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       width = window.innerWidth;
       height = window.innerHeight;
       canvas.width = Math.round(width * dpr);
@@ -44,8 +44,17 @@ function ExpertBackground() {
       canvas.style.height = height + "px";
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
-    const draw = () => {
-      frame += reducedMotion ? 0.25 : 1;
+    const draw = (timestamp = performance.now()) => {
+      if (document.hidden) return;
+      // 30 FPS is visually smooth for this ambient background while cutting
+      // canvas work in half on low-power devices.
+      if (!reducedMotion && lastFrameAt && timestamp - lastFrameAt < 1000 / 30) {
+        raf = window.requestAnimationFrame(draw);
+        return;
+      }
+      const delta = lastFrameAt ? timestamp - lastFrameAt : 1000 / 60;
+      lastFrameAt = timestamp;
+      frame += reducedMotion ? 0.25 : delta / (1000 / 60);
       const t = frame * 0.006;
       ctx.clearRect(0, 0, width, height);
       ctx.fillStyle = "#04070f";
@@ -54,7 +63,7 @@ function ExpertBackground() {
       // Soft, layered aurora ribbons.
       ctx.save();
       ctx.globalCompositeOperation = "screen";
-      ctx.filter = "blur(42px)";
+      ctx.filter = "blur(30px)";
       const aurora = (color: string, offset: number, lift: number) => {
         const gradient = ctx.createLinearGradient(0, height * 0.04, width, height * 0.54);
         gradient.addColorStop(0, "rgba(4, 7, 15, 0)");
@@ -130,14 +139,32 @@ function ExpertBackground() {
       vignette.addColorStop(1, "rgba(2, 4, 10, 0.88)");
       ctx.fillStyle = vignette;
       ctx.fillRect(0, 0, width, height);
-      if (!reducedMotion) raf = window.requestAnimationFrame(draw);
+      if (!reducedMotion && !document.hidden) raf = window.requestAnimationFrame(draw);
+    };
+    const handleResize = () => {
+      resize();
+      if (reducedMotion) draw();
+    };
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        window.cancelAnimationFrame(raf);
+        raf = 0;
+      } else if (!reducedMotion && !raf) {
+        lastFrameAt = 0;
+        raf = window.requestAnimationFrame(draw);
+      } else if (reducedMotion) {
+        resize();
+        draw();
+      }
     };
     resize();
     draw();
-    window.addEventListener("resize", resize);
+    window.addEventListener("resize", handleResize);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       window.cancelAnimationFrame(raf);
-      window.removeEventListener("resize", resize);
+      window.removeEventListener("resize", handleResize);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, []);
 
