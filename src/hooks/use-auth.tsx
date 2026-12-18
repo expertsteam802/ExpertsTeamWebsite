@@ -16,6 +16,7 @@ export type Profile = {
   ai_subscribed: boolean;
   ai_credits: number;
   ai_subscription_expires_at: string | null;
+  ai_plan: string;
   created_at: string;
 };
 
