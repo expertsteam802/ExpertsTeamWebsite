@@ -85,7 +85,7 @@ function ShowcasePage() {
   const submissions = useQuery({
     queryKey: ["community-showcase-submissions"],
     queryFn: async () => {
-      const { data, error } = await (supabase as any).from("showcase_submissions")
+      const { data, error } = await supabase.from("showcase_submissions")
         .select("id,user_id,title,pitch,project_url,thumbnail_url,category,created_at")
         .eq("is_public", true)
         .order("created_at", { ascending: false })
@@ -139,7 +139,7 @@ function ShowcasePage() {
         if (uploadError) throw uploadError;
         finalThumbnailUrl = supabase.storage.from("showcase-thumbnails").getPublicUrl(uploadedPath).data.publicUrl;
       }
-      const { error } = await (supabase as any).from("showcase_submissions").insert({
+      const { error } = await supabase.from("showcase_submissions").insert({
         user_id: user.id,
         title: title.trim(),
         pitch: pitch.trim(),
@@ -164,7 +164,7 @@ function ShowcasePage() {
     if (!user || submission.user_id !== user.id) return;
     if (!window.confirm('Remove "' + submission.title + '" from the public Showcase?')) return;
     try {
-      const { error } = await (supabase as any).from("showcase_submissions")
+      const { error } = await supabase.from("showcase_submissions")
         .delete().eq("id", submission.id).eq("user_id", user.id);
       if (error) throw error;
       await queryClient.invalidateQueries({ queryKey: ["community-showcase-submissions"] });
