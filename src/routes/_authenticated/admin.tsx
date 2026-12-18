@@ -1555,6 +1555,7 @@ function AdminPage() {
                               <img src={form.logo_url} alt="Website logo preview" className="max-h-full max-w-full object-contain" />
                             </div>
                             <div className="flex flex-wrap gap-2">
+                              {form.logo_url?.includes("/storage/v1/object/public/site-assets/") && (
                               <Button
                                 type="button"
                                 variant="outline"
@@ -1608,6 +1609,7 @@ function AdminPage() {
                               >
                                 {logoUploadPending ? "Optimizing…" : "Optimize current logo"}
                               </Button>
+                              )}
                               <Button type="button" variant="outline" size="sm" onClick={() => setForm({ ...form, logo_url: "" })}>Remove logo</Button>
                             </div>
                           </div>
