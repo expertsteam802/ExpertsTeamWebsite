@@ -39,10 +39,9 @@ export async function getUserRoles(
   const existing = requestCache.get(userId);
   if (existing) return existing;
 
-  const pending = supabase
-    .from("user_roles")
-    .select("role")
-    .eq("user_id", userId)
+  const pending = Promise.resolve(
+    supabase.from("user_roles").select("role").eq("user_id", userId),
+  )
     .then(({ data, error }) => {
       if (error) throw new Error("Could not verify your workspace permissions.");
       return new Set((data ?? []).map((row) => String(row.role)));
