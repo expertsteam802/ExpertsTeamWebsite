@@ -36,8 +36,23 @@ export const getPluginCenterData = createServerFn({ method: "GET" })
     for (const result of [connections, permissions, audit]) {
       if (result.error) throw new Error("Could not load plugin center: " + result.error.message);
     }
+    const connectionRows = connections.data ?? [];
+    const githubConnection = connectionRows.find((item: any) => item.provider === "github" && item.status === "connected");
+    if (githubConnection) {
+      try {
+        const { getGitHubAccessToken } = await import("@/lib/github-token.server");
+        await getGitHubAccessToken(context.userId);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        if (/expired|revoked|reconnect|no usable access token|refresh token/i.test(message)) {
+          githubConnection.status = "needs_reauth";
+        } else {
+          console.warn("[Connect Accounts] GitHub status check temporarily unavailable:", message);
+        }
+      }
+    }
     return {
-      connections: connections.data ?? [],
+      connections: connectionRows,
       permissions: permissions.data ?? [],
       audit: audit.data ?? [],
       catalog: Object.entries(PROVIDER_ACTIONS).map(([provider, actions]) => ({ provider, actions })),
