@@ -653,7 +653,7 @@ export const getVercelProjectAccessSettings = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    const ownerUserId = await resolveDeploymentProjectOwner(context.supabase, context.userId, data.projectId);
+    await resolveDeploymentProjectOwner(context.supabase, context.userId, data.projectId);
     const access = await loadVercelProjectAccessContext(context.supabase, context.userId, data.projectId);
     if (!access) return { connected: false as const, mode: "public-production" as const };
     const project = await vercelRequestForConnection<{ ssoProtection?: { deploymentType?: string } | null }>(
@@ -676,8 +676,7 @@ export const updateVercelProjectAccessSettings = createServerFn({ method: "POST"
     mode: z.enum(["public-production", "public", "private"]),
   }).parse(input))
   .handler(async ({ data, context }) => {
-    const ownerUserId = await resolveDeploymentProjectOwner(context.supabase, context.userId, data.projectId);
-    if (ownerUserId !== context.userId) throw new Error("Only the project owner can manage its Vercel access settings.");
+    await resolveDeploymentProjectOwner(context.supabase, context.userId, data.projectId);
     const access = await loadVercelProjectAccessContext(context.supabase, context.userId, data.projectId);
     if (!access) throw new Error("Deploy this project to Vercel before managing its access.");
     const ssoProtection = data.mode === "public"
