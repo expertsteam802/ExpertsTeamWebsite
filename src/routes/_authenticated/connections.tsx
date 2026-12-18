@@ -33,6 +33,7 @@ function ConnectionsPage() {
   const [projectUrl, setProjectUrl] = useState("");
   const [publishableKey, setPublishableKey] = useState("");
   const [secretKey, setSecretKey] = useState("");
+  const [supabasePanelOpen, setSupabasePanelOpen] = useState(false);
 
   const connections = useQuery({
     queryKey: ["cloud-connections"],
@@ -87,50 +88,61 @@ function ConnectionsPage() {
           </p>
         </section>
 
-        <Card className="gap-5 p-5 sm:p-7">
-          <div className="flex items-start gap-3">
-            <Database className="mt-1 h-5 w-5 text-primary" />
-            <div>
-              <h2 className="font-display text-xl font-semibold">Connect a Supabase project</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Use your Supabase Project URL and publishable key. A server key is optional and is stored encrypted for trusted backend operations only.
-              </p>
-            </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card/60 p-4">
+          <div><h2 className="text-sm font-semibold">Your Supabase project</h2><p className="mt-1 text-xs text-muted-foreground">Open the project connection panel only when you need it.</p></div>
+          <Button size="sm" onClick={() => setSupabasePanelOpen(true)}>Connect Supabase project</Button>
+        </div>
+        {supabasePanelOpen && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSupabasePanelOpen(false); }}>
+            <section role="dialog" aria-modal="true" aria-labelledby="supabase-project-panel-title" className="my-auto w-full max-w-2xl rounded-2xl border border-border bg-background p-4 shadow-2xl sm:p-6">
+              <div className="mb-4 flex items-center justify-between gap-3"><h2 id="supabase-project-panel-title" className="text-lg font-semibold">Connect a Supabase project</h2><Button size="sm" variant="ghost" onClick={() => setSupabasePanelOpen(false)}>Close</Button></div>
+              <Card className="gap-5 p-5 sm:p-7">
+                <div className="flex items-start gap-3">
+                  <Database className="mt-1 h-5 w-5 text-primary" />
+                  <div>
+                    <h2 className="font-display text-xl font-semibold">Connect a Supabase project</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                            Use your Supabase Project URL and publishable key. A server key is optional and is stored encrypted for trusted backend operations only.
+                    </p>
+                  </div>
+                </div>
+                <form
+                  className="grid gap-4 md:grid-cols-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    connectMutation.mutate();
+                  }}
+                >
+                  <div className="space-y-2 md:col-span-2">
+                    <Label htmlFor="cloud-name">Connection name</Label>
+                    <Input id="cloud-name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="My production backend" maxLength={80} />
+                  </div>
+                  <div className="space-y-2 md:col-span-2">
+                    <Label htmlFor="cloud-url">Supabase Project URL</Label>
+                    <Input id="cloud-url" type="url" value={projectUrl} onChange={(event) => setProjectUrl(event.target.value)} placeholder="https://your-project.supabase.co" required />
+                  </div>
+                  <div className="space-y-2 md:col-span-2">
+                    <Label htmlFor="cloud-public-key">Publishable key (or legacy anon key)</Label>
+                    <Input id="cloud-public-key" value={publishableKey} onChange={(event) => setPublishableKey(event.target.value)} placeholder="sb_publishable_… or legacy anon JWT" autoComplete="off" required />
+                  </div>
+                  <div className="space-y-2 md:col-span-2">
+                    <Label htmlFor="cloud-secret-key">Secret key (or legacy service_role key) — optional</Label>
+                    <Input id="cloud-secret-key" type="password" value={secretKey} onChange={(event) => setSecretKey(event.target.value)} placeholder="sb_secret_… / legacy service_role JWT" autoComplete="new-password" />
+                    <p className="text-xs text-muted-foreground">
+                            Never put this key in generated frontend code. ExpertsTeam stores it in Supabase Vault and does not return it to your browser after saving.
+                    </p>
+                  </div>
+                  <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                    <p className="max-w-xl text-xs text-muted-foreground">Connection test checks the project URL and publishable key before saving. Only standard *.supabase.co project URLs are supported in this first version.</p>
+                    <Button type="submit" disabled={connectMutation.isPending || !projectUrl.trim() || !publishableKey.trim()}>
+                            <PlugZap className="mr-2 h-4 w-4" /> {connectMutation.isPending ? "Testing & saving…" : "Test and connect"}
+                    </Button>
+                  </div>
+                </form>
+              </Card>
+            </section>
           </div>
-          <form
-            className="grid gap-4 md:grid-cols-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              connectMutation.mutate();
-            }}
-          >
-            <div className="space-y-2 md:col-span-2">
-              <Label htmlFor="cloud-name">Connection name</Label>
-              <Input id="cloud-name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="My production backend" maxLength={80} />
-            </div>
-            <div className="space-y-2 md:col-span-2">
-              <Label htmlFor="cloud-url">Supabase Project URL</Label>
-              <Input id="cloud-url" type="url" value={projectUrl} onChange={(event) => setProjectUrl(event.target.value)} placeholder="https://your-project.supabase.co" required />
-            </div>
-            <div className="space-y-2 md:col-span-2">
-              <Label htmlFor="cloud-public-key">Publishable key (or legacy anon key)</Label>
-              <Input id="cloud-public-key" value={publishableKey} onChange={(event) => setPublishableKey(event.target.value)} placeholder="sb_publishable_… or legacy anon JWT" autoComplete="off" required />
-            </div>
-            <div className="space-y-2 md:col-span-2">
-              <Label htmlFor="cloud-secret-key">Secret key (or legacy service_role key) — optional</Label>
-              <Input id="cloud-secret-key" type="password" value={secretKey} onChange={(event) => setSecretKey(event.target.value)} placeholder="sb_secret_… / legacy service_role JWT" autoComplete="new-password" />
-              <p className="text-xs text-muted-foreground">
-                Never put this key in generated frontend code. ExpertsTeam stores it in Supabase Vault and does not return it to your browser after saving.
-              </p>
-            </div>
-            <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-              <p className="max-w-xl text-xs text-muted-foreground">Connection test checks the project URL and publishable key before saving. Only standard *.supabase.co project URLs are supported in this first version.</p>
-              <Button type="submit" disabled={connectMutation.isPending || !projectUrl.trim() || !publishableKey.trim()}>
-                <PlugZap className="mr-2 h-4 w-4" /> {connectMutation.isPending ? "Testing & saving…" : "Test and connect"}
-              </Button>
-            </div>
-          </form>
-        </Card>
+        )}
 
         <section className="space-y-3">
           <div>
