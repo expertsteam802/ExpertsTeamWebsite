@@ -33,6 +33,7 @@ function VideosPage() {
   const settings = useSiteSettings();
   const { data: videos, isLoading } = useQuery({
     queryKey: ["videos", "archive"],
+    staleTime: 5 * 60 * 1000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("videos")
