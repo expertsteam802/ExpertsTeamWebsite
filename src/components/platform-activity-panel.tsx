@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, RefreshCw, LoaderCircle, History } from "lucide-react";
 
@@ -5,7 +6,27 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
 
-const ACTIVITY_LIMIT = 3;
+const ACTIVITY_LIMIT = 12;
+type ActivityCategory = "all" | "studio" | "projects" | "community" | "messages" | "connections" | "account";
+
+function categoryForAction(action: string): Exclude<ActivityCategory, "all"> {
+  if (action.startsWith("ai_chat_") || action.startsWith("agent_run_") || action.startsWith("project_checkpoint_")) return "studio";
+  if (action.startsWith("community_") || action.startsWith("video_") || action === "file_uploaded") return "community";
+  if (action.startsWith("direct_message_") || action.startsWith("workspace_message_")) return "messages";
+  if (action.startsWith("integration_") || action.startsWith("repository_")) return "connections";
+  if (action.startsWith("auth_") || action.startsWith("subscription_") || action.startsWith("developer_request_")) return "account";
+  return "projects";
+}
+
+const CATEGORY_LABELS: Array<{ id: ActivityCategory; label: string }> = [
+  { id: "all", label: "All activity" },
+  { id: "studio", label: "Studio" },
+  { id: "projects", label: "Projects" },
+  { id: "community", label: "Community" },
+  { id: "messages", label: "Messages" },
+  { id: "connections", label: "Connections" },
+  { id: "account", label: "Account" },
+];
 
 type ActivityRow = {
   id: string;
@@ -85,6 +106,7 @@ async function listPlatformActivity(userId?: string | null) {
 }
 
 export function PlatformActivityPanel({ userId }: { userId?: string | null } = {}) {
+  const [category, setCategory] = useState<ActivityCategory>("all");
   const activity = useQuery({
     queryKey: ["admin", "platform-activity", userId ?? "all", ACTIVITY_LIMIT],
     queryFn: async () => {
@@ -98,6 +120,7 @@ export function PlatformActivityPanel({ userId }: { userId?: string | null } = {
   });
 
   const rows = activity.data ?? [];
+  const visibleRows = category === "all" ? rows : rows.filter((event) => categoryForAction(event.action) === category);
 
   return (
     <div className="space-y-4">
@@ -105,7 +128,7 @@ export function PlatformActivityPanel({ userId }: { userId?: string | null } = {
         <div>
           <h2 className="font-display text-xl font-semibold">Recent activity</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            {userId ? "The three latest actions by this member." : "The three latest user actions across Dev Studio, projects, deployments, GitHub, uploads and community."}
+            {userId ? "Recent actions by this member, grouped by activity type." : "Recent platform actions grouped by Dev Studio, projects, community, messages and connections."}
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => void activity.refetch()} disabled={activity.isFetching}>
@@ -114,12 +137,16 @@ export function PlatformActivityPanel({ userId }: { userId?: string | null } = {
         </Button>
       </div>
 
+      <div className="flex gap-1 overflow-x-auto pb-1" role="group" aria-label="Filter activity by category">
+        {CATEGORY_LABELS.map((item) => <button key={item.id} type="button" aria-pressed={category === item.id} onClick={() => setCategory(item.id)} className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition ${category === item.id ? "border-primary/40 bg-primary/10 text-primary" : "border-border bg-card text-muted-foreground hover:text-foreground"}`}>{item.label}</button>)}
+      </div>
+
       <Card className="divide-y divide-border p-0">
         {activity.isError ? (
           <div className="space-y-2 p-5 text-sm text-destructive"><p>Could not load platform activity.</p><p className="break-words text-xs text-muted-foreground">{activity.error instanceof Error ? activity.error.message : "The activity request failed. Refresh and try again."}</p></div>
         ) : activity.isLoading ? (
           <div className="flex items-center gap-2 p-5 text-sm text-muted-foreground"><LoaderCircle className="h-4 w-4 animate-spin" /> Loading recent activity…</div>
-        ) : rows.length ? rows.map((event) => {
+        ) : visibleRows.length ? visibleRows.map((event) => {
           const actor = event.display_name || event.username || ("User " + event.user_id.slice(0, 8));
           const details = metadataSummary(event.metadata);
           return (
@@ -136,11 +163,11 @@ export function PlatformActivityPanel({ userId }: { userId?: string | null } = {
         }) : (
           <div className="flex flex-col items-center gap-2 px-5 py-10 text-center text-sm text-muted-foreground">
             <History className="h-6 w-6" />
-            No platform activity has been recorded yet. New actions will appear here.
+            {rows.length ? "No recent activity in this category." : "No platform activity has been recorded yet. New actions will appear here."}
           </div>
         )}
       </Card>
-      <p className="text-xs text-muted-foreground">Showing the 3 most recent {userId ? "member" : "platform"} events. Refresh to check for newer activity.</p>
+      <p className="text-xs text-muted-foreground">Showing up to {ACTIVITY_LIMIT} recent {userId ? "member" : "platform"} events · {visibleRows.length} in this category. Refresh to check for newer activity.</p>
     </div>
   );
 }
