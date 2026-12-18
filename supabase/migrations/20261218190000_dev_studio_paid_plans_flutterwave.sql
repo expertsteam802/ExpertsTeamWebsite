@@ -191,4 +191,20 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.consume_ai_credit() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.consume_ai_credit() TO authenticated;
+-- The broader creators/admin policy already includes each user's own auth events.
+-- Removing the redundant SELECT policy avoids duplicate permissive-policy evaluation.
+DROP POLICY IF EXISTS "Users read own auth events" ON public.auth_events;
+
+-- Keep legacy admin-configured navigation labels aligned with the public Dev Studio name.
+UPDATE public.site_settings
+   SET site_branding_settings = jsonb_set(
+     jsonb_set(
+       coalesce(site_branding_settings, '{}'::jsonb),
+       '{siteNavigation,expertai}', '"Dev Studio"'::jsonb, true
+     ),
+     '{siteNavigation,intelligence}', '"Dev Studio"'::jsonb, true
+   ),
+   updated_at = now()
+ WHERE id = 1;
+
 NOTIFY pgrst, 'reload schema';
