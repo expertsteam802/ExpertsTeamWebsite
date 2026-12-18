@@ -180,7 +180,7 @@
     },
     {
       "source": "/apple-touch-icon.png",
-      "destination": "https://btphazswhmkkuuyulqpt.supabase.co/storage/v1/object/public/site-assets/site-branding/logo-1796264857889.png"
+      "destination": "/favicon.png"
     },
     {
       "source": "/favicon.ico",

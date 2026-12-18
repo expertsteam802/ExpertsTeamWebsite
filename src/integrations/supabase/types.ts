@@ -994,46 +994,6 @@ export type Database = {
         }
         Relationships: []
       }
-      api_request_usage: {
-        Row: {
-          created_at: string
-          duration_ms: number
-          endpoint: string
-          id: string
-          method: string
-          request_bytes: number
-          response_bytes: number
-          service: string
-          status_code: number
-          user_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          created_at?: string
-          duration_ms?: number
-          endpoint: string
-          id?: string
-          method: string
-          request_bytes?: number
-          response_bytes?: number
-          service: string
-          status_code: number
-          user_id: string
-        }
-        Update: {
-          created_at?: string
-          duration_ms?: number
-          endpoint?: string
-          id?: string
-          method?: string
-          request_bytes?: number
-          response_bytes?: number
-          service?: string
-          status_code?: number
-          user_id?: string
-        }
-        Relationships: []
-      }
       auth_events: {
         Row: {
           created_at: string

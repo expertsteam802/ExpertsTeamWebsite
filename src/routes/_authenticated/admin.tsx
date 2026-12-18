@@ -46,6 +46,7 @@ import type { Json } from "@/integrations/supabase/types";
 import { deleteUserAccount } from "@/lib/accounts.functions";
 import { formatBytes, formatDate } from "@/lib/format";
 import { paymentMethodLabel, type UpgradeRequest } from "@/lib/subscription";
+import { optimizeImageForWeb } from "@/lib/image-optimization";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
@@ -1471,7 +1472,7 @@ function AdminPage() {
                           <label className="inline-flex h-10 cursor-pointer items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90">
                             <ImagePlus className="mr-2 h-4 w-4" />
                             {logoUploadPending ? "Uploading…" : "Upload logo"}
-                            <input id="site-logo-upload" type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" disabled={logoUploadPending}
+                            <input id="site-logo-upload" type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={logoUploadPending}
                               onChange={async (event) => {
                                 const file = event.target.files?.[0];
                                 if (!file) return;
@@ -1479,9 +1480,10 @@ function AdminPage() {
                                   if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) throw new Error("Choose a PNG, JPG, WebP or GIF image.");
                                   if (file.size > 5 * 1024 * 1024) throw new Error("Logo must be 5 MB or smaller.");
                                   setLogoUploadPending(true);
-                                  const extension = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
-                                  const filePath = "site-branding/logo-" + Date.now() + "." + extension;
-                                  const { error: uploadError } = await supabase.storage.from("site-assets").upload(filePath, file, { cacheControl: "31536000", contentType: file.type, upsert: true });
+                                  const optimizedFile = await optimizeImageForWeb(file, { maxDimension: 512, quality: 0.82 });
+                                  if (optimizedFile.size > 500 * 1024) throw new Error("The optimized logo is still too large. Use a simpler image.");
+                                  const filePath = "site-branding/logo-" + Date.now() + ".webp";
+                                  const { error: uploadError } = await supabase.storage.from("site-assets").upload(filePath, optimizedFile, { cacheControl: "31536000", contentType: "image/webp", upsert: true });
                                   if (uploadError) throw uploadError;
                                   const { data } = supabase.storage.from("site-assets").getPublicUrl(filePath);
                                   setForm((current) => current ? { ...current, logo_url: data.publicUrl } : current);
@@ -1557,7 +1559,7 @@ function AdminPage() {
                             <input
                               id="background-image-upload"
                               type="file"
-                              accept="image/jpeg,image/png,image/webp,image/gif"
+                              accept="image/jpeg,image/png,image/webp"
                               className="sr-only"
                               disabled={backgroundUploadPending}
                               onChange={async (event) => {
