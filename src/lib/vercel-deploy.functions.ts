@@ -399,6 +399,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
     }
 
     let vercelProjectId = linked?.vercel_project_id ?? null;
+    let newlyCreatedVercelProject = false;
     if (!vercelProjectId) {
       try {
         const created = await vercelRequestForConnection<VercelProject>(
@@ -418,6 +419,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
           "create project", context.userId, connection.id,
         );
         vercelProjectId = created.id;
+        newlyCreatedVercelProject = true;
         const { error } = await supabaseAdmin.from("project_vercel_links").upsert({
           project_id: data.projectId,
           user_id: context.userId,
@@ -468,6 +470,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
             ...(deploymentConfig.buildCommand ? { buildCommand: deploymentConfig.buildCommand } : {}),
             ...(deploymentConfig.installCommand ? { installCommand: deploymentConfig.installCommand } : {}),
             ...(deploymentConfig.outputDirectory ? { outputDirectory: deploymentConfig.outputDirectory } : {}),
+            ...(newlyCreatedVercelProject ? { ssoProtection: { deploymentType: "prod_deployment_urls_and_all_previews" } } : {}),
           }),
         },
         "save project build settings",
@@ -615,4 +618,82 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
       settingsWarning,
       buildDiagnostics: readyState === "ERROR" ? await getVercelBuildDiagnostics(deployment.id, token, teamQuery) : null,
     };
+  });
+
+
+export type VercelProjectAccessMode = "public-production" | "public" | "private";
+
+async function loadVercelProjectAccessContext(
+  db: typeof import("@/integrations/supabase/client").supabase,
+  userId: string,
+  projectId: string,
+) {
+  const { data: link, error: linkError } = await db.from("project_vercel_links")
+    .select("connection_id,vercel_project_id,team_id")
+    .eq("project_id", projectId).eq("user_id", userId).maybeSingle();
+  if (linkError) throw new Error("Could not load the Vercel project connection.");
+  if (!link?.vercel_project_id || !link.connection_id) return null;
+  const { data: connection, error: connectionError } = await db.from("user_plugin_connections")
+    .select("id,status").eq("id", link.connection_id).eq("user_id", userId)
+    .eq("provider", "vercel").maybeSingle();
+  if (connectionError || !connection || connection.status !== "connected") {
+    throw new Error("Reconnect the Vercel account linked to this project before changing access.");
+  }
+  const credentials = await getVercelAccessToken(userId, connection.id);
+  const teamId = credentials.teamId ?? link.team_id;
+  return {
+    link,
+    connection,
+    token: credentials.token,
+    teamQuery: teamId ? "?teamId=" + encodeURIComponent(teamId) : "",
+  };
+}
+
+export const getVercelProjectAccessSettings = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const ownerUserId = await resolveDeploymentProjectOwner(context.supabase, context.userId, data.projectId);
+    if (ownerUserId !== context.userId) throw new Error("Only the project owner can manage its Vercel access settings.");
+    const access = await loadVercelProjectAccessContext(context.supabase, context.userId, data.projectId);
+    if (!access) return { connected: false as const, mode: "public-production" as const };
+    const project = await vercelRequestForConnection<{ ssoProtection?: { deploymentType?: string } | null }>(
+      "https://api.vercel.com/v9/projects/" + encodeURIComponent(access.link.vercel_project_id!) + access.teamQuery,
+      access.token, {}, "read deployment access settings", context.userId, access.connection.id,
+    );
+    const type = project.ssoProtection?.deploymentType;
+    const mode: VercelProjectAccessMode = type === "all"
+      ? "private"
+      : type === "prod_deployment_urls_and_all_previews"
+        ? "public-production"
+        : "public";
+    return { connected: true as const, mode };
+  });
+
+export const updateVercelProjectAccessSettings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({
+    projectId: z.string().uuid(),
+    mode: z.enum(["public-production", "public", "private"]),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    const ownerUserId = await resolveDeploymentProjectOwner(context.supabase, context.userId, data.projectId);
+    if (ownerUserId !== context.userId) throw new Error("Only the project owner can manage its Vercel access settings.");
+    const access = await loadVercelProjectAccessContext(context.supabase, context.userId, data.projectId);
+    if (!access) throw new Error("Deploy this project to Vercel before managing its access.");
+    const ssoProtection = data.mode === "public"
+      ? null
+      : { deploymentType: data.mode === "private" ? "all" : "prod_deployment_urls_and_all_previews" };
+    await vercelRequestForConnection<unknown>(
+      "https://api.vercel.com/v9/projects/" + encodeURIComponent(access.link.vercel_project_id!) + access.teamQuery,
+      access.token,
+      { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ssoProtection }) },
+      "update deployment access settings", context.userId, access.connection.id,
+    );
+    await supabaseAdmin.from("plugin_audit_logs").insert({
+      user_id: context.userId, connection_id: access.connection.id, provider: "vercel",
+      action: "projects.deployment_access.update", resource: access.link.vercel_project_id,
+      success: true, details: { projectId: data.projectId, mode: data.mode, ssoProtection },
+    });
+    return { connected: true as const, mode: data.mode };
   });
