@@ -470,7 +470,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
             ...(deploymentConfig.buildCommand ? { buildCommand: deploymentConfig.buildCommand } : {}),
             ...(deploymentConfig.installCommand ? { installCommand: deploymentConfig.installCommand } : {}),
             ...(deploymentConfig.outputDirectory ? { outputDirectory: deploymentConfig.outputDirectory } : {}),
-            ...(newlyCreatedVercelProject ? { ssoProtection: { deploymentType: "prod_deployment_urls_and_all_previews" } } : {}),
+            ...(newlyCreatedVercelProject ? { ssoProtection: null } : {}),
           }),
         },
         "save project build settings",
