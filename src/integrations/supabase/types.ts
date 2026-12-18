@@ -3305,6 +3305,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      count_unread_conversations: { Args: { p_active_conversation_id?: string | null }; Returns: number }
       create_studio_subscription_order: { Args: { p_plan_code: string }; Returns: Json }
       complete_flutterwave_studio_subscription: {
         Args: { p_amount: number; p_currency: string; p_order_id: string; p_transaction_id: string; p_tx_ref: string }
