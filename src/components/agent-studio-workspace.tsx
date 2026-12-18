@@ -1228,6 +1228,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let disposed = false;
     let socket: WebSocket | null = null;
     let retryTimer: number | null = null;
+    let heartbeatTimer: number | null = null;
+    let lastPongAt = 0;
     let retryDelay = 1000;
     let reconnectAttempts = 0;
     type AgentTerminalSession = Awaited<ReturnType<typeof startAgentTerminal>>;
@@ -1310,17 +1312,28 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           if (disposed || session !== activeSession) { nextSocket.close(); return; }
           retryDelay = 1000;
           reconnectAttempts = 0;
+          startSocketHeartbeat();
           setTerminalConnected(true);
           setTerminalError(false);
           if (!connectedBefore) terminal.writeln("\r\n\x1b[90mConnected · " + activeSession.cli + " · Daytona account " + (activeSession.accountId === "daytona2" ? "2" : "1") + "\x1b[0m");
           connectedBefore = true;
-          if (pendingInput) { nextSocket.send(pendingInput); pendingInput = ""; }
+          if (pendingInput) {
+            try { nextSocket.send(pendingInput); pendingInput = ""; }
+            catch { forceSocketReconnect(); return; }
+          }
           nextSocket.send("\0" + JSON.stringify({ type: "resize", cols: terminal.cols, rows: terminal.rows }));
           window.requestAnimationFrame(fitTerminal);
         };
         nextSocket.onmessage = (event) => {
           if (disposed || session !== activeSession) return;
           if (typeof event.data === "string") {
+            if (event.data.startsWith("\0")) {
+              try {
+                const control = JSON.parse(event.data.slice(1)) as { type?: string };
+                if (control.type === "pong") lastPongAt = Date.now();
+              } catch {}
+              return;
+            }
             // Flush any incomplete UTF-8 sequence before switching to text frames.
             queueTerminalOutput(outputDecoder.decode() + event.data);
             window.dispatchEvent(new Event("expersteam-terminal-activity"));
@@ -1341,17 +1354,46 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         nextSocket.onerror = () => { if (!disposed && session === activeSession) setTerminalConnected(false); };
         nextSocket.onclose = () => {
           flushTerminalDecoder();
+          const wasCurrentSocket = socket === nextSocket;
           connecting = false;
-          if (socket === nextSocket) socket = null;
+          if (wasCurrentSocket) socket = null;
+          if (wasCurrentSocket) lastPongAt = 0;
           setTerminalConnected(false);
           setTerminalError(false);
-          if (disposed || session !== activeSession) return;
+          if (disposed || session !== activeSession || !wasCurrentSocket) return;
           scheduleDaytonaReconnect();
         };
       } catch (error) {
         connecting = false;
         if (!disposed) setTerminalConnected(false);
       }
+    };
+
+    const forceSocketReconnect = () => {
+      if (disposed || !socket) return;
+      const staleSocket = socket;
+      socket = null;
+      connecting = false;
+      lastPongAt = 0;
+      try { staleSocket.close(4000, "Terminal heartbeat expired"); } catch {}
+      scheduleDaytonaReconnect();
+    };
+
+    const startSocketHeartbeat = () => {
+      if (heartbeatTimer !== null) window.clearInterval(heartbeatTimer);
+      lastPongAt = Date.now();
+      heartbeatTimer = window.setInterval(() => {
+        if (disposed || socket?.readyState !== WebSocket.OPEN) return;
+        if (Date.now() - lastPongAt > 45000) {
+          forceSocketReconnect();
+          return;
+        }
+        try {
+          socket.send("\0" + JSON.stringify({ type: "ping", nonce: Date.now() }));
+        } catch {
+          forceSocketReconnect();
+        }
+      }, 20000);
     };
 
     handleDaytonaRefreshError = async (error, failedSession) => {
@@ -1405,8 +1447,17 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     };
 
     terminal.onData((value) => {
-      if (socket?.readyState === WebSocket.OPEN) socket.send(value);
-      else pendingInput += value;
+      if (socket?.readyState === WebSocket.OPEN && Date.now() - lastPongAt <= 45000) {
+        try { socket.send(value); }
+        catch {
+          pendingInput = (pendingInput + value).slice(-262144);
+          forceSocketReconnect();
+        }
+      } else {
+        pendingInput = (pendingInput + value).slice(-262144);
+        if (socket?.readyState === WebSocket.OPEN) forceSocketReconnect();
+        else if (!connecting && retryTimer === null) scheduleDaytonaReconnect();
+      }
       window.dispatchEvent(new Event("expersteam-terminal-activity"));
     });
     terminal.onResize(({ cols, rows }) => {
@@ -1472,6 +1523,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pageshow", onVisible);
       if (retryTimer !== null) window.clearTimeout(retryTimer);
+      if (heartbeatTimer !== null) window.clearInterval(heartbeatTimer);
       observer.disconnect();
       if (fitFrame) window.cancelAnimationFrame(fitFrame);
       socket?.close();
