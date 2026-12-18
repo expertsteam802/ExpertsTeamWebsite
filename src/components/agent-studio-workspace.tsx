@@ -1280,8 +1280,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         retryTimer = null;
         if (disposed || session !== activeSession) return;
         void refreshAgentTerminal({ data: { projectId, sandboxName: activeSession.sandboxName } })
-          .then(() => {
-            if (!disposed && session === activeSession) connectSocket();
+          .then((refreshed) => {
+            if (!disposed && session === activeSession) {
+              activeSession.url = refreshed.url;
+              connectSocket();
+            }
           })
           .catch((error) => {
             if (disposed || session !== activeSession) return;
@@ -1467,8 +1470,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         if (retryTimer !== null) window.clearTimeout(retryTimer);
         retryTimer = null;
         void refreshAgentTerminal({ data: { projectId, sandboxName: activeSession.sandboxName } })
-          .then(() => {
-            if (!disposed && socket?.readyState !== WebSocket.OPEN) connectSocket();
+          .then((refreshed) => {
+            if (!disposed && session === activeSession && socket?.readyState !== WebSocket.OPEN) {
+              activeSession.url = refreshed.url;
+              connectSocket();
+            }
           })
           .catch((error) => {
             if (disposed || session !== activeSession) return;
