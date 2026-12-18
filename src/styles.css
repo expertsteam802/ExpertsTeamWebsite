@@ -1661,3 +1661,116 @@ html.platform-flat-ui .et-messages-workspace .et-message-bubble-incoming {
   border-radius: 0.9rem 0.9rem 0.9rem 0.2rem !important;
   background: color-mix(in oklab, var(--muted) 62%, transparent) !important;
 }
+
+
+/* Platform-wide flat page composition.
+   The previous pass only normalized shadcn Card slots and selectors under main.
+   Most ExpertsTeam routes render directly through Outlet, so these rules cover
+   the actual page surface while explicitly preserving interactive workspaces,
+   dialogs, media, editors, and user-published applications. */
+html.platform-flat-ui body :where(
+  .et-page-content,
+  .et-main,
+  [data-page-content],
+  .page-content
+) {
+  background: transparent;
+  box-shadow: none;
+}
+html.platform-flat-ui body :where(
+  [data-slot="card"],
+  .et-page-content [class*="rounded-"][class*="border"][class*="bg-card"],
+  .et-main [class*="rounded-"][class*="border"][class*="bg-card"],
+  [data-page-content] [class*="rounded-"][class*="border"][class*="bg-card"]
+):not(.expert-agent-shell):not(.expert-agent-shell *) {
+  border-color: color-mix(in oklab, var(--border) 42%, transparent) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html.platform-flat-ui body :where(
+  [data-slot="card"] [data-slot="card"],
+  .et-page-content [data-slot="card"] [data-slot="card"],
+  .et-main [data-slot="card"] [data-slot="card"]
+) {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html.platform-flat-ui body :where(
+  .et-page-content,
+  .et-main,
+  [data-page-content],
+  .page-content
+) :where(.panel-shadow, .glow-panel, [class*="shadow-2xl"], [class*="shadow-xl"]) {
+  box-shadow: none !important;
+}
+html.platform-flat-ui body :where(
+  .et-page-content,
+  .et-main,
+  [data-page-content],
+  .page-content
+) :where([class*="bg-card"], [class*="bg-muted/"], [class*="bg-background/"]) {
+  background-image: none;
+}
+html.platform-flat-ui body :where(
+  .et-page-content,
+  .et-main,
+  [data-page-content],
+  .page-content
+) :where(h1, h2, h3, h4) {
+  scroll-margin-top: 6rem;
+}
+html.platform-flat-ui body :where(
+  .et-page-content,
+  .et-main,
+  [data-page-content],
+  .page-content
+) :where(button, a, input, textarea, select, [role="button"]) {
+  box-shadow: none;
+}
+html.platform-flat-ui body :where(
+  .et-page-content,
+  .et-main,
+  [data-page-content],
+  .page-content
+) :where(img, video, iframe, canvas, .expert-terminal-host, .cm-editor, [role="dialog"], [data-radix-popper-content-wrapper]) {
+  /* Real media and functional surfaces retain their own geometry. */
+  max-width: 100%;
+}
+html.platform-flat-ui body :where(
+  .et-page-content,
+  .et-main,
+  [data-page-content],
+  .page-content
+) :where([class*="rounded-"][class*="border"]:not(button):not(a):not(input):not(textarea):not(select)) {
+  box-shadow: none !important;
+}
+html.platform-flat-ui body :where(
+  .et-page-content,
+  .et-main,
+  [data-page-content],
+  .page-content
+) :where([class*="rounded-"][class*="border"]):hover {
+  transform: none;
+  box-shadow: none !important;
+}
+html.platform-flat-ui body :where(
+  .et-page-content,
+  .et-main,
+  [data-page-content],
+  .page-content
+) :where(section + section) {
+  border-top: 1px solid color-mix(in oklab, var(--border) 38%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html.platform-flat-ui body :where(
+    .et-page-content,
+    .et-main,
+    [data-page-content],
+    .page-content
+  ) :where([data-slot="card"], [class*="rounded-"][class*="border"]) {
+    transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+  }
+}
