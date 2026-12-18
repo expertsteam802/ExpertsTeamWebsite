@@ -467,9 +467,13 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             framework: deploymentConfig.framework,
-            ...(deploymentConfig.buildCommand ? { buildCommand: deploymentConfig.buildCommand } : {}),
-            ...(deploymentConfig.installCommand ? { installCommand: deploymentConfig.installCommand } : {}),
-            ...(deploymentConfig.outputDirectory ? { outputDirectory: deploymentConfig.outputDirectory } : {}),
+            // Explicit nulls clear stale dashboard build commands. Omitting these
+            // fields makes Vercel reuse an old npm build command, which fails for
+            // projects whose uploaded root has no package.json (for example static
+            // HTML projects or projects whose framework changed).
+            buildCommand: deploymentConfig.buildCommand ?? null,
+            installCommand: deploymentConfig.installCommand ?? null,
+            outputDirectory: deploymentConfig.outputDirectory ?? null,
             ...(newlyCreatedVercelProject ? { ssoProtection: null } : {}),
           }),
         },
@@ -546,9 +550,11 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
           files: uploadedFiles,
           projectSettings: {
             framework: deploymentConfig.framework,
-            ...(deploymentConfig.buildCommand ? { buildCommand: deploymentConfig.buildCommand } : {}),
-            ...(deploymentConfig.installCommand ? { installCommand: deploymentConfig.installCommand } : {}),
-            ...(deploymentConfig.outputDirectory ? { outputDirectory: deploymentConfig.outputDirectory } : {}),
+            // Keep deployment-level settings authoritative even if Vercel has
+            // stale project defaults from an earlier framework/build configuration.
+            buildCommand: deploymentConfig.buildCommand ?? null,
+            installCommand: deploymentConfig.installCommand ?? null,
+            outputDirectory: deploymentConfig.outputDirectory ?? null,
           },
         }),
       },
