@@ -1384,13 +1384,14 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (heartbeatTimer !== null) window.clearInterval(heartbeatTimer);
       lastPongAt = Date.now();
       heartbeatTimer = window.setInterval(() => {
-        if (disposed || socket?.readyState !== WebSocket.OPEN) return;
+        const activeSocket = socket;
+        if (disposed || activeSocket?.readyState !== WebSocket.OPEN) return;
         if (Date.now() - lastPongAt > 45000) {
           forceSocketReconnect();
           return;
         }
         try {
-          socket.send("\0" + JSON.stringify({ type: "ping", nonce: Date.now() }));
+          activeSocket.send("\0" + JSON.stringify({ type: "ping", nonce: Date.now() }));
         } catch {
           forceSocketReconnect();
         }
