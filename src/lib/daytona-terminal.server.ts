@@ -328,7 +328,7 @@ function terminalBridgeSource(workdir: string, bridgeDir: string) {
     '  client.on("message", (buffer) => {',
     "    if (client !== activeClient || !activeShell) return;",
     "    const value = buffer.toString();",
-    '    if (value.charCodeAt(0) === 0) { try { const control = JSON.parse(value.slice(1)); if (control.type === "ping") client.send(Buffer.from(String.fromCharCode(0) + JSON.stringify({ type: "pong", nonce: control.nonce ?? null }))); else if (control.type === "resize") { const cols = Math.max(2, Math.min(300, Number(control.cols) || 120)); const rows = Math.max(2, Math.min(100, Number(control.rows) || 40)); applyTerminalSize(cols, rows); } } catch {} return; }',
+    '    if (value.charCodeAt(0) === 0) { try { const control = JSON.parse(value.slice(1)); if (control.type === "ping") client.send(String.fromCharCode(0) + JSON.stringify({ type: "pong", nonce: control.nonce ?? null })); else if (control.type === "resize") { const cols = Math.max(2, Math.min(300, Number(control.cols) || 120)); const rows = Math.max(2, Math.min(100, Number(control.rows) || 40)); applyTerminalSize(cols, rows); } } catch {} return; }',
     "    if (activeShell.stdin.writable) activeShell.stdin.write(value);",
     "  });",
     '  let heartbeatAlive = true;',
