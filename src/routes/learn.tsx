@@ -72,7 +72,7 @@ const SECTIONS = [
 ] as const;
 
 function LearnPage() {
-  const [section, setSection] = useState<(typeof SECTIONS)[number]["id"]>("library");
+  const [section, setSection] = useState<(typeof SECTIONS)[number]["id"]>("lessons");
   const [resourceSearch, setResourceSearch] = useState("");
   const { data: files = [], isLoading: filesLoading } = useQuery({
     queryKey: ["files", "learn-library"],
