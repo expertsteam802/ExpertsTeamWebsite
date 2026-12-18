@@ -1,13 +1,12 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Activity, RefreshCw, LoaderCircle, History } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
 
-const PAGE_SIZE = 50;
+const ACTIVITY_LIMIT = 3;
 
-type ActivityCursor = { created_at: string; id: string } | null;
 type ActivityRow = {
   id: string;
   user_id: string;
@@ -70,52 +69,40 @@ function metadataSummary(metadata: Record<string, unknown> | null) {
   return parts.join(" · ");
 }
 
-type PlatformActivityArgs = {
-  p_before: string | null;
-  p_before_id: string | null;
-  p_limit: number;
-};
-
-async function listPlatformActivity(args: PlatformActivityArgs) {
+async function listPlatformActivity() {
   // Keep rpc invoked as a SupabaseClient method. Detaching it loses the method binding.
-  return (await supabase.rpc("admin_list_platform_activity" as never, args as never)) as unknown as {
+  return (await supabase.rpc("admin_list_platform_activity" as never, {
+    p_before: null,
+    p_before_id: null,
+    p_limit: ACTIVITY_LIMIT,
+  } as never)) as unknown as {
     data: ActivityRow[] | null;
     error: { message: string } | null;
   };
 }
 
 export function PlatformActivityPanel() {
-  const activity = useInfiniteQuery({
-    queryKey: ["admin", "platform-activity"],
-    initialPageParam: null as ActivityCursor,
-    queryFn: async ({ pageParam }) => {
-      const { data, error } = await listPlatformActivity({
-        p_before: pageParam?.created_at ?? null,
-        p_before_id: pageParam?.id ?? null,
-        p_limit: PAGE_SIZE,
-      });
+  const activity = useQuery({
+    queryKey: ["admin", "platform-activity", ACTIVITY_LIMIT],
+    queryFn: async () => {
+      const { data, error } = await listPlatformActivity();
       if (error) throw error;
-      return (data ?? []) as ActivityRow[];
-    },
-    getNextPageParam: (lastPage): ActivityCursor | undefined => {
-      if (lastPage.length < PAGE_SIZE) return undefined;
-      const last = lastPage[lastPage.length - 1];
-      return last ? { created_at: last.created_at, id: last.id } : undefined;
+      return (data ?? []).slice(0, ACTIVITY_LIMIT);
     },
     staleTime: 30_000,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
 
-  const rows = activity.data?.pages.flatMap((page) => page) ?? [];
+  const rows = activity.data ?? [];
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="font-display text-xl font-semibold">Platform activity</h2>
+          <h2 className="font-display text-xl font-semibold">Recent activity</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            User actions across Expert Intelligence Studio, projects, deployments, GitHub, uploads and community.
+            The three latest user actions across Expert Intelligence Studio, projects, deployments, GitHub, uploads and community.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => void activity.refetch()} disabled={activity.isFetching}>
@@ -150,16 +137,7 @@ export function PlatformActivityPanel() {
           </div>
         )}
       </Card>
-
-      {activity.hasNextPage && (
-        <div className="flex justify-center">
-          <Button variant="outline" onClick={() => void activity.fetchNextPage()} disabled={activity.isFetchingNextPage}>
-            {activity.isFetchingNextPage && <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />}
-            Load older activity
-          </Button>
-        </div>
-      )}
-      <p className="text-xs text-muted-foreground">Showing {rows.length} events. Activity loads 50 records at a time and does not poll in the background.</p>
+      <p className="text-xs text-muted-foreground">Showing the 3 most recent events. Refresh to check for newer activity.</p>
     </div>
   );
 }
