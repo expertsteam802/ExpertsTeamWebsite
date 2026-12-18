@@ -64,6 +64,7 @@ export function LearningCodePlayground({
   const [cssCode, setCssCode] = useState(initialCss);
   const [jsCode, setJsCode] = useState(initialJs);
   const [consoleOutput, setConsoleOutput] = useState<string[]>([]);
+  const [draftsLoadedFor, setDraftsLoadedFor] = useState<string | null>(null);
   const previewFrameRef = useRef<HTMLIFrameElement>(null);
   const [activeTab, setActiveTab] = useState<"html" | "css" | "js">("html");
   const [previewVersion, setPreviewVersion] = useState(0);
@@ -72,6 +73,34 @@ export function LearningCodePlayground({
   const terminalHostRef = useRef<HTMLDivElement>(null);
   const terminalSessionRef = useRef<{ kill: () => void; dispose: () => void } | null>(null);
   const terminalDirectoryRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("experts-learning-draft:" + workspaceId);
+      if (saved) {
+        const draft = JSON.parse(saved) as { html?: unknown; css?: unknown; js?: unknown };
+        if (typeof draft.html === "string") setHtmlCode(draft.html);
+        if (typeof draft.css === "string") setCssCode(draft.css);
+        if (typeof draft.js === "string") setJsCode(draft.js);
+      }
+    } catch (error) {
+      console.warn("[Learning workspace] Could not restore this browser's saved draft:", error);
+    }
+    setDraftsLoadedFor(workspaceId);
+  }, [workspaceId]);
+
+  useEffect(() => {
+    if (draftsLoadedFor !== workspaceId) return;
+    try {
+      window.localStorage.setItem("experts-learning-draft:" + workspaceId, JSON.stringify({
+        html: htmlCode,
+        css: cssCode,
+        js: jsCode,
+      }));
+    } catch (error) {
+      console.warn("[Learning workspace] Could not save this browser's draft:", error);
+    }
+  }, [draftsLoadedFor, workspaceId, htmlCode, cssCode, jsCode]);
 
   const previewDocument = useMemo(() => {
     const safeJs = jsCode.replace(/<\/script/gi, "<\\/script");
@@ -244,7 +273,7 @@ export function LearningCodePlayground({
             {terminalOpen && <div ref={terminalHostRef} className="h-44 min-h-36 bg-[#070B14] p-2" />}
           </div>
           <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border pt-2">
-            <p className="text-[11px] text-muted-foreground">Your code runs locally in this preview. It is not published or saved.</p>
+            <p className="text-[11px] text-muted-foreground">Your draft is saved in this browser only. It is not published or uploaded.</p>
             <Button variant="ghost" size="sm" onClick={() => setOpen(false)}><X className="mr-1 h-4 w-4" /> Close</Button>
           </div>
         </DialogContent>
