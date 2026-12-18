@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowUpRight, ExternalLink, ImagePlus, Rocket, Trash2, X } from "lucide-react";
@@ -105,7 +105,7 @@ function ShowcasePage() {
     setSubmitOpen(false);
   };
 
-  const submitProject = async (event: React.FormEvent<HTMLFormElement>) => {
+  const submitProject = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!user) {
       toast.error("Sign in to share a project.");
@@ -211,7 +211,7 @@ function ShowcasePage() {
                   <label className="grid gap-1.5 text-sm font-medium">Upload thumbnail <span className="text-xs font-normal text-muted-foreground">PNG, JPG, WebP, GIF · max 5 MB</span><input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" onChange={e=>{setThumbnailFile(e.target.files?.[0]??null);}} className="block w-full text-xs text-muted-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-secondary file:px-3 file:py-2 file:text-xs file:font-semibold file:text-foreground"/></label>
                   <label className="grid gap-1.5 text-sm font-medium">Or thumbnail image URL <span className="text-xs font-normal text-muted-foreground">Use a direct image link</span><input type="url" value={thumbnailUrl} onChange={e=>{setThumbnailUrl(e.target.value);if(e.target.value)setThumbnailFile(null);}} placeholder="https://…/thumbnail.png" className="h-10 rounded-lg border border-border bg-card px-3 text-sm outline-none focus:border-primary"/></label>
                 </div>
-                {(thumbnailFile || validHttpUrl(thumbnailUrl)) && <div className="overflow-hidden rounded-xl border border-border"><img src={thumbnailFile ? URL.createObjectURL(thumbnailFile) : thumbnailUrl} alt="Thumbnail preview" className="aspect-video max-h-56 w-full object-cover" /></div>}
+                {thumbnailFile && <p className="text-xs text-muted-foreground">Selected thumbnail: {thumbnailFile.name}</p>}{!thumbnailFile && validHttpUrl(thumbnailUrl) && <div className="overflow-hidden rounded-xl border border-border"><img src={thumbnailUrl} alt="Thumbnail preview" className="aspect-video max-h-56 w-full object-cover" /></div>}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                   <p className="max-w-sm text-xs leading-5 text-muted-foreground">Your listing is public immediately. It only shares the link, thumbnail and pitch—not your source code or private workspace.</p>
                   <Button type="submit" disabled={submitting}>{submitting ? "Publishing…" : "Publish to Showcase"}</Button>
