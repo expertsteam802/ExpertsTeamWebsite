@@ -26,12 +26,20 @@ export const Route = createFileRoute("/api/plugins/github/callback")({
   server: { handlers: { GET: async ({ request }) => {
     const url = new URL(request.url);
     const providerError = url.searchParams.get("error");
-    if (providerError) return githubOAuthPopupResponse(url, { success: false, error: providerError }, "/connections?plugin_error=" + encodeURIComponent(providerError));
     const code = url.searchParams.get("code") ?? "";
     const state = url.searchParams.get("state") ?? "";
-    if (!code || !state) return githubOAuthPopupResponse(url, { success: false, error: "GitHub did not return an authorization code." }, "/connections?plugin_error=missing_code");
+    let fallbackPath = "/connections";
+    try {
+      if (state) {
+        const signed = verifyPluginOAuthState(state, "github");
+        if (signed.returnTo && /^\/agent\/[0-9a-f-]{36}$/i.test(signed.returnTo)) fallbackPath = signed.returnTo;
+      }
+    } catch { /* Invalid or missing state is rejected below; never trust a raw redirect URL. */ }
+    if (providerError) return githubOAuthPopupResponse(url, { success: false, error: providerError }, fallbackPath + "?github_error=" + encodeURIComponent(providerError));
+    if (!code || !state) return githubOAuthPopupResponse(url, { success: false, error: "GitHub did not return an authorization code." }, fallbackPath + "?github_error=missing_code");
     try {
       const signed = verifyPluginOAuthState(state, "github");
+      if (signed.returnTo && /^\/agent\/[0-9a-f-]{36}$/i.test(signed.returnTo)) fallbackPath = signed.returnTo;
       const clientId = process.env["GITHUB_OAUTH_CLIENT_ID"];
       const clientSecret = process.env["GITHUB_OAUTH_CLIENT_SECRET"];
       if (!clientId || !clientSecret) throw new Error("GitHub OAuth is not configured.");
@@ -41,7 +49,7 @@ export const Route = createFileRoute("/api/plugins/github/callback")({
         body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code, redirect_uri: pluginOAuthRedirect("github"), state }),
         signal: AbortSignal.timeout(15000),
       });
-      const token = await tokenResponse.json() as { access_token?: string; scope?: string; error?: string; error_description?: string };
+      const token = await tokenResponse.json() as { access_token?: string; refresh_token?: string; expires_in?: number; refresh_token_expires_in?: number; token_type?: string; scope?: string; error?: string; error_description?: string };
       if (!tokenResponse.ok || !token.access_token) throw new Error(token.error_description || token.error || "GitHub token exchange failed.");
       const userResponse = await fetch("https://api.github.com/user", {
         headers: { Authorization: "Bearer " + token.access_token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "ExpertsTeam-Plugin-Center" },
@@ -57,7 +65,19 @@ export const Route = createFileRoute("/api/plugins/github/callback")({
         p_provider_account_id: String(user.id),
         p_provider_username: user.login,
         p_scopes: (token.scope || "").split(/[ ,]+/).filter(Boolean),
-        p_token_payload: { access_token: token.access_token, token_type: "bearer" },
+        p_token_payload: {
+          access_token: token.access_token,
+          token_type: token.token_type || "bearer",
+          ...(typeof token.expires_in === "number" ? {
+            expires_in: token.expires_in,
+            expires_at: new Date(Date.now() + token.expires_in * 1000).toISOString(),
+          } : {}),
+          ...(token.refresh_token ? { refresh_token: token.refresh_token } : {}),
+          ...(typeof token.refresh_token_expires_in === "number" ? {
+            refresh_token_expires_in: token.refresh_token_expires_in,
+            refresh_token_expires_at: new Date(Date.now() + token.refresh_token_expires_in * 1000).toISOString(),
+          } : {}),
+        },
       });
       if (error) throw new Error("Could not securely save the GitHub connection: " + error.message);
       if (user.avatar_url) {
@@ -68,11 +88,11 @@ export const Route = createFileRoute("/api/plugins/github/callback")({
           .eq("provider_account_id", String(user.id));
         if (profileError) console.warn("[Plugin OAuth] GitHub avatar metadata could not be saved:", profileError.message);
       }
-      return githubOAuthPopupResponse(url, { success: true }, "/connections?plugin_connected=github");
+      return githubOAuthPopupResponse(url, { success: true }, fallbackPath + "?github_connected=1");
     } catch (error) {
       console.error("[Plugin OAuth] GitHub callback failed:", error);
       const message = error instanceof Error ? error.message : "GitHub connection failed";
-      return githubOAuthPopupResponse(url, { success: false, error: message }, "/connections?plugin_error=" + encodeURIComponent(message));
+      return githubOAuthPopupResponse(url, { success: false, error: message }, fallbackPath + "?github_error=" + encodeURIComponent(message));
     }
   } } },
 });
