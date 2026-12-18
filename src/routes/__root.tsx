@@ -9,7 +9,7 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Bot } from "lucide-react";
 
 import { SiteTextEditor } from "@/components/site-text-editor";
@@ -177,7 +177,6 @@ const ADSENSE_PUBLIC_CONTENT_PATHS = new Set(["/", "/about", "/learn"]);
 
 function RootShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const previousPathRef = useRef(pathname);
   const isLearningVideoPage = pathname.startsWith("/videoplayer/") || pathname.startsWith("/learn/video/");
   const shouldLoadAdsense = ADSENSE_PUBLIC_CONTENT_PATHS.has(pathname) || isLearningVideoPage;
 
@@ -190,8 +189,6 @@ function RootShell({ children }: { children: ReactNode }) {
       ).forEach((element) => element.remove());
     };
     removeLegacyMonetag();
-    const observer = new MutationObserver(removeLegacyMonetag);
-    observer.observe(document.documentElement, { childList: true, subtree: true });
     if ("serviceWorker" in navigator) {
       void navigator.serviceWorker.getRegistrations().then((registrations) => {
         for (const registration of registrations) {
@@ -204,7 +201,6 @@ function RootShell({ children }: { children: ReactNode }) {
         }
       }).catch(() => undefined);
     }
-    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
@@ -215,19 +211,7 @@ function RootShell({ children }: { children: ReactNode }) {
       ).forEach((element) => element.remove());
     };
     removeAdsense();
-    const observer = new MutationObserver(removeAdsense);
-    observer.observe(document.documentElement, { childList: true, subtree: true });
-    return () => observer.disconnect();
   }, [shouldLoadAdsense]);
-
-  useEffect(() => {
-    const previousPath = previousPathRef.current;
-    previousPathRef.current = pathname;
-    const previousAllowsAds = ADSENSE_PUBLIC_CONTENT_PATHS.has(previousPath) || previousPath.startsWith("/videoplayer/") || previousPath.startsWith("/learn/video/");
-    if (previousPath !== pathname && previousAllowsAds !== shouldLoadAdsense) {
-      window.location.reload();
-    }
-  }, [pathname, shouldLoadAdsense]);
 
   return (
     <html lang="en" className="theme-dark dark">
