@@ -214,6 +214,15 @@ export const deployProjectToNetlify=createServerFn({method:"POST"})
       netlify_site_name:site.name,site_url:siteUrl,updated_at:new Date().toISOString()
     },{onConflict:"project_id"});
     if(saveError) throw new Error("Netlify deployment was created, but the site link could not be saved: "+saveError.message);
+    const { error: historyError } = await adminDb.from("provider_deployment_history").upsert({
+      project_id: data.projectId, user_id: context.userId, provider: "netlify",
+      provider_deployment_id: deploy.id, provider_project_id: site.id,
+      provider_project_name: site.name, deployment_url: siteUrl,
+      status: latest.state || "building", environment: "production",
+      details: { deployUrl: latest.deploy_url || null, siteUrl: site.ssl_url || site.url || null },
+      provider_created_at: new Date().toISOString(),
+    }, { onConflict: "provider,provider_deployment_id" });
+    if (historyError) throw new Error("Netlify deployment succeeded, but its history record could not be saved: " + historyError.message);
     return {url:siteUrl,deployUrl:latest.deploy_url||null,siteId:site.id,state:latest.state||"building",siteName:site.name};
   });
 
@@ -388,7 +397,17 @@ export const deployProjectToGitHubPages=createServerFn({method:"POST"})
         failureStep=jobs.jobs?.flatMap(job=>job.steps??[]).find(step=>step.conclusion==="failure")?.name||null;
       }
     }
-    return {url:pagesUrl,workflowUrl:"https://github.com/"+owner+"/"+repoName+"/actions/workflows/deploy.yml",workflowRunUrl:workflowRun?.html_url||null,workflowRunId:workflowRun?.id||null,repository:owner+"/"+repoName,branch,state:workflowRun?.status==="completed"?(workflowRun.conclusion==="success"?"ready":"error"):(workflowRun?.status||"queued"),conclusion:workflowRun?.conclusion||null,failureStep,message:workflowRun?.conclusion==="failure"?"GitHub Actions failed"+(failureStep?" at "+failureStep:"")+". Open the workflow run for full logs.":null};
+    const runState=workflowRun?.status==="completed"?(workflowRun.conclusion==="success"?"ready":"error"):(workflowRun?.status||"queued");
+    const {error:historyError}=await (supabaseAdmin as any).from("provider_deployment_history").upsert({
+      project_id:data.projectId,user_id:context.userId,provider:"github-pages",
+      provider_deployment_id:String(workflowRun?.id||"dispatch-"+dispatchStartedAt),
+      provider_project_id:owner+"/"+repoName,provider_project_name:owner+"/"+repoName,
+      deployment_url:pagesUrl,status:runState,environment:"production",
+      details:{workflowUrl:"https://github.com/"+owner+"/"+repoName+"/actions/workflows/deploy.yml",workflowRunUrl:workflowRun?.html_url||null,branch,conclusion:workflowRun?.conclusion||null,failureStep},
+      provider_created_at:workflowRun?.created_at||new Date(dispatchStartedAt).toISOString(),
+    },{onConflict:"provider,provider_deployment_id"});
+    if(historyError) throw new Error("GitHub Pages workflow started, but its history record could not be saved: "+historyError.message);
+    return {url:pagesUrl,workflowUrl:"https://github.com/"+owner+"/"+repoName+"/actions/workflows/deploy.yml",workflowRunUrl:workflowRun?.html_url||null,workflowRunId:workflowRun?.id||null,repository:owner+"/"+repoName,branch,state:runState,conclusion:workflowRun?.conclusion||null,failureStep,message:workflowRun?.conclusion==="failure"?"GitHub Actions failed"+(failureStep?" at "+failureStep:"")+". Open the workflow run for full logs.":null};
   });
 
 function createSha1(bytes:Buffer):string{
