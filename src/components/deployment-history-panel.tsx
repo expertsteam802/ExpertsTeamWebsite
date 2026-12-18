@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RotateCcw } from "lucide-react";
+import { RotateCcw, ExternalLink } from "lucide-react";
 import { UptimeAlertsPanel } from "@/components/uptime-alerts-panel";
 import { toast } from "sonner";
 
@@ -21,6 +21,18 @@ export function DeploymentHistoryPanel({ projectId }: { projectId: string }) {
         .select("*").eq("project_id", projectId).order("created_at", { ascending: false }).limit(20);
       if (error) throw error;
       return (data ?? []) as Deployment[];
+    },
+  });
+
+  const providerHistory = useQuery({
+    queryKey: ["provider-deployment-history", projectId],
+    enabled: Boolean(projectId && user),
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).from("provider_deployment_history")
+        .select("id,provider,provider_project_name,deployment_url,status,environment,details,provider_created_at,created_at")
+        .eq("project_id", projectId).order("provider_created_at", { ascending: false }).limit(50);
+      if (error) throw error;
+      return data ?? [];
     },
   });
 
@@ -97,6 +109,17 @@ export function DeploymentHistoryPanel({ projectId }: { projectId: string }) {
             ))}
           </div>
         ) : <p className="p-3 text-xs text-[#94A3B8]">No deployment releases yet.</p>}
+        <div className="mt-3 border-t border-[#1E293B] pt-3">
+          <div className="mb-2 flex items-center justify-between"><p className="text-xs font-semibold text-[#CBD5E1]">External provider deployments</p><span className="text-[10px] text-[#94A3B8]">{providerHistory.data?.length ?? 0} records</span></div>
+          {providerHistory.isLoading ? <p className="text-[10px] text-[#94A3B8]">Loading provider history…</p> : providerHistory.isError ? <p className="text-[10px] text-rose-300">Could not load provider deployment history.</p> : providerHistory.data?.length ? <div className="space-y-2">
+            {providerHistory.data.map((item: any) => <div key={item.id} className="rounded-lg border border-[#1E293B] bg-[#0D1322] p-2.5">
+              <div className="flex items-center justify-between gap-2"><p className="text-[11px] font-semibold capitalize text-[#E2E8F0]">{String(item.provider).replace("-", " ")}</p><span className="text-[10px] text-[#94A3B8]">{item.status}</span></div>
+              <p className="mt-1 truncate text-[10px] text-[#94A3B8]">{item.provider_project_name || item.provider_project_id || "Deployment"} · {new Date(item.provider_created_at || item.created_at).toLocaleString()}</p>
+              <a href={item.deployment_url} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex max-w-full items-center gap-1 truncate text-[10px] text-[#60A5FA] underline">Open deployment <ExternalLink size={10}/></a>
+              {item.details?.workflowRunUrl && <a href={item.details.workflowRunUrl} target="_blank" rel="noopener noreferrer" className="ml-3 text-[10px] text-[#94A3B8] underline">Workflow run</a>}
+            </div>)}
+          </div> : <p className="text-[10px] text-[#94A3B8]">No external provider deployments recorded yet.</p>}
+        </div>
         <UptimeAlertsPanel projectId={projectId} />
         <div className="mt-3 border-t border-[#1E293B] pt-3">
           <p className="mb-2 text-xs font-semibold text-[#CBD5E1]">Recent build logs</p>
