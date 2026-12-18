@@ -112,11 +112,11 @@ function PricingPage() {
         <section aria-label="Payment methods" className="mt-8 grid gap-4 rounded-2xl border border-border bg-card/60 p-5 sm:grid-cols-[1fr_auto] sm:items-center sm:p-6">
           <div>
             <h2 className="font-semibold">Pay securely in Rwanda</h2>
-            <p className="mt-1 text-sm leading-6 text-muted-foreground">Flutterwave checkout supports MTN Mobile Money, Airtel Money and bank cards. Select the method on the secure payment page.</p>
+            <p className="mt-1 text-sm leading-6 text-muted-foreground">Flutterwave checkout supports Rwanda mobile money and debit/credit cards. The available network options are shown on the secure payment page.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
-            <span className="inline-flex items-center gap-1 rounded-lg border px-3 py-2"><Smartphone className="h-4 w-4" /> MTN MoMo</span>
-            <span className="inline-flex items-center gap-1 rounded-lg border px-3 py-2"><Smartphone className="h-4 w-4" /> Airtel Money</span>
+            <span className="inline-flex items-center gap-1 rounded-lg border px-3 py-2"><Smartphone className="h-4 w-4" /> Rwanda Mobile Money</span>
+            <span className="inline-flex items-center gap-1 rounded-lg border px-3 py-2"><CreditCard className="h-4 w-4" /> Debit / Credit Cards</span>
             <span className="inline-flex items-center gap-1 rounded-lg border px-3 py-2"><CreditCard className="h-4 w-4" /> Cards</span>
           </div>
         </section>
