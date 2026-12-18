@@ -160,7 +160,7 @@ export function FileGrid({ files }: { files: CommunityFile[] }) {
                 <img
                   src={file.thumbnail_url}
                   alt=""
-                  loading="eager"
+                  loading="lazy" decoding="async" fetchPriority="low"
                   className="max-h-36 w-full rounded-xl border border-border/60 object-cover"
                 />
               )}
