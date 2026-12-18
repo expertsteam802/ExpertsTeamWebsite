@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Session, User } from "@supabase/supabase-js";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useState } from "react";
 
 import { supabase } from "@/integrations/supabase/client";
 
@@ -70,11 +70,11 @@ function readCachedSession(): Session | null {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Do not render a false signed-out state while Supabase asynchronously
   // initializes. A cached session is available synchronously from localStorage.
-  const [session, setSession] = useState<Session | null>(() => readCachedSession());
-  const [loading, setLoading] = useState(false);
+  const [session, setSession] = useState<Session | null>(null);
+  const [loading, setLoading] = useState(true);
   const queryClient = useQueryClient();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const { data: subscription } = supabase.auth.onAuthStateChange((event, nextSession) => {
       // Keep this callback synchronous: Supabase holds its auth lock while
       // notifying listeners. Network requests inside it can stall initialization.
@@ -98,6 +98,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         void queryClient.invalidateQueries({ queryKey: ["profile", nextSession.user.id] });
       }
     });
+
+    // localStorage is synchronous on the production origin. Hydrate it in a
+    // layout effect: this runs before paint but after SSR hydration, avoiding
+    // both a signed-out flash and a server/client markup mismatch.
+    setSession(readCachedSession());
+    setLoading(false);
 
     return () => subscription.subscription.unsubscribe();
   }, [queryClient]);
