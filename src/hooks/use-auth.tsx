@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Session, User } from "@supabase/supabase-js";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useState } from "react";
 
 import { supabase } from "@/integrations/supabase/client";
 
@@ -33,31 +33,77 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/**
+ * Supabase persists its session under sb-<project-ref>-auth-token.
+ * Read that same-origin cache synchronously so the first React render already
+ * knows whether this visitor is signed in. Supabase remains authoritative and
+ * its INITIAL_SESSION / refresh events replace this provisional value.
+ */
+function readCachedSession(): Session | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const supabaseUrl =
+      import.meta.env["VITE_SUPABASE_URL"] || process.env["SUPABASE_URL"];
+    if (!supabaseUrl) return null;
+    const projectRef = new URL(supabaseUrl).hostname.split(".")[0];
+    if (!projectRef) return null;
+    const raw = window.localStorage.getItem(`sb-${projectRef}-auth-token`);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      !("access_token" in parsed) ||
+      typeof parsed.access_token !== "string" ||
+      !("user" in parsed) ||
+      typeof parsed.user !== "object" ||
+      parsed.user === null ||
+      !("id" in parsed.user) ||
+      typeof parsed.user.id !== "string"
+    ) return null;
+    return parsed as Session;
+  } catch {
+    return null;
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  // Do not render a false signed-out state while Supabase asynchronously
+  // initializes. A cached session is available synchronously from localStorage.
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const queryClient = useQueryClient();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const { data: subscription } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      // Keep this callback synchronous: Supabase holds its auth lock while
+      // notifying listeners. Network requests inside it can stall initialization.
       setSession(nextSession);
       setLoading(false);
+
       if (event === "SIGNED_IN" && nextSession?.user) {
-        void supabase.from("auth_events").insert({
-          user_id: nextSession.user.id,
-          event: "signed_in",
-          user_agent: navigator.userAgent,
-        });
+        const userId = nextSession.user.id;
+        window.setTimeout(() => {
+          void supabase.from("auth_events").insert({
+            user_id: userId,
+            event: "signed_in",
+            user_agent: navigator.userAgent,
+          });
+        }, 0);
       }
-      if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
-        void queryClient.invalidateQueries();
+
+      // Queries are already keyed by user ID and will fetch for a new account.
+      // Avoid invalidating the entire application cache on every auth event.
+      if (event === "USER_UPDATED" && nextSession?.user) {
+        void queryClient.invalidateQueries({ queryKey: ["profile", nextSession.user.id] });
       }
     });
 
-    void supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setLoading(false);
-    });
+    // localStorage is synchronous on the production origin. Hydrate it in a
+    // layout effect: this runs before paint but after SSR hydration, avoiding
+    // both a signed-out flash and a server/client markup mismatch.
+    setSession(readCachedSession());
+    setLoading(false);
 
     return () => subscription.subscription.unsubscribe();
   }, [queryClient]);
