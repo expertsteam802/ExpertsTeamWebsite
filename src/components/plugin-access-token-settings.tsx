@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { connectPluginAccessToken } from "@/lib/plugin-oauth.functions";
 
-export function PluginAccessTokenSettings() {
+export function PluginAccessTokenSettings({ initialProvider = "github" }: { initialProvider?: "github" | "supabase" | "vercel" }) {
   const queryClient = useQueryClient();
   const connect = useServerFn(connectPluginAccessToken);
-  const [provider, setProvider] = useState<"github" | "supabase" | "vercel">("github");
+  const [provider, setProvider] = useState<"github" | "supabase" | "vercel">(initialProvider);
   const [token, setToken] = useState("");
   const [teamId, setTeamId] = useState("");
   const mutation = useMutation({
