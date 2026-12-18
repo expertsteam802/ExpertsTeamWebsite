@@ -1325,7 +1325,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           window.requestAnimationFrame(fitTerminal);
         };
         nextSocket.onmessage = (event) => {
-          if (disposed || session !== activeSession) return;
+          if (disposed || session !== activeSession || socket !== nextSocket) return;
           if (typeof event.data === "string") {
             if (event.data.startsWith("\0")) {
               try {
@@ -1351,16 +1351,17 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             });
           }
         };
-        nextSocket.onerror = () => { if (!disposed && session === activeSession) setTerminalConnected(false); };
+        nextSocket.onerror = () => { if (!disposed && session === activeSession && socket === nextSocket) setTerminalConnected(false); };
         nextSocket.onclose = () => {
           flushTerminalDecoder();
           const wasCurrentSocket = socket === nextSocket;
           connecting = false;
           if (wasCurrentSocket) socket = null;
           if (wasCurrentSocket) lastPongAt = 0;
+          if (!wasCurrentSocket) return;
           setTerminalConnected(false);
           setTerminalError(false);
-          if (disposed || session !== activeSession || !wasCurrentSocket) return;
+          if (disposed || session !== activeSession) return;
           scheduleDaytonaReconnect();
         };
       } catch (error) {
