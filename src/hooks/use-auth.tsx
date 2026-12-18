@@ -81,16 +81,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSession(nextSession);
       setLoading(false);
 
-      if (event === "SIGNED_IN" && nextSession?.user) {
-        const userId = nextSession.user.id;
-        window.setTimeout(() => {
-          void supabase.from("auth_events").insert({
-            user_id: userId,
-            event: "signed_in",
-            user_agent: navigator.userAgent,
-          });
-        }, 0);
-      }
+      // Auth events are no longer written to the database. This avoids a
+      // background write on every sign-in while preserving session handling.
 
       // Queries are already keyed by user ID and will fetch for a new account.
       // Avoid invalidating the entire application cache on every auth event.
@@ -152,14 +144,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isCreator: (roles ?? []).includes("creator"),
       isDeveloper: (roles ?? []).includes("developer"),
       signOut: async () => {
-        const id = session?.user?.id;
-        if (id) {
-          await supabase.from("auth_events").insert({
-            user_id: id,
-            event: "signed_out",
-            user_agent: navigator.userAgent,
-          });
-        }
         await queryClient.cancelQueries();
         queryClient.clear();
         await supabase.auth.signOut();
