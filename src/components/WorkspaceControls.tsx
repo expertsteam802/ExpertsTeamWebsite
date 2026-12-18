@@ -215,11 +215,12 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
 
   const connect = async (provider: "github" | "supabase") => {
     setBusy(true);
+    let popup: Window | null = null;
     try {
       if (provider === "github") {
         // Open synchronously from the click so popup blockers allow it. The
         // workspace stays mounted while GitHub authorization happens.
-        const popup = window.open("about:blank", "expersteam-github-oauth", "popup=yes,width=620,height=760");
+        popup = window.open("about:blank", "expersteam-github-oauth", "popup=yes,width=620,height=760");
         const result = await githubOAuth({ data: { projectId } });
         if (popup && !popup.closed) {
           popup.location.replace(result.url);
@@ -231,7 +232,11 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
       }
       const result = await supabaseOAuth({ data: {} });
       window.location.assign(result.url);
-    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not start OAuth."); setBusy(false); }
+    } catch (error) {
+      try { if (popup && !popup.closed) popup.close(); } catch { /* popup may already be gone */ }
+      toast.error(error instanceof Error ? error.message : "Could not start OAuth.");
+      setBusy(false);
+    }
   };
 
   const saveSecretValue = async () => {
