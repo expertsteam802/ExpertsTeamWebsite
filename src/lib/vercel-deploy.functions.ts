@@ -663,6 +663,85 @@ async function loadVercelProjectAccessContext(
   };
 }
 
+type VercelProjectDomain = { name?: string; verified?: boolean; gitBranch?: string | null; redirect?: string | null; };
+
+type VercelDeploymentListItem = {
+  uid?: string;
+  id?: string;
+  url?: string | null;
+  readyState?: string;
+  state?: string;
+  target?: string | null;
+  created?: number;
+  createdAt?: number | string;
+  meta?: { githubCommitRef?: string; githubCommitSha?: string; githubCommitMessage?: string };
+  aliases?: string[];
+  alias?: string[];
+};
+
+export const listVercelProjectDeployments = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    await resolveDeploymentProjectOwner(context.supabase, context.userId, data.projectId);
+    const access = await loadVercelProjectAccessContext(context.supabase, context.userId, data.projectId);
+    if (!access) return { connected: false as const, mainUrl: null, deployments: [] as const };
+
+    const response = await vercelRequestForConnection<{ deployments?: VercelDeploymentListItem[] }>(
+      "https://api.vercel.com/v6/deployments?projectId=" +
+        encodeURIComponent(access.link.vercel_project_id!) + "&limit=50" +
+        (access.teamQuery ? "&" + access.teamQuery.slice(1) : ""),
+      access.token,
+      {},
+      "list project deployments",
+      context.userId,
+      access.connection.id,
+    );
+
+    const deployments = (response.deployments ?? [])
+      .filter((item) => typeof item.url === "string" && item.url.length > 0)
+      .map((item) => {
+        const url = item.url!.startsWith("http") ? item.url! : "https://" + item.url;
+        const aliases = [...new Set([...(item.aliases ?? []), ...(item.alias ?? [])])]
+          .map((alias) => alias.startsWith("http") ? alias : "https://" + alias);
+        return {
+          id: item.uid ?? item.id ?? url,
+          url,
+          aliases,
+          readyState: item.readyState ?? item.state ?? "UNKNOWN",
+          target: item.target ?? "preview",
+          createdAt: item.createdAt ?? item.created ?? null,
+          branch: item.meta?.githubCommitRef ?? null,
+          commit: item.meta?.githubCommitSha?.slice(0, 8) ?? null,
+          commitMessage: item.meta?.githubCommitMessage ?? null,
+        };
+      });
+
+    const domainResponse = await vercelRequestForConnection<{ domains?: VercelProjectDomain[] }>(
+      "https://api.vercel.com/v9/projects/" +
+        encodeURIComponent(access.link.vercel_project_id!) + "/domains?limit=100" +
+        (access.teamQuery ? "&" + access.teamQuery.slice(1) : ""),
+      access.token,
+      {},
+      "list project domains",
+      context.userId,
+      access.connection.id,
+    );
+    const domains = (domainResponse.domains ?? [])
+      .filter((domain) => typeof domain.name === "string" && domain.name.length > 0)
+      .map((domain) => ({
+        name: domain.name!,
+        url: "https://" + domain.name!,
+        verified: Boolean(domain.verified),
+        branch: domain.gitBranch ?? null,
+        redirect: domain.redirect ?? null,
+      }));
+    const production = deployments.find((item) => item.target === "production" && item.readyState === "READY");
+    const mainDomain = domains.find((domain) => domain.verified && !domain.branch && !domain.redirect);
+    const mainUrl = mainDomain?.url ?? production?.aliases[0] ?? production?.url ?? null;
+    return { connected: true as const, mainUrl, domains, deployments };
+  });
+
 export const getVercelProjectAccessSettings = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
