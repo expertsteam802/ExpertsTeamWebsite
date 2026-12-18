@@ -165,7 +165,7 @@ export const createFlutterwaveStudioCheckout = createServerFn({ method: "POST" }
         amount: String(order.amount_rwf),
         currency: "RWF",
         redirect_url: baseUrl.origin + "/pricing?payment=return",
-        payment_options: "card,mobilemoneyrwanda",
+        payment_options: "card, mobilemoneyrwanda",
         customer: { email, name: fullName },
         meta: [
           { metaname: "order_id", metavalue: order.id },
