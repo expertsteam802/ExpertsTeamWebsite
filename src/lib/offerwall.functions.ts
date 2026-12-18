@@ -130,7 +130,7 @@ export const createFlutterwaveStudioCheckout = createServerFn({ method: "POST" }
   .validator((input: unknown) => z.object({ planCode: z.enum(["starter", "pro"]) }).parse(input))
   .handler(async ({ data, context }) => {
     const secretKey = process.env["FLW_SECRET_KEY"]?.trim();
-    const appUrl = process.env["APP_URL"]?.trim();
+    const appUrl = process.env["APP_URL"]?.trim() || "https://expertsteam.giize.com";
     const email = typeof context.claims["email"] === "string" ? context.claims["email"] : "";
     if (!secretKey || !appUrl) {
       throw new Error("Rwanda checkout is not configured yet. Add FLW_SECRET_KEY and APP_URL to the server environment.");
