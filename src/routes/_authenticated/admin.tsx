@@ -660,6 +660,39 @@ function AdminPage() {
     onError: (error: Error) => toast.error(error.message),
   });
 
+  const cleanupUserStorage = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.functions.invoke("cleanup-user-storage", {
+        body: { confirmation: "DELETE_ALL_USER_GENERATED_FILES" },
+      });
+      if (error) throw error;
+      if (!data || typeof data !== "object") {
+        throw new Error("Storage cleanup returned an invalid response.");
+      }
+      return data as {
+        ok: boolean;
+        deletedObjects: number;
+        preservedBucket: string;
+        errors?: string[];
+      };
+    },
+    onSuccess: (result) => {
+      void queryClient.invalidateQueries({ queryKey: ["admin", "storage-overview"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "all-files"] });
+      if (result.ok) {
+        toast.success(
+          "Deleted " + result.deletedObjects + " stored files. The " + result.preservedBucket + " bucket was preserved.",
+        );
+      } else {
+        toast.error(
+          "Storage cleanup was partial: " + result.deletedObjects + " files deleted. " +
+          (result.errors ?? []).slice(0, 3).join(" · "),
+        );
+      }
+    },
+    onError: (error: Error) => toast.error(error.message || "Storage cleanup failed."),
+  });
+
   const { data: upgrades } = useQuery({
     queryKey: ["admin", "upgrades"],
     enabled: isAdmin,
@@ -2291,6 +2324,30 @@ function AdminPage() {
                     Last checked {formatDate(systemStatus.checkedAt)}
                   </p>
                 )}
+                <Card className="gap-3 border-destructive/40 p-5">
+                  <div>
+                    <h3 className="font-semibold text-destructive">Storage cleanup</h3>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Permanently delete every stored object outside the site-assets bucket.
+                      User accounts, profiles and website branding remain untouched.
+                    </p>
+                  </div>
+                  <div>
+                    <Button
+                      variant="destructive"
+                      disabled={cleanupUserStorage.isPending}
+                      onClick={() => {
+                        const confirmed = window.confirm(
+                          "Permanently delete all user-generated files from every storage bucket except site-assets? This cannot be undone. User accounts and platform branding will remain.",
+                        );
+                        if (confirmed) cleanupUserStorage.mutate();
+                      }}
+                    >
+                      <Trash2 className="mr-2 h-4 w-4" />
+                      {cleanupUserStorage.isPending ? "Deleting stored files…" : "Delete user-generated files"}
+                    </Button>
+                  </div>
+                </Card>
               </TabsContent>
             </div>
           </div>
