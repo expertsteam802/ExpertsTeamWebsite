@@ -1239,20 +1239,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let recreatingSession = false;
     let pendingInput = "";
     let handleDaytonaRefreshError: ((error: unknown, failedSession: AgentTerminalSession) => Promise<void>) | null = null;
-    // Batch adjacent PTY frames briefly before writing to xterm. Do not gate
-    // output on requestAnimationFrame (background tabs throttle it), and do not
-    // force full-screen refreshes: xterm owns parsing and dirty-row rendering.
-    const outputDecoder = new TextDecoder();
-    // Forward PTY frames directly to xterm. xterm already serializes its
-    // asynchronous parser queue; an extra timer adds visible latency and can
-    // leave interactive CLI redraws waiting behind a later input frame.
-    const queueTerminalOutput = (chunk: string) => {
-      if (!chunk || disposed) return;
+    // Keep PTY output as bytes all the way into xterm. Decoding each WebSocket
+    // frame in the browser can corrupt split UTF-8/control sequences; xterm's
+    // binary parser handles UTF-8 and ANSI sequences incrementally.
+    const queueTerminalOutput = (chunk: string | Uint8Array) => {
+      if (chunk.length === 0 || disposed) return;
       terminal.write(chunk);
-    };
-    const flushTerminalDecoder = () => {
-      const trailing = outputDecoder.decode();
-      if (trailing) queueTerminalOutput(trailing);
     };
     const fitTerminal = () => {
       const host = chatTerminalHost.current;
@@ -1334,18 +1326,17 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
               } catch { /* Ignore malformed terminal control frames. */ }
               return;
             }
-            // Flush any incomplete UTF-8 sequence before switching to text frames.
-            queueTerminalOutput(outputDecoder.decode() + event.data);
+            queueTerminalOutput(event.data);
             window.dispatchEvent(new Event("expersteam-terminal-activity"));
           } else if (event.data instanceof ArrayBuffer) {
-            queueTerminalOutput(outputDecoder.decode(new Uint8Array(event.data), { stream: true }));
+            queueTerminalOutput(new Uint8Array(event.data));
             window.dispatchEvent(new Event("expersteam-terminal-activity"));
           } else if (event.data instanceof Blob) {
             // binaryType is arraybuffer; retain a safe fallback for browser implementations
             // that still deliver Blob frames, without decoding each frame independently.
             void event.data.arrayBuffer().then((value) => {
               if (!disposed) {
-                queueTerminalOutput(outputDecoder.decode(new Uint8Array(value), { stream: true }));
+                queueTerminalOutput(new Uint8Array(value));
                 window.dispatchEvent(new Event("expersteam-terminal-activity"));
               }
             });
@@ -1353,7 +1344,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         };
         nextSocket.onerror = () => { if (!disposed && session === activeSession && socket === nextSocket) setTerminalConnected(false); };
         nextSocket.onclose = () => {
-          flushTerminalDecoder();
           const wasCurrentSocket = socket === nextSocket;
           connecting = false;
           if (wasCurrentSocket) socket = null;
