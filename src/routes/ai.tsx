@@ -5,10 +5,10 @@ export const Route = createFileRoute("/ai")({
   head: () => ({
     meta: [
       { name: "robots", content: "noindex, nofollow" },
-      { title: "ExpertsTeam — Agent Studio" },
+      { title: "ExpertsTeam — Dev Studio" },
       {
         name: "description",
-        content: "Edit project files in ExpertsTeam Agent Studio.",
+        content: "Edit project files in ExpertsTeam Dev Studio.",
       },
     ],
   }),
