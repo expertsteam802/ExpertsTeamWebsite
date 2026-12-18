@@ -7,17 +7,17 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 export const beginGitHubPluginOAuth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((input: unknown) => z.object({}).parse(input))
-  .handler(async ({ context }) => {
+  .validator((input: unknown) => z.object({ projectId: z.string().uuid().optional() }).parse(input))
+  .handler(async ({ data, context }) => {
     const clientId = process.env["GITHUB_OAUTH_CLIENT_ID"];
     if (!clientId) throw new Error("GitHub plugin is not configured yet. Add GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET to the production server environment.");
     if (!process.env["GITHUB_OAUTH_CLIENT_SECRET"]) throw new Error("GitHub OAuth client secret is missing.");
     const { createPluginOAuthState, pluginOAuthRedirect } = await import("@/lib/plugin-oauth.server");
-    const state = createPluginOAuthState("github", context.userId);
+    const state = createPluginOAuthState("github", context.userId, undefined, data.projectId ? "/agent/" + data.projectId : undefined);
     const url = new URL("https://github.com/login/oauth/authorize");
     url.searchParams.set("client_id", clientId);
     url.searchParams.set("redirect_uri", pluginOAuthRedirect("github"));
-    url.searchParams.set("scope", "repo workflow delete_repo admin:repo_hook read:org read:user user:email");
+    url.searchParams.set("scope", "repo workflow delete_repo admin:repo_hook read:org read:user user:email offline_access");
     url.searchParams.set("state", state);
     return { url: url.toString() };
   });

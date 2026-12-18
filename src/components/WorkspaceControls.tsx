@@ -98,6 +98,43 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
   }, [vercelAccess.data?.mode]);
 
   useEffect(() => {
+    const handleOAuthMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin || !event.data || event.data.type !== "experts-plugin-oauth" || event.data.provider !== "github") return;
+      if (event.data.success) {
+        void Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["agent-github-repositories"] }),
+          queryClient.invalidateQueries({ queryKey: ["agent-github-link", projectId] }),
+        ]);
+        toast.success("GitHub connected. You're back in this project.");
+      } else {
+        toast.error(typeof event.data.error === "string" ? event.data.error : "GitHub connection failed.");
+      }
+      setBusy(false);
+    };
+    window.addEventListener("message", handleOAuthMessage);
+    return () => window.removeEventListener("message", handleOAuthMessage);
+  }, [projectId, queryClient]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const connected = params.get("github_connected");
+    const error = params.get("github_error");
+    if (!connected && !error) return;
+    if (connected) {
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["agent-github-repositories"] }),
+        queryClient.invalidateQueries({ queryKey: ["agent-github-link", projectId] }),
+      ]);
+      toast.success("GitHub connected. You're back in this project.");
+    } else if (error) {
+      toast.error(error);
+    }
+    params.delete("github_connected");
+    params.delete("github_error");
+    window.history.replaceState(window.history.state, "", window.location.pathname + (params.size ? "?" + params.toString() : ""));
+  }, [projectId, queryClient]);
+
+  useEffect(() => {
     if (!drawer && !modal) return;
     const close = (event: KeyboardEvent) => { if (event.key === "Escape") { setDrawer(null); onModalChange(null); } };
     window.addEventListener("keydown", close);
@@ -179,7 +216,20 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
   const connect = async (provider: "github" | "supabase") => {
     setBusy(true);
     try {
-      const result = provider === "github" ? await githubOAuth({ data: {} }) : await supabaseOAuth({ data: {} });
+      if (provider === "github") {
+        // Open synchronously from the click so popup blockers allow it. The
+        // workspace stays mounted while GitHub authorization happens.
+        const popup = window.open("about:blank", "expersteam-github-oauth", "popup=yes,width=620,height=760");
+        const result = await githubOAuth({ data: { projectId } });
+        if (popup && !popup.closed) {
+          popup.location.replace(result.url);
+          setBusy(false);
+        } else {
+          window.location.assign(result.url);
+        }
+        return;
+      }
+      const result = await supabaseOAuth({ data: {} });
       window.location.assign(result.url);
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not start OAuth."); setBusy(false); }
   };
