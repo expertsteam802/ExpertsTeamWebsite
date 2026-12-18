@@ -1,4 +1,4 @@
-const CACHE_NAME = "expertsteam-shell-v1";
+const CACHE_NAME = "expertsteam-shell-v2";
 const PRECACHE_URLS = ["/offline.html", "/agent-mark.svg", "/favicon.svg", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
@@ -90,18 +90,17 @@ self.addEventListener("fetch", (event) => {
 
   if (/\.(?:js|css|svg|png|webp|woff2?)$/i.test(url.pathname)) {
     event.respondWith(
-      caches.match(request).then((cached) => {
-        const network = fetch(request)
-          .then((response) => {
-            if (response.ok) {
-              const copy = response.clone();
-              void caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-            }
-            return response;
-          })
-          .catch(() => cached || Response.error());
-        return cached || network;
-      }),
+      (async () => {
+        const cache = await caches.open(CACHE_NAME);
+        const cached = await cache.match(request);
+        if (cached) return cached;
+
+        const response = await fetch(request);
+        if (response.ok && response.status === 200) {
+          await cache.put(request, response.clone());
+        }
+        return response;
+      })().catch(() => Response.error()),
     );
   }
 });
