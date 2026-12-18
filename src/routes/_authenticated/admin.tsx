@@ -508,7 +508,7 @@ function AdminPage() {
                   home: "Home",
                   learn: "Learn",
                   community: "Community",
-                  expertai: "Expert Intelligence",
+                  intelligence: "Dev Studio",
                   messages: "Messages",
                   discover: "Discover",
                   explore: "Explore all spaces",

@@ -1599,6 +1599,54 @@ export type Database = {
         }
         Relationships: []
       }
+      studio_subscription_orders: {
+        Row: {
+          amount_rwf: number
+          checkout_url: string | null
+          created_at: string
+          credits_granted: number
+          currency: string
+          flutterwave_transaction_id: string | null
+          id: string
+          paid_at: string | null
+          plan_code: string
+          status: string
+          tx_ref: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          amount_rwf: number
+          checkout_url?: string | null
+          created_at?: string
+          credits_granted: number
+          currency?: string
+          flutterwave_transaction_id?: string | null
+          id?: string
+          paid_at?: string | null
+          plan_code: string
+          status?: string
+          tx_ref: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          amount_rwf?: number
+          checkout_url?: string | null
+          created_at?: string
+          credits_granted?: number
+          currency?: string
+          flutterwave_transaction_id?: string | null
+          id?: string
+          paid_at?: string | null
+          plan_code?: string
+          status?: string
+          tx_ref?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       credit_topup_rates: {
         Row: {
           credits_per_unit: number
@@ -2323,6 +2371,7 @@ export type Database = {
           ai_credits: number
           ai_subscribed: boolean
           ai_subscription_expires_at: string | null
+          ai_plan: string
           avatar_url: string | null
           bio: string | null
           bonus_bytes: number
@@ -3256,6 +3305,11 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      create_studio_subscription_order: { Args: { p_plan_code: string }; Returns: Json }
+      complete_flutterwave_studio_subscription: {
+        Args: { p_amount: number; p_currency: string; p_order_id: string; p_transaction_id: string; p_tx_ref: string }
+        Returns: Json
+      }
       acknowledge_agent_project_uptime_alert: {
         Args: { p_alert_id: string }
         Returns: boolean
