@@ -4,7 +4,7 @@ export const Route = createFileRoute("/ai/$projectId")({
   head: () => ({
     meta: [
       { name: "robots", content: "noindex, nofollow" },
-      { title: "ExpertsTeam — Agent Studio" },
+      { title: "ExpertsTeam — Dev Studio" },
     ],
   }),
   beforeLoad: ({ params }) => {
