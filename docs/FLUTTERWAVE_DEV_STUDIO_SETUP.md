@@ -12,7 +12,7 @@ Paid plans do not auto-renew. Renewals extend an active plan by 30 days and rese
 
 The implementation uses Flutterwave Standard hosted checkout with:
 - RWF as the charged currency.
-- Card and Rwanda Mobile Money payment options (MTN and Airtel are selected in Flutterwave checkout).
+- Card and Rwanda Mobile Money payment options. Flutterwave displays the networks enabled for the merchant account.
 - A signed webhook plus server-side transaction verification before granting a plan.
 - A verified return handler so members see activation immediately after a successful redirect.
 
@@ -27,7 +27,7 @@ Set these in the Vercel Production environment (and Preview if you want to test 
 After deploying, configure this webhook URL in Flutterwave:
 https://expertsteam.giize.com/api/flutterwave/studio/webhook
 
-Enable card and Rwanda Mobile Money in the Flutterwave merchant dashboard. Complete Flutterwave KYC and test with test credentials before switching to live credentials.
+Enable card and Rwanda Mobile Money in the Flutterwave merchant dashboard. If the app sends `payment_options` per transaction, disable **Enable Dashboard Payment Options** in Account Settings so those per-payment options are honored. Confirm the available Rwanda networks in the hosted checkout, complete Flutterwave KYC, and test with test credentials before switching to live credentials.
 
 ## Settlement protections
 
