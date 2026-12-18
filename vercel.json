@@ -180,7 +180,7 @@
       ]
     }
   ],
-  "installCommand": "npm ci --no-audit --no-fund",
+  "installCommand": "npm install --no-audit --no-fund",
   "git": {
     "deploymentEnabled": {
       "main": true,
