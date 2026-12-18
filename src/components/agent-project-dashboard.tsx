@@ -491,11 +491,11 @@ export function AgentProjectDashboard() {
     }
   };
 
-  if(!user) return <main className="relative isolate min-h-screen overflow-hidden bg-[#04070f] px-5 text-slate-100"><ExpertBackground/><div className="relative z-10 flex min-h-screen items-center justify-center"><div className="max-w-sm text-center"><Code2 className="mx-auto mb-4 h-10 w-10 text-emerald-400"/><h1 className="text-xl font-semibold">Sign in to Expert Intelligence Studio</h1><p className="mt-2 text-sm text-slate-400">Your projects are saved in your private workspace.</p><Link to="/auth"><Button className="mt-5">Sign in</Button></Link></div></div></main>;
+  if(!user) return <main className="relative isolate min-h-screen overflow-hidden bg-[#04070f] px-5 text-slate-100"><ExpertBackground/><div className="relative z-10 flex min-h-screen items-center justify-center"><div className="max-w-sm text-center"><Code2 className="mx-auto mb-4 h-10 w-10 text-emerald-400"/><h1 className="text-xl font-semibold">Sign in to Dev Studio</h1><p className="mt-2 text-sm text-slate-400">Your projects are saved in your private workspace.</p><Link to="/auth"><Button className="mt-5">Sign in</Button></Link></div></div></main>;
 
   return <main className="relative isolate min-h-screen overflow-hidden bg-[#04070f] text-slate-100"><ExpertBackground/>
     <header className="sticky top-0 z-20 flex h-[52px] items-center justify-between border-b border-[#1e293b]/80 bg-[#070b14]/75 backdrop-blur-xl px-4 sm:px-7">
-      <div className="flex items-center gap-3"><div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-400/10 text-emerald-300"><Code2 size={18}/></div><span className="text-sm font-semibold">Expert Intelligence Studio</span><span className="hidden text-xs text-slate-500 sm:inline">·</span><Link to="/" className="hidden text-xs text-slate-400 hover:text-white sm:inline">← Back to ExpertsTeam</Link></div>
+      <div className="flex items-center gap-3"><div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-400/10 text-emerald-300"><Code2 size={18}/></div><span className="text-sm font-semibold">Dev Studio</span><span className="hidden text-xs text-slate-500 sm:inline">·</span><Link to="/" className="hidden text-xs text-slate-400 hover:text-white sm:inline">← Back to ExpertsTeam</Link></div>
       <div className="flex items-center gap-3"><button type="button" onClick={()=>setCreditsOpen(true)} className="rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1.5 text-xs font-semibold text-amber-200">⚡ Credits • +Earn Free</button><div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-700 text-xs font-bold">{(user.email??"U").slice(0,1).toUpperCase()}</div></div>
     </header>
 
@@ -535,7 +535,7 @@ export function AgentProjectDashboard() {
       <div className="mx-auto max-w-[780px] text-center">
         <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/5 px-3 py-1 text-[11px] font-medium tracking-wide text-emerald-300"><Sparkles size={13}/> EXPERT INTELLIGENCE BUILDER</div>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">What do you want to build today?</h1>
-        <p className="mt-3 text-sm text-slate-400 sm:text-base">Build full-stack apps, games, and websites for free with Expert Intelligence.</p>
+        <p className="mt-3 text-sm text-slate-400 sm:text-base">Build full-stack apps, games, and websites for free with Dev Studio.</p>
         <div className="mt-8 rounded-2xl border border-emerald-400/30 bg-[#111827] p-3 text-left shadow-[0_0_45px_rgba(16,185,129,0.08)] focus-within:border-emerald-300/60">
           <label className="mb-2 block px-2 text-xs font-medium text-slate-300">Project name</label>
           <input value={projectName} onChange={e=>setProjectName(e.target.value)} maxLength={100} required placeholder="Give your project a name" className="mb-3 h-11 w-full rounded-lg border border-white/10 bg-[#0b0f17] px-3 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-emerald-300/60"/>
