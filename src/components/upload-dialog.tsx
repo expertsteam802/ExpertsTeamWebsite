@@ -135,6 +135,8 @@ export function UploadDialog({ defaultCategory = "resource" }: { defaultCategory
       setPercent(0);
       setOpen(false);
       void queryClient.invalidateQueries({ queryKey: ["files"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "all-files"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "storage-overview"] });
     },
     onError: (error: Error) => {
       setPercent(0);
