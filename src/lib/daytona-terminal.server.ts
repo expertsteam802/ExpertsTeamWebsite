@@ -300,7 +300,6 @@ function terminalBridgeSource(workdir: string, bridgeDir: string) {
     'const applyTerminalSize = (cols, rows, attempt = 0) => { let ttyPath = ""; try { ttyPath = activeTtyFile && fs.existsSync(activeTtyFile) ? fs.readFileSync(activeTtyFile, "utf8").trim() : ""; } catch {} if (!ttyPath) { if (attempt < 20) setTimeout(() => applyTerminalSize(cols, rows, attempt + 1), 50); return; } if (!/^\\/dev\\/pts\\/\\d+$/.test(ttyPath)) return; const resize = spawn("stty", ["-F", ttyPath, "rows", String(rows), "cols", String(cols)], { stdio: "ignore" }); resize.on("close", () => { const signal = spawn("pkill", ["-WINCH", "-t", ttyPath.slice(5)], { stdio: "ignore" }); signal.on("error", () => {}); }); };',
     'const server = http.createServer((request, response) => {',
     '  if (request.url === "/health") { response.writeHead(200, { "content-type": "text/plain", "cache-control": "no-store" }); response.end("ok"); return; }',
-    '  if (request.url === "/restart" && request.method === "POST") { if (!process.env.TERMINAL_TOKEN || request.headers["x-terminal-token"] !== process.env.TERMINAL_TOKEN) { response.writeHead(401); response.end("unauthorized"); return; } const previous = activeShell; activeClient = null; if (previous && previous.exitCode === null && !previous.killed) previous.kill("SIGTERM"); response.writeHead(200, { "cache-control": "no-store" }); response.end("restarting"); return; }',
     "  response.writeHead(404); response.end();",
     "});",
     'const sockets = new WebSocketServer({ noServer: true, maxPayload: 65536, perMessageDeflate: false });',
@@ -1098,7 +1097,7 @@ export async function startDaytonaProjectTerminal(
     // Upgrade once to the persistent-session bridge, then preserve the live process on page revisits.
     const bridgeVersionFile = path.join(workdir, ".experts-terminal-bridge-version");
     const bridgeVersion = await readText(sandbox, bridgeVersionFile);
-    if (bridgeVersion?.trim() !== "persistent-cli-session-v6") {
+    if (bridgeVersion?.trim() !== "persistent-cli-session-v5") {
       await command(sandbox, "pkill -f '[n]ode server.cjs' 2>/dev/null || true", bridgeDir, undefined, 10);
     }
     const healthScript = "node -e " + shellQuote('fetch("http://127.0.0.1:4175/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))');
@@ -1124,20 +1123,11 @@ export async function startDaytonaProjectTerminal(
       try { await command(sandbox, healthScript, bridgeDir, undefined, 10); healthy = true; break; }
       catch { healthy = false; await new Promise((resolve) => setTimeout(resolve, 400)); }
     }
-    if (healthy) await sandbox.fs.uploadFile(Buffer.from("persistent-cli-session-v6", "utf8"), bridgeVersionFile);
+    if (healthy) await sandbox.fs.uploadFile(Buffer.from("persistent-cli-session-v5", "utf8"), bridgeVersionFile);
     if (!healthy) {
       const logs = await command(sandbox, "tail -n 80 server.log 2>/dev/null || true", bridgeDir, undefined, 10).catch(() => "");
       throw new Error("The terminal bridge did not start. " + logs.slice(-2500));
     }
-
-    stage = "cleaning up the previous CLI session";
-    await command(
-      sandbox,
-      "node -e " + shellQuote('fetch("http://127.0.0.1:4175/restart",{method:"POST",headers:{"x-terminal-token":process.env.TERMINAL_TOKEN}}).then(async r=>{if(!r.ok)throw new Error("Terminal restart returned "+r.status);await r.text()}).catch(e=>{console.error(e);process.exit(1)})') + " && sleep 1",
-      bridgeDir,
-      { TERMINAL_TOKEN: token, PATH: install.pathValue },
-      15,
-    );
 
     stage = "verifying the terminal bridge";
     // Check the bridge over HTTP only. A WebSocket probe creates an interactive shell
