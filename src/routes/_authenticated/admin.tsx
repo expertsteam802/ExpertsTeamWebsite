@@ -1485,7 +1485,7 @@ function AdminPage() {
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <div>
                             <Label htmlFor="site-logo-upload">Website logo</Label>
-                            <p className="mt-1 text-xs text-muted-foreground">PNG, JPG, WebP or GIF · maximum 5 MB. Transparent PNG recommended.</p>
+                            <p className="mt-1 text-xs text-muted-foreground">PNG, JPG or WebP · maximum 5 MB. Transparent images are recommended.</p>
                           </div>
                           <label className="inline-flex h-10 cursor-pointer items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90">
                             <ImagePlus className="mr-2 h-4 w-4" />
@@ -1495,7 +1495,7 @@ function AdminPage() {
                                 const file = event.target.files?.[0];
                                 if (!file) return;
                                 try {
-                                  if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) throw new Error("Choose a PNG, JPG, WebP or GIF image.");
+                                  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new Error("Choose a PNG, JPG or WebP image.");
                                   if (file.size > 5 * 1024 * 1024) throw new Error("Logo must be 5 MB or smaller.");
                                   setLogoUploadPending(true);
                                   const optimizedFile = await optimizeImageForWeb(file, { maxDimension: 512, quality: 0.82 });
@@ -1521,7 +1521,62 @@ function AdminPage() {
                             <div className="flex h-24 w-40 items-center justify-center rounded-lg bg-background p-3">
                               <img src={form.logo_url} alt="Website logo preview" className="max-h-full max-w-full object-contain" />
                             </div>
-                            <Button type="button" variant="outline" size="sm" onClick={() => setForm({ ...form, logo_url: "" })}>Remove logo</Button>
+                            <div className="flex flex-wrap gap-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={logoUploadPending}
+                                onClick={async () => {
+                                  if (!form.logo_url) return;
+                                  try {
+                                    setLogoUploadPending(true);
+                                    const logoUrl = new URL(form.logo_url);
+                                    const bucketMarker = "/storage/v1/object/public/site-assets/";
+                                    const bucketIndex = logoUrl.pathname.indexOf(bucketMarker);
+                                    if (bucketIndex < 0) {
+                                      throw new Error("This logo is not stored in the site-assets bucket. Upload a new logo to optimize it.");
+                                    }
+                                    const storagePath = decodeURIComponent(logoUrl.pathname.slice(bucketIndex + bucketMarker.length));
+                                    const { data: sourceBlob, error: downloadError } = await supabase.storage
+                                      .from("site-assets")
+                                      .download(storagePath);
+                                    if (downloadError || !sourceBlob) {
+                                      throw new Error("Could not read the current logo from storage.");
+                                    }
+                                    const mimeType = sourceBlob.type.toLowerCase();
+                                    if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
+                                      throw new Error("The current logo must be PNG, JPG or WebP to optimize it.");
+                                    }
+                                    const extension = mimeType === "image/jpeg" ? "jpg" : mimeType === "image/webp" ? "webp" : "png";
+                                    const sourceFile = new File([sourceBlob], "current-logo." + extension, { type: mimeType });
+                                    const optimizedFile = await optimizeImageForWeb(sourceFile, { maxDimension: 512, quality: 0.82 });
+                                    if (optimizedFile.size > 500 * 1024) {
+                                      throw new Error("The optimized logo is still too large. Use a simpler image.");
+                                    }
+                                    const optimizedPath = "site-branding/logo-optimized-" + Date.now() + ".webp";
+                                    const { error: uploadError } = await supabase.storage
+                                      .from("site-assets")
+                                      .upload(optimizedPath, optimizedFile, {
+                                        cacheControl: "31536000",
+                                        contentType: "image/webp",
+                                        upsert: true,
+                                      });
+                                    if (uploadError) throw uploadError;
+                                    const { data: publicUrl } = supabase.storage.from("site-assets").getPublicUrl(optimizedPath);
+                                    setForm((current) => current ? { ...current, logo_url: publicUrl.publicUrl } : current);
+                                    toast.success("Optimized logo is ready. Save settings to publish it.");
+                                  } catch (error) {
+                                    toast.error(error instanceof Error ? error.message : "Could not optimize the current logo.");
+                                  } finally {
+                                    setLogoUploadPending(false);
+                                  }
+                                }}
+                              >
+                                {logoUploadPending ? "Optimizing…" : "Optimize current logo"}
+                              </Button>
+                              <Button type="button" variant="outline" size="sm" onClick={() => setForm({ ...form, logo_url: "" })}>Remove logo</Button>
+                            </div>
                           </div>
                         ) : (
                           <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">No custom logo selected. Upload an image to preview it here.</div>
