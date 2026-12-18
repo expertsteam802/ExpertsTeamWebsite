@@ -57,16 +57,8 @@ async function githubRequest<T>(path: string, token: string): Promise<T> {
 }
 
 async function getGitHubToken(userId: string): Promise<string> {
-  const { data, error } = await supabaseAdmin.rpc("get_user_plugin_oauth_secret", {
-    p_user_id: userId,
-    p_provider: "github",
-  });
-  if (error) throw new Error("Connect GitHub first from Connections: " + error.message);
-  const payload = data as { access_token?: unknown } | null;
-  if (!payload || typeof payload.access_token !== "string" || !payload.access_token) {
-    throw new Error("The connected GitHub account has no usable access token. Reconnect GitHub.");
-  }
-  return payload.access_token;
+  const { getGitHubAccessToken } = await import("@/lib/github-token.server");
+  return getGitHubAccessToken(userId);
 }
 
 export const getConnectedGitHubAccount = createServerFn({ method: "GET" })
