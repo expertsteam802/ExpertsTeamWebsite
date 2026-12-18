@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -24,7 +24,7 @@ import {
   Flag,
   Gift,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { PageShell } from "@/components/layout/page-shell";
@@ -170,59 +170,69 @@ function AdminPage() {
     },
   });
 
-  const { data: memberFileUsage = [] } = useQuery({
-    queryKey: ["admin", "file-usage"],
-    enabled: isAdmin,
-    queryFn: async () => {
-      const { data, error } = await supabase.from("files").select("user_id, size_bytes");
-      if (error) throw error;
-      return data as Array<{ user_id: string; size_bytes: number }>;
-    },
-  });
-
   const {
-    data: adminFiles = [],
-    isLoading: adminFilesLoading,
-    isError: adminFilesError,
-    refetch: refetchAdminFiles,
-  } = useQuery({
-    queryKey: ["admin", "all-files"],
-    enabled: isAdmin,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("files")
-        .select("*, profiles(username, display_name)")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as unknown as CommunityFile[];
-    },
-  });
-
-  const {
-    data: systemStatus,
+    data: storageOverview,
     isError: systemStatusError,
     isLoading: systemStatusLoading,
   } = useQuery({
-    queryKey: ["admin", "system-status"],
+    queryKey: ["admin", "storage-overview"],
     enabled: isAdmin,
+    staleTime: 60_000,
     refetchInterval: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
     queryFn: async () => {
-      const profileResult = await supabase
-        .from("profiles")
-        .select("id", { count: "exact", head: true });
-      if (profileResult.error) throw profileResult.error;
-      const filesResult = await supabase.from("files").select("size_bytes");
-      if (filesResult.error) throw filesResult.error;
-      return {
-        memberCount: profileResult.count ?? 0,
-        trackedUploadBytes: (filesResult.data ?? []).reduce(
-          (total, file) => total + Number(file.size_bytes),
-          0,
-        ),
-        checkedAt: new Date().toISOString(),
+      const { data, error } = await supabase.rpc("admin_get_storage_overview");
+      if (error) throw error;
+      if (!data || typeof data !== "object" || Array.isArray(data)) {
+        throw new Error("Storage overview returned an invalid response.");
+      }
+      const result = data as {
+        memberCount: number;
+        fileCount: number;
+        trackedUploadBytes: number;
+        perUser: Array<{ user_id: string; file_count: number; total_bytes: number }>;
       };
+      return { ...result, checkedAt: new Date().toISOString() };
     },
   });
+  const memberStorageByUser = useMemo(
+    () => new Map((storageOverview?.perUser ?? []).map((item) => [item.user_id, Number(item.total_bytes)])),
+    [storageOverview?.perUser],
+  );
+  const systemStatus = storageOverview
+    ? {
+        memberCount: Number(storageOverview.memberCount),
+        trackedUploadBytes: Number(storageOverview.trackedUploadBytes),
+        checkedAt: storageOverview.checkedAt,
+      }
+    : undefined;
+
+  const {
+    data: adminFilePages,
+    isLoading: adminFilesLoading,
+    isError: adminFilesError,
+    refetch: refetchAdminFiles,
+    fetchNextPage: fetchMoreAdminFiles,
+    hasNextPage: hasMoreAdminFiles,
+    isFetchingNextPage: loadingMoreAdminFiles,
+  } = useInfiniteQuery({
+    queryKey: ["admin", "all-files"],
+    enabled: isAdmin,
+    initialPageParam: 0,
+    staleTime: 60_000,
+    queryFn: async ({ pageParam }) => {
+      const from = pageParam * 50;
+      const { data, error } = await supabase
+        .from("files")
+        .select("*, profiles(username, display_name)")
+        .order("created_at", { ascending: false })
+        .range(from, from + 49);
+      if (error) throw error;
+      return (data ?? []) as unknown as CommunityFile[];
+    },
+    getNextPageParam: (lastPage, allPages) => lastPage.length === 50 ? allPages.length : undefined,
+  });
+  const adminFiles = adminFilePages?.pages.flat() ?? [];
   const {
     data: contactMessages = [],
     isLoading: contactMessagesLoading,
@@ -1022,7 +1032,7 @@ function AdminPage() {
                       </div>
                       <div className="rounded-xl border border-border/70 p-4">
                         <p className="text-xs text-muted-foreground">Files tracked</p>
-                        <p className="mt-1 text-xl font-semibold">{memberFileUsage.length}</p>
+                        <p className="mt-1 text-xl font-semibold">{storageOverview?.fileCount ?? 0}</p>
                       </div>
                       <div className="rounded-xl border border-border/70 p-4">
                         <p className="text-xs text-muted-foreground">Unread enquiries</p>
@@ -1107,7 +1117,20 @@ function AdminPage() {
                     </Button>
                   </Card>
                 ) : (
-                  <FileGrid files={adminFiles} />
+                  <>
+                    <FileGrid files={adminFiles} />
+                    {hasMoreAdminFiles && (
+                      <div className="flex justify-center pt-3">
+                        <Button
+                          variant="outline"
+                          disabled={loadingMoreAdminFiles}
+                          onClick={() => void fetchMoreAdminFiles()}
+                        >
+                          {loadingMoreAdminFiles ? "Loading more resources…" : "Load more resources"}
+                        </Button>
+                      </div>
+                    )}
+                  </>
                 )}
               </TabsContent>
 
@@ -1795,9 +1818,7 @@ function AdminPage() {
                           <p className="text-xs text-muted-foreground">
                             @{member.username} · joined {formatDate(member.created_at)} ·{" "}
                             {formatBytes(
-                              memberFileUsage
-                                .filter((file) => file.user_id === member.id)
-                                .reduce((total, file) => total + Number(file.size_bytes), 0),
+                              memberStorageByUser.get(member.id) ?? 0,
                             )}{" "}
                             used / {formatBytes(member.storage_quota_bytes)} quota
                             {member.is_subscribed ? " · storage subscriber" : ""}
