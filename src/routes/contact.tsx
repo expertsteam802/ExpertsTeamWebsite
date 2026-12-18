@@ -31,6 +31,22 @@ export const Route = createFileRoute("/contact")({
   component: ContactPage,
 });
 
+function getSocialHandle(url: string, platform: "youtube" | "instagram") {
+  try {
+    const parsed = new URL(url);
+    const segments = parsed.pathname.split("/").filter(Boolean);
+    if (platform === "youtube") {
+      const handle = segments.find((segment) => segment.startsWith("@"));
+      if (handle) return handle;
+      const namedChannel = segments[0] === "c" || segments[0] === "user" ? segments[1] : null;
+      return namedChannel ? `@${namedChannel}` : "YouTube channel";
+    }
+    return segments[0] ? `@${segments[0].replace(/^@/, "")}` : "Instagram";
+  } catch {
+    return platform === "youtube" ? "YouTube channel" : "Instagram";
+  }
+}
+
 function ContactPage() {
   const settings = useSiteSettings();
   const { user } = useAuth();
@@ -152,7 +168,7 @@ function ContactPage() {
             rel="noreferrer"
             className="flex items-center gap-3 rounded-lg border border-border p-3 text-sm hover:bg-secondary"
           >
-            <Youtube className="h-4 w-4 text-primary" /> @expertchris
+            <Youtube className="h-4 w-4 text-primary" /> {getSocialHandle(settings.youtube_url, "youtube")}
           </a>
           <a
             href={settings.instagram_url}
@@ -160,7 +176,7 @@ function ContactPage() {
             rel="noreferrer"
             className="flex items-center gap-3 rounded-lg border border-border p-3 text-sm hover:bg-secondary"
           >
-            <Instagram className="h-4 w-4 text-primary" /> @m.chris_t2011
+            <Instagram className="h-4 w-4 text-primary" /> {getSocialHandle(settings.instagram_url, "instagram")}
           </a>
         </Card>
       </section>
