@@ -111,7 +111,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("profiles")
-        .select("*")
+        .select("id,username,display_name,avatar_url,bio,theme,storage_quota_bytes,is_subscribed,ai_subscribed,ai_credits,ai_subscription_expires_at,ai_plan,created_at")
         .eq("id", userId!)
         .maybeSingle();
       if (error) throw error;

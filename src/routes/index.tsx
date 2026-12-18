@@ -109,6 +109,7 @@ function Index() {
 
   const { data: videos } = useQuery({
     queryKey: ["videos", "featured"],
+    staleTime: 5 * 60 * 1000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("videos")
