@@ -60,7 +60,7 @@ export const createStripeCreditTopupCheckout = createServerFn({ method: "POST" }
   .validator((input: unknown) => z.object({ amount: z.number().min(0.5).max(100000) }).parse(input))
   .handler(async ({ data, context }) => {
     const stripeKey = process.env["STRIPE_SECRET_KEY"]?.trim();
-    const appUrl = process.env["APP_URL"]?.trim();
+    const appUrl = process.env["APP_URL"]?.trim() || "https://expertsteam.giize.com";
     if (!stripeKey || !appUrl) {
       throw new Error("Stripe top-ups are not configured. Add STRIPE_SECRET_KEY and APP_URL to the server environment.");
     }
@@ -124,3 +124,131 @@ export const createStripeCreditTopupCheckout = createServerFn({ method: "POST" }
     if (updateError) throw new Error("Checkout was created but the top-up order could not be linked. Contact support before paying.");
     return { checkoutUrl: checkoutUrl.toString(), orderId: order.id, credits: order.credits };
   });
+
+export const createFlutterwaveStudioCheckout = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ planCode: z.enum(["starter", "pro"]) }).parse(input))
+  .handler(async ({ data, context }) => {
+    const secretKey = process.env["FLW_SECRET_KEY"]?.trim();
+    const appUrl = process.env["APP_URL"]?.trim();
+    const email = typeof context.claims["email"] === "string" ? context.claims["email"] : "";
+    if (!secretKey || !appUrl) {
+      throw new Error("Rwanda checkout is not configured yet. Add FLW_SECRET_KEY and APP_URL to the server environment.");
+    }
+    if (!email) throw new Error("Your account needs a verified email address before checkout.");
+
+    const baseUrl = new URL(appUrl);
+    if (baseUrl.protocol !== "https:") throw new Error("APP_URL must use HTTPS.");
+
+    const { data: orderData, error: orderError } = await context.supabase.rpc("create_studio_subscription_order", {
+      p_plan_code: data.planCode,
+    });
+    if (orderError) throw new Error(orderError.message);
+    const order = orderData as unknown as {
+      id: string; plan_code: "starter" | "pro"; amount_rwf: number;
+      credits_granted: number; tx_ref: string; checkout_url: string | null;
+    };
+    if (!order?.id || !order.tx_ref || ![500, 1000].includes(Number(order.amount_rwf))) {
+      throw new Error("Could not prepare a valid Dev Studio payment order.");
+    }
+    if (order.checkout_url) return { checkoutUrl: order.checkout_url, orderId: order.id };
+
+    const { data: profile } = await context.supabase.from("profiles")
+      .select("display_name,username").eq("id", context.userId).maybeSingle();
+    const fullName = profile?.display_name || profile?.username || "ExpertsTeam member";
+
+    const response = await fetch("https://api.flutterwave.com/v3/payments", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + secretKey, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        tx_ref: order.tx_ref,
+        amount: String(order.amount_rwf),
+        currency: "RWF",
+        redirect_url: baseUrl.origin + "/pricing?payment=return",
+        payment_options: "card,mobilemoneyrwanda",
+        customer: { email, name: fullName },
+        meta: [
+          { metaname: "order_id", metavalue: order.id },
+          { metaname: "plan_code", metavalue: order.plan_code },
+        ],
+        customizations: {
+          title: "ExpertsTeam Dev Studio",
+          description: order.plan_code === "starter" ? "Starter · 30 days · 25,000 AI credits" : "Pro · 30 days · 100,000 AI credits",
+          logo: baseUrl.origin + "/logo.png",
+        },
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const payload = (await response.json().catch(() => null)) as { status?: string; data?: { link?: string } } | null;
+    if (!response.ok || payload?.status !== "success" || !payload.data?.link) {
+      throw new Error("Flutterwave could not start checkout. Check the merchant account and enabled Rwanda payment methods.");
+    }
+
+    let checkoutUrl: URL;
+    try { checkoutUrl = new URL(payload.data.link); }
+    catch { throw new Error("Flutterwave returned an invalid checkout link."); }
+    if (checkoutUrl.protocol !== "https:" || checkoutUrl.hostname !== "checkout.flutterwave.com") {
+      throw new Error("Flutterwave returned an untrusted checkout destination.");
+    }
+
+    const { error: saveError } = await supabaseAdmin.from("studio_subscription_orders")
+      .update({ checkout_url: checkoutUrl.toString(), updated_at: new Date().toISOString() })
+      .eq("id", order.id).eq("user_id", context.userId);
+    if (saveError) throw new Error("Checkout was created but the order could not be linked. Contact support before paying.");
+    return { checkoutUrl: checkoutUrl.toString(), orderId: order.id };
+  });
+
+export const verifyFlutterwaveStudioReturn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({
+    transactionId: z.string().min(1).max(100),
+    txRef: z.string().min(1).max(100),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    const secretKey = process.env["FLW_SECRET_KEY"]?.trim();
+    if (!secretKey) throw new Error("Flutterwave verification is not configured.");
+
+    const { data: order, error: orderError } = await context.supabase
+      .from("studio_subscription_orders")
+      .select("id,tx_ref,amount_rwf,currency,status")
+      .eq("user_id", context.userId)
+      .eq("tx_ref", data.txRef)
+      .maybeSingle();
+    if (orderError || !order) throw new Error("This payment does not belong to your account.");
+    if (order.status === "paid") return { ok: true, duplicate: true };
+
+    const response = await fetch(
+      "https://api.flutterwave.com/v3/transactions/" + encodeURIComponent(data.transactionId) + "/verify",
+      {
+        headers: { Authorization: "Bearer " + secretKey, Accept: "application/json" },
+        signal: AbortSignal.timeout(12_000),
+      },
+    );
+    const verification = (await response.json().catch(() => null)) as {
+      status?: string;
+      data?: { id?: number; tx_ref?: string; status?: string; currency?: string; amount?: number };
+    } | null;
+    const payment = verification?.data;
+    if (
+      !response.ok || verification?.status !== "success" || payment?.status !== "successful" ||
+      String(payment.id ?? "") !== data.transactionId || payment.tx_ref !== order.tx_ref ||
+      payment.currency?.toUpperCase() !== order.currency ||
+      Number(payment.amount) < Number(order.amount_rwf)
+    ) {
+      throw new Error("Flutterwave has not confirmed this payment yet. Your plan will activate after verification.");
+    }
+
+    const { data: settlement, error: settlementError } = await supabaseAdmin.rpc(
+      "complete_flutterwave_studio_subscription",
+      {
+        p_order_id: order.id,
+        p_tx_ref: order.tx_ref,
+        p_transaction_id: data.transactionId,
+        p_amount: Number(payment.amount),
+        p_currency: payment.currency,
+      },
+    );
+    if (settlementError) throw new Error("Payment verified, but plan activation needs support review.");
+    return { ok: true, duplicate: false, settlement };
+  });
+
