@@ -833,6 +833,7 @@ export type Database = {
           updated_at?: string
           user_id?: string
         }
+        ComputedFields: never
         Relationships: []
       }
       agent_prompt_templates: {
