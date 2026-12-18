@@ -6,7 +6,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { baseProjectSlug } from "@/lib/agent-project-slug";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 import { executePluginAction } from "@/lib/plugin-center.functions";
-import { assertProjectOwnership } from "@/lib/agent-project-access.server";
+import { assertProjectOwnership, getUserRoles } from "@/lib/agent-project-access.server";
 
 export const claimFreeAiCredits = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -141,11 +141,8 @@ export const runCodingAgent = createServerFn({ method: "POST" })
       .eq("id", context.userId)
       .single();
     if (profileError) throw new Error(profileError.message);
-    const { data: isAdmin, error: roleError } = await context.supabase.rpc("has_role", {
-      _user_id: context.userId,
-      _role: "admin",
-    });
-    if (roleError) throw new Error(roleError.message);
+    const userRoles = await getUserRoles(context.supabase, context.userId);
+    const isAdmin = userRoles.has("admin");
     const userProvider = await loadUserAiProvider(context.userId);
     if (data.projectId) await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     const [{ data: pluginConnections, error: pluginConnectionError }, { data: pluginPermissions, error: pluginPermissionError }] = await Promise.all([
@@ -578,12 +575,8 @@ export const importGitHubProject = createServerFn({ method: "POST" })
     let batchBytes = 0;
     const uploadedAssetPaths: string[] = [];
     const uploadedDrivePaths: string[] = [];
-    const [importAdminCheck, importDeveloperCheck] = await Promise.all([
-      context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" }),
-      context.supabase.rpc("has_role", { _user_id: context.userId, _role: "developer" }),
-    ]);
-    if (importAdminCheck.error || importDeveloperCheck.error) throw new Error("Could not verify project storage permissions.");
-    const importToDrive = !importAdminCheck.data && !importDeveloperCheck.data;
+    const importRoles = await getUserRoles(context.supabase, context.userId);
+    const importToDrive = !importRoles.has("admin") && !importRoles.has("developer");
     const assetMime: Record<string, string> = {
       png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp",
       ico: "image/x-icon", pdf: "application/pdf", zip: "application/zip", gz: "application/gzip",
@@ -1343,14 +1336,12 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     const cli = data.cli ?? defaultCli;
     if (!enabledClis.includes(cli)) throw new Error("This coding CLI is not enabled by the administrator.");
 
-    const roleChecks = await Promise.all(
-      (["creator", "admin", "developer"] as const).map(async (role) => {
-        const result = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: role });
-        if (result.error) throw new Error("Could not verify your workspace rank.");
-        return [role, Boolean(result.data)] as const;
-      }),
-    );
-    const roleMap = Object.fromEntries(roleChecks) as Record<string, boolean>;
+    const roleSet = await getUserRoles(context.supabase, context.userId);
+    const roleMap = {
+      creator: roleSet.has("creator"),
+      admin: roleSet.has("admin"),
+      developer: roleSet.has("developer"),
+    };
     const rank = roleMap.creator ? "creator" : roleMap.admin ? "admin" : roleMap.developer ? "developer" : "member";
 
     const defaultRouting = {
@@ -1614,14 +1605,12 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
     const configuredIdle = Number(terminalSettings.idleTimeoutMinutes ?? 30);
     const idleTimeoutMinutes = Number.isInteger(configuredIdle) && configuredIdle >= 0 && configuredIdle <= 1440 ? configuredIdle : 30;
 
-    const roleChecks = await Promise.all(
-      (["creator", "admin", "developer"] as const).map(async (role) => {
-        const result = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: role });
-        if (result.error) throw new Error("Could not verify your workspace rank.");
-        return [role, Boolean(result.data)] as const;
-      }),
-    );
-    const roleMap = Object.fromEntries(roleChecks) as Record<string, boolean>;
+    const roleSet = await getUserRoles(context.supabase, context.userId);
+    const roleMap = {
+      creator: roleSet.has("creator"),
+      admin: roleSet.has("admin"),
+      developer: roleSet.has("developer"),
+    };
     const rank = roleMap.creator ? "creator" : roleMap.admin ? "admin" : roleMap.developer ? "developer" : "member";
     const defaultRouting = {
       creator: { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1" },
