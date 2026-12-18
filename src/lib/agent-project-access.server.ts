@@ -4,20 +4,16 @@ type AppSupabase = typeof import("@/integrations/supabase/client").supabase;
 export async function assertProjectOwnership(
   supabase: AppSupabase,
   projectId: string,
-  userId: string,
+  _userId: string,
 ): Promise<string> {
-  const { data, error } = await supabase
-    .from("agent_projects")
-    .select("id,user_id")
-    .eq("id", projectId)
-    .maybeSingle();
-  if (error) throw new Error("Could not verify project access.");
-  if (!data) throw new Error("This project is not available in your account.");
-  if (data.user_id === userId) return data.user_id;
-  const { data: creatorRole, error: roleError } = await supabase.rpc("has_role", {
-    _user_id: userId,
-    _role: "creator",
+  // Owner and creator authorization are checked inside one SECURITY DEFINER RPC.
+  // This avoids a project SELECT followed by a separate has_role request for
+  // every server action while preserving the same access rules.
+  const { data: ownerId, error } = await supabase.rpc("get_agent_project_owner", {
+    p_project_id: projectId,
   });
-  if (roleError || !creatorRole) throw new Error("This project is not available in your account.");
-  return data.user_id;
+  if (error || !ownerId) {
+    throw new Error("This project is not available in your account.");
+  }
+  return ownerId;
 }
