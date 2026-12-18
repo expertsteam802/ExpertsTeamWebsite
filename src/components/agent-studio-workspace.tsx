@@ -1224,20 +1224,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     // output on requestAnimationFrame (background tabs throttle it), and do not
     // force full-screen refreshes: xterm owns parsing and dirty-row rendering.
     const outputDecoder = new TextDecoder();
-    let pendingTerminalOutput = "";
-    let terminalOutputTimer: number | null = null;
-    const flushTerminalOutput = () => {
-      if (terminalOutputTimer !== null) window.clearTimeout(terminalOutputTimer);
-      terminalOutputTimer = null;
-      if (disposed || !pendingTerminalOutput) return;
-      const output = pendingTerminalOutput;
-      pendingTerminalOutput = "";
-      terminal.write(output);
-    };
+    // Forward PTY frames directly to xterm. xterm already serializes its
+    // asynchronous parser queue; an extra timer adds visible latency and can
+    // leave interactive CLI redraws waiting behind a later input frame.
     const queueTerminalOutput = (chunk: string) => {
       if (!chunk || disposed) return;
-      pendingTerminalOutput += chunk;
-      if (terminalOutputTimer === null) terminalOutputTimer = window.setTimeout(flushTerminalOutput, 8);
+      terminal.write(chunk);
     };
     const flushTerminalDecoder = () => {
       const trailing = outputDecoder.decode();
@@ -1403,13 +1395,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pageshow", onVisible);
       if (retryTimer !== null) window.clearTimeout(retryTimer);
-      if (terminalOutputTimer !== null) window.clearTimeout(terminalOutputTimer);
-      terminalOutputTimer = null;
-      if (pendingTerminalOutput) {
-        const finalOutput = pendingTerminalOutput;
-        pendingTerminalOutput = "";
-        terminal.write(finalOutput);
-      }
       observer.disconnect();
       if (fitFrame) window.cancelAnimationFrame(fitFrame);
       socket?.close();
@@ -1434,20 +1419,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let closeSession: (() => void) | null = null;
     // Write terminal output immediately so local PTY echo is not gated on a
     // future animation frame. xterm handles asynchronous parsing internally.
-    let pendingTerminalOutput = "";
-    let terminalOutputTimer: number | null = null;
-    const flushTerminalOutput = () => {
-      if (terminalOutputTimer !== null) window.clearTimeout(terminalOutputTimer);
-      terminalOutputTimer = null;
-      if (disposed || !pendingTerminalOutput) return;
-      const output = pendingTerminalOutput;
-      pendingTerminalOutput = "";
-      terminal.write(output);
-    };
+    // Forward PTY frames directly to xterm. xterm already serializes its
+    // asynchronous parser queue; an extra timer adds visible latency and can
+    // leave interactive CLI redraws waiting behind a later input frame.
     const queueTerminalOutput = (chunk: string) => {
       if (!chunk || disposed) return;
-      pendingTerminalOutput += chunk;
-      if (terminalOutputTimer === null) terminalOutputTimer = window.setTimeout(flushTerminalOutput, 8);
+      terminal.write(chunk);
     };
     browserTerminalRef.current = terminal;
     terminal.writeln("\x1b[90mStarting your free browser terminal…\x1b[0m");
@@ -1481,13 +1458,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       disposed = true;
       observer.disconnect();
       if (fitFrame) window.cancelAnimationFrame(fitFrame);
-      if (terminalOutputTimer !== null) window.clearTimeout(terminalOutputTimer);
-      terminalOutputTimer = null;
-      if (pendingTerminalOutput) {
-        const finalOutput = pendingTerminalOutput;
-        pendingTerminalOutput = "";
-        terminal.write(finalOutput);
-      }
       closeSession?.();
       terminalSessionRef.current = null;
       browserTerminalRef.current = null;
