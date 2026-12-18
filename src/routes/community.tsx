@@ -128,7 +128,7 @@ function CommunityPage() {
       if (error) throw error;
       return (data ?? []) as unknown as Post[];
     },
-    refetchInterval: 60_000,
+    refetchInterval: 5 * 60_000,
   });
 
   const { data: stories = [] } = useQuery({
@@ -145,7 +145,7 @@ function CommunityPage() {
       if (error) throw error;
       return (data ?? []) as unknown as Story[];
     },
-    refetchInterval: 60_000,
+    refetchInterval: 5 * 60_000,
   });
 
   const storyGroups = stories.reduce<
