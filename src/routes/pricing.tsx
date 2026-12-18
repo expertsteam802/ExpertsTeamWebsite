@@ -3,6 +3,7 @@ import { Check, CreditCard, ShieldCheck, Smartphone, Sparkles, Zap } from "lucid
 
 import { PageShell } from "@/components/layout/page-shell";
 import { StudioPlanCheckoutButton } from "@/components/studio-plan-checkout";
+import { FlutterwavePaymentReturn } from "@/components/flutterwave-payment-return";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
@@ -57,6 +58,7 @@ function FeatureList({ items }: { items: string[] }) {
 function PricingPage() {
   return (
     <PageShell>
+      <FlutterwavePaymentReturn />
       <main className="mx-auto max-w-6xl px-4 py-12 sm:py-16">
         <header className="mx-auto max-w-3xl text-center">
           <span className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary">

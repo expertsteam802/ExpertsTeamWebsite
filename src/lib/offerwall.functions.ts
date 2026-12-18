@@ -197,3 +197,58 @@ export const createFlutterwaveStudioCheckout = createServerFn({ method: "POST" }
     if (saveError) throw new Error("Checkout was created but the order could not be linked. Contact support before paying.");
     return { checkoutUrl: checkoutUrl.toString(), orderId: order.id };
   });
+
+export const verifyFlutterwaveStudioReturn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({
+    transactionId: z.string().min(1).max(100),
+    txRef: z.string().min(1).max(100),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    const secretKey = process.env["FLW_SECRET_KEY"]?.trim();
+    if (!secretKey) throw new Error("Flutterwave verification is not configured.");
+
+    const { data: order, error: orderError } = await context.supabase
+      .from("studio_subscription_orders")
+      .select("id,tx_ref,amount_rwf,currency,status")
+      .eq("user_id", context.userId)
+      .eq("tx_ref", data.txRef)
+      .maybeSingle();
+    if (orderError || !order) throw new Error("This payment does not belong to your account.");
+    if (order.status === "paid") return { ok: true, duplicate: true };
+
+    const response = await fetch(
+      "https://api.flutterwave.com/v3/transactions/" + encodeURIComponent(data.transactionId) + "/verify",
+      {
+        headers: { Authorization: "Bearer " + secretKey, Accept: "application/json" },
+        signal: AbortSignal.timeout(12_000),
+      },
+    );
+    const verification = (await response.json().catch(() => null)) as {
+      status?: string;
+      data?: { id?: number; tx_ref?: string; status?: string; currency?: string; amount?: number };
+    } | null;
+    const payment = verification?.data;
+    if (
+      !response.ok || verification?.status !== "success" || payment?.status !== "successful" ||
+      String(payment.id ?? "") !== data.transactionId || payment.tx_ref !== order.tx_ref ||
+      payment.currency?.toUpperCase() !== order.currency ||
+      Number(payment.amount) < Number(order.amount_rwf)
+    ) {
+      throw new Error("Flutterwave has not confirmed this payment yet. Your plan will activate after verification.");
+    }
+
+    const { data: settlement, error: settlementError } = await supabaseAdmin.rpc(
+      "complete_flutterwave_studio_subscription",
+      {
+        p_order_id: order.id,
+        p_tx_ref: order.tx_ref,
+        p_transaction_id: data.transactionId,
+        p_amount: Number(payment.amount),
+        p_currency: payment.currency,
+      },
+    );
+    if (settlementError) throw new Error("Payment verified, but plan activation needs support review.");
+    return { ok: true, duplicate: false, settlement };
+  });
+
