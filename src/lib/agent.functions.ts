@@ -1448,13 +1448,31 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
       }
     }
     const failureDetail = failures.join(" | ");
+    const depletedAccounts = failures
+      .filter((failure) => /organization is suspended.{0,80}depleted credits|depleted credits.{0,80}organization is suspended/i.test(failure))
+      .map((failure) => failure.slice(0, failure.indexOf(":")));
+    if (depletedAccounts.length === configuredAccounts.length) {
+      throw new Error(
+        "Daytona is unavailable: every organization assigned to your rank (" + depletedAccounts.join(", ") +
+        ") is suspended because its credits are depleted. Restore credits and reactivate those Daytona organizations, or assign an operational terminal provider to this rank. This is an account billing/suspension issue, not a container-region or DAYTONA_TARGET configuration problem.",
+      );
+    }
+    if (depletedAccounts.length) {
+      const otherFailures = failures.filter((failure) => !depletedAccounts.some((account) => failure.startsWith(account + ":")));
+      throw new Error(
+        "Some Daytona organizations assigned to your rank are suspended because their credits are depleted (" +
+        depletedAccounts.join(", ") + "). Restore credits to reactivate them. Remaining account errors: " +
+        (otherFailures.join(" | ") || "none") + ".",
+      );
+    }
     if (browserEnabled) {
       throw new Error(
         "All Daytona accounts assigned to your rank failed. " + failureDetail +
-        " Browser fallback is enabled but cannot run this native CLI inside WebContainers yet. Configure an available Daytona organization region or use a web-native agent runner.",
+        " The WebContainer terminal is currently a manual shell, not a native runner for " + cli +
+        ". Assign an operational Daytona organization or a supported native CLI runner.",
       );
     }
-    throw new Error("All Daytona accounts assigned to your rank failed. " + failureDetail + " Check that each Daytona organization has an enabled container region and a default region, and remove any invalid DAYTONA_TARGET override.");
+    throw new Error("All Daytona accounts assigned to your rank failed. " + failureDetail + " Check the specific account errors above; only change container-region settings when Daytona reports a region error.");
   });
 
 export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
