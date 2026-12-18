@@ -88,7 +88,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (/\\.(?:js|css|svg|png|webp|woff2?)$/i.test(url.pathname)) {
+  if (/\.(?:js|css|svg|png|webp|woff2?)$/i.test(url.pathname)) {
     event.respondWith(
       (async () => {
         const cache = await caches.open(CACHE_NAME);
