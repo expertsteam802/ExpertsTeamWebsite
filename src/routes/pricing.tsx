@@ -115,9 +115,9 @@ function PricingPage() {
             <p className="mt-1 text-sm leading-6 text-muted-foreground">Flutterwave checkout supports Rwanda mobile money and debit/credit cards. The available network options are shown on the secure payment page.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
-            <span className="inline-flex items-center gap-1 rounded-lg border px-3 py-2"><Smartphone className="h-4 w-4" /> Rwanda Mobile Money</span>
-            <span className="inline-flex items-center gap-1 rounded-lg border px-3 py-2"><CreditCard className="h-4 w-4" /> Debit / Credit Cards</span>
-            <span className="inline-flex items-center gap-1 rounded-lg border px-3 py-2"><CreditCard className="h-4 w-4" /> Cards</span>
+            <span className="inline-flex items-center gap-1 rounded-lg border px-3 py-2"><Smartphone className="h-4 w-4" /> MTN Mobile Money</span>
+            <span className="inline-flex items-center gap-1 rounded-lg border px-3 py-2"><Smartphone className="h-4 w-4" /> Airtel Money</span>
+            <span className="inline-flex items-center gap-1 rounded-lg border px-3 py-2"><CreditCard className="h-4 w-4" /> Visa / Mastercard</span>
           </div>
         </section>
 
