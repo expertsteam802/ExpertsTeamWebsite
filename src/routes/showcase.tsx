@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import { optimizePublicImageUpload } from "@/lib/upload";
 import { formatDateOnly } from "@/lib/format";
 
 type PublishedProject = {
@@ -129,11 +130,12 @@ function ShowcasePage() {
     try {
       let finalThumbnailUrl = thumbnailUrl.trim();
       if (thumbnailFile) {
-        const safeName = thumbnailFile.name.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").slice(-90);
+        const optimizedThumbnail = await optimizePublicImageUpload(thumbnailFile);
+        const safeName = optimizedThumbnail.name.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").slice(-90);
         uploadedPath = user.id + "/" + crypto.randomUUID() + "-" + safeName;
-        const { error: uploadError } = await supabase.storage.from("showcase-thumbnails").upload(uploadedPath, thumbnailFile, {
+        const { error: uploadError } = await supabase.storage.from("showcase-thumbnails").upload(uploadedPath, optimizedThumbnail, {
           cacheControl: "31536000",
-          contentType: thumbnailFile.type,
+          contentType: optimizedThumbnail.type,
           upsert: false,
         });
         if (uploadError) throw uploadError;

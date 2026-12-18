@@ -124,21 +124,25 @@ export async function uploadWithProgress({
     throw new Error("That file is larger than the 200MB upload limit.");
   }
 
+  // Compress large raster images before they enter public/shared storage.
+  // This preserves original files for non-image uploads and skips small images.
+  const uploadFile = file.type.startsWith("image/") ? await optimizePublicImageUpload(file) : file;
+
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error("You need to be signed in to upload.");
 
   const apiKey = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
-  if (file.size > 3 * 1024 * 1024) {
+  if (uploadFile.size > 3 * 1024 * 1024) {
     try {
-      const objectId = await uploadViaDriveChunks({ file, token, category, onProgress });
+      const objectId = await uploadViaDriveChunks({ file: uploadFile, token, category, onProgress });
       return "/api/platform-media/" + objectId;
     } catch (error) {
       if (!(error instanceof Error) || error.message !== "PRIVILEGED_STORAGE") throw error;
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 160) || "upload.bin";
+      const safeName = uploadFile.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 160) || "upload.bin";
       const path = userId + "/" + crypto.randomUUID() + "-" + safeName;
-      const { error: uploadError } = await supabase.storage.from("uploads").upload(path, file, {
-        cacheControl: "31536000", upsert: false, contentType: file.type || "application/octet-stream",
+      const { error: uploadError } = await supabase.storage.from("uploads").upload(path, uploadFile, {
+        cacheControl: "31536000", upsert: false, contentType: uploadFile.type || "application/octet-stream",
       });
       if (uploadError) throw uploadError;
       onProgress(100);
@@ -172,7 +176,7 @@ export async function uploadWithProgress({
     };
     xhr.onerror = () => reject(new Error("Upload failed. Check your connection and try again."));
     const form = new FormData();
-    form.append("file", file, file.name);
+    form.append("file", uploadFile, uploadFile.name);
     form.append("category", category);
     xhr.send(form);
   });
