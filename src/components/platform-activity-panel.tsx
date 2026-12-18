@@ -69,23 +69,26 @@ function metadataSummary(metadata: Record<string, unknown> | null) {
   return parts.join(" · ");
 }
 
-async function listPlatformActivity() {
+async function listPlatformActivity(userId?: string | null) {
   // Keep rpc invoked as a SupabaseClient method. Detaching it loses the method binding.
-  return (await supabase.rpc("admin_list_platform_activity" as never, {
-    p_before: null,
-    p_before_id: null,
-    p_limit: ACTIVITY_LIMIT,
-  } as never)) as unknown as {
+  const result = userId
+    ? await supabase.rpc("creator_list_member_activity" as never, {
+        p_user_id: userId, p_before: null, p_before_id: null, p_limit: ACTIVITY_LIMIT,
+      } as never)
+    : await supabase.rpc("admin_list_platform_activity" as never, {
+        p_before: null, p_before_id: null, p_limit: ACTIVITY_LIMIT,
+      } as never);
+  return result as unknown as {
     data: ActivityRow[] | null;
     error: { message: string } | null;
   };
 }
 
-export function PlatformActivityPanel() {
+export function PlatformActivityPanel({ userId }: { userId?: string | null } = {}) {
   const activity = useQuery({
-    queryKey: ["admin", "platform-activity", ACTIVITY_LIMIT],
+    queryKey: ["admin", "platform-activity", userId ?? "all", ACTIVITY_LIMIT],
     queryFn: async () => {
-      const { data, error } = await listPlatformActivity();
+      const { data, error } = await listPlatformActivity(userId);
       if (error) throw error;
       return (data ?? []).slice(0, ACTIVITY_LIMIT);
     },
@@ -102,7 +105,7 @@ export function PlatformActivityPanel() {
         <div>
           <h2 className="font-display text-xl font-semibold">Recent activity</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            The three latest user actions across Expert Intelligence Studio, projects, deployments, GitHub, uploads and community.
+            {userId ? "The three latest actions by this member." : "The three latest user actions across Dev Studio, projects, deployments, GitHub, uploads and community."}
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => void activity.refetch()} disabled={activity.isFetching}>
@@ -137,7 +140,7 @@ export function PlatformActivityPanel() {
           </div>
         )}
       </Card>
-      <p className="text-xs text-muted-foreground">Showing the 3 most recent events. Refresh to check for newer activity.</p>
+      <p className="text-xs text-muted-foreground">Showing the 3 most recent {userId ? "member" : "platform"} events. Refresh to check for newer activity.</p>
     </div>
   );
 }
