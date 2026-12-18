@@ -124,6 +124,8 @@ function MessagesPage() {
   const localStreamRef = useRef<MediaStream | null>(null);
   const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
   const callCursorRef = useRef<Record<string, string>>({});
+  const processedCallSignalsRef = useRef(new Set<string>());
+  const processingCallSignalsRef = useRef(new Set<string>());
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
   const [typing, setTyping] = useState(false);
@@ -412,23 +414,35 @@ function MessagesPage() {
   useEffect(() => {
     if (!userId || !activeConversationId) return;
     let cancelled = false;
+    let pollInFlight = false;
+    let fallbackTimer: number | null = null;
     let cursor =
       callCursorRef.current[activeConversationId] ?? new Date(Date.now() - 120_000).toISOString();
-    const pollSignals = async () => {
-      const { data, error } = await supabase
-        .from("direct_call_signals")
-        .select("id,conversation_id,from_user_id,to_user_id,signal_type,payload,created_at")
-        .eq("conversation_id", activeConversationId)
-        .eq("to_user_id", userId)
-        .gt("created_at", cursor)
-        .order("created_at", { ascending: true })
-        .limit(50);
-      if (error || cancelled) return;
-      for (const signal of data ?? []) {
-        cursor = signal.created_at;
-        callCursorRef.current[activeConversationId] = cursor;
+
+    const processSignal = async (signal: {
+      id: string;
+      conversation_id: string;
+      from_user_id: string;
+      to_user_id: string;
+      signal_type: string;
+      payload: unknown;
+      created_at: string;
+    }) => {
+      if (
+        cancelled ||
+        signal.conversation_id !== activeConversationId ||
+        signal.to_user_id !== userId ||
+        processedCallSignalsRef.current.has(signal.id) ||
+        processingCallSignalsRef.current.has(signal.id)
+      ) return;
+
+      processingCallSignalsRef.current.add(signal.id);
+      cursor = signal.created_at > cursor ? signal.created_at : cursor;
+      callCursorRef.current[activeConversationId] = cursor;
+
+      try {
         if (signal.from_user_id !== userId) {
-          const payload = signal.payload as unknown as Record<string, unknown>;
+          const payload = signal.payload as Record<string, unknown>;
           try {
             if (signal.signal_type === "offer" && callState === "idle") {
               setIncomingCall({
@@ -441,8 +455,6 @@ function MessagesPage() {
                 new RTCSessionDescription(payload as unknown as RTCSessionDescriptionInit),
               );
               await flushPendingIce(peerConnectionRef.current);
-              // Wait for the ICE/peer connection to actually connect before showing
-              // the call as connected; receiving SDP alone is not a live media path.
             } else if (signal.signal_type === "ice") {
               const candidate = payload.candidate as RTCIceCandidateInit | undefined;
               if (candidate) {
@@ -463,13 +475,88 @@ function MessagesPage() {
           }
         }
         await supabase.from("direct_call_signals").delete().eq("id", signal.id);
+        processedCallSignalsRef.current.add(signal.id);
+        if (processedCallSignalsRef.current.size > 500) {
+          const oldest = processedCallSignalsRef.current.values().next().value;
+          if (oldest) processedCallSignalsRef.current.delete(oldest);
+        }
+      } finally {
+        processingCallSignalsRef.current.delete(signal.id);
       }
     };
-    const timer = window.setInterval(() => void pollSignals(), 1200);
+
+    const pollSignals = async () => {
+      if (cancelled || pollInFlight) return;
+      pollInFlight = true;
+      try {
+        const { data, error } = await supabase
+          .from("direct_call_signals")
+          .select("id,conversation_id,from_user_id,to_user_id,signal_type,payload,created_at")
+          .eq("conversation_id", activeConversationId)
+          .eq("to_user_id", userId)
+          .gt("created_at", cursor)
+          .order("created_at", { ascending: true })
+          .limit(50);
+        if (error || cancelled) return;
+        for (const signal of data ?? []) {
+          await processSignal(signal);
+        }
+      } finally {
+        pollInFlight = false;
+      }
+    };
+
+    const startFallbackPolling = () => {
+      if (cancelled || fallbackTimer !== null) return;
+      fallbackTimer = window.setInterval(() => void pollSignals(), 1200);
+    };
+    const stopFallbackPolling = () => {
+      if (fallbackTimer === null) return;
+      window.clearInterval(fallbackTimer);
+      fallbackTimer = null;
+    };
+
+    const channel = supabase
+      .channel("call-signals-" + activeConversationId + "-" + userId)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "direct_call_signals",
+          filter: "conversation_id=eq." + activeConversationId,
+        },
+        (payload) => {
+          const signal = payload.new as {
+            id: string;
+            conversation_id: string;
+            from_user_id: string;
+            to_user_id: string;
+            signal_type: string;
+            payload: unknown;
+            created_at: string;
+          };
+          if (signal.conversation_id === activeConversationId) void processSignal(signal);
+        },
+      )
+      .subscribe((status) => {
+        if (cancelled) return;
+        if (status === "SUBSCRIBED") {
+          stopFallbackPolling();
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+          startFallbackPolling();
+        }
+      });
+
+    // Catch signals that arrived before the realtime channel joined. Poll only
+    // while realtime is unavailable; healthy sessions use one initial query.
+    startFallbackPolling();
     void pollSignals();
+
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      stopFallbackPolling();
+      void supabase.removeChannel(channel);
     };
   }, [activeConversationId, userId, callState]);
 
@@ -579,11 +666,7 @@ function MessagesPage() {
         );
         setOnlineIds([...activeUsers]);
       })
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") {
-          void presenceChannel.track({ user_id: userId, online_at: new Date().toISOString() });
-        }
-      });
+      .subscribe();
     return () => {
       setOnlineIds([]);
       void supabase.removeChannel(presenceChannel);
