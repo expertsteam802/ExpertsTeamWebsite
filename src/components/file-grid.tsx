@@ -90,6 +90,7 @@ export function FileGrid({ files }: { files: CommunityFile[] }) {
       toast.success("Updated");
       setEditing(null);
       void queryClient.invalidateQueries({ queryKey: ["files"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "all-files"] });
     },
     onError: (error: Error) => toast.error(error.message),
   });
@@ -112,6 +113,8 @@ export function FileGrid({ files }: { files: CommunityFile[] }) {
     onSuccess: () => {
       toast.success("Removed");
       void queryClient.invalidateQueries({ queryKey: ["files"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "all-files"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "storage-overview"] });
     },
     onError: (error: Error) => toast.error(error.message),
   });
