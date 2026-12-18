@@ -160,7 +160,8 @@ async function getExistingSandboxForAccount(accountId: DaytonaAccountId, name: s
 }
 
 async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES, persistentTerminal = false, targetOverride?: string): Promise<DaytonaSandbox> {
-  const autoStopInterval = persistentTerminal ? 0 : idleTimeoutMinutes;
+  // Every terminal session expires after its configured idle window; stopped sandboxes are then deleted immediately.
+  const autoStopInterval = idleTimeoutMinutes;
   // Session sandboxes are disposable: delete immediately after Daytona stops them.
   const autoDeleteInterval = 0;
   // Only create after a confirmed not-found response. A timeout, auth or region
