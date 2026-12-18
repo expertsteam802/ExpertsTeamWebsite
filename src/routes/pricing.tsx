@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, Check, ShieldCheck, Sparkles, Zap } from "lucide-react";
+import { ArrowRight, Check, CreditCard, ShieldCheck, Smartphone, Sparkles, Zap } from "lucide-react";
 
 import { PageShell } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
@@ -8,16 +8,16 @@ import { Card } from "@/components/ui/card";
 export const Route = createFileRoute("/pricing")({
   head: () => ({
     meta: [
-      { title: "ExpertsTeam Pricing — Custom Software from $5" },
+      { title: "Dev Studio Plans | ExpertsTeam" },
       {
         name: "description",
         content:
-          "Join ExpertsTeam for free. Custom software projects start at $5, with scope and final pricing confirmed before work begins.",
+          "Start building for free with ExpertsTeam Dev Studio, or choose an affordable monthly plan for more AI building capacity.",
       },
-      { property: "og:title", content: "ExpertsTeam Pricing — Custom Software from $5" },
+      { property: "og:title", content: "Dev Studio Plans | ExpertsTeam" },
       {
         property: "og:description",
-        content: "Use ExpertsTeam free and request custom software projects starting at $5.",
+        content: "Free, Starter and Pro access for building and shipping software with ExpertsTeam.",
       },
     ],
     links: [{ rel: "canonical", href: "https://expertsteam.giize.com/pricing" }],
@@ -25,105 +25,137 @@ export const Route = createFileRoute("/pricing")({
   component: PricingPage,
 });
 
-const features = [
-  "Community profiles, posts and private messages",
-  "Learning resources and creator videos",
-  "Project workspace with editable source files",
-  "Isolated Linux terminal and cloud preview, subject to availability",
-  "Save projects and publish shareable app URLs",
-  "Project showcase and developer community",
-  "Expert Intelligence access with the credits available to your account",
+const freeFeatures = [
+  "Create and save software projects",
+  "AI credits through verified partner rewards",
+  "Code editor, terminal and browser preview when available",
+  "GitHub import and project publishing tools",
+  "Learning resources and developer community",
 ];
+
+const starterFeatures = [
+  "Everything in Free",
+  "A monthly Dev Studio AI allowance",
+  "More room for iterative builds",
+  "Priority access to available build capacity",
+  "30-day plan period",
+];
+
+const proFeatures = [
+  "Everything in Starter",
+  "Higher monthly AI allowance",
+  "More room for larger and longer builds",
+  "Higher priority when build capacity is busy",
+  "30-day plan period",
+];
+
+function FeatureList({ items }: { items: string[] }) {
+  return (
+    <ul className="mt-6 space-y-3">
+      {items.map((feature) => (
+        <li key={feature} className="flex items-start gap-2 text-sm leading-6">
+          <Check className="mt-1 h-4 w-4 shrink-0 text-primary" />
+          <span>{feature}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 function PricingPage() {
   return (
     <PageShell>
       <main className="mx-auto max-w-6xl px-4 py-12 sm:py-16">
-        <div className="mx-auto max-w-3xl text-center">
+        <header className="mx-auto max-w-3xl text-center">
           <span className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary">
-            <Sparkles className="h-3.5 w-3.5" /> Straightforward access
+            <Sparkles className="h-3.5 w-3.5" /> Dev Studio
           </span>
           <h1 className="mt-5 font-display text-4xl font-bold tracking-tight sm:text-6xl">
-            Start free. <span className="brand-text">Earn your AI credits.</span>
+            Build more. <span className="brand-text">Pay less.</span>
           </h1>
           <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-muted-foreground">
-            Learn, connect and use the platform for free. When you need a custom website, business
-            system or application built by our team, projects start at $5.
+            Start free, earn credits through partner rewards, or choose a low-cost 30-day plan when you need more building capacity.
           </p>
-        </div>
+        </header>
 
-        <div className="mx-auto mt-10 grid max-w-5xl gap-5 lg:grid-cols-[1.2fr_.8fr]">
-          <Card className="relative overflow-hidden border-primary/35 p-6 shadow-xl shadow-primary/5 sm:p-8">
-            <div className="absolute right-0 top-0 rounded-bl-2xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground">
-              START HERE
-            </div>
-            <div className="flex items-center gap-2 text-sm font-semibold text-primary">
-              <Zap className="h-4 w-4" /> FREE PLAN
+        <section aria-label="Dev Studio plans" className="mt-10 grid gap-5 lg:grid-cols-3">
+          <Card className="flex flex-col p-6 sm:p-7">
+            <div className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+              <Zap className="h-4 w-4" /> FREE
             </div>
             <div className="mt-5 flex items-end gap-2">
-              <span className="font-display text-6xl font-bold tracking-tight">$0</span>
-              <span className="pb-2 text-sm text-muted-foreground">/ forever to join</span>
+              <span className="font-display text-5xl font-bold">$0</span>
+              <span className="pb-1.5 text-sm text-muted-foreground">forever</span>
             </div>
-            <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">
-              No subscription payment or card is required to create an account and use the free
-              platform features.
+            <p className="mt-3 text-sm leading-6 text-muted-foreground">
+              The essentials to learn, collaborate and start building without a payment card.
             </p>
-            <div className="mt-7 grid gap-3 sm:grid-cols-2">
-              {features.map((feature) => (
-                <div key={feature} className="flex items-start gap-2 text-sm leading-6">
-                  <Check className="mt-1 h-4 w-4 shrink-0 text-primary" />
-                  <span>{feature}</span>
-                </div>
-              ))}
-            </div>
-            <Button asChild className="mt-8 h-11 w-full sm:w-auto">
-              <Link to="/auth">
-                Create your free account <ArrowRight className="ml-2 h-4 w-4" />
-              </Link>
+            <FeatureList items={freeFeatures} />
+            <Button asChild variant="outline" className="mt-8 w-full">
+              <Link to="/auth">Create free account <ArrowRight className="ml-2 h-4 w-4" /></Link>
             </Button>
           </Card>
 
-          <div className="space-y-5">
-            <Card className="p-6">
-              <ShieldCheck className="h-6 w-6 text-primary" />
-              <h2 className="mt-3 font-display text-xl font-semibold">No surprise charges</h2>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                The community platform can be used for free. Custom software development is a separate
-                service, with a starting price of $5 and a confirmed quote before work begins.
-              </p>
-            </Card>
-            <Card className="border-primary/30 p-6">
-              <p className="text-xs font-semibold uppercase tracking-wider text-primary">Custom software</p>
-              <p className="mt-2 font-display text-4xl font-bold">$5<span className="ml-2 text-sm font-medium text-muted-foreground">starting price</span></p>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                Request a website, POS, business system or custom app. We confirm the final quote after reviewing your requirements.
-              </p>
-              <Link to="/software" className="mt-4 inline-flex items-center text-sm font-semibold text-primary hover:underline">
-                Request a project <ArrowRight className="ml-2 h-4 w-4" />
-              </Link>
-            </Card>
-            <Card className="p-6">
-              <Sparkles className="h-6 w-6 text-primary" />
-              <h2 className="mt-3 font-display text-xl font-semibold">Earn AI credits with partners</h2>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                AI credits, sandbox time, file size and hosting capacity depend on account allowance
-                and infrastructure. Free access does not mean unlimited compute or unlimited AI use.
-              </p>
-            </Card>
-            <Card className="p-6">
-              <h2 className="font-display text-xl font-semibold">Need software built?</h2>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                Tell us what your business or project needs and request a software build.
-              </p>
-              <Link to="/software" className="mt-4 inline-flex items-center text-sm font-semibold text-primary hover:underline">
-                Request software <ArrowRight className="ml-2 h-4 w-4" />
-              </Link>
-            </Card>
+          <Card className="flex flex-col border-primary/35 p-6 shadow-xl shadow-primary/5 sm:p-7">
+            <div className="flex items-center gap-2 text-sm font-semibold text-primary">
+              <Sparkles className="h-4 w-4" /> STARTER
+            </div>
+            <div className="mt-5 flex items-end gap-2">
+              <span className="font-display text-5xl font-bold">$0.34</span>
+              <span className="pb-1.5 text-sm text-muted-foreground">/ 30 days</span>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">500 RWF reference price · USD display estimate</p>
+            <p className="mt-3 text-sm leading-6 text-muted-foreground">
+              An affordable step up for builders who use Dev Studio regularly.
+            </p>
+            <FeatureList items={starterFeatures} />
+            <Button asChild className="mt-8 w-full">
+              <Link to="/ai">Open Dev Studio <ArrowRight className="ml-2 h-4 w-4" /></Link>
+            </Button>
+          </Card>
+
+          <Card className="flex flex-col p-6 sm:p-7">
+            <div className="flex items-center gap-2 text-sm font-semibold text-primary">
+              <Sparkles className="h-4 w-4" /> PRO
+            </div>
+            <div className="mt-5 flex items-end gap-2">
+              <span className="font-display text-5xl font-bold">$0.68</span>
+              <span className="pb-1.5 text-sm text-muted-foreground">/ 30 days</span>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">1,000 RWF reference price · USD display estimate</p>
+            <p className="mt-3 text-sm leading-6 text-muted-foreground">
+              More headroom for frequent building and larger development sessions.
+            </p>
+            <FeatureList items={proFeatures} />
+            <Button asChild variant="outline" className="mt-8 w-full">
+              <Link to="/ai">Open Dev Studio <ArrowRight className="ml-2 h-4 w-4" /></Link>
+            </Button>
+          </Card>
+        </section>
+
+        <section className="mt-8 grid gap-4 rounded-2xl border border-border bg-card/60 p-5 sm:grid-cols-[1fr_auto] sm:items-center sm:p-6">
+          <div>
+            <h2 className="font-semibold">Payment methods for Rwanda</h2>
+            <p className="mt-1 text-sm leading-6 text-muted-foreground">
+              The intended local checkout supports MTN Mobile Money, Airtel Money and Visa/Mastercard. International card checkout can be offered where the payment provider supports it.
+            </p>
           </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
+            <span className="inline-flex items-center gap-1 rounded-lg border px-3 py-2"><Smartphone className="h-4 w-4" /> MTN MoMo</span>
+            <span className="inline-flex items-center gap-1 rounded-lg border px-3 py-2"><Smartphone className="h-4 w-4" /> Airtel</span>
+            <span className="inline-flex items-center gap-1 rounded-lg border px-3 py-2"><CreditCard className="h-4 w-4" /> Cards</span>
+          </div>
+        </section>
+
+        <div className="mt-8 flex items-start gap-3 rounded-xl border border-border/70 p-4 text-sm text-muted-foreground">
+          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+          <p>
+            USD prices are rounded reference conversions of 500 RWF and 1,000 RWF using the 18 Dec 2026 rate. The final checkout must confirm the live amount, provider fees and currency before payment. Plan entitlements and automatic checkout must be enabled before paid plans are sold.
+          </p>
         </div>
-        <p className="mt-8 text-center text-xs leading-5 text-muted-foreground">
-          External services, hosting providers and third-party products may have their own terms,
-          availability and charges. Those are separate from ExpertsTeam’s free platform and CPA-based AI credit rewards.
+
+        <p className="mt-7 text-center text-xs leading-5 text-muted-foreground">
+          Hosting, external AI providers and third-party infrastructure may have separate usage limits or charges.
         </p>
       </main>
     </PageShell>
