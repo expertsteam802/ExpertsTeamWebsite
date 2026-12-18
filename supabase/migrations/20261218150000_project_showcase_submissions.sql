@@ -18,6 +18,10 @@ create index if not exists showcase_submissions_owner_created_idx
 
 alter table public.showcase_submissions enable row level security;
 
+-- Supabase projects created with Data API exposure disabled require explicit grants.
+grant select on public.showcase_submissions to anon, authenticated;
+grant insert, update, delete on public.showcase_submissions to authenticated;
+
 drop policy if exists "Anyone can view public showcase submissions" on public.showcase_submissions;
 create policy "Anyone can view public showcase submissions"
   on public.showcase_submissions for select
