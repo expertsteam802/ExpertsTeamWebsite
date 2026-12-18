@@ -1144,12 +1144,10 @@ async function getBuilderResourceLimits(
   supabase: typeof import("@/integrations/supabase/client").supabase,
   userId: string,
 ): Promise<BuilderResourceLimits> {
-  const { data: isAdmin, error: roleError } = await supabase.rpc("has_role", {
-    _user_id: userId,
-    _role: "admin",
-  });
-  if (roleError) throw new Error("Could not verify Builder resource permissions.");
-  if (isAdmin) return { maxFiles: 0, maxProjectMb: 0, maxFileMb: 0, maxPromptChars: 0 };
+  const userRoles = await getUserRoles(supabase, userId);
+  if (userRoles.has("admin")) {
+    return { maxFiles: 0, maxProjectMb: 0, maxFileMb: 0, maxPromptChars: 0 };
+  }
 
   const { data: settings, error } = await supabase
     .from("site_settings")
