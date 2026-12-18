@@ -16,8 +16,6 @@ type IncomingCall = {
   avatar_url: string | null;
 };
 
-type MemberReadState = { conversation_id: string; last_read_at: string | null };
-
 function decodeVapidPublicKey(value: string) {
   const padding = "=".repeat((4 - (value.length % 4)) % 4);
   const base64 = (value + padding).replace(/-/g, "+").replace(/_/g, "/");
@@ -62,6 +60,7 @@ async function enableWebPushForUser(userId: string) {
 
 export function MessageNotificationBadge() {
   const { user } = useAuth();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
@@ -70,59 +69,18 @@ export function MessageNotificationBadge() {
       return;
     }
     let disposed = false;
-    let unreadGraceTimer: number | null = null;
     const refreshUnread = async () => {
-      const { data: memberships, error: memberError } = await supabase
-        .from("direct_conversation_members")
-        .select("conversation_id,last_read_at")
-        .eq("user_id", user.id)
-        .limit(500);
-      if (memberError || disposed) return;
-      const reads = (memberships ?? []) as MemberReadState[];
-      if (!reads.length) {
-        setUnreadCount(0);
-        return;
-      }
-      const { data: hiddenRows, error: hiddenError } = await supabase
-        .from("direct_conversation_hidden")
-        .select("conversation_id")
-        .eq("user_id", user.id);
-      if (hiddenError || disposed) return;
-      const hiddenIds = new Set((hiddenRows ?? []).map((row) => row.conversation_id));
-      const visibleReads = reads.filter((row) => !hiddenIds.has(row.conversation_id));
-      if (!visibleReads.length) {
-        setUnreadCount(0);
-        return;
-      }
-      const readAtByConversation = new Map(visibleReads.map((row) => [row.conversation_id, row.last_read_at ? new Date(row.last_read_at).getTime() : 0]));
-      const { data: messages, error: messageError } = await supabase
-        .from("direct_messages")
-        .select("conversation_id,sender_id,created_at")
-        .in("conversation_id", visibleReads.map((row) => row.conversation_id))
-        .neq("sender_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(1000);
-      if (messageError || disposed) return;
-      const now = Date.now();
-      const unreadConversations = new Set((messages ?? [])
-        .filter((message) => {
-          const lastReadAt = readAtByConversation.get(message.conversation_id) ?? 0;
-          return now - lastReadAt > 25_000 && new Date(message.created_at).getTime() > lastReadAt;
-        })
-        .map((message) => message.conversation_id));
-      setUnreadCount(unreadConversations.size);
-      if (unreadGraceTimer !== null) window.clearTimeout(unreadGraceTimer);
-      const nextGraceExpiry = (messages ?? []).reduce((earliest, message) => {
-        const lastReadAt = readAtByConversation.get(message.conversation_id) ?? 0;
-        if (new Date(message.created_at).getTime() <= lastReadAt || now - lastReadAt > 25_000) return earliest;
-        return Math.min(earliest, lastReadAt + 25_001);
-      }, Number.POSITIVE_INFINITY);
-      if (Number.isFinite(nextGraceExpiry)) {
-        unreadGraceTimer = window.setTimeout(
-          () => void refreshUnread(),
-          Math.max(1, nextGraceExpiry - now),
-        );
-      }
+      const rawActiveId = pathname === "/messages"
+        ? new URLSearchParams(window.location.search).get("conversation")
+        : null;
+      const activeConversationId = rawActiveId && /^[0-9a-f-]{36}$/i.test(rawActiveId)
+        ? rawActiveId
+        : null;
+      const { data, error } = await supabase.rpc("count_unread_conversations", {
+        p_active_conversation_id: activeConversationId,
+      });
+      if (error || disposed) return;
+      setUnreadCount(Math.max(0, Number(data ?? 0)));
     };
 
     void refreshUnread();
@@ -133,6 +91,14 @@ export function MessageNotificationBadge() {
         event: "UPDATE", schema: "public", table: "direct_conversation_members",
         filter: "user_id=eq." + user.id,
       }, () => void refreshUnread())
+      .on("postgres_changes", {
+        event: "INSERT", schema: "public", table: "direct_conversation_hidden",
+        filter: "user_id=eq." + user.id,
+      }, () => void refreshUnread())
+      .on("postgres_changes", {
+        event: "DELETE", schema: "public", table: "direct_conversation_hidden",
+        filter: "user_id=eq." + user.id,
+      }, () => void refreshUnread())
       .subscribe();
     const onFocus = () => void refreshUnread();
     const onInboxChanged = () => void refreshUnread();
@@ -140,12 +106,11 @@ export function MessageNotificationBadge() {
     window.addEventListener("expertsteam-inbox-changed", onInboxChanged);
     return () => {
       disposed = true;
-      if (unreadGraceTimer !== null) window.clearTimeout(unreadGraceTimer);
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("expertsteam-inbox-changed", onInboxChanged);
       void supabase.removeChannel(channel);
     };
-  }, [user?.id]);
+  }, [user?.id, pathname]);
 
   if (!user) return null;
   return (
@@ -292,7 +257,7 @@ export function GlobalMessageNotifications() {
         const lastReadAt = readState?.last_read_at ? new Date(readState.last_read_at).getTime() : 0;
         if (disposed || hiddenState || !readState ||
             lastReadAt >= new Date(row.created_at).getTime() ||
-            Date.now() - lastReadAt <= 25_000) return;
+            false) return;
         const senderName = sender?.display_name?.trim() || sender?.username?.trim() || "Community member";
         pendingMessagesRef.current += 1;
         if (messageToastTimerRef.current) clearTimeout(messageToastTimerRef.current);
