@@ -132,7 +132,6 @@ export function MessageNotificationBadge() {
 
 export function GlobalMessageNotifications() {
   const { user } = useAuth();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [incomingCall, setIncomingCall] = useState<IncomingCall | null>(null);
   const pendingMessagesRef = useRef(0);
   const messageToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -242,7 +241,7 @@ export function GlobalMessageNotifications() {
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "direct_messages" }, async (payload) => {
         const row = payload.new as { conversation_id?: string; sender_id?: string; created_at?: string };
         if (!row.conversation_id || !row.sender_id || row.sender_id === user.id || !row.created_at) return;
-        const currentConversation = pathname === "/messages"
+        const currentConversation = window.location.pathname === "/messages"
           ? new URLSearchParams(window.location.search).get("conversation")
           : null;
         if (currentConversation === row.conversation_id) return;
@@ -286,7 +285,7 @@ export function GlobalMessageNotifications() {
         if (document.visibilityState === "hidden" && (!("Notification" in window) || Notification.permission !== "granted")) {
           playAlertSound();
         }
-        const activeConversation = pathname === "/messages"
+        const activeConversation = window.location.pathname === "/messages"
           ? new URLSearchParams(window.location.search).get("conversation")
           : null;
         if (activeConversation === signal.conversation_id) return;
@@ -311,7 +310,7 @@ export function GlobalMessageNotifications() {
       if (messageToastTimerRef.current) clearTimeout(messageToastTimerRef.current);
       void supabase.removeChannel(channel);
     };
-  }, [user?.id, pathname]);
+  }, [user?.id]);
 
   async function declineCall() {
     if (!incomingCall || !user) return;
