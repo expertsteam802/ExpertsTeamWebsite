@@ -72,10 +72,12 @@ const SECTIONS = [
 ] as const;
 
 function LearnPage() {
-  const [section, setSection] = useState<(typeof SECTIONS)[number]["id"]>("library");
+  const [section, setSection] = useState<(typeof SECTIONS)[number]["id"]>("lessons");
   const [resourceSearch, setResourceSearch] = useState("");
   const { data: files = [], isLoading: filesLoading } = useQuery({
     queryKey: ["files", "learn-library"],
+    enabled: section === "library",
+    staleTime: 5 * 60 * 1000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("files")
@@ -88,6 +90,7 @@ function LearnPage() {
   });
   const { data: videos = [], isLoading: videosLoading } = useQuery({
     queryKey: ["videos", "learn"],
+    enabled: section === "videos",
     staleTime: 5 * 60 * 1000,
     queryFn: async () => {
       const { data, error } = await supabase

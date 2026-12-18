@@ -46,11 +46,26 @@ const STARTER_JS = `document.querySelector("#try").addEventListener("click", () 
   document.querySelector("#result").textContent = "Great work — your JavaScript runs!";
 });`;
 
-export function LearningCodePlayground({ floating = true, workspaceId = "default" }: { floating?: boolean; workspaceId?: string }) {
+export function LearningCodePlayground({
+  floating = true,
+  workspaceId = "default",
+  initialHtml = STARTER_HTML,
+  initialCss = STARTER_CSS,
+  initialJs = STARTER_JS,
+}: {
+  floating?: boolean;
+  workspaceId?: string;
+  initialHtml?: string;
+  initialCss?: string;
+  initialJs?: string;
+}) {
   const [open, setOpen] = useState(false);
-  const [htmlCode, setHtmlCode] = useState(STARTER_HTML);
-  const [cssCode, setCssCode] = useState(STARTER_CSS);
-  const [jsCode, setJsCode] = useState(STARTER_JS);
+  const [htmlCode, setHtmlCode] = useState(initialHtml);
+  const [cssCode, setCssCode] = useState(initialCss);
+  const [jsCode, setJsCode] = useState(initialJs);
+  const [consoleOutput, setConsoleOutput] = useState<string[]>([]);
+  const [draftsLoadedFor, setDraftsLoadedFor] = useState<string | null>(null);
+  const previewFrameRef = useRef<HTMLIFrameElement>(null);
   const [activeTab, setActiveTab] = useState<"html" | "css" | "js">("html");
   const [previewVersion, setPreviewVersion] = useState(0);
   const [terminalOpen, setTerminalOpen] = useState(false);
@@ -59,10 +74,64 @@ export function LearningCodePlayground({ floating = true, workspaceId = "default
   const terminalSessionRef = useRef<{ kill: () => void; dispose: () => void } | null>(null);
   const terminalDirectoryRef = useRef<string | null>(null);
 
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("experts-learning-draft:" + workspaceId);
+      if (saved) {
+        const draft = JSON.parse(saved) as { html?: unknown; css?: unknown; js?: unknown };
+        if (typeof draft.html === "string") setHtmlCode(draft.html);
+        if (typeof draft.css === "string") setCssCode(draft.css);
+        if (typeof draft.js === "string") setJsCode(draft.js);
+      }
+    } catch (error) {
+      console.warn("[Learning workspace] Could not restore this browser's saved draft:", error);
+    }
+    setDraftsLoadedFor(workspaceId);
+  }, [workspaceId]);
+
+  useEffect(() => {
+    if (draftsLoadedFor !== workspaceId) return;
+    try {
+      window.localStorage.setItem("experts-learning-draft:" + workspaceId, JSON.stringify({
+        html: htmlCode,
+        css: cssCode,
+        js: jsCode,
+      }));
+    } catch (error) {
+      console.warn("[Learning workspace] Could not save this browser's draft:", error);
+    }
+  }, [draftsLoadedFor, workspaceId, htmlCode, cssCode, jsCode]);
+
   const previewDocument = useMemo(() => {
     const safeJs = jsCode.replace(/<\/script/gi, "<\\/script");
-    return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${cssCode.replace(/<\/style/gi, "")}</style></head><body>${htmlCode}<script>try { ${safeJs} } catch (error) { document.body.insertAdjacentHTML("beforeend", '<pre style="color:#b91c1c"></pre>'); document.querySelector('body > pre:last-child').textContent = error.message; }</script></body></html>`;
+    const safeCss = cssCode.replace(/<\/style/gi, "");
+    return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${safeCss}</style></head><body>${htmlCode}<script>
+      const sendOutput = (level, values) => {
+        const text = values.map((value) => {
+          if (typeof value === "string") return value;
+          try { return JSON.stringify(value); } catch { return String(value); }
+        }).join(" ");
+        parent.postMessage({ type: "experts-learning-console", level, text: text.slice(0, 2000) }, "*");
+      };
+      ["log", "info", "warn", "error"].forEach((level) => {
+        const original = console[level].bind(console);
+        console[level] = (...values) => { original(...values); sendOutput(level, values); };
+      });
+      window.addEventListener("error", (event) => sendOutput("error", [event.message]));
+      try { ${safeJs} } catch (error) { console.error(error?.stack || error?.message || String(error)); }
+    </script></body></html>`;
   }, [htmlCode, cssCode, jsCode, previewVersion]);
+
+  useEffect(() => {
+    const receive = (event: MessageEvent) => {
+      if (event.source !== previewFrameRef.current?.contentWindow || event.data?.type !== "experts-learning-console") return;
+      const level = String(event.data.level || "log").toUpperCase();
+      const line = `[${level}] ${String(event.data.text || "").slice(0, 2000)}`;
+      setConsoleOutput((current) => [...current, line].slice(-100));
+    };
+    window.addEventListener("message", receive);
+    return () => window.removeEventListener("message", receive);
+  }, []);
 
   useEffect(() => {
     if (!open || !terminalOpen || !terminalHostRef.current || terminalSessionRef.current) return;
@@ -165,7 +234,7 @@ export function LearningCodePlayground({ floating = true, workspaceId = "default
                 <DialogTitle className="flex items-center gap-2"><Code2 className="h-5 w-5 text-primary" /> Learning code workspace</DialogTitle>
                 <p className="mt-1 text-xs text-muted-foreground">Experiment with HTML, CSS and JavaScript while your lesson stays open.</p>
               </div>
-              <Button size="sm" variant="outline" onClick={() => setPreviewVersion((v) => v + 1)}><Play className="mr-2 h-4 w-4" /> Run preview</Button>
+              <Button size="sm" variant="outline" onClick={() => { setConsoleOutput([]); setPreviewVersion((v) => v + 1); }}><Play className="mr-2 h-4 w-4" /> Run preview</Button>
             </div>
           </DialogHeader>
           <div className="grid min-h-0 flex-1 grid-rows-2 gap-3 overflow-y-auto lg:grid-cols-2 lg:grid-rows-1 lg:overflow-hidden">
@@ -186,7 +255,14 @@ export function LearningCodePlayground({ floating = true, workspaceId = "default
                 <span className="text-xs font-semibold">Live preview</span>
                 <span className="ml-auto text-[11px] text-muted-foreground">Sandboxed</span>
               </div>
-              <iframe key={previewVersion} title="Learning code live preview" srcDoc={previewDocument} sandbox="allow-scripts" className="min-h-[260px] flex-1 bg-white" />
+              <iframe ref={previewFrameRef} key={previewVersion} title="Learning code live preview" srcDoc={previewDocument} sandbox="allow-scripts" className="min-h-[260px] flex-1 bg-white" />
+              <div className="max-h-28 shrink-0 overflow-auto border-t border-border bg-[#070B14] p-2">
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Console output</span>
+                  <button type="button" onClick={() => setConsoleOutput([])} className="text-[10px] text-slate-400 hover:text-white">Clear</button>
+                </div>
+                {consoleOutput.length ? <pre aria-live="polite" className="whitespace-pre-wrap break-words font-mono text-[10px] leading-4 text-slate-200">{consoleOutput.join("\n")}</pre> : <p className="text-[10px] text-slate-500">Run your code to see console.log() and errors here.</p>}
+              </div>
             </section>
           </div>
           <div className="shrink-0 overflow-hidden rounded-xl border border-border">
@@ -197,7 +273,7 @@ export function LearningCodePlayground({ floating = true, workspaceId = "default
             {terminalOpen && <div ref={terminalHostRef} className="h-44 min-h-36 bg-[#070B14] p-2" />}
           </div>
           <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border pt-2">
-            <p className="text-[11px] text-muted-foreground">Your code runs locally in this preview. It is not published or saved.</p>
+            <p className="text-[11px] text-muted-foreground">Your draft is saved in this browser only. It is not published or uploaded.</p>
             <Button variant="ghost" size="sm" onClick={() => setOpen(false)}><X className="mr-1 h-4 w-4" /> Close</Button>
           </div>
         </DialogContent>

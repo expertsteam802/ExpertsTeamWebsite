@@ -63,8 +63,11 @@ function createSupabaseClient() {
 // Import the supabase client like this:
 // import { supabase } from "@/integrations/supabase/client";
 export const supabase = new Proxy({} as ReturnType<typeof createSupabaseClient>, {
-  get(_, prop, receiver) {
+  get(_, prop) {
     if (!_supabase) _supabase = createSupabaseClient();
-    return Reflect.get(_supabase, prop, receiver);
+    // Keep the actual SupabaseClient as the receiver; its methods rely on
+    // internal properties such as rest and must not execute with the proxy as this.
+    const value = Reflect.get(_supabase, prop, _supabase);
+    return typeof value === "function" ? value.bind(_supabase) : value;
   },
 });
