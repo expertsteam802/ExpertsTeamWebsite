@@ -86,7 +86,10 @@ export function SiteHeader() {
           <img
             src={settings.logo_url || "/logo.svg?v=20261203-1"}
             loading="eager"
-            fetchPriority="high"
+            fetchPriority="low"
+            decoding="async"
+            width={56}
+            height={56}
             onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = "/logo.svg"; }}
             alt="ExpertsTeam logo"
             className="et-site-logo h-12 w-12 rounded-full border-0 bg-transparent object-contain p-0 shadow-[0_0_22px_rgba(30,110,255,0.38)] transition duration-200 group-hover:scale-[1.04] sm:h-14 sm:w-14"
