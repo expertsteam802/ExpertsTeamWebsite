@@ -39,6 +39,6 @@ GRANT EXECUTE ON FUNCTION public.count_unread_conversations(uuid) TO authenticat
 -- A removed conversation stays hidden for this member. Starting a new chat
 -- creates a new conversation row; clients cannot restore the old one by DELETE.
 DROP POLICY IF EXISTS "Users restore their own conversations" ON public.direct_conversation_hidden;
-REVOKE DELETE ON TABLE public.direct_conversation_hidden FROM authenticated;
+REVOKE DELETE ON TABLE public.direct_conversation_hidden FROM PUBLIC, anon, authenticated;
 
 NOTIFY pgrst, 'reload schema';

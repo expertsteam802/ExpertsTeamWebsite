@@ -256,8 +256,7 @@ export function GlobalMessageNotifications() {
         ]);
         const lastReadAt = readState?.last_read_at ? new Date(readState.last_read_at).getTime() : 0;
         if (disposed || hiddenState || !readState ||
-            lastReadAt >= new Date(row.created_at).getTime() ||
-            false) return;
+            lastReadAt >= new Date(row.created_at).getTime()) return;
         const senderName = sender?.display_name?.trim() || sender?.username?.trim() || "Community member";
         pendingMessagesRef.current += 1;
         if (messageToastTimerRef.current) clearTimeout(messageToastTimerRef.current);
