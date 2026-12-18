@@ -3393,6 +3393,7 @@ export type Database = {
         Returns: Json
       }
       get_agent_project_owner: { Args: { p_project_id: string }; Returns: string }
+      admin_get_storage_overview: { Args: Record<PropertyKey, never>; Returns: Json }
       get_my_credit_referral_code: {
         Args: Record<PropertyKey, never>
         Returns: string

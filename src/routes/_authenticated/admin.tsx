@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -24,7 +24,7 @@ import {
   Flag,
   Gift,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { PageShell } from "@/components/layout/page-shell";
@@ -170,59 +170,69 @@ function AdminPage() {
     },
   });
 
-  const { data: memberFileUsage = [] } = useQuery({
-    queryKey: ["admin", "file-usage"],
-    enabled: isAdmin,
-    queryFn: async () => {
-      const { data, error } = await supabase.from("files").select("user_id, size_bytes");
-      if (error) throw error;
-      return data as Array<{ user_id: string; size_bytes: number }>;
-    },
-  });
-
   const {
-    data: adminFiles = [],
-    isLoading: adminFilesLoading,
-    isError: adminFilesError,
-    refetch: refetchAdminFiles,
-  } = useQuery({
-    queryKey: ["admin", "all-files"],
-    enabled: isAdmin,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("files")
-        .select("*, profiles(username, display_name)")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as unknown as CommunityFile[];
-    },
-  });
-
-  const {
-    data: systemStatus,
+    data: storageOverview,
     isError: systemStatusError,
     isLoading: systemStatusLoading,
   } = useQuery({
-    queryKey: ["admin", "system-status"],
+    queryKey: ["admin", "storage-overview"],
     enabled: isAdmin,
+    staleTime: 60_000,
     refetchInterval: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
     queryFn: async () => {
-      const profileResult = await supabase
-        .from("profiles")
-        .select("id", { count: "exact", head: true });
-      if (profileResult.error) throw profileResult.error;
-      const filesResult = await supabase.from("files").select("size_bytes");
-      if (filesResult.error) throw filesResult.error;
-      return {
-        memberCount: profileResult.count ?? 0,
-        trackedUploadBytes: (filesResult.data ?? []).reduce(
-          (total, file) => total + Number(file.size_bytes),
-          0,
-        ),
-        checkedAt: new Date().toISOString(),
+      const { data, error } = await supabase.rpc("admin_get_storage_overview");
+      if (error) throw error;
+      if (!data || typeof data !== "object" || Array.isArray(data)) {
+        throw new Error("Storage overview returned an invalid response.");
+      }
+      const result = data as {
+        memberCount: number;
+        fileCount: number;
+        trackedUploadBytes: number;
+        perUser: Array<{ user_id: string; file_count: number; total_bytes: number }>;
       };
+      return { ...result, checkedAt: new Date().toISOString() };
     },
   });
+  const memberStorageByUser = useMemo(
+    () => new Map((storageOverview?.perUser ?? []).map((item) => [item.user_id, Number(item.total_bytes)])),
+    [storageOverview?.perUser],
+  );
+  const systemStatus = storageOverview
+    ? {
+        memberCount: Number(storageOverview.memberCount),
+        trackedUploadBytes: Number(storageOverview.trackedUploadBytes),
+        checkedAt: storageOverview.checkedAt,
+      }
+    : undefined;
+
+  const {
+    data: adminFilePages,
+    isLoading: adminFilesLoading,
+    isError: adminFilesError,
+    refetch: refetchAdminFiles,
+    fetchNextPage: fetchMoreAdminFiles,
+    hasNextPage: hasMoreAdminFiles,
+    isFetchingNextPage: loadingMoreAdminFiles,
+  } = useInfiniteQuery({
+    queryKey: ["admin", "all-files"],
+    enabled: isAdmin,
+    initialPageParam: 0,
+    staleTime: 60_000,
+    queryFn: async ({ pageParam }) => {
+      const from = pageParam * 50;
+      const { data, error } = await supabase
+        .from("files")
+        .select("*, profiles(username, display_name)")
+        .order("created_at", { ascending: false })
+        .range(from, from + 49);
+      if (error) throw error;
+      return (data ?? []) as unknown as CommunityFile[];
+    },
+    getNextPageParam: (lastPage, allPages) => lastPage.length === 50 ? allPages.length : undefined,
+  });
+  const adminFiles = adminFilePages?.pages.flat() ?? [];
   const {
     data: contactMessages = [],
     isLoading: contactMessagesLoading,
@@ -1022,7 +1032,7 @@ function AdminPage() {
                       </div>
                       <div className="rounded-xl border border-border/70 p-4">
                         <p className="text-xs text-muted-foreground">Files tracked</p>
-                        <p className="mt-1 text-xl font-semibold">{memberFileUsage.length}</p>
+                        <p className="mt-1 text-xl font-semibold">{storageOverview?.fileCount ?? 0}</p>
                       </div>
                       <div className="rounded-xl border border-border/70 p-4">
                         <p className="text-xs text-muted-foreground">Unread enquiries</p>
@@ -1107,7 +1117,20 @@ function AdminPage() {
                     </Button>
                   </Card>
                 ) : (
-                  <FileGrid files={adminFiles} />
+                  <>
+                    <FileGrid files={adminFiles} />
+                    {hasMoreAdminFiles && (
+                      <div className="flex justify-center pt-3">
+                        <Button
+                          variant="outline"
+                          disabled={loadingMoreAdminFiles}
+                          onClick={() => void fetchMoreAdminFiles()}
+                        >
+                          {loadingMoreAdminFiles ? "Loading more resources…" : "Load more resources"}
+                        </Button>
+                      </div>
+                    )}
+                  </>
                 )}
               </TabsContent>
 
@@ -1462,7 +1485,7 @@ function AdminPage() {
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <div>
                             <Label htmlFor="site-logo-upload">Website logo</Label>
-                            <p className="mt-1 text-xs text-muted-foreground">PNG, JPG, WebP or GIF · maximum 5 MB. Transparent PNG recommended.</p>
+                            <p className="mt-1 text-xs text-muted-foreground">PNG, JPG or WebP · maximum 5 MB. Transparent images are recommended.</p>
                           </div>
                           <label className="inline-flex h-10 cursor-pointer items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90">
                             <ImagePlus className="mr-2 h-4 w-4" />
@@ -1472,7 +1495,7 @@ function AdminPage() {
                                 const file = event.target.files?.[0];
                                 if (!file) return;
                                 try {
-                                  if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) throw new Error("Choose a PNG, JPG, WebP or GIF image.");
+                                  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new Error("Choose a PNG, JPG or WebP image.");
                                   if (file.size > 5 * 1024 * 1024) throw new Error("Logo must be 5 MB or smaller.");
                                   setLogoUploadPending(true);
                                   const optimizedFile = await optimizeImageForWeb(file, { maxDimension: 512, quality: 0.82 });
@@ -1498,7 +1521,62 @@ function AdminPage() {
                             <div className="flex h-24 w-40 items-center justify-center rounded-lg bg-background p-3">
                               <img src={form.logo_url} alt="Website logo preview" className="max-h-full max-w-full object-contain" />
                             </div>
-                            <Button type="button" variant="outline" size="sm" onClick={() => setForm({ ...form, logo_url: "" })}>Remove logo</Button>
+                            <div className="flex flex-wrap gap-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={logoUploadPending}
+                                onClick={async () => {
+                                  if (!form.logo_url) return;
+                                  try {
+                                    setLogoUploadPending(true);
+                                    const logoUrl = new URL(form.logo_url);
+                                    const bucketMarker = "/storage/v1/object/public/site-assets/";
+                                    const bucketIndex = logoUrl.pathname.indexOf(bucketMarker);
+                                    if (bucketIndex < 0) {
+                                      throw new Error("This logo is not stored in the site-assets bucket. Upload a new logo to optimize it.");
+                                    }
+                                    const storagePath = decodeURIComponent(logoUrl.pathname.slice(bucketIndex + bucketMarker.length));
+                                    const { data: sourceBlob, error: downloadError } = await supabase.storage
+                                      .from("site-assets")
+                                      .download(storagePath);
+                                    if (downloadError || !sourceBlob) {
+                                      throw new Error("Could not read the current logo from storage.");
+                                    }
+                                    const mimeType = sourceBlob.type.toLowerCase();
+                                    if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
+                                      throw new Error("The current logo must be PNG, JPG or WebP to optimize it.");
+                                    }
+                                    const extension = mimeType === "image/jpeg" ? "jpg" : mimeType === "image/webp" ? "webp" : "png";
+                                    const sourceFile = new File([sourceBlob], "current-logo." + extension, { type: mimeType });
+                                    const optimizedFile = await optimizeImageForWeb(sourceFile, { maxDimension: 512, quality: 0.82 });
+                                    if (optimizedFile.size > 500 * 1024) {
+                                      throw new Error("The optimized logo is still too large. Use a simpler image.");
+                                    }
+                                    const optimizedPath = "site-branding/logo-optimized-" + Date.now() + ".webp";
+                                    const { error: uploadError } = await supabase.storage
+                                      .from("site-assets")
+                                      .upload(optimizedPath, optimizedFile, {
+                                        cacheControl: "31536000",
+                                        contentType: "image/webp",
+                                        upsert: true,
+                                      });
+                                    if (uploadError) throw uploadError;
+                                    const { data: publicUrl } = supabase.storage.from("site-assets").getPublicUrl(optimizedPath);
+                                    setForm((current) => current ? { ...current, logo_url: publicUrl.publicUrl } : current);
+                                    toast.success("Optimized logo is ready. Save settings to publish it.");
+                                  } catch (error) {
+                                    toast.error(error instanceof Error ? error.message : "Could not optimize the current logo.");
+                                  } finally {
+                                    setLogoUploadPending(false);
+                                  }
+                                }}
+                              >
+                                {logoUploadPending ? "Optimizing…" : "Optimize current logo"}
+                              </Button>
+                              <Button type="button" variant="outline" size="sm" onClick={() => setForm({ ...form, logo_url: "" })}>Remove logo</Button>
+                            </div>
                           </div>
                         ) : (
                           <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">No custom logo selected. Upload an image to preview it here.</div>
@@ -1795,9 +1873,7 @@ function AdminPage() {
                           <p className="text-xs text-muted-foreground">
                             @{member.username} · joined {formatDate(member.created_at)} ·{" "}
                             {formatBytes(
-                              memberFileUsage
-                                .filter((file) => file.user_id === member.id)
-                                .reduce((total, file) => total + Number(file.size_bytes), 0),
+                              memberStorageByUser.get(member.id) ?? 0,
                             )}{" "}
                             used / {formatBytes(member.storage_quota_bytes)} quota
                             {member.is_subscribed ? " · storage subscriber" : ""}
@@ -2188,7 +2264,7 @@ function AdminPage() {
                           : "Connected"}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      Live database query, refreshed every 30 seconds
+                      Aggregated database metrics, refreshed every 5 minutes
                     </p>
                   </Card>
                   <Card className="gap-2 p-5">
