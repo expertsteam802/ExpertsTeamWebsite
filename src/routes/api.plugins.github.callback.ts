@@ -32,14 +32,14 @@ export const Route = createFileRoute("/api/plugins/github/callback")({
     try {
       if (state) {
         const signed = verifyPluginOAuthState(state, "github");
-        if (signed.returnTo && /^\\/agent\\/[0-9a-f-]{36}$/i.test(signed.returnTo)) fallbackPath = signed.returnTo;
+        if (signed.returnTo && /^\/agent\/[0-9a-f-]{36}$/i.test(signed.returnTo)) fallbackPath = signed.returnTo;
       }
     } catch { /* Invalid or missing state is rejected below; never trust a raw redirect URL. */ }
     if (providerError) return githubOAuthPopupResponse(url, { success: false, error: providerError }, fallbackPath + "?github_error=" + encodeURIComponent(providerError));
     if (!code || !state) return githubOAuthPopupResponse(url, { success: false, error: "GitHub did not return an authorization code." }, fallbackPath + "?github_error=missing_code");
     try {
       const signed = verifyPluginOAuthState(state, "github");
-      if (signed.returnTo && /^\\/agent\\/[0-9a-f-]{36}$/i.test(signed.returnTo)) fallbackPath = signed.returnTo;
+      if (signed.returnTo && /^\/agent\/[0-9a-f-]{36}$/i.test(signed.returnTo)) fallbackPath = signed.returnTo;
       const clientId = process.env["GITHUB_OAUTH_CLIENT_ID"];
       const clientSecret = process.env["GITHUB_OAUTH_CLIENT_SECRET"];
       if (!clientId || !clientSecret) throw new Error("GitHub OAuth is not configured.");
