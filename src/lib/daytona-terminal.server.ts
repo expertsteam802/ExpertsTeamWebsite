@@ -1362,10 +1362,15 @@ export async function refreshDaytonaProjectTerminal(name: string) {
   if (["stopped", "archived"].includes(String(sandbox.state ?? "").toLowerCase())) {
     await sandbox.start(120);
   }
-  // Reassert the no-stop/no-delete policy on every browser reattach. A stopped
-  // sandbox can preserve files, but its original in-memory CLI process is gone.
-  if (typeof sandbox.setAutostopInterval === "function") await sandbox.setAutostopInterval(0);
-  if (typeof sandbox.setAutoDeleteInterval === "function") await sandbox.setAutoDeleteInterval(-1);
+  // Do not overwrite the sandbox's configured idle-stop/auto-delete policy here.
+  // A reattach must obtain a fresh preview URL: Daytona port-forward URLs can
+  // become stale even when the sandbox itself has successfully restarted.
   if (typeof sandbox.refreshActivity === "function") await sandbox.refreshActivity();
-  return { refreshed: true, persistent: true, snapshots: false };
+  const preview = await sandbox.getPreviewLink(TERMINAL_PORT);
+  const url = new URL(preview.url);
+  url.protocol = "wss:";
+  url.pathname = "/terminal";
+  url.search = "";
+  url.hash = "";
+  return { refreshed: true, persistent: true, snapshots: false, url: url.toString() };
 }
