@@ -655,6 +655,8 @@ async function loadVercelProjectAccessContext(
   };
 }
 
+type VercelProjectDomain = { name?: string; verified?: boolean; gitBranch?: string | null; redirect?: string | null; };
+
 type VercelDeploymentListItem = {
   uid?: string;
   id?: string;
@@ -707,9 +709,29 @@ export const listVercelProjectDeployments = createServerFn({ method: "GET" })
         };
       });
 
+    const domainResponse = await vercelRequestForConnection<{ domains?: VercelProjectDomain[] }>(
+      "https://api.vercel.com/v9/projects/" +
+        encodeURIComponent(access.link.vercel_project_id!) + "/domains?limit=100" +
+        (access.teamQuery ? "&" + access.teamQuery.slice(1) : ""),
+      access.token,
+      {},
+      "list project domains",
+      context.userId,
+      access.connection.id,
+    );
+    const domains = (domainResponse.domains ?? [])
+      .filter((domain) => typeof domain.name === "string" && domain.name.length > 0)
+      .map((domain) => ({
+        name: domain.name!,
+        url: "https://" + domain.name!,
+        verified: Boolean(domain.verified),
+        branch: domain.gitBranch ?? null,
+        redirect: domain.redirect ?? null,
+      }));
     const production = deployments.find((item) => item.target === "production" && item.readyState === "READY");
-    const mainUrl = production?.aliases[0] ?? production?.url ?? null;
-    return { connected: true as const, mainUrl, deployments };
+    const mainDomain = domains.find((domain) => domain.verified && !domain.branch && !domain.redirect);
+    const mainUrl = mainDomain?.url ?? production?.aliases[0] ?? production?.url ?? null;
+    return { connected: true as const, mainUrl, domains, deployments };
   });
 
 export const getVercelProjectAccessSettings = createServerFn({ method: "GET" })
