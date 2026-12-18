@@ -345,18 +345,46 @@ export const deployProjectToGitHubPages=createServerFn({method:"POST"})
     ].join("\n")+"\n";
     const apiBase="https://api.github.com/repos/"+encodeURIComponent(owner)+"/"+encodeURIComponent(repoName);
     const headers={Authorization:"Bearer "+token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json","User-Agent":"ExpertsTeam-Studio"};
+    // Check repository visibility before calling the Pages API. On GitHub Free,
+    // Pages can only be enabled for public repositories; a private repository
+    // otherwise returns an opaque HTTP 422 from POST /pages.
+    const repositoryResponse=await fetch(apiBase,{headers});
+    if(!repositoryResponse.ok) {
+      throw new Error("GitHub could not verify "+owner+"/"+repoName+" before deployment (HTTP "+repositoryResponse.status+"): "+(await repositoryResponse.text()).slice(0,700));
+    }
+    const repositoryInfo=await repositoryResponse.json() as {private?:boolean;visibility?:string;full_name?:string};
+    const repositoryName=repositoryInfo.full_name||owner+"/"+repoName;
+    const repositoryIsPrivate=repositoryInfo.private===true;
+
     const pagesEndpoint=apiBase+"/pages";
     const pagesCheck=await fetch(pagesEndpoint,{headers});
     if(pagesCheck.status===404) {
       const createPages=await fetch(pagesEndpoint,{method:"POST",headers,body:JSON.stringify({build_type:"workflow"})});
-      if(!createPages.ok&&createPages.status!==409) throw new Error("GitHub Pages could not be enabled (HTTP "+createPages.status+"): "+(await createPages.text()).slice(0,900)+". Check Pages and repository administration permissions and whether your GitHub plan supports Pages for this repository.");
+      if(!createPages.ok&&createPages.status!==409) {
+        const responseText=await createPages.text();
+        let apiMessage=responseText;
+        try {
+          const payload=JSON.parse(responseText) as {message?:string;errors?:Array<{message?:string}>};
+          apiMessage=[payload.message,...(payload.errors??[]).map(error=>error.message)].filter(Boolean).join(" · ")||responseText;
+        } catch { /* Keep the raw GitHub response for diagnostics. */ }
+        if(createPages.status===422&&/current plan does not support github pages|plan does not support.*pages/i.test(apiMessage)) {
+          const eligibilityGuidance=repositoryIsPrivate
+            ? " This repository is private. GitHub Free only supports Pages for public repositories; private-repository Pages requires Pro, Team, or Enterprise. Either make the repository public in GitHub Settings → General → Change repository visibility, or upgrade the plan of the account that owns it."
+            : " This repository is public, so check the plan and Pages policy of the repository owner (especially if it belongs to an organization) and confirm the connected account is acting on the expected repository.";
+          throw new Error("GitHub Pages is not available for "+repositoryName+" under the repository owner's current plan."+eligibilityGuidance+" ExpertsTeam has not changed repository visibility or synced project files. GitHub response: "+apiMessage.slice(0,700));
+        }
+        if(createPages.status===403) {
+          throw new Error("GitHub denied Pages setup for "+repositoryName+". The connected GitHub app/token needs Pages: write and Administration: write permissions, and the account must have repository admin or Pages-settings access. GitHub response: "+apiMessage.slice(0,700));
+        }
+        throw new Error("GitHub Pages could not be enabled for "+repositoryName+" (HTTP "+createPages.status+"): "+apiMessage.slice(0,900));
+      }
     } else if(!pagesCheck.ok) {
-      throw new Error("GitHub Pages settings could not be checked (HTTP "+pagesCheck.status+"): "+(await pagesCheck.text()).slice(0,700));
+      throw new Error("GitHub Pages settings could not be checked for "+repositoryName+" (HTTP "+pagesCheck.status+"): "+(await pagesCheck.text()).slice(0,700));
     } else {
       const updatePages=await fetch(pagesEndpoint,{method:"PUT",headers,body:JSON.stringify({build_type:"workflow"})});
-      if(!updatePages.ok&&updatePages.status!==409) throw new Error("GitHub Pages could not be switched to GitHub Actions (HTTP "+updatePages.status+"): "+(await updatePages.text()).slice(0,900));
+      if(!updatePages.ok&&updatePages.status!==409) throw new Error("GitHub Pages could not be switched to GitHub Actions for "+repositoryName+" (HTTP "+updatePages.status+"): "+(await updatePages.text()).slice(0,900));
     }
-    await pushToGithub({token,repo:owner+"/"+repoName,files,binaryAssets,message:"Sync project files and prepare GitHub Pages deployment",branch,makePrivate:true});
+    await pushToGithub({token,repo:owner+"/"+repoName,files,binaryAssets,message:"Sync project files and prepare GitHub Pages deployment",branch,makePrivate:false});
     const currentResponse=await fetch(apiBase+"/contents/.github/workflows/deploy.yml?ref="+encodeURIComponent(branch),{headers});
     if(!currentResponse.ok) throw new Error("GitHub workflow file could not be read after syncing project files: "+(await currentResponse.text()).slice(0,500));
     const current=await currentResponse.json() as {sha?:string};
