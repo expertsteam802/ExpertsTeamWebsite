@@ -88,6 +88,7 @@ function LearnPage() {
   });
   const { data: videos = [], isLoading: videosLoading } = useQuery({
     queryKey: ["videos", "learn"],
+    staleTime: 5 * 60 * 1000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("videos")
