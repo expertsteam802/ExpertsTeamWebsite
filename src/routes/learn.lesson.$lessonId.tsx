@@ -177,7 +177,17 @@ function CodingLessonPage() {
             <Card className="gap-3 p-5 sm:p-6">
               <div className="flex items-center gap-2"><Lightbulb className="h-5 w-5 text-amber-500" /><h2 className="font-semibold">Try it yourself</h2></div>
               <p className="text-sm leading-7 text-muted-foreground">{lesson.task}</p>
-              <LearningCodePlayground floating={false} />
+              <LearningCodePlayground
+                key={lesson.id}
+                floating={false}
+                workspaceId={`lesson-${lesson.id}`}
+                initialJs={lesson.example}
+                initialHtml={lesson.id === "5" ? `<main class="card">
+  <h1>My task list</h1>
+  <form><label for="task">New task</label><input id="task" name="task" placeholder="What needs doing?" /><button type="submit">Add task</button></form>
+  <ul aria-live="polite"></ul>
+</main>` : undefined}
+              />
             </Card>
             <Card className="gap-3 p-5 sm:p-6">
               <div className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-emerald-500" /><h2 className="font-semibold">Remember</h2></div>
