@@ -796,6 +796,45 @@ export type Database = {
           },
         ]
       }
+      showcase_submissions: {
+        Row: {
+          category: string | null
+          created_at: string
+          id: string
+          is_public: boolean
+          pitch: string
+          project_url: string
+          thumbnail_url: string
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          category?: string | null
+          created_at?: string
+          id?: string
+          is_public?: boolean
+          pitch: string
+          project_url: string
+          thumbnail_url: string
+          title: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          category?: string | null
+          created_at?: string
+          id?: string
+          is_public?: boolean
+          pitch?: string
+          project_url?: string
+          thumbnail_url?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       agent_prompt_templates: {
         Row: {
           category: string
