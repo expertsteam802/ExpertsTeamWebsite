@@ -1628,7 +1628,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
   if (authLoading) return <main className="grid h-screen place-items-center bg-[#070B14] text-sm text-[#94A3B8]">Restoring your session…</main>;
   if (!user) return <main className="grid h-screen place-items-center bg-[#070B14] text-[#CBD5E1]"><a href="/auth" className="underline">Sign in to open this project</a></main>;
-  if (projectQuery.isLoading) return <main className="grid h-screen place-items-center bg-[#070B14] text-sm text-[#94A3B8]">Opening your Agent Studio workspace…</main>;
+  if (projectQuery.isLoading) return <main className="grid h-screen place-items-center bg-[#070B14] text-sm text-[#94A3B8]">Opening your Studio workspace…</main>;
   if (projectQuery.isError || !projectQuery.data) return <main className="grid h-screen place-items-center bg-[#070B14] px-6 text-center text-sm text-rose-300">{(projectQuery.error as Error)?.message ?? "Project unavailable"}</main>;
 
   return (
