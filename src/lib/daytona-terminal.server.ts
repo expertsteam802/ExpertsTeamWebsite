@@ -770,16 +770,16 @@ export async function publishDaytonaProject(
   userId: string,
   storageClient: SupabaseClient<Database>,
   projectEnvironment: Record<string, string> = {},
-  buildBinaryAssets: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }> = [],
+  binaryAssets: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }> = [],
 ) {
   if (!/^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/.test(slug)) throw new Error("The public app address is invalid.");
   void projectEnvironment;
-  const buildSourceFiles = Object.fromEntries(Object.entries(buildSourceFiles).filter(([filePath]) => !isSensitiveCliPath(filePath)));
-  const buildBinaryAssets = buildBinaryAssets.filter((asset) => !isSensitiveCliPath(asset.filePath));
+  const buildSourceFiles = Object.fromEntries(Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveCliPath(filePath)));
+  const buildBinaryAssets = binaryAssets.filter((asset) => !isSensitiveCliPath(asset.filePath));
   const entries = Object.entries(buildSourceFiles);
   const binaryPaths = new Set<string>();
   for (const asset of buildBinaryAssets) {
-    if (!safePreviewPath(asset.filePath) || binaryPaths.has(asset.filePath) || Object.prototype.hasOwnProperty.call(sourceFiles, asset.filePath)) {
+    if (!safePreviewPath(asset.filePath) || binaryPaths.has(asset.filePath) || Object.prototype.hasOwnProperty.call(buildSourceFiles, asset.filePath)) {
       throw new Error("The project contains an invalid or duplicate binary asset path: " + asset.filePath);
     }
     if (!Buffer.isBuffer(asset.buffer)) throw new Error("A binary project asset is invalid: " + asset.filePath);
@@ -1016,7 +1016,7 @@ export async function startDaytonaProjectTerminal(
 ) {
   // The AI CLI runs in a separate sandbox from the preview server. Never copy private env/credential files or inject project secrets into the agent process.
   void projectEnvironment;
-  const cliSourceFiles = Object.fromEntries(Object.entries(workspaceFiles).filter(([filePath]) => !isSensitiveCliPath(filePath)));
+  const cliSourceFiles = Object.fromEntries(Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveCliPath(filePath)));
   const cliBinaryAssets = binaryAssets.filter((asset) => !isSensitiveCliPath(asset.filePath));
   if (Object.keys(cliSourceFiles).length === 0) {
     throw new Error("Cannot start the CLI with an empty workspace. Reload the saved project files and reconnect.");
@@ -1236,10 +1236,10 @@ export async function startDaytonaProjectTerminal(
 export async function writeDaytonaProjectFiles(
   name: string,
   sourceFiles: AgentProjectFiles,
-  safeBinaryAssets: AgentProjectBinaryAsset[] = [],
+  binaryAssets: AgentProjectBinaryAsset[] = [],
 ) {
   const safeSourceFiles = Object.fromEntries(Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveCliPath(filePath)));
-  const safeBinaryAssets = safeBinaryAssets.filter((asset) => !isSensitiveCliPath(asset.filePath));
+  const safeBinaryAssets = binaryAssets.filter((asset) => !isSensitiveCliPath(asset.filePath));
   const textEntries = Object.entries(safeSourceFiles);
   const binaryByPath = new Map<string, AgentProjectBinaryAsset>();
   for (const asset of safeBinaryAssets) {
