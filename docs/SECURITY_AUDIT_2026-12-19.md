@@ -33,7 +33,7 @@ This was not an external penetration test. No unauthorized account, production p
 - Tracked the deployed Edge Function source in `supabase/functions/published-app/index.ts`.
 - Deployed the same CSP sandbox to the live `published-app` Edge Function (version 7).
 
-**Remaining:** The application routes still require this branch to pass CI, merge, and deploy. The `published-apps` Storage bucket is still public, so legacy raw Storage URLs bypass the Edge Function CSP. Before enabling customer publishing at scale, migrate that bucket to private storage and route every read through the sandboxed proxy, or use dedicated per-project origins. Verify response headers on the live ExpertsTeam hostname after deployment. CSP sandbox is defense in depth, not a substitute for origin separation.
+**Remaining:** The application routes and Edge Function authorization changes still require this branch to pass CI and deploy. The live `published-apps` bucket is still public: the database contains 184 objects, including 20 HTML and 70 JavaScript objects, and those raw Storage URLs bypass the Edge Function CSP. There are currently zero published projects and zero deployment records. This branch adds a migration to make the bucket private, restrict Storage reads/deletes to owners, and serve only current production releases through the sandboxed proxy. That migration has not yet been applied to production. Verify all raw Storage URLs are blocked and the proxy works before enabling customer publishing. CSP sandbox is defense in depth, not a substitute for origin separation.
 
 ### P1 — Raw public Storage URLs bypass the document sandbox
 
@@ -41,17 +41,17 @@ This was not an external penetration test. No unauthorized account, production p
 
 **Impact:** Customer-controlled HTML can execute on the shared Supabase project origin. This is a cross-tenant origin-isolation risk even though it is not the ExpertsTeam website origin.
 
-**Required fix:** Make `published-apps` private after mapping all existing release URL formats. Serve HTML/assets only through the sandboxed proxy or dedicated per-project origins. Update the viewer to rewrite legacy Storage URLs to the proxy and verify that no direct public Storage URL remains in published metadata. There were zero published project rows at review time, making this the right time to complete the migration before customer data accumulates.
+**Remediation in this branch:** Make `published-apps` private; remove public read; add owner-only read/delete policies for both legacy and prefixed release paths; route legacy URLs through the Edge Function; and require a current production deployment plus a published project before the function serves any object. The API proxy also checks the active release. The migration is not yet applied to production. There were zero published projects and zero deployment records at review time, making this the right time to complete the migration before customer releases accumulate.
 
 ### P1 — Published-project metadata grant must be column-safe
 
-**Evidence:** `agent_projects` has an anonymous SELECT policy for published rows, but the live `anon` role currently has no table SELECT privilege. The `/apps/:slug` page queries `name,deployment_url` through the public Supabase client. The table also stores `files`, `messages`, `github_repo`, `repository_url`, `workspace_settings`, and other private workspace state.
+**Evidence:** `agent_projects` has an anonymous SELECT policy for published rows, but the live `anon` role currently has no table SELECT privilege. The `/apps/:slug` page queries `name,deployment_url` through the public Supabase client. This means the row policy alone does not make that route readable to logged-out visitors. The table also stores `files`, `messages`, `github_repo`, `repository_url`, `workspace_settings`, and other private workspace state.
 
 **Impact:** The public metadata route can fail for logged-out visitors. A careless fix that grants `SELECT` on the whole table would expose every column of published rows, including private conversation history and source snapshots.
 
-**Required fix:** Create a narrow public metadata view (or explicit column grants) exposing only fields required by public app discovery, such as slug, name, description, framework, deployment URL, thumbnail, and publication metadata. Keep private columns inaccessible to `anon`. Update `/apps/:slug` to query that public surface. Test both anon and authenticated roles. Do this only after migration-history reconciliation.
+**Remediation in this branch:** Create `public_agent_projects` as a security-barrier view with only slug, name, description, framework, publication status, deployment URL, thumbnail, and timestamps; move `/apps/:slug` to that view; revoke anonymous access to the base table. The migration is not yet applied to production. Keep private columns inaccessible to `anon` and test both anon and authenticated roles.
 
-**Current data check:** There were zero published rows in the live `agent_projects` table at review time, so no current published-row data exposure was observed.
+**Current data check:** There were zero published rows and zero deployment records in the live database at review time, so no current published-row data exposure was observed.
 
 ### P1 — Atomic AI credit reservation
 
