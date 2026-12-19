@@ -594,7 +594,7 @@ function MessagesPage() {
         .replace(/[%,()]/g, " ")
         .slice(0, 50);
       const { data, error } = await supabase
-        .from("profiles")
+        .from("public_profiles")
         .select("id,username,display_name,avatar_url")
         .neq("id", user!.id)
         .or("username.ilike.%" + term + "%,display_name.ilike.%" + term + "%")
@@ -878,7 +878,7 @@ function MessagesPage() {
     requestedRecipientRef.current = requestedRecipient;
     void (async () => {
       const { data, error } = await supabase
-        .from("profiles")
+        .from("public_profiles")
         .select("id,username,display_name,avatar_url")
         .eq("username", requestedRecipient)
         .maybeSingle();

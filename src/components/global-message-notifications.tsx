@@ -250,7 +250,7 @@ export function GlobalMessageNotifications() {
             .eq("conversation_id", row.conversation_id).eq("user_id", user.id).maybeSingle(),
           supabase.from("direct_conversation_hidden").select("conversation_id")
             .eq("conversation_id", row.conversation_id).eq("user_id", user.id).maybeSingle(),
-          supabase.from("profiles").select("username,display_name")
+          supabase.from("public_profiles").select("username,display_name")
             .eq("id", row.sender_id).maybeSingle(),
         ]);
         const lastReadAt = readState?.last_read_at ? new Date(readState.last_read_at).getTime() : 0;
@@ -290,7 +290,7 @@ export function GlobalMessageNotifications() {
           : null;
         if (activeConversation === signal.conversation_id) return;
         const { data: caller } = await supabase
-          .from("profiles")
+          .from("public_profiles")
           .select("id,username,display_name,avatar_url")
           .eq("id", signal.from_user_id)
           .maybeSingle();

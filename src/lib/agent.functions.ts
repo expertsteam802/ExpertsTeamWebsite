@@ -1383,13 +1383,9 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
       throw new Error(detail);
     }
 
-    const { loadProjectEnvironment, loadProjectPublicEnvironment } = await import("./project-secrets.server");
-    const secretsClient = context.supabase as unknown as Parameters<typeof loadProjectEnvironment>[0];
-    const [privateEnvironment, publicEnvironment] = await Promise.all([
-      loadProjectEnvironment(secretsClient, ownerUserId, data.projectId),
-      loadProjectPublicEnvironment(secretsClient, ownerUserId, data.projectId),
-    ]);
-    const projectEnvironment = { ...publicEnvironment, ...privateEnvironment };
+    // The AI CLI runs in a separate sandbox and receives no project environment values.
+    // The preview runtime loads its own secrets independently.
+    const projectEnvironment: Record<string, string> = {};
     const { daytonaTerminalSandboxName, startDaytonaProjectTerminal } = await import("./daytona-terminal.server");
     const failures: string[] = [];
     for (const accountId of configuredAccounts as ("daytona1" | "daytona2")[]) {

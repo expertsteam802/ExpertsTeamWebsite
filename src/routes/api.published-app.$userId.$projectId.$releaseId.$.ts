@@ -2,6 +2,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { downloadPlatformDriveFile } from "@/lib/platform-storage.server";
+import { UNTRUSTED_PUBLIC_DOCUMENT_CSP } from "@/lib/published-app-security";
 
 const MIME: Record<string, string> = {
   html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8",
@@ -19,7 +20,8 @@ const PUBLIC_APP_CORS_HEADERS = {
   "Access-Control-Allow-Headers": "*",
   "Access-Control-Max-Age": "86400",
   "Cross-Origin-Resource-Policy": "cross-origin",
-  "Content-Security-Policy": "frame-ancestors *",
+  // Published project HTML is untrusted. CSP sandbox isolates direct navigation from the platform origin.
+  "Content-Security-Policy": UNTRUSTED_PUBLIC_DOCUMENT_CSP,
 };
 
 export const Route = createFileRoute("/api/published-app/$userId/$projectId/$releaseId/$")({
@@ -38,6 +40,25 @@ export const Route = createFileRoute("/api/published-app/$userId/$projectId/$rel
       const segments = decoded.replace(/\\/g, "/").split("/");
       if (!decoded || decoded.startsWith("/") || segments.some((part) => !part || part === "." || part === ".." || part.includes("\\") || part.includes("\0"))) {
         return new Response("Not found", { status: 404 });
+      }
+      const [{ data: project, error: projectError }, { data: release, error: releaseError }] = await Promise.all([
+        supabaseAdmin.from("agent_projects")
+          .select("id")
+          .eq("id", projectId)
+          .eq("user_id", userId)
+          .eq("published", true)
+          .maybeSingle(),
+        supabaseAdmin.from("agent_project_deployments")
+          .select("id")
+          .eq("project_id", projectId)
+          .eq("user_id", userId)
+          .eq("release_id", releaseId)
+          .eq("environment", "production")
+          .eq("is_current", true)
+          .maybeSingle(),
+      ]);
+      if (projectError || releaseError || !project || !release) {
+        return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
       }
       const objectPath = "Published_Apps/" + userId + "/" + projectId + "/" + releaseId + "/" + decoded;
       const { data, error } = await (supabaseAdmin as any).from("platform_storage_objects")
@@ -81,7 +102,7 @@ export const Route = createFileRoute("/api/published-app/$userId/$projectId/$rel
         const headers = new Headers({
           ...PUBLIC_APP_CORS_HEADERS,
           "Content-Type": contentType,
-          "Cache-Control": "public, max-age=300, stale-while-revalidate=3600",
+          "Cache-Control": "public, max-age=60",
           "X-Content-Type-Options": "nosniff",
           "Content-Disposition": "inline",
         });

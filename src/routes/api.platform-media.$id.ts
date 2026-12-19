@@ -2,6 +2,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { deletePlatformDriveObjectById, downloadPlatformDriveObjectById } from "@/lib/platform-storage.server";
+import { UNTRUSTED_PUBLIC_DOCUMENT_CSP } from "@/lib/published-app-security";
 
 export const Route = createFileRoute("/api/platform-media/$id")({
   server: { handlers: {
@@ -13,9 +14,11 @@ export const Route = createFileRoute("/api/platform-media/$id")({
         return new Response(file.bytes, { headers: {
           "Content-Type": file.mimeType,
           "Content-Length": String(file.sizeBytes),
-          "Cache-Control": "public, max-age=300, stale-while-revalidate=3600",
+          "Cache-Control": "public, max-age=60",
           "X-Content-Type-Options": "nosniff",
           "Cross-Origin-Resource-Policy": "cross-origin",
+          // Shared uploads can contain HTML/SVG; never execute them in the platform origin.
+          "Content-Security-Policy": UNTRUSTED_PUBLIC_DOCUMENT_CSP,
         } });
       } catch {
         return new Response("Media unavailable", { status: 404, headers: { "Cache-Control": "no-store" } });

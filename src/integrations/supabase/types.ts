@@ -3262,7 +3262,31 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      public_agent_projects: {
+        Row: {
+          slug: string
+          name: string
+          description: string | null
+          framework: string | null
+          published: boolean
+          deployment_url: string | null
+          thumbnail_url: string | null
+          created_at: string
+          updated_at: string
+        }
+        Relationships: []
+      },
+      public_profiles: {
+        Row: {
+          id: string
+          username: string | null
+          display_name: string | null
+          avatar_url: string | null
+          bio: string | null
+          created_at: string
+        }
+        Relationships: []
+      }
     }
     Functions: {
       count_unread_conversations: { Args: { p_active_conversation_id?: string | null }; Returns: number }
