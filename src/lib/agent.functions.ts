@@ -1150,7 +1150,7 @@ async function getBuilderResourceLimits(
   }
 
   const { data: settings, error } = await supabase
-    .from("site_settings")
+    .from("public_site_settings")
     .select("site_branding_settings")
     .eq("id", 1)
     .single();
