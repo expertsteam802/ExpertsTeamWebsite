@@ -1252,7 +1252,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         // Acknowledge only after xterm has parsed the bytes, applying backpressure
         // to the remote PTY instead of allowing unbounded browser write queues.
         if (socket?.readyState === WebSocket.OPEN) {
-          try { socket.send("\\0" + JSON.stringify({ type: "ack", bytes: byteLength })); } catch { /* reconnect handles a dropped ACK */ }
+          try { socket.send("\0" + JSON.stringify({ type: "ack", bytes: byteLength })); } catch { /* reconnect handles a dropped ACK */ }
         }
       });
     };
