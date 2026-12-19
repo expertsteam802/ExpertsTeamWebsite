@@ -39,6 +39,6 @@ function AgentProjectPage() {
   if (isProjectId) return <AgentStudioWorkspace key={projectName} projectId={projectName} />;
   if (projects.isLoading) return <main className="grid h-screen place-items-center bg-[#070B14] text-sm text-[#94A3B8]">Finding your project…</main>;
   if (projects.isError) return <main className="grid h-screen place-items-center bg-[#070B14] text-sm text-rose-300">Could not load your projects. Please refresh and try again.</main>;
-  if (!project) return <main className="grid h-screen place-items-center bg-[#070B14] px-6 text-center text-sm text-[#CBD5E1]"><div><p>Project not found.</p><a href="/ai" className="mt-3 inline-block text-cyan-300 underline">Back to Agent Studio</a></div></main>;
+  if (!project) return <main className="grid h-screen place-items-center bg-[#070B14] px-6 text-center text-sm text-[#CBD5E1]"><div><p>Project not found.</p><a href="/devstudio" className="mt-3 inline-block text-cyan-300 underline">Back to Agent Studio</a></div></main>;
   return <AgentStudioWorkspace key={project.id} projectId={project.id} />;
 }
