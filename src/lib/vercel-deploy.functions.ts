@@ -407,7 +407,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
     }
 
     let vercelProjectId = linked?.vercel_project_id ?? null;
-      if (!vercelProjectId) {
+    if (!vercelProjectId) {
       try {
         const created = await vercelRequestForConnection<VercelProject>(
           "https://api.vercel.com/v10/projects" + teamQuery,
