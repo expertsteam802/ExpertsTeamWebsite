@@ -42,9 +42,9 @@ function getPublishedAppFunctionUrl(deploymentUrl: string): string | null {
       .filter(Boolean)
       .map((segment) => decodeURIComponent(segment));
     // Older releases stored the deployment directory rather than index.html.
-    // Resolve directory URLs to the app entry point instead of requesting a
-    // Storage "folder" object (which returns HTTP 400).
-    if (pathSegments.length === 3) pathSegments.push("index.html");
+    // Resolve both legacy layouts to the app entry point.
+    const objectSegments = pathSegments[0] === "Published_Apps" ? pathSegments.slice(1) : pathSegments;
+    if (objectSegments.length === 3) pathSegments.push("index.html");
     if (
       pathSegments.length < 4 ||
       pathSegments.some((segment) =>
