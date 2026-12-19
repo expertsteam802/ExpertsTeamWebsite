@@ -98,7 +98,9 @@ function withWebContainerIsolationHeaders(response: Response, request: Request):
     pathname === "/ai" ||
     pathname.startsWith("/ai/") ||
     pathname === "/agent" ||
-    pathname.startsWith("/agent/");
+    pathname.startsWith("/agent/") ||
+    pathname === "/studio" ||
+    pathname.startsWith("/studio/");
   if (!isStudioRoute) return response;
 
   // Apply isolation to every Studio response. Some server adapters stream
