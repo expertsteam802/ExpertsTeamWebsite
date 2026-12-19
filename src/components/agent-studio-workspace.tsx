@@ -271,7 +271,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [activePath, setActivePath] = useState("");
   const [tab, setTab] = useState<WorkbenchTab>("preview");
   const [mobilePane, setMobilePane] = useState<"chat" | "workbench">("workbench");
-  const [chatPanelWidth, setChatPanelWidth] = useState(480);
+  const [chatPanelWidth, setChatPanelWidth] = useState(300);
   const [explorerPanelWidth, setExplorerPanelWidth] = useState(220);
   const [isResizingPanels, setIsResizingPanels] = useState(false);
   const [panelSizesLoaded, setPanelSizesLoaded] = useState(false);
@@ -349,9 +349,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     try {
       const savedChatWidth = Number(window.localStorage.getItem("experts-studio-chat-width-manual:" + projectId));
       const legacyChatWidth = Number(window.localStorage.getItem("experts-studio-chat-width:" + projectId));
-      const manualWidth = Number.isFinite(savedChatWidth) && savedChatWidth >= 280 ? savedChatWidth : (Number.isFinite(legacyChatWidth) && legacyChatWidth >= 280 && legacyChatWidth !== 360 ? legacyChatWidth : 0);
-      if (manualWidth) setChatPanelWidth(Math.max(340, Math.min(manualWidth, Math.floor(window.innerWidth * 0.55))));
-      else setChatPanelWidth(Math.max(340, Math.min(Math.round((window.innerWidth - 52) * 0.42), Math.floor(window.innerWidth * 0.55))));
+      const manualWidth = Number.isFinite(savedChatWidth) && savedChatWidth >= 260 ? savedChatWidth : (Number.isFinite(legacyChatWidth) && legacyChatWidth >= 260 && legacyChatWidth !== 360 ? legacyChatWidth : 0);
+      if (manualWidth) setChatPanelWidth(Math.max(280, Math.min(manualWidth, 360, Math.floor(window.innerWidth * 0.38))));
+      else setChatPanelWidth(Math.max(280, Math.min(300, 360, Math.floor(window.innerWidth * 0.38))));
       const savedExplorerWidth = Number(window.localStorage.getItem("experts-studio-explorer-width:" + projectId));
       if (Number.isFinite(savedExplorerWidth) && savedExplorerWidth >= 160) setExplorerPanelWidth(Math.max(160, Math.min(400, savedExplorerWidth)));
     } catch { /* storage may be unavailable in private browsing */ }
@@ -1677,7 +1677,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           }
           setSaveStatus("saved");
         }} onPublish={() => void publishProject()} publishing={publishing} publishedUrl={publishedUrl} onFocusChat={() => { setMobilePane("chat"); chatTerminalHost.current?.scrollIntoView({ block: "nearest" }); }} modal={workspaceModal} onModalChange={setWorkspaceModal}/>
-        <aside style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[55vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-lg:!w-full lg:min-w-[340px] lg:flex`}>
+        <aside style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[38vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-lg:!w-full lg:min-w-[280px] lg:flex`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
             <span className="flex items-center gap-2 text-[11px] font-semibold text-[#E2E8F0]"><MessageSquare size={13} className="text-[#60A5FA]"/> Expert Intelligence Chat</span>
             <span className={`rounded-full border px-2 py-1 text-[9px] ${terminalConnected ? "border-[#10B981]/25 bg-[#10B981]/10 text-[#6EE7B7]" : terminalError ? "border-rose-500/25 bg-rose-500/10 text-rose-300" : "border-[#1E293B] bg-[#070B14] text-[#94A3B8]"}`}>{terminalConnected ? "Connected" : terminalError ? "Unavailable" : "Launching agent"}</span>
@@ -1688,7 +1688,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           </div>
           <div ref={chatTerminalHost} className="expert-terminal-host min-h-0 flex-1 overflow-hidden p-0 [&_.xterm]:p-2"/>
         </aside>
-        <div role="separator" aria-orientation="vertical" aria-label="Resize chat and workbench panels" className="hidden w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6] lg:block" onPointerDown={(event) => { setIsResizingPanels(true); chatResizeStart.current = { x: event.clientX, width: chatPanelWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!chatResizeStart.current) return; const maxWidth = Math.floor(window.innerWidth * 0.55); setChatPanelWidth(Math.max(340, Math.min(maxWidth, chatResizeStart.current.width + event.clientX - chatResizeStart.current.x))); }} onPointerUp={() => { chatResizeStart.current = null; try { window.localStorage.setItem("experts-studio-chat-width-manual:" + projectId, String(chatPanelWidth)); } catch { /* storage may be unavailable */ } setIsResizingPanels(false); }} onPointerCancel={() => { chatResizeStart.current = null; setIsResizingPanels(false); }} />
+        <div role="separator" aria-orientation="vertical" aria-label="Resize chat and workbench panels" className="hidden w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6] lg:block" onPointerDown={(event) => { setIsResizingPanels(true); chatResizeStart.current = { x: event.clientX, width: chatPanelWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!chatResizeStart.current) return; const maxWidth = Math.min(360, Math.floor(window.innerWidth * 0.38)); setChatPanelWidth(Math.max(280, Math.min(maxWidth, chatResizeStart.current.width + event.clientX - chatResizeStart.current.x))); }} onPointerUp={() => { chatResizeStart.current = null; try { window.localStorage.setItem("experts-studio-chat-width-manual:" + projectId, String(chatPanelWidth)); } catch { /* storage may be unavailable */ } setIsResizingPanels(false); }} onPointerCancel={() => { chatResizeStart.current = null; setIsResizingPanels(false); }} />
         <section className={`${mobilePane === "workbench" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col bg-[#070B14] lg:flex`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] bg-[#0D1322] px-3">
             <div className="flex h-full items-stretch gap-1">
