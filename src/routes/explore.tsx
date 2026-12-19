@@ -80,7 +80,7 @@ const DESTINATIONS = [
     icon: Wrench,
   },
   {
-    to: "/ai",
+    to: "/devstudio",
     title: "Expert Intelligence Studio",
     eyebrow: "Create with AI",
     description: "Describe an idea, build an app and preview your work.",
