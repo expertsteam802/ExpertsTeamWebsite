@@ -1,16 +1,29 @@
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { getRequest } from "@tanstack/react-start/server";
 import { resolve4, resolveCname, resolveTxt } from "node:dns/promises";
 import { createServerFn } from "@tanstack/react-start";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+async function getSupabaseAdmin() {
+  return (await import("@/integrations/supabase/client.server")).supabaseAdmin;
+}
+
+function scryptAsync(password: string, salt: string, keyLength: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scrypt(password, salt, keyLength, (error, derivedKey) => {
+      if (error) reject(error);
+      else resolve(derivedKey);
+    });
+  });
+}
 
 export const resolvePublishedAppHost = createServerFn({ method: "GET" })
   .validator((input: unknown) => z.object({ host: z.string().trim().min(1).max(253) }).parse(input))
   .handler(async ({ data }) => {
+    const supabaseAdmin = await getSupabaseAdmin();
     const host = data.host.toLowerCase().replace(/\.$/, "");
     if (!/^(?=.{1,253}$)[a-z0-9.-]+$/.test(host)) return { slug: null as string | null };
     const reserved = new Set(["www", "api", "admin", "auth", "mail", "status", "cdn", "assets"]);
@@ -51,12 +64,13 @@ export const setStagingPassword = createServerFn({ method: "POST" })
     password: z.string().min(8).max(128),
   }).parse(input))
   .handler(async ({ data, context }) => {
+    const supabaseAdmin = await getSupabaseAdmin();
     const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
     const { data: project, error: projectError } = await context.supabase
       .from("agent_projects").select("id").eq("id", data.projectId).eq("user_id", ownerUserId).maybeSingle();
     if (projectError || !project) throw new Error("Project not found or access denied.");
     const salt = randomBytes(16).toString("hex");
-    const passwordHash = scryptSync(data.password, salt, 64).toString("hex");
+    const passwordHash = (await scryptAsync(data.password, salt, 64)).toString("hex");
     const { error } = await supabaseAdmin.from("agent_project_staging_access").upsert({
       project_id: data.projectId,
       user_id: ownerUserId,
@@ -75,10 +89,27 @@ export const getStagingDeployment = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({ data }) => {
     const request = getRequest();
+    const supabaseAdmin = await getSupabaseAdmin();
     const supabaseUrl = process.env["SUPABASE_URL"] ?? process.env["VITE_SUPABASE_URL"];
     const serviceKey = process.env["SUPABASE_SERVICE_ROLE_KEY"] ??
       process.env["SUPABASE_SECRET_KEY"] ?? process.env["SERVICE_ROLE_KEY"];
     if (!request || !supabaseUrl || !serviceKey) {
+      throw new Error("The staging app is unavailable or the password is incorrect.");
+    }
+
+    const clientIp = request.headers.get("cf-connecting-ip")
+      ?? request.headers.get("x-real-ip")
+      ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
+      ?? "unknown";
+    const prehashKey = createHash("sha256").update(`${data.slug}:${clientIp}`).digest("hex");
+    const { data: prehashAllowed, error: prehashError } = await supabaseAdmin.rpc("consume_agent_public_rpc_limit", {
+      p_scope: "staging_password_precheck",
+      p_key_hash: prehashKey,
+      p_max_requests: 10,
+      p_window_seconds: 600,
+      p_lock_seconds: 300,
+    });
+    if (prehashError || prehashAllowed !== true) {
       throw new Error("The staging app is unavailable or the password is incorrect.");
     }
 
@@ -93,7 +124,7 @@ export const getStagingDeployment = createServerFn({ method: "POST" })
     // while the database applies per-project and per-IP throttling.
     let legacyVerified = false;
     if (/^[0-9a-f]{128}$/i.test(access.password_hash) && access.password_salt) {
-      const provided = scryptSync(data.password, access.password_salt, 64);
+      const provided = await scryptAsync(data.password, access.password_salt, 64);
       const expected = Buffer.from(access.password_hash, "hex");
       legacyVerified = provided.length === expected.length && timingSafeEqual(provided, expected);
     }
@@ -181,6 +212,7 @@ export const addProjectCustomDomain = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ projectId: z.string().uuid(), domain: z.string().min(3).max(253) }).parse(input))
   .handler(async ({ data, context }) => {
+    const supabaseAdmin = await getSupabaseAdmin();
     const domain = normalizeCustomDomain(data.domain);
     const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
     const { data: project, error: projectError } = await context.supabase
@@ -218,6 +250,7 @@ export const verifyProjectCustomDomain = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ domainId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
+    const supabaseAdmin = await getSupabaseAdmin();
     const { data: domainRecord, error: domainLookupError } = await context.supabase.from("agent_project_domains")
       .select("id,project_id").eq("id", data.domainId).maybeSingle();
     if (domainLookupError || !domainRecord) throw new Error("Custom-domain request not found.");
@@ -277,6 +310,7 @@ export const removeProjectCustomDomain = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ domainId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
+    const supabaseAdmin = await getSupabaseAdmin();
     const { data: domainRecord, error: domainLookupError } = await context.supabase.from("agent_project_domains")
       .select("id,project_id").eq("id", data.domainId).maybeSingle();
     if (domainLookupError || !domainRecord) throw new Error("Custom-domain request not found.");
