@@ -23,17 +23,25 @@ This was not an external penetration test. No unauthorized account, production p
 
 ### P1 — Published HTML origin isolation
 
-**Evidence:** `src/routes/api.published-app.$userId.$projectId.$releaseId.$.ts` returns customer-controlled HTML as `text/html` from the ExpertsTeam application origin. The normal `/apps/:slug` viewer embeds the content in an iframe with `sandbox="allow-scripts allow-forms allow-popups allow-downloads"` and intentionally omits `allow-same-origin`. However, a visitor can also navigate directly to the underlying published-file URL. The previous response policy only set `frame-ancestors *`, which does not sandbox a top-level document.
+**Evidence:** `src/routes/api.published-app.$userId.$projectId.$releaseId.$.ts` and `src/routes/api.platform-media.$id.ts` return customer-controlled HTML/SVG-capable content from the ExpertsTeam application origin. The normal `/apps/:slug` viewer embeds the content in an iframe with `sandbox="allow-scripts allow-forms allow-popups allow-downloads"` and intentionally omits `allow-same-origin`. However, a visitor can also navigate directly to the underlying published-file URL. The previous response policy only set `frame-ancestors *`, which does not sandbox a top-level document.
 
 **Impact:** A malicious published app could run JavaScript with the platform origin's browser privileges when opened directly, potentially reaching same-origin storage or authenticated application endpoints.
 
 **Remediation in progress:**
-- Added `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-downloads; frame-ancestors *` to direct published-file responses.
+- Added `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-downloads; frame-ancestors *` to direct published-file and shared-media responses.
 - Added a regression test that forbids `allow-same-origin` and top-level navigation privileges.
 - Tracked the deployed Edge Function source in `supabase/functions/published-app/index.ts`.
 - Deployed the same CSP sandbox to the live `published-app` Edge Function (version 7).
 
-**Remaining:** The application route fix still requires this branch to pass CI, merge, and deploy. Verify the final response header on the live ExpertsTeam hostname after deployment. Long term, serve user apps on a dedicated per-project origin; CSP sandbox is a defense-in-depth boundary, not a substitute for origin separation.
+**Remaining:** The application routes still require this branch to pass CI, merge, and deploy. The `published-apps` Storage bucket is still public, so legacy raw Storage URLs bypass the Edge Function CSP. Before enabling customer publishing at scale, migrate that bucket to private storage and route every read through the sandboxed proxy, or use dedicated per-project origins. Verify response headers on the live ExpertsTeam hostname after deployment. CSP sandbox is defense in depth, not a substitute for origin separation.
+
+### P1 — Raw public Storage URLs bypass the document sandbox
+
+**Evidence:** The live `published-apps` bucket is configured as public. The normal viewer sandboxes HTML in an iframe, but legacy deployment URLs can resolve directly to the raw Supabase Storage public URL. That bypasses the application route and the Edge Function response headers.
+
+**Impact:** Customer-controlled HTML can execute on the shared Supabase project origin. This is a cross-tenant origin-isolation risk even though it is not the ExpertsTeam website origin.
+
+**Required fix:** Make `published-apps` private after mapping all existing release URL formats. Serve HTML/assets only through the sandboxed proxy or dedicated per-project origins. Update the viewer to rewrite legacy Storage URLs to the proxy and verify that no direct public Storage URL remains in published metadata. There were zero published project rows at review time, making this the right time to complete the migration before customer data accumulates.
 
 ### P1 — Published-project metadata grant must be column-safe
 
