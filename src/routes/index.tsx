@@ -81,7 +81,7 @@ const CAPABILITIES = [
   {
     icon: WandSparkles,
     number: "04",
-    title: "Build with Expert Intelligence.",
+    title: "Build with DevStudio.",
     body: "Get AI help when you need to plan, code, test or improve a project.",
     tag: "EXPERT INTELLIGENCE STUDIO",
   },
@@ -152,7 +152,7 @@ function Index() {
               </h1>
               <p className="max-w-xl text-base leading-8 text-muted-foreground sm:text-lg">
                 Learn coding, build apps, play games, find free downloads and connect with creators.
-                Expert Intelligence is one of the tools here when you need a hand.
+                DevStudio is one of the tools here when you need a hand.
               </p>
             </div>
 
@@ -172,10 +172,10 @@ function Index() {
                   Request software <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
               </Link>
-              <Link to="/ai">
+              <Link to="/devstudio">
                 <Button size="lg" variant="outline" className="h-12 w-full px-6 sm:w-auto">
                   <Sparkles className="mr-2 h-4 w-4" />
-                  Open Expert Intelligence
+                  Open DevStudio
                 </Button>
               </Link>
             </div>
@@ -265,9 +265,9 @@ function Index() {
               No need to know every technical step before you begin. Start with what you want to
               make, review the changes, and shape the result as you go.
             </p>
-            <Link to="/ai" className="mt-7 inline-flex">
+            <Link to="/devstudio" className="mt-7 inline-flex">
               <Button size="lg" className="group">
-                Try Expert Intelligence{" "}
+                Try DevStudio{" "}
                 <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
               </Button>
             </Link>
@@ -348,8 +348,8 @@ function Index() {
               community
             </Link>
             , or open{" "}
-            <Link to="/ai" className="font-medium text-primary hover:underline">
-              Expert Intelligence Studio
+            <Link to="/devstudio" className="font-medium text-primary hover:underline">
+              DevStudio
             </Link>{" "}
             when you want help building.
           </p>

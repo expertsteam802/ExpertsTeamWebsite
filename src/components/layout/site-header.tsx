@@ -36,7 +36,7 @@ const PRIMARY_LINKS = [
   { to: "/explore", key: "explore", label: "Explore", icon: Compass },
   { to: "/learn", key: "learn", label: "Learning", icon: GraduationCap },
   { to: "/community", key: "community", label: "Community", icon: Users },
-  { to: "/ai", key: "intelligence", label: "Dev Studio", icon: Sparkles },
+  { to: "/devstudio", key: "intelligence", label: "DevStudio", icon: Sparkles },
   { to: "/pricing", key: "plans", label: "Pricing", icon: CreditCard },
 ] as const;
 
