@@ -19,6 +19,14 @@ const INTERNAL_RUNTIME_DIRECTORIES = new Set([
  * Runtime state, caches, credentials, and generated tool databases are not
  * project source or user assets. Never persist, restore, or sync these paths.
  */
+const SENSITIVE_PROJECT_FILE_NAME = /^(?:\.env(?:$|\.(?!.*(?:example|sample|template)$).*)|\.npmrc|\.netrc|\.pypirc|\.ssh|id_rsa(?:\.pub)?|id_ed25519(?:\.pub)?|id_ecdsa(?:\.pub)?|credentials?(?:\..*)?|secrets?(?:\..*)?|.*\.(?:pem|key|p12|pfx|jks|keystore)|service[-_]?account(?:\..*)?|firebase-adminsdk.*\.json)$/i;
+
+/** Paths that can contain credentials must never be copied into AI CLI workspaces. */
+export function isSensitiveProjectPath(filePath: string): boolean {
+  const normalized = filePath.replace(/\\/g, "/");
+  return normalized.split("/").filter(Boolean).some((part) => SENSITIVE_PROJECT_FILE_NAME.test(part));
+}
+
 export function isInternalRuntimeProjectPath(filePath: string): boolean {
   const normalized = filePath.replace(/\\/g, "/");
   const parts = normalized.split("/").filter(Boolean);
