@@ -21,7 +21,11 @@ type CommandResponse = { result?: string; artifacts?: { stdout?: string }; exitC
 type DaytonaSandbox = {
   name?: string;
   state?: string;
+  cpu?: number;
+  memory?: number;
   start: (timeout?: number) => Promise<void>;
+  refreshData?: () => Promise<void>;
+  resize?: (resources: { cpu?: number; memory?: number; disk?: number }, timeout?: number) => Promise<void>;
   stop: () => Promise<void>;
   delete: (timeout?: number, force?: boolean) => Promise<void>;
   setAutostopInterval?: (interval: number) => Promise<void>;
