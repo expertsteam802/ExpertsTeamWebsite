@@ -541,6 +541,10 @@ const PREVIEW_META_FILE = ".experts-preview-files.json";
 function previewSandboxName(projectId: string, accountId: DaytonaAccountId = "daytona1") {
   return "experts-preview-" + accountId + "-" + projectId.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 30);
 }
+function isSensitiveCliPath(filePath: string): boolean {
+  const sensitiveName = /^(?:\\.env(?:$|\\.(?!.*(?:example|sample|template)$).*)|\\.npmrc|\\.netrc|\\.pypirc|\\.ssh|id_rsa(?:\\.pub)?|id_ed25519(?:\\.pub)?|credentials?(?:\\..*)?|secrets?(?:\\..*)?|.*\\.(?:pem|key|p12|pfx|jks)|service[-_]?account(?:\\..*)?|firebase-adminsdk.*\\.json)$/i;
+  return filePath.replace(/\\\\/g, "/").split("/").some((segment) => sensitiveName.test(segment));
+}
 function safePreviewPath(filePath: string) {
   return Boolean(filePath && !filePath.startsWith("/") && !filePath.includes("\\\\") &&
     !filePath.split("/").some((part) => !part || part === "." || part === "..") &&
@@ -956,7 +960,11 @@ export async function startDaytonaProjectTerminal(
   idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES,
   restoreExistingSession = true,
 ) {
-  if (Object.keys(sourceFiles).length === 0) {
+  // The AI CLI runs in a separate sandbox from the preview server. Never copy private env/credential files or inject private project secrets into the agent process. The preview sandbox receives runtime secrets independently.
+  void projectEnvironment;
+  const cliSourceFiles = Object.fromEntries(Object.entries(cliSourceFiles).filter(([filePath]) => !isSensitiveCliPath(filePath)));
+  const cliBinaryAssets = binaryAssets.filter((asset) => !isSensitiveCliPath(asset.filePath));
+  if (Object.keys(cliSourceFiles).length === 0) {
     throw new Error("Cannot start the CLI with an empty workspace. Reload the saved project files and reconnect.");
   }
 
@@ -983,12 +991,12 @@ export async function startDaytonaProjectTerminal(
     try { previousManifest = previous ? JSON.parse(previous) as Record<string, string> : {}; } catch { previousManifest = {}; }
 
     const textManifest = Object.fromEntries(
-      Object.entries(sourceFiles).map(([filePath, content]) => [
+      Object.entries(cliSourceFiles).map(([filePath, content]) => [
         filePath,
         createHash("sha256").update(content).digest("hex"),
       ]),
     );
-    const assetManifest = Object.fromEntries(binaryAssets.map((asset) => [asset.filePath, asset.sha256]));
+    const assetManifest = Object.fromEntries(cliBinaryAssets.map((asset) => [asset.filePath, asset.sha256]));
     const nextManifest = { ...textManifest, ...assetManifest };
     const nextPaths = Object.keys(nextManifest);
     // Startup restoration must never delete sandbox-only files. They may be
@@ -1017,12 +1025,12 @@ export async function startDaytonaProjectTerminal(
       }
     }))).filter((filePath): filePath is string => Boolean(filePath));
     if (changed.length) {
-      const assetsByPath = new Map(binaryAssets.map((asset) => [asset.filePath, asset.buffer]));
+      const assetsByPath = new Map(cliBinaryAssets.map((asset) => [asset.filePath, asset.buffer]));
       const uploads = changed.map((filePath) => ({
         destination: path.join(workdir, filePath),
         source: assetsByPath.has(filePath)
           ? assetsByPath.get(filePath)!
-          : Buffer.from(sourceFiles[filePath] ?? "", "utf8"),
+          : Buffer.from(cliSourceFiles[filePath] ?? "", "utf8"),
       }));
       const dirs = [...new Set(changed.map((filePath) => path.dirname(path.join(workdir, filePath))))];
       await command(sandbox, "mkdir -p " + dirs.map(shellQuote).join(" "), workdir, undefined, 30);
@@ -1127,7 +1135,6 @@ export async function startDaytonaProjectTerminal(
         "nohup node server.cjs > server.log 2>&1 < /dev/null &",
         bridgeDir,
         {
-          ...projectEnvironment,
           TERMINAL_TOKEN: token,
           TERMINAL_CWD: workdir,
           TERMINAL_PORT: String(TERMINAL_PORT),
