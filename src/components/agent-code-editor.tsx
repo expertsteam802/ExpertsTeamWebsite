@@ -215,7 +215,7 @@ export function AgentCodeEditor({ projectId }: { projectId: string }) {
     return <main className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-[#0b0e14] px-5 text-center text-slate-300"><p>Sign in to open this private project.</p><a href="/auth" className="text-sm text-blue-300 underline">Sign in</a></main>;
   }
   if (projectQuery.isError) {
-    return <main className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-[#0b0e14] px-5 text-center text-slate-300"><p>{(projectQuery.error as Error).message}</p><button type="button" className="text-sm text-blue-300 underline" onClick={() => window.location.assign("/ai")}>Back to projects</button></main>;
+    return <main className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-[#0b0e14] px-5 text-center text-slate-300"><p>{(projectQuery.error as Error).message}</p><button type="button" className="text-sm text-blue-300 underline" onClick={() => window.location.assign("/devstudio")}>Back to projects</button></main>;
   }
   if (projectQuery.isLoading || !cloudFiles) {
     return <main className="flex min-h-[100dvh] items-center justify-center bg-[#0b0e14] text-sm text-slate-400">Loading your project…</main>;
@@ -224,7 +224,7 @@ export function AgentCodeEditor({ projectId }: { projectId: string }) {
     <main className="flex h-[100dvh] min-h-0 w-full flex-col overflow-hidden bg-[#0b0e14] text-slate-100">
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-white/10 bg-[#10141d] px-3">
         <div className="flex min-w-0 items-center gap-2">
-          <Link to="/ai" aria-label="Back to projects" className="flex h-8 items-center gap-1 rounded-md px-2 text-xs text-slate-400 hover:bg-white/10 hover:text-white"><ArrowLeft size={14} /><span className="hidden sm:inline">Projects</span></Link>
+          <Link to="/devstudio" aria-label="Back to projects" className="flex h-8 items-center gap-1 rounded-md px-2 text-xs text-slate-400 hover:bg-white/10 hover:text-white"><ArrowLeft size={14} /><span className="hidden sm:inline">Projects</span></Link>
           <div className="flex h-7 w-7 items-center justify-center rounded-md bg-blue-500/15 text-blue-300"><Code2 size={16} /></div>
           <span className="truncate text-sm font-semibold">{projectQuery.data?.project.name ?? "Agent Studio"}</span>
           <span className="hidden rounded border border-white/10 px-2 py-0.5 text-[10px] text-slate-400 sm:inline">Code Editor</span>

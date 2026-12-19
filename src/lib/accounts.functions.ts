@@ -89,7 +89,10 @@ export const deleteUserAccount = createServerFn({ method: "POST" })
     }
 
     const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(data.userId);
-    if (deleteError) throw deleteError;
+    if (deleteError) {
+      const status = "status" in deleteError && typeof deleteError.status === "number" ? ` (HTTP ${deleteError.status})` : "";
+      throw new Error(`Supabase Auth could not delete the account${status}: ${deleteError.message || "The Auth API returned an empty error message."}`);
+    }
 
     return { ok: true };
   });

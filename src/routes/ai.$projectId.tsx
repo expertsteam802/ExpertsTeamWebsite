@@ -1,17 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/ai/$projectId")({
-  head: () => ({
-    meta: [
-      { name: "robots", content: "noindex, nofollow" },
-      { title: "ExpertsTeam — Dev Studio" },
-    ],
-  }),
   beforeLoad: ({ params }) => {
-    throw redirect({
-      to: "/agent/$projectName",
-      params: { projectName: params.projectId },
-    });
+    throw redirect({ to: "/devstudio/$projectId", params: { projectId: params.projectId } });
   },
   component: () => null,
 });
