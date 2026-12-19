@@ -447,8 +447,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (!user || !projectQuery.data || !filesReady || hydratedFilesKey !== `${projectId}:${projectQuery.data.project.updated_at}` || hydratedRef.current !== `${projectId}:${projectQuery.data.project.updated_at}` || projectFilesEqual(persistedFilesRef.current, files)) return;
     const timer = window.setTimeout(async () => {
-      saveTimerRef.current = null;
-      setSaveStatus("saving");
+      saveTimerRef.current = null;      setSaveStatus("saving");
       try {
         if (!projectFilesEqual(persistedFilesRef.current, files)) {
           setSaveStatus("saving");
@@ -897,8 +896,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         throw new Error("This framework needs a production build script before it can be published.");
       }
       let outputDirectory = runtime.workdir;
-      if (buildScript) {
-        toast.message("Building a production release…");
+      if (buildScript) {        toast.message("Building a production release…");
         const publicEnvironment = await getProjectPublicEnvironment({ data: { projectId } });
         const isViteProject = Boolean(manifest.dependencies?.vite || manifest.devDependencies?.vite);
         const buildArgs = ["run", "build", ...(isViteProject ? ["--", "--base=./"] : [])];
@@ -1286,12 +1284,29 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       try {
         fit.fit();
         const size = { cols: terminal.cols, rows: terminal.rows };
-        if (socket?.readyState === WebSocket.OPEN) {
+        if (size.cols > 0 && size.rows > 0 && socket?.readyState === WebSocket.OPEN) {
           socket.send("\0" + JSON.stringify({ type: "resize", ...size }));
         }
       } catch (error) {
         console.debug("[Agent Studio] Terminal fit deferred until its panel is visible.", error);
       }
+    };
+    const revealTerminalPanel = () => {
+      const host = chatTerminalHost.current;
+      if (!host || disposed) return;
+      // A short visual close/reveal gives the panel a fresh layout pass without
+      // unmounting xterm, closing its WebSocket, or restarting the CLI session.
+      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      if (!reduceMotion && typeof host.animate === "function") {
+        host.animate([
+          { opacity: 0.55, clipPath: "inset(0 0 100% 0)", transform: "translateY(5px) scaleY(0.985)" },
+          { opacity: 1, clipPath: "inset(0 0 0 0)", transform: "translateY(0) scaleY(1)" },
+        ], { duration: 420, easing: "cubic-bezier(.2,.8,.2,1)" });
+      }
+      window.requestAnimationFrame(() => {
+        fitTerminal();
+        window.requestAnimationFrame(fitTerminal);
+      });
     };
     chatTerminalRef.current = terminal;
     terminal.reset();
@@ -1347,11 +1362,15 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           if (!connectedBefore) terminal.writeln("\r\n\x1b[90mConnected · " + activeSession.cli + " · Daytona account " + (activeSession.accountId === "daytona2" ? "2" : "1") + "\x1b[0m");
           connectedBefore = true;
           if (pendingInput) {
-            try { nextSocket.send(pendingInput); pendingInput = ""; }
-            catch { forceSocketReconnect(); return; }
+            try { nextSocket.send(pendingInput); pendingInput = ""; }            catch { forceSocketReconnect(); return; }
           }
-          nextSocket.send("\0" + JSON.stringify({ type: "resize", cols: terminal.cols, rows: terminal.rows }));
-          window.requestAnimationFrame(fitTerminal);
+          // Send a measured size as soon as the socket is ready, then repeat
+          // after the panel/font layout and OpenCode's first TUI paint settle.
+          fitTerminal();
+          window.requestAnimationFrame(revealTerminalPanel);
+          [160, 420, 850].forEach((delay) => {
+            window.setTimeout(() => { if (!disposed && socket === nextSocket) fitTerminal(); }, delay);
+          });
         };
         nextSocket.onmessage = (event) => {
           if (disposed || session !== activeSession || socket !== nextSocket) return;
