@@ -159,7 +159,7 @@ async function getExistingSandboxForAccount(accountId: DaytonaAccountId, name: s
   }
 }
 
-async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES, persistentTerminal = false, targetOverride?: string): Promise<DaytonaSandbox> {
+async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES, persistentTerminal = false, targetOverride?: string, terminalWorkspace = false): Promise<DaytonaSandbox> {
   // Every terminal session expires after its configured idle window; stopped sandboxes are then deleted immediately.
   const autoStopInterval = idleTimeoutMinutes;
   // Session sandboxes are disposable: delete immediately after Daytona stops them.
@@ -168,7 +168,7 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
   // for an interactive coding CLI plus its Node runtime and project tooling.
   // Give terminal workspaces a modest production-capable floor; previews keep
   // their existing default allocation.
-  const terminalResources = persistentTerminal ? { cpu: 2, memory: 4 } : undefined;
+  const terminalResources = terminalWorkspace ? { cpu: 2, memory: 4 } : undefined;
   // Only create after a confirmed not-found response. A timeout, auth or region
   // error is ambiguous: creating now could duplicate the user's persistent CLI.
   let sandbox: DaytonaSandbox | undefined;
@@ -1039,12 +1039,12 @@ export async function startDaytonaProjectTerminal(
   try {
     let sandbox: DaytonaSandbox;
     try {
-      sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, restoreExistingSession, configuredTarget);
+      sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, restoreExistingSession, configuredTarget, true);
     } catch (regionError) {
       if (!configuredTarget || !isDaytonaRegionError(regionError)) throw regionError;
       console.warn("[Agent Studio] Configured Daytona target is unavailable; retrying with the organization default region.");
       api = client(accountId, false).api;
-      sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, restoreExistingSession);
+      sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, restoreExistingSession, undefined, true);
     }
     const workdir = await workspacePath(sandbox);
     stage = "preparing the project directory";
