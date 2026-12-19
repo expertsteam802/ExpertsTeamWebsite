@@ -3275,6 +3275,17 @@ export type Database = {
           updated_at: string
         }
         Relationships: []
+      },
+      public_profiles: {
+        Row: {
+          id: string
+          username: string | null
+          display_name: string | null
+          avatar_url: string | null
+          bio: string | null
+          created_at: string
+        }
+        Relationships: []
       }
     }
     Functions: {
