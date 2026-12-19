@@ -319,6 +319,7 @@ function terminalBridgeSource(workdir: string, bridgeDir: string) {
     "    if (activeClient && activeClient !== client && activeClient.readyState === 1) activeClient.close(4001, \"Terminal reattached in another tab\");",
     "    activeClient = client;",
     "    pendingOutputBytes = 0;",
+    "    if (outputPaused && activeShell) { activeShell.stdout.resume(); activeShell.stderr.resume(); }",
     "    outputPaused = false;",
     "  } else {",
     "    const ttyPath = " + JSON.stringify(ttyFile) + ' + "-" + Date.now();',
@@ -340,7 +341,7 @@ function terminalBridgeSource(workdir: string, bridgeDir: string) {
     '  let heartbeatAlive = true;',
     '  client.on("pong", () => { heartbeatAlive = true; });',
     '  const heartbeat = setInterval(() => { if (client.readyState !== 1) { clearInterval(heartbeat); return; } if (!heartbeatAlive) { clearInterval(heartbeat); client.terminate(); return; } heartbeatAlive = false; client.ping(); }, 25000);',
-    '  client.on("close", () => { clearInterval(heartbeat); if (activeClient === client) activeClient = null; });',
+    '  client.on("close", () => { clearInterval(heartbeat); if (activeClient === client) { activeClient = null; if (outputPaused && activeShell) { activeShell.stdout.resume(); activeShell.stderr.resume(); outputPaused = false; pendingOutputBytes = 0; } } });',
     "});",
     'server.listen(Number(process.env.TERMINAL_PORT || ' + TERMINAL_PORT + '), "0.0.0.0");',
   ].join("\n");
