@@ -4,7 +4,7 @@ import { Daytona } from "@daytona/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { VISUAL_SELECT_BRIDGE } from "@/lib/sandbox";
-import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
+import { isInternalRuntimeProjectPath, isSensitiveProjectPath } from "@/lib/agent-project-paths";
 
 export type AgentProjectFiles = Record<string, string>;
 
@@ -541,10 +541,6 @@ const PREVIEW_META_FILE = ".experts-preview-files.json";
 function previewSandboxName(projectId: string, accountId: DaytonaAccountId = "daytona1") {
   return "experts-preview-" + accountId + "-" + projectId.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 30);
 }
-function isSensitiveCliPath(filePath: string): boolean {
-  const sensitiveName = /^(?:\.env(?:$|\.(?!.*(?:example|sample|template)$).*)|\.npmrc|\.netrc|\.pypirc|\.ssh|id_rsa(?:\.pub)?|id_ed25519(?:\.pub)?|credentials?(?:\..*)?|secrets?(?:\..*)?|.*\.(?:pem|key|p12|pfx|jks)|service[-_]?account(?:\..*)?|firebase-adminsdk.*\.json)$/i;
-  return filePath.replace(/\\/g, "/").split("/").some((segment) => sensitiveName.test(segment));
-}
 function safePreviewPath(filePath: string) {
   return Boolean(filePath && !filePath.startsWith("/") && !filePath.includes("\\\\") &&
     !filePath.split("/").some((part) => !part || part === "." || part === "..") &&
@@ -774,8 +770,8 @@ export async function publishDaytonaProject(
 ) {
   if (!/^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/.test(slug)) throw new Error("The public app address is invalid.");
   void projectEnvironment;
-  const buildSourceFiles = Object.fromEntries(Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveCliPath(filePath)));
-  const buildBinaryAssets = binaryAssets.filter((asset) => !isSensitiveCliPath(asset.filePath));
+  const buildSourceFiles = Object.fromEntries(Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveProjectPath(filePath)));
+  const buildBinaryAssets = binaryAssets.filter((asset) => !isSensitiveProjectPath(asset.filePath));
   const entries = Object.entries(buildSourceFiles);
   const binaryPaths = new Set<string>();
   for (const asset of buildBinaryAssets) {
@@ -1016,8 +1012,8 @@ export async function startDaytonaProjectTerminal(
 ) {
   // The AI CLI runs in a separate sandbox from the preview server. Never copy private env/credential files or inject project secrets into the agent process.
   void projectEnvironment;
-  const cliSourceFiles = Object.fromEntries(Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveCliPath(filePath)));
-  const cliBinaryAssets = binaryAssets.filter((asset) => !isSensitiveCliPath(asset.filePath));
+  const cliSourceFiles = Object.fromEntries(Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveProjectPath(filePath)));
+  const cliBinaryAssets = binaryAssets.filter((asset) => !isSensitiveProjectPath(asset.filePath));
   if (Object.keys(cliSourceFiles).length === 0) {
     throw new Error("Cannot start the CLI with an empty workspace. Reload the saved project files and reconnect.");
   }
@@ -1238,8 +1234,8 @@ export async function writeDaytonaProjectFiles(
   sourceFiles: AgentProjectFiles,
   binaryAssets: AgentProjectBinaryAsset[] = [],
 ) {
-  const safeSourceFiles = Object.fromEntries(Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveCliPath(filePath)));
-  const safeBinaryAssets = binaryAssets.filter((asset) => !isSensitiveCliPath(asset.filePath));
+  const safeSourceFiles = Object.fromEntries(Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveProjectPath(filePath)));
+  const safeBinaryAssets = binaryAssets.filter((asset) => !isSensitiveProjectPath(asset.filePath));
   const textEntries = Object.entries(safeSourceFiles);
   const binaryByPath = new Map<string, AgentProjectBinaryAsset>();
   for (const asset of safeBinaryAssets) {
