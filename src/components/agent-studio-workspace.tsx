@@ -1193,14 +1193,17 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       activitySyncTimer = window.setTimeout(() => {
         activitySyncTimer = null;
         void syncAgentChanges();
-      }, 1200);
+      }, 750);
     };
     refresh();
     void syncAgentChanges();
     const heartbeat = window.setInterval(refresh, 60 * 1000);
     // A short fallback catches quiet/background CLI writes. Terminal input and
     // output also trigger a debounced sync, so completed commands save sooner.
-    const syncInterval = window.setInterval(() => { void syncAgentChanges(); }, 5 * 1000);
+    const syncInterval = window.setInterval(() => {
+      // Catch quiet file writes from agents, formatters and background tasks.
+      void syncAgentChanges();
+    }, 5 * 1000);
     const onTerminalActivity = () => scheduleActivitySync();
     const onVisible = () => { if (document.visibilityState === "visible") { refresh(); void syncAgentChanges(); } };
     window.addEventListener("expersteam-terminal-activity", onTerminalActivity);
@@ -1221,7 +1224,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   // when Chrome suspends a background tab or the network briefly drops.
   useEffect(() => {
     if (!chatTerminalHost.current || !filesReady || !projectLoaded) return;
-    const terminal = new Terminal({ cursorBlink: true, convertEol: false, fontSize: 12, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", scrollback: 10000, scrollSensitivity: 6, fastScrollSensitivity: 20, theme: { background: "#070B14", foreground: "#E2E8F0", cursor: "#3B82F6" } });
+    const terminal = new Terminal({ cursorBlink: true, convertEol: false, fontSize: 13, lineHeight: 1.2, fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", scrollback: 12000, scrollSensitivity: 6, fastScrollSensitivity: 20, allowTransparency: false, theme: { background: "#070B14", foreground: "#E2E8F0", cursor: "#60A5FA", cursorAccent: "#070B14", selectionBackground: "#2563EB66", black: "#0B1220", red: "#F87171", green: "#4ADE80", yellow: "#FBBF24", blue: "#60A5FA", magenta: "#C084FC", cyan: "#22D3EE", white: "#E2E8F0", brightBlack: "#64748B", brightRed: "#FCA5A5", brightGreen: "#86EFAC", brightYellow: "#FDE68A", brightBlue: "#93C5FD", brightMagenta: "#D8B4FE", brightCyan: "#67E8F9", brightWhite: "#F8FAFC" } });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
     terminal.open(chatTerminalHost.current);
@@ -1244,7 +1247,14 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     // binary parser handles UTF-8 and ANSI sequences incrementally.
     const queueTerminalOutput = (chunk: string | Uint8Array) => {
       if (chunk.length === 0 || disposed) return;
-      terminal.write(chunk);
+      const byteLength = typeof chunk === "string" ? new TextEncoder().encode(chunk).byteLength : chunk.byteLength;
+      terminal.write(chunk, () => {
+        // Acknowledge only after xterm has parsed the bytes, applying backpressure
+        // to the remote PTY instead of allowing unbounded browser write queues.
+        if (socket?.readyState === WebSocket.OPEN) {
+          try { socket.send("\\0" + JSON.stringify({ type: "ack", bytes: byteLength })); } catch { /* reconnect handles a dropped ACK */ }
+        }
+      });
     };
     const fitTerminal = () => {
       const host = chatTerminalHost.current;
@@ -1646,7 +1656,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         <aside style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[55vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-lg:!w-full lg:min-w-[340px] lg:flex`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
             <span className="flex items-center gap-2 text-[11px] font-semibold text-[#E2E8F0]"><MessageSquare size={13} className="text-[#60A5FA]"/> Expert Intelligence Chat</span>
-            <span className={`rounded-full border px-2 py-1 text-[9px] ${terminalConnected ? "border-[#10B981]/25 bg-[#10B981]/10 text-[#6EE7B7]" : terminalError ? "border-rose-500/25 bg-rose-500/10 text-rose-300" : "border-[#1E293B] bg-[#070B14] text-[#94A3B8]"}`}>{terminalConnected ? "Ready" : terminalError ? "Unavailable" : "Launching agent"}</span>
+            <span className={`rounded-full border px-2 py-1 text-[9px] ${terminalConnected ? "border-[#10B981]/25 bg-[#10B981]/10 text-[#6EE7B7]" : terminalError ? "border-rose-500/25 bg-rose-500/10 text-rose-300" : "border-[#1E293B] bg-[#070B14] text-[#94A3B8]"}`}>{terminalConnected ? "Connected" : terminalError ? "Unavailable" : "Launching agent"}</span>
           </div>
           <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 text-[10px] text-[#94A3B8]">
             <span>Administrator-selected agent</span>
