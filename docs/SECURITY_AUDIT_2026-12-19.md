@@ -196,14 +196,17 @@ Do not advertise SOC 2, ISO certification, 24/7 security operations, or independ
 - Bolt Security & Trust: https://bolt.new/platform/security
 - Bolt security audit release notes: https://support.bolt.new/release-notes
 - Lovable automatic pre-publish and scheduled scans: https://lovable.dev/blog/how-lovable-protects-your-apps-automatically
+- Lovable Security view update (December 8, 2026): https://lovable.dev/en/blog/redesigned-security-view
 - Lovable security scanner architecture: https://lovable.dev/blog/a-founders-guide-to-lovable-security
 - Replit secure-by-default platform: https://replit.com/security
+- Replit Project Security Center: https://docs.replit.com/features/security/project-security-center
 - Replit Security Agent: https://replit.com/blog/meet-replit-security-agent
 
 ## External security baselines
 
 - OWASP ASVS 5.0: https://owasp.org/www-project-application-security-verification-standard/
 - OWASP Top 10:2025: https://owasp.org/Top10/2025/
+- OWASP Top 10 for LLM Applications: https://owasp.org/projects/top-10-for-large-language-model-applications
 - OWASP API Security Top 10: https://owasp.org/API-Security/
 - NIST SSDF SP 800-218: https://csrc.nist.gov/pubs/sp/800/218/final
 - GitHub CodeQL: https://docs.github.com/en/code-security/code-scanning/introduction-to-code-scanning/about-code-scanning-with-codeql
