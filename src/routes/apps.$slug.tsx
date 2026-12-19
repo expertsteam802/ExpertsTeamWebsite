@@ -24,7 +24,7 @@ export const Route = createFileRoute("/apps/$slug")({
   component: LiveApp,
 });
 
-function getPublicStorageUrl(deploymentUrl: string): string | null {
+function getPublishedAppFunctionUrl(deploymentUrl: string): string | null {
   try {
     const deployment = new URL(deploymentUrl);
     const markers = [
@@ -54,8 +54,10 @@ function getPublicStorageUrl(deploymentUrl: string): string | null {
     ) {
       return null;
     }
-    const objectPath = pathSegments.join("/");
-    return supabase.storage.from("published-apps").getPublicUrl(objectPath).data.publicUrl;
+    // Raw public Storage URLs bypass the published-app sandbox. Route legacy
+    // releases through the Edge Function, which enforces publication state and CSP.
+    const functionPath = "/functions/v1/published-app/" + pathSegments.map(encodeURIComponent).join("/");
+    return new URL(functionPath, deployment.origin).toString();
   } catch {
     return null;
   }
@@ -70,7 +72,7 @@ function LiveApp() {
     enabled: Boolean(slug),
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("agent_projects")
+        .from("public_agent_projects")
         .select("name,deployment_url")
         .eq("slug", slug)
         .eq("published", true)
@@ -83,7 +85,7 @@ function LiveApp() {
       const driveProxyUrl = data.deployment_url.startsWith("/api/published-app/")
         ? new URL(data.deployment_url, window.location.origin).toString()
         : null;
-      return { ...data, directUrl: driveProxyUrl || getPublicStorageUrl(data.deployment_url) };
+      return { ...data, directUrl: driveProxyUrl || getPublishedAppFunctionUrl(data.deployment_url) };
     },
   });
 
