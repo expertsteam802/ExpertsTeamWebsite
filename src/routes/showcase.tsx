@@ -18,6 +18,7 @@ type PublishedProject = {
   slug: string | null;
   updated_at: string;
   thumbnail_url: string | null;
+  deployment_url: string | null;
 };
 
 type ShowcaseSubmission = {
@@ -55,6 +56,33 @@ function validHttpUrl(value: string) {
   }
 }
 
+function ShowcaseThumbnail({ src, fallbackUrl, alt }: { src: string | null; fallbackUrl: string; alt: string }) {
+  const [imageSource, setImageSource] = useState(src?.trim() || fallbackUrl);
+  const [failed, setFailed] = useState(false);
+
+  if (failed || !imageSource) {
+    return <div className="flex aspect-video w-full items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-blue-950 text-slate-500"><ImagePlus className="h-8 w-8" /></div>;
+  }
+
+  return (
+    <img
+      src={imageSource}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      className="aspect-video w-full bg-secondary object-cover"
+      onError={() => {
+        if (fallbackUrl && imageSource !== fallbackUrl) setImageSource(fallbackUrl);
+        else setFailed(true);
+      }}
+    />
+  );
+}
+
+function projectScreenshotUrl(url: string) {
+  return `https://image.thum.io/get/width/1200/crop/675/noanimate/maxAge/24/${url}`;
+}
+
 function ShowcasePage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -72,7 +100,7 @@ function ShowcasePage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("agent_projects")
-        .select("id,name,slug,updated_at,thumbnail_url")
+        .select("id,name,slug,updated_at,thumbnail_url,deployment_url")
         .eq("published", true)
         .not("slug", "is", null)
         .not("deployment_url", "is", null)
@@ -232,7 +260,7 @@ function ShowcasePage() {
             {(submissions.data ?? []).map(submission => (
               <Card key={submission.id} className="group overflow-hidden p-0 transition-colors hover:border-primary/40">
                 <a href={submission.project_url} target="_blank" rel="noopener noreferrer" className="block">
-                  <img src={submission.thumbnail_url} alt={submission.title + " thumbnail"} loading="lazy" className="aspect-video w-full bg-secondary object-cover"/>
+                  <ShowcaseThumbnail src={submission.thumbnail_url} fallbackUrl={projectScreenshotUrl(submission.project_url)} alt={submission.title + " thumbnail"} />
                 </a>
                 <div className="p-5">
                   <div className="flex items-start justify-between gap-2">
@@ -251,7 +279,7 @@ function ShowcasePage() {
             {(projects.data ?? []).map(project => (
               <Card key={project.id} className="group overflow-hidden p-0 transition-colors hover:border-primary/40">
                 <Link to="/apps/$slug" params={{slug:project.slug??""}} className="block">
-                  <img src={project.thumbnail_url || `https://image.thum.io/get/width/1200/crop/675/noanimate/maxAge/24/https://expertsteam.giize.com/apps/${encodeURIComponent(project.slug ?? "")}`} alt={project.name + " live app preview"} loading="lazy" className="aspect-video w-full bg-secondary object-cover"/>
+                  <ShowcaseThumbnail src={project.thumbnail_url} fallbackUrl={projectScreenshotUrl(project.deployment_url || `https://expertsteam.giize.com/apps/${encodeURIComponent(project.slug ?? "")}`)} alt={project.name + " live app preview"} />
                 </Link>
                 <div className="p-5">
                   <h2 className="font-display text-xl font-semibold">{project.name}</h2>
