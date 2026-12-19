@@ -829,14 +829,14 @@ export async function publishDaytonaProject(
 
     if (buildScript) {
       stage = "installing production dependencies";
-      await installDaytonaDependencies(sandbox, sourceFiles, workdir);
+      await installDaytonaDependencies(sandbox, buildSourceFiles, workdir);
       stage = "building the production app";
       const baseArgs = /vite/i.test(buildScript) ? " --base ./" : "";
       const buildCommand = buildSourceFiles["pnpm-lock.yaml"] ? "pnpm run build" + (baseArgs ? " --" + baseArgs : "")
         : buildSourceFiles["yarn.lock"] ? "corepack yarn build" + baseArgs
         : buildSourceFiles["bun.lock"] || buildSourceFiles["bun.lockb"] ? "bun run build" + (baseArgs ? " --" + baseArgs : "")
         : "npm run build" + (baseArgs ? " --" + baseArgs : "");
-      await command(sandbox, buildCommand, workdir, projectEnvironment, 600);
+      await command(sandbox, buildCommand, workdir, undefined, 600);
 
       stage = "collecting build output";
       const candidates = [".output/public", "dist", "build", "out", "dist/client", "build/client", ".svelte-kit/output/client", "public", "www"];
