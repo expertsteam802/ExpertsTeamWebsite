@@ -4,5 +4,5 @@
  * Keep them in an opaque browser origin even when their file URL is opened
  * directly instead of through the sandboxed /apps/:slug viewer.
  */
-export const PUBLISHED_APP_DOCUMENT_CSP =
+export const UNTRUSTED_PUBLIC_DOCUMENT_CSP =
   "sandbox allow-scripts allow-forms allow-popups allow-downloads; frame-ancestors *";
