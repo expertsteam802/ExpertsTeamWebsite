@@ -53,6 +53,16 @@ using (
   or (select has_role((select auth.uid()), 'admin'::app_role))
 );
 
+-- All object/table references in these SECURITY DEFINER functions are schema-qualified.
+-- An empty search_path prevents future objects in writable schemas from shadowing them.
+alter function public.grant_configured_admin() set search_path = '';
+alter function public.assign_expertsteam_creator_role() set search_path = '';
+alter function public.admin_review_subscription_request(uuid, boolean) set search_path = '';
+alter function public.has_role(uuid, public.app_role) set search_path = '';
+alter function public.is_workspace_member(uuid) set search_path = '';
+alter function public.redeem_invite(text) set search_path = '';
+alter function public.consume_ai_credit() set search_path = '';
+
 drop policy if exists "Project owners and platform administrators can read project rows" on public.agent_projects;
 create policy "Project owners and platform administrators can read project rows"
 on public.agent_projects
