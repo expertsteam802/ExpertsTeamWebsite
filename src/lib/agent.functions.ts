@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { baseProjectSlug } from "@/lib/agent-project-slug";
-import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
+import { isInternalRuntimeProjectPath, isSensitiveProjectPath } from "@/lib/agent-project-paths";
 import { executePluginAction } from "@/lib/plugin-center.functions";
 import { assertProjectOwnership, getUserRoles } from "@/lib/agent-project-access.server";
 
@@ -261,7 +261,7 @@ export const startAgentProjectPreview = createServerFn({ method: "POST" })
       .select("file_path,storage_path,mime_type,sha256").eq("project_id", data.projectId).eq("user_id", ownerUserId);
     if (assetsError) throw new Error("Could not load project preview assets: " + assetsError.message);
     const binaryAssets: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }> = [];
-    for (const asset of (assets ?? []).filter((item) => !isInternalRuntimeProjectPath(item.file_path))) {
+    for (const asset of (assets ?? []).filter((item) => !isInternalRuntimeProjectPath(item.file_path) && !isSensitiveProjectPath(item.file_path))) {
       binaryAssets.push({ filePath: asset.file_path, buffer: await downloadStoredProjectAsset(context.supabase, asset), mimeType: asset.mime_type, sha256: asset.sha256 });
     }
     const [{ loadProjectEnvironment, loadProjectPublicEnvironment }, { supabaseAdmin }] = await Promise.all([
