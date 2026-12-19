@@ -86,11 +86,13 @@ This was not an external penetration test. No unauthorized account, production p
 
 ### P2 — Missing automated security gates in CI
 
-**Evidence:** `.github/workflows/ci.yml` installs with `npm install --no-audit --no-fund` and formats files with `prettier --write`. The repository workflow tree has no dedicated CodeQL or dependency-audit workflow.
+**Evidence:** The original CI had no dedicated CodeQL or dependency-audit workflow and used `prettier --write`. This branch adds CodeQL for JavaScript/TypeScript and GitHub Actions, scheduled `npm audit`, Dependabot for npm and Actions, pinned Actions SHAs, and `prettier --check`. GitHub repository settings for secret scanning/push protection were not accessible through this review and remain unverified.
 
-**Impact:** Known dependency CVEs, source-level security bugs, and secret leaks can reach main without a dedicated security gate. Formatting during CI also mutates the checkout rather than verifying that committed files are formatted.
+**Additional finding — lockfile drift:** Switching CI to `npm ci` exposed a pre-existing `package-lock.json` mismatch: npm reports dozens of transitive packages missing from the lockfile (including OpenTelemetry packages, gRPC, and other dependencies). CI has temporarily returned to `npm install` so builds can run while the lockfile is regenerated and committed. This means installs are not yet fully reproducible.
 
-**Required fix:** Add CodeQL for JavaScript/TypeScript and GitHub Actions, scheduled dependency auditing, Dependabot for npm and Actions, and secret scanning/push protection in repository settings. Use deterministic `npm ci`; make CI run `prettier --check`, not `--write`. Triage existing dependency findings instead of silently suppressing audit output.
+**Impact:** Before these changes, known dependency CVEs and source-level security bugs had no dedicated automated gate. The stale lockfile also makes clean, deterministic installs fail and allows dependency resolution to vary between builds.
+
+**Required fix:** Regenerate and commit `package-lock.json` from the current `package.json` using a trusted Node/npm environment, then switch CI and the audit workflow back to `npm ci`. Keep `prettier --check`, triage all high/critical audit findings, and enable GitHub secret scanning/push protection in repository settings.
 
 ### P2 — Secrets are visible to the project's interactive coding CLI
 
