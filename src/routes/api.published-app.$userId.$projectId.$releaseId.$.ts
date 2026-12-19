@@ -41,6 +41,25 @@ export const Route = createFileRoute("/api/published-app/$userId/$projectId/$rel
       if (!decoded || decoded.startsWith("/") || segments.some((part) => !part || part === "." || part === ".." || part.includes("\\") || part.includes("\0"))) {
         return new Response("Not found", { status: 404 });
       }
+      const [{ data: project, error: projectError }, { data: release, error: releaseError }] = await Promise.all([
+        supabaseAdmin.from("agent_projects")
+          .select("id")
+          .eq("id", projectId)
+          .eq("user_id", userId)
+          .eq("published", true)
+          .maybeSingle(),
+        supabaseAdmin.from("agent_project_deployments")
+          .select("id")
+          .eq("project_id", projectId)
+          .eq("user_id", userId)
+          .eq("release_id", releaseId)
+          .eq("environment", "production")
+          .eq("is_current", true)
+          .maybeSingle(),
+      ]);
+      if (projectError || releaseError || !project || !release) {
+        return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
+      }
       const objectPath = "Published_Apps/" + userId + "/" + projectId + "/" + releaseId + "/" + decoded;
       const { data, error } = await (supabaseAdmin as any).from("platform_storage_objects")
         .select("owner_user_id,project_id,visibility,sync_status,mime_type,storage_class,fallback_bucket,fallback_path")
@@ -83,7 +102,7 @@ export const Route = createFileRoute("/api/published-app/$userId/$projectId/$rel
         const headers = new Headers({
           ...PUBLIC_APP_CORS_HEADERS,
           "Content-Type": contentType,
-          "Cache-Control": "public, max-age=300, stale-while-revalidate=3600",
+          "Cache-Control": "public, max-age=60",
           "X-Content-Type-Options": "nosniff",
           "Content-Disposition": "inline",
         });
