@@ -1,0 +1,160 @@
+# ExpertsTeam Platform Security Audit
+
+**Review date:** 2026-12-19  
+**Repository:** `expertsteam802/ExpertsTeamWebsite`  
+**Production data project:** `btphazswhmkkuuyulqpt`  
+**Review type:** source review, database/RLS review, deployed Edge Function review, CI review, and attacker-oriented threat modeling.
+
+## Executive summary
+
+ExpertsTeam already has several meaningful security controls: database RLS is enabled on every public/storage table reviewed; user-role checks bind the requested user ID to `auth.uid()`; plugin credentials are stored through server-side Vault RPCs; project environment values are encrypted with AES-256-GCM; and the published-app viewer uses a sandboxed iframe without `allow-same-origin`.
+
+The review also found high-priority gaps that should be closed before treating DevStudio as a production-grade multi-tenant app platform:
+
+1. **Published HTML could execute in the ExpertsTeam origin when its file URL was opened directly.** A restrictive CSP sandbox has been added to the application route in this branch, and the deployed `published-app` Edge Function has been updated to version 7 with the same policy.
+2. **Public project metadata access is inconsistent.** The database has an anonymous SELECT RLS policy for published `agent_projects`, but the `anon` database role currently has no table SELECT grant. The public `/apps/:slug` route queries this table with the public client. Do not solve this by granting table-wide SELECT: the same table contains private `files`, `messages`, repository metadata, and workspace fields. Use a narrow public metadata view or column-level grants.
+3. **Credit enforcement is not a reservation.** The coding-agent and chat paths check a balance, perform the paid model call, and deduct credits afterward. Parallel requests can pass the same pre-check before any debit occurs, creating avoidable model-cost exposure.
+4. **Migration history is materially out of sync.** A comparison found 179 local SQL migration files versus 158 remote migration records; 78 same-named migrations have different version IDs, 28 are local-only, 7 are remote-only, and 3 local version IDs are duplicated. Do not run a blanket `supabase db push` until the migration history is reconciled.
+5. **Public profile reads expose more than profile presentation data.** The public SELECT policy on `profiles` permits all columns, including AI credits, storage quota, subscription state, plan, and entitlement expiry.
+
+This was not an external penetration test. No unauthorized account, production project, or customer data was attacked. Findings below are based on the code and database state inspected during this review.
+
+## Findings and remediation status
+
+### P1 — Published HTML origin isolation
+
+**Evidence:** `src/routes/api.published-app.$userId.$projectId.$releaseId.$.ts` returns customer-controlled HTML as `text/html` from the ExpertsTeam application origin. The normal `/apps/:slug` viewer embeds the content in an iframe with `sandbox="allow-scripts allow-forms allow-popups allow-downloads"` and intentionally omits `allow-same-origin`. However, a visitor can also navigate directly to the underlying published-file URL. The previous response policy only set `frame-ancestors *`, which does not sandbox a top-level document.
+
+**Impact:** A malicious published app could run JavaScript with the platform origin's browser privileges when opened directly, potentially reaching same-origin storage or authenticated application endpoints.
+
+**Remediation in progress:**
+- Added `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-downloads; frame-ancestors *` to direct published-file responses.
+- Added a regression test that forbids `allow-same-origin` and top-level navigation privileges.
+- Tracked the deployed Edge Function source in `supabase/functions/published-app/index.ts`.
+- Deployed the same CSP sandbox to the live `published-app` Edge Function (version 7).
+
+**Remaining:** The application route fix still requires this branch to pass CI, merge, and deploy. Verify the final response header on the live ExpertsTeam hostname after deployment. Long term, serve user apps on a dedicated per-project origin; CSP sandbox is a defense-in-depth boundary, not a substitute for origin separation.
+
+### P1 — Published-project metadata grant must be column-safe
+
+**Evidence:** `agent_projects` has an anonymous SELECT policy for published rows, but the live `anon` role currently has no table SELECT privilege. The `/apps/:slug` page queries `name,deployment_url` through the public Supabase client. The table also stores `files`, `messages`, `github_repo`, `repository_url`, `workspace_settings`, and other private workspace state.
+
+**Impact:** The public metadata route can fail for logged-out visitors. A careless fix that grants `SELECT` on the whole table would expose every column of published rows, including private conversation history and source snapshots.
+
+**Required fix:** Create a narrow public metadata view (or explicit column grants) exposing only fields required by public app discovery, such as slug, name, description, framework, deployment URL, thumbnail, and publication metadata. Keep private columns inaccessible to `anon`. Update `/apps/:slug` to query that public surface. Test both anon and authenticated roles. Do this only after migration-history reconciliation.
+
+**Current data check:** There were zero published rows in the live `agent_projects` table at review time, so no current published-row data exposure was observed.
+
+### P1 — Atomic AI credit reservation
+
+**Evidence:** `runCodingAgent` in `src/lib/agent.functions.ts` reads `profiles.ai_credits`, runs the model, and calls `consume_ai_credits` afterward. `src/routes/api.ai.chat.ts` follows the same check → model call → debit sequence.
+
+**Impact:** Multiple concurrent requests can all pass the initial balance check and start paid model work before the first debit commits. A user may receive more generations than their balance should permit, while the platform absorbs the provider cost.
+
+**Required fix:** Implement an atomic reservation/debit operation before the provider call, keyed by a unique request ID. Commit the reservation on success and release/refund it on failure or cancellation. Add per-user and per-IP concurrency limits, request-size limits, and provider-cost budgets. Do not implement this as a client-side balance check.
+
+### P1 — Supabase migration-history drift
+
+**Evidence:** Comparing the repository's `supabase/migrations` filenames with the live Supabase migration history found:
+- 179 local files vs 158 remote records
+- 78 same-named migrations with different version IDs
+- 28 local-only migration names
+- 7 remote-only migration names
+- 3 duplicated local version IDs
+
+**Impact:** Future migration pushes can attempt to replay already-applied SQL, skip changes, or fail due to duplicate versions. This is a release-integrity and data-availability risk.
+
+**Required fix:** Produce an explicit local/remote migration reconciliation map. Preserve the exact SQL that was applied to production. Rename only unapplied local migrations after review, restore missing remote migration files where possible, and verify the result with `supabase migration list` / `supabase db push --dry-run` against a disposable branch. Do not reset production or use `--include-all` as a shortcut.
+
+### P2 — Public profile property overexposure
+
+**Evidence:** The live `profiles` table has a SELECT policy for `public` with `USING (true)`. The table includes presentation fields and account/usage fields such as `ai_credits`, `storage_quota_bytes`, `bonus_bytes`, `is_subscribed`, `ai_subscribed`, `ai_plan`, and `ai_subscription_expires_at`.
+
+**Impact:** Anonymous visitors can query account and entitlement metadata for all profiles, not just public profile details.
+
+**Required fix:** Keep public profile presentation data in a dedicated `public_profiles` view (ID, username, display name, avatar, bio, and other deliberately public fields). Restrict base-table SELECT to the row owner and authorized administrators. Move public community/message profile lookups to the view; keep a user's own account/credit reads on the protected base table.
+
+### P2 — Missing automated security gates in CI
+
+**Evidence:** `.github/workflows/ci.yml` installs with `npm install --no-audit --no-fund` and formats files with `prettier --write`. The repository workflow tree has no dedicated CodeQL or dependency-audit workflow.
+
+**Impact:** Known dependency CVEs, source-level security bugs, and secret leaks can reach main without a dedicated security gate. Formatting during CI also mutates the checkout rather than verifying that committed files are formatted.
+
+**Required fix:** Add CodeQL for JavaScript/TypeScript and GitHub Actions, scheduled dependency auditing, Dependabot for npm and Actions, and secret scanning/push protection in repository settings. Use deterministic `npm ci`; make CI run `prettier --check`, not `--write`. Triage existing dependency findings instead of silently suppressing audit output.
+
+### P2 — Secrets are visible to the project's interactive coding CLI
+
+**Evidence:** `docs/PROJECT_ENVIRONMENT_SECRETS.md` documents that private project variables are passed to the owner's isolated Daytona interactive terminal process, and that a coding CLI running in that terminal can read the terminal environment.
+
+**Impact:** Prompt injection in an imported repository, README, dependency script, or user-provided source can attempt to persuade the coding agent to read or transmit credentials. A system prompt saying not to read secrets is not a security boundary.
+
+**Required fix:** Move private credentials behind a runtime/preview sidecar or scoped secret broker. The coding agent should receive only variable names and masked presence metadata. Inject secrets only into the process that needs them, not into the agent CLI's own environment. Keep user project sandboxes isolated and egress-controlled.
+
+### P2 — Staging password verification performs synchronous scrypt before throttling
+
+**Evidence:** `getStagingDeployment` in `src/lib/deployment.functions.ts` performs `scryptSync` on the request path before the database verification function applies its per-IP/per-project password throttle.
+
+**Impact:** Repeated unauthenticated requests can consume Node.js event-loop CPU before the database lockout is reached.
+
+**Required fix:** Apply a cheap distributed pre-auth rate limit before password hashing and use asynchronous `scrypt` with bounded concurrency. Preserve constant-time comparison and the existing generic failure response.
+
+### P2 — Auth leaked-password protection is disabled
+
+**Evidence:** Supabase Auth security configuration reports leaked-password protection disabled.
+
+**Impact:** Users can choose passwords known to appear in breach corpora.
+
+**Required fix:** Enable leaked-password protection in Supabase Auth settings and test signup/password-change UX. This is a dashboard-level configuration change, not a source-code fix.
+
+### P2 — Encryption key fallback creates rotation coupling
+
+**Evidence:** `src/lib/project-secrets.server.ts` falls back from `PROJECT_SECRET_ENCRYPTION_KEY` to the Supabase service-role/secret key. Documentation describes this as an optional override.
+
+**Impact:** Rotating the Supabase service key can make existing encrypted project variables undecryptable. It also couples control-plane API credentials to application data encryption.
+
+**Required fix:** Require a dedicated 32-byte encryption key, add a key-version field, and support controlled re-encryption/rotation before removing the fallback. Never rotate the current fallback key without a migration plan.
+
+## Positive controls verified
+
+- Every table in the reviewed `public` and `storage` schemas had RLS enabled; no RLS-disabled table was found.
+- `has_role(_user_id, _role)` rejects calls where `auth.uid()` is null or differs from the supplied user ID.
+- The inspected administrator review RPC checks the caller against `user_roles` inside the SECURITY DEFINER function.
+- The reviewed service-role offerwall processing RPC rejects callers whose JWT role is not `service_role`.
+- Plugin OAuth/token storage is server-side; secret lookup RPCs are not executable by `anon` or `authenticated`.
+- Project environment values use AES-256-GCM storage; only an explicit public Supabase-key allowlist is returned to browser builds.
+- The public published-app file handler validates IDs and path segments and serves only objects marked public and ready.
+- The `/apps/:slug` iframe omits `allow-same-origin`.
+- GitHub webhook signature verification uses HMAC-SHA256 and constant-time comparison.
+- The TURN credential Edge Function has JWT verification enabled.
+- The inspected staging-password server RPC is executable only by `service_role` and has database-side throttling.
+- Supabase performance and health checks returned no findings at the time of review. The security checks did report leaked-password protection disabled and a public analytics SECURITY DEFINER function; the latter is rate-limited and only updates aggregate daily analytics in the inspected definition.
+
+## Competitive product direction
+
+Public product/security material from Bolt, Lovable, and Replit points to a common bar: security must be built into the generation and publishing lifecycle, not left as a checklist for users.
+
+- **Bolt:** secure generation defaults, RLS-aware code generation, an in-product security agent, and browser-level project execution isolation.
+- **Lovable:** automatic pre-publish scans for database/RLS and authorization gaps, code security review, dependency auditing, and scheduled scans.
+- **Replit:** pre-deployment SAST/SCA, per-project isolation, secret proxying, audit visibility, and ongoing vulnerability monitoring.
+
+ExpertsTeam should build a **DevStudio Security Gate** with four stages:
+
+1. **Before generation:** verified environment manifest, secret redaction, dependency policy, and prompt-injection boundaries for untrusted repository content.
+2. **During development:** project-scoped secret broker, per-project sandbox/network boundaries, dependency/CVE checks, and audit events for agent/CLI actions.
+3. **Before publish:** block critical/high findings by default; scan secrets, dependency CVEs, unsafe HTML, auth/RLS gaps, exposed admin routes, SSRF, unsafe redirects, and missing server-side authorization. Show evidence and a one-click reviewed fix.
+4. **After publish:** scheduled dependency rescans, deployment health monitoring, security event history, rollback, and a responsible vulnerability-reporting channel.
+
+Do not advertise SOC 2, ISO certification, 24/7 security operations, or independent penetration testing until those controls and attestations actually exist.
+
+## External security baselines
+
+- OWASP ASVS 5.0: https://owasp.org/www-project-application-security-verification-standard/
+- OWASP Top 10:2025: https://owasp.org/Top10/2025/
+- OWASP API Security Top 10: https://owasp.org/API-Security/
+- NIST SSDF SP 800-218: https://csrc.nist.gov/pubs/sp/800/218/final
+- GitHub CodeQL: https://docs.github.com/en/code-security/code-scanning/introduction-to-code-scanning/about-code-scanning-with-codeql
+- GitHub secret scanning and push protection: https://docs.github.com/en/code-security/secret-scanning/introduction/about-secret-scanning
+- Supabase Row Level Security: https://supabase.com/docs/guides/database/postgres/row-level-security
+
+---
+**Status note:** This audit is a source/database configuration review, not a certification or a substitute for an independent penetration test. Production changes are identified individually; do not batch risky schema or migration-history changes into an unreviewed deployment.
