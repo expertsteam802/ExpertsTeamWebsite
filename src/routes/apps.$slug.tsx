@@ -26,7 +26,11 @@ export const Route = createFileRoute("/apps/$slug")({
 
 function getPublishedAppFunctionUrl(deploymentUrl: string): string | null {
   try {
-    const deployment = new URL(deploymentUrl);
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://expertsteam.giize.com";
+    const deployment = new URL(deploymentUrl, origin);
+    if (deployment.origin === origin && deployment.pathname.startsWith("/api/published-app/")) {
+      return deployment.toString();
+    }
     const markers = [
       "/storage/v1/object/public/published-apps/",
       "/functions/v1/published-app/",
