@@ -466,7 +466,7 @@ function cliPrompt(username: string, cli: CliName) {
     'if command -v free >/dev/null 2>&1; then free -h | head -n 2; fi',
     'for f in /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory/memory.usage_in_bytes /sys/fs/cgroup/memory/memory.limit_in_bytes; do if [ -r "$f" ]; then printf "%s: " "$f"; tr "\\n" " " < "$f"; printf "\\n"; fi; done',
   ].join("; ");
-  const cliCommand = cli === "aider" ? "aider --yes-always" : cli === "opencode" ? "opencode --auto" : cli;
+  const cliCommand = cli === "aider" ? "aider --yes-always --read AGENTS.md" : cli === "opencode" ? "opencode --auto" : cli;
   const launch = 'if command -v ' + cli + ' >/dev/null 2>&1; then ' + diagnostics +
     '; ' + cliCommand + '; cli_status=$?; ' +
     'printf "\\n[Workspace resources after CLI exit]\\n"; ' +
@@ -770,19 +770,22 @@ export async function publishDaytonaProject(
   userId: string,
   storageClient: SupabaseClient<Database>,
   projectEnvironment: Record<string, string> = {},
-  binaryAssets: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }> = [],
+  buildBinaryAssets: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }> = [],
 ) {
   if (!/^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/.test(slug)) throw new Error("The public app address is invalid.");
-  const entries = Object.entries(sourceFiles);
+  void projectEnvironment;
+  const buildSourceFiles = Object.fromEntries(Object.entries(buildSourceFiles).filter(([filePath]) => !isSensitiveCliPath(filePath)));
+  const buildBinaryAssets = buildBinaryAssets.filter((asset) => !isSensitiveCliPath(asset.filePath));
+  const entries = Object.entries(buildSourceFiles);
   const binaryPaths = new Set<string>();
-  for (const asset of binaryAssets) {
+  for (const asset of buildBinaryAssets) {
     if (!safePreviewPath(asset.filePath) || binaryPaths.has(asset.filePath) || Object.prototype.hasOwnProperty.call(sourceFiles, asset.filePath)) {
       throw new Error("The project contains an invalid or duplicate binary asset path: " + asset.filePath);
     }
     if (!Buffer.isBuffer(asset.buffer)) throw new Error("A binary project asset is invalid: " + asset.filePath);
     binaryPaths.add(asset.filePath);
   }
-  if ((!entries.length && !binaryAssets.length) || entries.some(([filePath]) => !safePreviewPath(filePath))) {
+  if ((!entries.length && !buildBinaryAssets.length) || entries.some(([filePath]) => !safePreviewPath(filePath))) {
     throw new Error("The project contains no publishable source files or has an invalid file path.");
   }
 
@@ -796,15 +799,15 @@ export async function publishDaytonaProject(
     const oldText = await readText(sandbox, path.join(workdir, PREVIEW_META_FILE));
     let oldManifest: Record<string, string> = {};
     try { oldManifest = oldText ? JSON.parse(oldText) as Record<string, string> : {}; } catch { oldManifest = {}; }
-    const binaryByPath = new Map(binaryAssets.map((asset) => [asset.filePath, asset]));
+    const binaryByPath = new Map(buildBinaryAssets.map((asset) => [asset.filePath, asset]));
     const nextManifest = Object.fromEntries([
       ...entries.map(([filePath, content]) => [filePath, createHash("sha256").update(content).digest("hex")] as const),
-      ...binaryAssets.map((asset) => [asset.filePath, asset.sha256 || createHash("sha256").update(asset.buffer).digest("hex")] as const),
+      ...buildBinaryAssets.map((asset) => [asset.filePath, asset.sha256 || createHash("sha256").update(asset.buffer).digest("hex")] as const),
     ]);
     const removed = Object.keys(oldManifest).filter((filePath) => !(filePath in nextManifest));
     if (removed.length) await command(sandbox, "rm -rf -- " + removed.map((filePath) => shellQuote(path.join(workdir, filePath))).join(" "), workdir, undefined, 45);
     const changedText = entries.filter(([filePath]) => oldManifest[filePath] !== nextManifest[filePath]);
-    const changedBinary = binaryAssets.filter((asset) => oldManifest[asset.filePath] !== nextManifest[asset.filePath]);
+    const changedBinary = buildBinaryAssets.filter((asset) => oldManifest[asset.filePath] !== nextManifest[asset.filePath]);
     const changedPaths = [...changedText.map(([filePath]) => filePath), ...changedBinary.map((asset) => asset.filePath)];
     if (changedPaths.length) {
       const dirs = [...new Set(changedPaths.map((filePath) => path.dirname(path.join(workdir, filePath))))];
@@ -817,7 +820,7 @@ export async function publishDaytonaProject(
     await sandbox.fs.uploadFile(Buffer.from(JSON.stringify(nextManifest), "utf8"), path.join(workdir, PREVIEW_META_FILE));
 
     let pkg: Record<string, unknown> = {};
-    try { pkg = JSON.parse(sourceFiles["package.json"] ?? "{}") as Record<string, unknown>; }
+    try { pkg = JSON.parse(buildSourceFiles["package.json"] ?? "{}") as Record<string, unknown>; }
     catch { throw new Error("package.json contains invalid JSON. Fix it before publishing."); }
     const scripts = pkg.scripts && typeof pkg.scripts === "object" ? pkg.scripts as Record<string, string> : {};
     const buildScript = typeof scripts.build === "string" ? scripts.build : "";
@@ -829,9 +832,9 @@ export async function publishDaytonaProject(
       await installDaytonaDependencies(sandbox, sourceFiles, workdir);
       stage = "building the production app";
       const baseArgs = /vite/i.test(buildScript) ? " --base ./" : "";
-      const buildCommand = sourceFiles["pnpm-lock.yaml"] ? "pnpm run build" + (baseArgs ? " --" + baseArgs : "")
-        : sourceFiles["yarn.lock"] ? "corepack yarn build" + baseArgs
-        : sourceFiles["bun.lock"] || sourceFiles["bun.lockb"] ? "bun run build" + (baseArgs ? " --" + baseArgs : "")
+      const buildCommand = buildSourceFiles["pnpm-lock.yaml"] ? "pnpm run build" + (baseArgs ? " --" + baseArgs : "")
+        : buildSourceFiles["yarn.lock"] ? "corepack yarn build" + baseArgs
+        : buildSourceFiles["bun.lock"] || buildSourceFiles["bun.lockb"] ? "bun run build" + (baseArgs ? " --" + baseArgs : "")
         : "npm run build" + (baseArgs ? " --" + baseArgs : "");
       await command(sandbox, buildCommand, workdir, projectEnvironment, 600);
 
@@ -854,8 +857,8 @@ export async function publishDaytonaProject(
         .map((value) => value.slice(path.join(workdir, outputDirectory).length + 1))
         .filter(publishableFile);
     } else {
-      if (!sourceFiles["index.html"]) throw new Error("Add an index.html file or a package.json build script before publishing.");
-      outputPaths = [...entries.map(([filePath]) => filePath), ...binaryAssets.map((asset) => asset.filePath)].filter(publishableFile);
+      if (!buildSourceFiles["index.html"]) throw new Error("Add an index.html file or a package.json build script before publishing.");
+      outputPaths = [...entries.map(([filePath]) => filePath), ...buildBinaryAssets.map((asset) => asset.filePath)].filter(publishableFile);
     }
 
     if (!outputPaths.length || !outputPaths.includes("index.html")) {
@@ -875,7 +878,7 @@ export async function publishDaytonaProject(
         const binaryAsset = binaryByPath.get(relativePath);
         let buffer = buildScript
           ? await sandbox.fs.downloadFile(path.join(workdir, outputDirectory, relativePath))
-          : binaryAsset?.buffer ?? Buffer.from(sourceFiles[relativePath] ?? "", "utf8");
+          : binaryAsset?.buffer ?? Buffer.from(buildSourceFiles[relativePath] ?? "", "utf8");
 
         if (buffer.byteLength > maxFileBytes) {
           throw new Error(relativePath + " exceeds the published-app storage limit of 50 MiB per file.");
@@ -949,6 +952,57 @@ export async function publishDaytonaProject(
 
 export type AgentProjectBinaryAsset = { filePath: string; buffer: Buffer; mimeType: string; sha256: string };
 
+function buildExpertsCliInstructions(sourceFiles: AgentProjectFiles): string {
+  let manifest: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(sourceFiles["package.json"] ?? "{}");
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) manifest = parsed as Record<string, unknown>;
+  } catch { /* The CLI will diagnose an invalid package manifest from the actual project. */ }
+  const dependencies = {
+    ...(manifest.dependencies && typeof manifest.dependencies === "object" ? manifest.dependencies as Record<string, unknown> : {}),
+    ...(manifest.devDependencies && typeof manifest.devDependencies === "object" ? manifest.devDependencies as Record<string, unknown> : {}),
+  };
+  const framework = ["next", "@tanstack/react-start", "vite", "vue", "@sveltejs/kit", "express"]
+    .filter((name) => dependencies[name] || (name === "vite" && typeof manifest.scripts === "object" && String((manifest.scripts as Record<string, unknown>).dev ?? "").includes("vite")))
+    .join(", ") || "Not confidently detected; inspect source files.";
+  const scripts = manifest.scripts && typeof manifest.scripts === "object"
+    ? Object.entries(manifest.scripts as Record<string, unknown>).map(([name, value]) => "  - " + name + ": " + String(value)).join("\n")
+    : "  - Unknown: inspect package.json before running commands.";
+  const envNames = Object.keys(sourceFiles)
+    .filter((file) => /^\.env\.(?:example|sample|template)$/i.test(file))
+    .flatMap((file) => (sourceFiles[file] ?? "").split("\n").map((line) => /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(line)?.[1]).filter((name): name is string => Boolean(name)));
+  const uniqueEnvNames = [...new Set(envNames)];
+  const block = [
+    "<!-- EXPERTSTEAM MANAGED CLI RULES: START -->",
+    "## ExpertsTeam DevStudio environment (managed; keep this section current)",
+    "- Product builder: ExpertsTeam DevStudio. Public creator credit: Created by ExpertsTeam, ChrisExpert.",
+    "- Detected framework/dependencies: " + framework + ". Verify package.json and source files before assuming.",
+    "- Actual package scripts:",
+    scripts,
+    "- Preview: supported front-end apps use the embedded browser-based WebContainer preview. Do not direct the customer to internal localhost ports.",
+    "- Terminal: this CLI runs in a separate Daytona-backed project workspace. Terminal connection does not imply preview readiness.",
+    "- Persistence: ExpertsTeam synchronizes project source files. Confirm sync/readback before claiming a change is saved. Customer application data needs a customer-authorized backend.",
+    "- Integrations: Supabase, GitHub, Vercel and Netlify are not assumed connected. Inspect project files and connection state; never invent credentials or connection status.",
+    "- Deployment: preview, saved files and production deployment are separate. Claim deployment only after provider confirmation and a public URL.",
+    "- Environment variable names documented in example templates: " + (uniqueEnvNames.join(", ") || "Unknown; inspect safe example templates. Never read or expose .env values."),
+    "- Never expose secrets, service-role keys, tokens, or private credentials. Never commit .env files.",
+    "- Preserve the existing application architecture, customer branding, routes, source files, and working features. Never replace a working app with a starter template.",
+    "- Default to production-quality implementation: real business logic, durable persistence when required, server-side authorization, validation, robust errors, accessible and responsive UI, SEO, performance, and deployment readiness.",
+    "- Default visual quality: distinctive premium art direction, excellent typography, disciplined spacing, coherent design tokens, high-quality imagery, purposeful motion, and useful information density. Avoid generic templates and repetitive card grids.",
+    "- Every visible control must work. No fake data, fake auth, fake realtime, dead buttons, or TODO placeholders presented as complete.",
+    "- Implement realtime only with a verified configured transport and authorization. Handle reconnects, cleanup, and stale state; otherwise show a truthful setup state.",
+    "- Before finishing, inspect changed files, verify imports/routes/scripts, and run available checks. Report checks honestly.",
+    "<!-- EXPERTSTEAM MANAGED CLI RULES: END -->"
+  ].join("\n");
+  const existing = sourceFiles["AGENTS.md"] ?? "";
+  const start = existing.indexOf("<!-- EXPERTSTEAM MANAGED CLI RULES: START -->");
+  const end = existing.indexOf("<!-- EXPERTSTEAM MANAGED CLI RULES: END -->");
+  const preserved = start >= 0 && end > start
+    ? (existing.slice(0, start).trimEnd() + "\n\n" + existing.slice(end + 43)).trim()
+    : existing.trim();
+  return [preserved, block].filter(Boolean).join("\n\n") + "\n";
+}
+
 export async function startDaytonaProjectTerminal(
   name: string,
   sourceFiles: AgentProjectFiles,
@@ -960,13 +1014,15 @@ export async function startDaytonaProjectTerminal(
   idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES,
   restoreExistingSession = true,
 ) {
-  // The AI CLI runs in a separate sandbox from the preview server. Never copy private env/credential files or inject private project secrets into the agent process. The preview sandbox receives runtime secrets independently.
+  // The AI CLI runs in a separate sandbox from the preview server. Never copy private env/credential files or inject project secrets into the agent process.
   void projectEnvironment;
-  const cliSourceFiles = Object.fromEntries(Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveCliPath(filePath)));
+  const cliSourceFiles = Object.fromEntries(Object.entries(workspaceFiles).filter(([filePath]) => !isSensitiveCliPath(filePath)));
   const cliBinaryAssets = binaryAssets.filter((asset) => !isSensitiveCliPath(asset.filePath));
   if (Object.keys(cliSourceFiles).length === 0) {
     throw new Error("Cannot start the CLI with an empty workspace. Reload the saved project files and reconnect.");
   }
+
+  const workspaceFiles = { ...cliSourceFiles, "AGENTS.md": buildExpertsCliInstructions(cliSourceFiles) };
 
   let { api } = client(accountId);
   const configuredTarget = daytonaTarget(accountId);
@@ -991,7 +1047,7 @@ export async function startDaytonaProjectTerminal(
     try { previousManifest = previous ? JSON.parse(previous) as Record<string, string> : {}; } catch { previousManifest = {}; }
 
     const textManifest = Object.fromEntries(
-      Object.entries(cliSourceFiles).map(([filePath, content]) => [
+      Object.entries(workspaceFiles).map(([filePath, content]) => [
         filePath,
         createHash("sha256").update(content).digest("hex"),
       ]),
@@ -1030,7 +1086,7 @@ export async function startDaytonaProjectTerminal(
         destination: path.join(workdir, filePath),
         source: assetsByPath.has(filePath)
           ? assetsByPath.get(filePath)!
-          : Buffer.from(cliSourceFiles[filePath] ?? "", "utf8"),
+          : Buffer.from(workspaceFiles[filePath] ?? "", "utf8"),
       }));
       const dirs = [...new Set(changed.map((filePath) => path.dirname(path.join(workdir, filePath))))];
       await command(sandbox, "mkdir -p " + dirs.map(shellQuote).join(" "), workdir, undefined, 30);
@@ -1180,12 +1236,14 @@ export async function startDaytonaProjectTerminal(
 export async function writeDaytonaProjectFiles(
   name: string,
   sourceFiles: AgentProjectFiles,
-  binaryAssets: AgentProjectBinaryAsset[] = [],
+  safeBinaryAssets: AgentProjectBinaryAsset[] = [],
 ) {
-  const textEntries = Object.entries(sourceFiles);
+  const safeSourceFiles = Object.fromEntries(Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveCliPath(filePath)));
+  const safeBinaryAssets = safeBinaryAssets.filter((asset) => !isSensitiveCliPath(asset.filePath));
+  const textEntries = Object.entries(safeSourceFiles);
   const binaryByPath = new Map<string, AgentProjectBinaryAsset>();
-  for (const asset of binaryAssets) {
-    if (!safePreviewPath(asset.filePath) || binaryByPath.has(asset.filePath) || Object.prototype.hasOwnProperty.call(sourceFiles, asset.filePath)) {
+  for (const asset of safeBinaryAssets) {
+    if (!safePreviewPath(asset.filePath) || binaryByPath.has(asset.filePath) || Object.prototype.hasOwnProperty.call(safeSourceFiles, asset.filePath)) {
       throw new Error("The project contains an invalid or duplicate file path: " + asset.filePath);
     }
     binaryByPath.set(asset.filePath, asset);
@@ -1203,7 +1261,7 @@ export async function writeDaytonaProjectFiles(
   const textManifest = Object.fromEntries(textEntries.map(([filePath, content]) => [
     filePath, createHash("sha256").update(content).digest("hex"),
   ]));
-  const binaryManifest = Object.fromEntries(binaryAssets.map((asset) => [
+  const binaryManifest = Object.fromEntries(safeBinaryAssets.map((asset) => [
     asset.filePath, asset.sha256 || createHash("sha256").update(asset.buffer).digest("hex"),
   ]));
   const nextManifest = { ...textManifest, ...binaryManifest };
@@ -1212,7 +1270,7 @@ export async function writeDaytonaProjectFiles(
     await command(sandbox, "rm -rf -- " + removed.map((filePath) => shellQuote(path.join(workdir, filePath))).join(" "), workdir, undefined, 60);
   }
   const changedText = textEntries.filter(([filePath]) => previousManifest[filePath] !== nextManifest[filePath]);
-  const changedBinary = binaryAssets.filter((asset) => previousManifest[asset.filePath] !== nextManifest[asset.filePath]);
+  const changedBinary = safeBinaryAssets.filter((asset) => previousManifest[asset.filePath] !== nextManifest[asset.filePath]);
   const changedPaths = [...changedText.map(([filePath]) => filePath), ...changedBinary.map((asset) => asset.filePath)];
   if (changedPaths.length) {
     const directories = [...new Set(changedPaths.map((filePath) => path.dirname(path.join(workdir, filePath))))];
