@@ -172,7 +172,7 @@ function Index() {
                   Request software <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
               </Link>
-              <Link to="/ai">
+              <Link to="/devstudio">
                 <Button size="lg" variant="outline" className="h-12 w-full px-6 sm:w-auto">
                   <Sparkles className="mr-2 h-4 w-4" />
                   Open Expert Intelligence
@@ -265,7 +265,7 @@ function Index() {
               No need to know every technical step before you begin. Start with what you want to
               make, review the changes, and shape the result as you go.
             </p>
-            <Link to="/ai" className="mt-7 inline-flex">
+            <Link to="/devstudio" className="mt-7 inline-flex">
               <Button size="lg" className="group">
                 Try Expert Intelligence{" "}
                 <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
@@ -348,7 +348,7 @@ function Index() {
               community
             </Link>
             , or open{" "}
-            <Link to="/ai" className="font-medium text-primary hover:underline">
+            <Link to="/devstudio" className="font-medium text-primary hover:underline">
               Expert Intelligence Studio
             </Link>{" "}
             when you want help building.
