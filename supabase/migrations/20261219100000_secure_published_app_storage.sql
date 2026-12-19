@@ -23,6 +23,33 @@ where published = true;
 grant select on public.public_agent_projects to anon, authenticated;
 revoke select on public.agent_projects from anon;
 
+create or replace view public.public_profiles
+with (security_barrier = true)
+as
+select
+  id,
+  username,
+  display_name,
+  avatar_url,
+  bio,
+  created_at
+from public.profiles;
+
+grant select on public.public_profiles to anon, authenticated;
+revoke select on public.profiles from anon;
+
+drop policy if exists "Profiles are viewable by everyone" on public.profiles;
+drop policy if exists "Profile owners and platform administrators can read profiles" on public.profiles;
+create policy "Profile owners and platform administrators can read profiles"
+on public.profiles
+for select
+to authenticated
+using (
+  id = (select auth.uid())
+  or (select has_role((select auth.uid()), 'creator'::app_role))
+  or (select has_role((select auth.uid()), 'admin'::app_role))
+);
+
 drop policy if exists "Project owners and platform administrators can read project rows" on public.agent_projects;
 create policy "Project owners and platform administrators can read project rows"
 on public.agent_projects
