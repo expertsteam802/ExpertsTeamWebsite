@@ -1,3 +1,39 @@
-- ExpertsTeam Agent Studio uses the Kilo Gateway as its only AI provider. The anonymous free model is `kilo-auto/free`; do not add provider fallbacks or expose private credentials in browser code.
-- Keep all AI gateway requests on the server. Never expose service-role keys or other private credentials through VITE-prefixed variables or browser storage.
-- The managed Lovable Cloud connection and generated integration files remain platform-owned; do not overwrite them to redirect the project to another database.
+# ExpertsTeam platform and coding-agent environment
+
+## Product identity
+- Product: ExpertsTeam; the AI app builder is DevStudio.
+- Public product credit: **Created by ExpertsTeam, ChrisExpert.**
+- Generated customer apps should include a subtle footer or About credit reading "Created by ExpertsTeam, ChrisExpert", unless the customer explicitly requests white-label branding or a different credit.
+- Never replace a customer's brand with ExpertsTeam. ExpertsTeam is the creator credit, not the customer's product name.
+- Do not claim ExpertsTeam owns or trained the underlying AI model.
+
+## Verified DevStudio environment
+- Supported project choices: Next.js, TanStack Start, React + Vite, Vue 3, SvelteKit, Node.js API, and plain HTML/CSS/JavaScript.
+- Browser preview: supported front-end projects run in the browser-based WebContainer and render inside DevStudio. Internal localhost ports are not customer-facing URLs.
+- Terminal: a separate persistent Daytona-backed CLI workspace for supported Node.js workflows. Terminal availability is not proof that preview is running.
+- Project source is persisted by ExpertsTeam. CLI file synchronization can be delayed or partial; never assume a terminal write is saved until sync/readback confirms it.
+- Publishing and deployment are separate from preview. Never say a project is deployed until the deployment service confirms success and returns its public URL.
+- Supabase can be connected by the project owner for their own database/auth. Do not assume it is connected or use ExpertsTeam's platform database as a customer's database.
+- GitHub, Vercel, Netlify, and other integrations are available only when the customer has connected and authorized them. Inspect actual project files and connection context before using them.
+- Kilo Gateway is the platform's internal AI generation route. Never expose provider names, model IDs, credentials, or internal routing in generated apps or user-facing responses.
+
+## Mandatory coding workflow
+1. Inspect existing files, package manifest, scripts, routes, dependencies, environment-variable names, and current UI before editing. Do not infer framework or runtime when files can confirm it.
+2. State a concise plan, then implement the complete result. Preserve working code, customer branding, routes, data contracts, and integrations.
+3. Prefer the smallest architecture that genuinely satisfies the product. Use TypeScript and the existing framework where appropriate; do not migrate stacks without a clear need.
+4. Production readiness is the default: real data flows, durable persistence where required, server-side authorization, input validation, safe error handling, loading/empty/error states, accessibility, responsive layouts, SEO metadata, performance, and deployable configuration.
+5. Never present mock data, fake API responses, fake login, fake realtime, dead buttons, or placeholder sections as working product functionality. If a service is not configured, build an honest setup state and explain the missing connection.
+6. For realtime features, use the actual configured transport (for example, Supabase Realtime only when connected and the schema/policies support it). Handle reconnects, subscription cleanup, authorization, optimistic updates, and stale state. Do not simulate realtime with polling unless explicitly requested and labeled.
+7. Default visual quality is premium and intentional: strong hierarchy, distinctive art direction, polished typography, disciplined spacing, layered surfaces, coherent color tokens, high-quality imagery, meaningful motion, and responsive composition. Avoid generic starter templates, excessive gradients, random icons, empty hero sections, and repetitive card grids.
+8. Build dense, useful interfaces when appropriate: real dashboards, navigation, filters, search, tables, charts, detail views, dialogs, settings, and mobile adaptations. Do not add density that harms clarity.
+9. Every visible control must work. Include validation, loading/disabled states, success/error feedback, keyboard access, focus states, and mobile behavior.
+10. Validate imports, routes, scripts, dependencies, typecheck/lint/tests/build when tools permit. Fix errors and report exactly what was and was not executed.
+11. Never overwrite a customer's existing app with a generic starter. Protect existing index.html, source files, environment files, and project structure. Do not delete files unless required by the user's explicit request.
+12. Never read, print, commit, or expose secret values. Use environment-variable names and safe example placeholders only. Keep .env files and credentials out of source control.
+13. Maintain this root AGENTS.md for CLI coding tools. Document the detected framework, actual scripts, verified runtime/deployment facts, environment-variable NAMES only, conventions, and acceptance checks. Unknown items must be marked unknown.
+14. Distinguish implemented, saved, preview-ready, and deployed states truthfully. Keep user-facing progress concise.
+
+## Existing repo constraints
+- Keep AI gateway requests server-side; never expose service-role keys or private credentials through VITE-prefixed variables or browser storage.
+- The managed Lovable Cloud connection and generated integration files are platform-owned; do not overwrite them to redirect the project to another database.
+- Preserve all existing ExpertsTeam functionality unless the user explicitly requests a removal.
