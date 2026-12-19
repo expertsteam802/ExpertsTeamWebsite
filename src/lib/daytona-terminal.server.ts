@@ -314,7 +314,7 @@ async function uploadFiles(sandbox: DaytonaSandbox, files: Array<{ destination: 
   }
 }
 
-function terminalBridgeSource(workdir: string, bridgeDir: string) {
+export function terminalBridgeSource(workdir: string, bridgeDir: string) {
   const ttyFile = path.join(workdir, ".experts-terminal-tty");
   return [
     'const http = require("node:http");',
