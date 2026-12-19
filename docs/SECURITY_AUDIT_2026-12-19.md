@@ -45,11 +45,11 @@ This was not an external penetration test. No unauthorized account, production p
 
 ### P1 — Published-project metadata grant must be column-safe
 
-**Evidence:** `agent_projects` has an anonymous SELECT policy for published rows, but the live `anon` role currently has no table SELECT privilege. The `/apps/:slug` page queries `name,deployment_url` through the public Supabase client. This means the row policy alone does not make that route readable to logged-out visitors. The table also stores `files`, `messages`, `github_repo`, `repository_url`, `workspace_settings`, and other private workspace state.
+**Evidence:** `agent_projects` has a SELECT policy for `anon,authenticated` with `published = true`, but the live `anon` role has no table SELECT privilege. Authenticated users do have table SELECT, so any signed-in user can read every column of every published project, including `files`, `messages`, repository metadata, and workspace settings. The `/apps/:slug` page queries `name,deployment_url` through the public client, but logged-out visitors cannot use that query because the `anon` role lacks the table grant. The table also stores `files`, `messages`, `github_repo`, `repository_url`, `workspace_settings`, and other private workspace state.
 
-**Impact:** The public metadata route can fail for logged-out visitors. A careless fix that grants `SELECT` on the whole table would expose every column of published rows, including private conversation history and source snapshots.
+**Impact:** The public metadata route can fail for logged-out visitors, while signed-in users can read private columns of every published project. A careless fix that grants `SELECT` to `anon` would extend that exposure to everyone, including private conversation history and source snapshots.
 
-**Remediation in this branch:** Create `public_agent_projects` as a security-barrier view with only slug, name, description, framework, publication status, deployment URL, thumbnail, and timestamps; move `/apps/:slug` to that view; revoke anonymous access to the base table. The migration is not yet applied to production. Keep private columns inaccessible to `anon` and test both anon and authenticated roles.
+**Remediation in this branch:** Create `public_agent_projects` as a security-barrier view with only slug, name, description, framework, publication status, deployment URL, thumbnail, and timestamps; move `/apps/:slug` to that view; revoke anonymous base-table access; and restrict base-table rows to the owner and platform creator/admin. The migration is not yet applied to production. Test both anon and authenticated roles.
 
 **Current data check:** There were zero published rows and zero deployment records in the live database at review time, so no current published-row data exposure was observed.
 
