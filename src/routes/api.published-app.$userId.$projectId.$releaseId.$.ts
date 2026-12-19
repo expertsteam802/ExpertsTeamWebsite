@@ -2,7 +2,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { downloadPlatformDriveFile } from "@/lib/platform-storage.server";
-import { PUBLISHED_APP_DOCUMENT_CSP } from "@/lib/published-app-security";
+import { UNTRUSTED_PUBLIC_DOCUMENT_CSP } from "@/lib/published-app-security";
 
 const MIME: Record<string, string> = {
   html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8",
@@ -21,7 +21,7 @@ const PUBLIC_APP_CORS_HEADERS = {
   "Access-Control-Max-Age": "86400",
   "Cross-Origin-Resource-Policy": "cross-origin",
   // Published project HTML is untrusted. CSP sandbox isolates direct navigation from the platform origin.
-  "Content-Security-Policy": PUBLISHED_APP_DOCUMENT_CSP,
+  "Content-Security-Policy": UNTRUSTED_PUBLIC_DOCUMENT_CSP,
 };
 
 export const Route = createFileRoute("/api/published-app/$userId/$projectId/$releaseId/$")({
