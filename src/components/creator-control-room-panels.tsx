@@ -107,7 +107,7 @@ export function CreatorOperationsPanel() {
   if (operations.isError) return <Card className="p-5 text-sm text-destructive">Could not load operational records: {operations.error.message}</Card>;
   if (!operations.data) return <Card className="p-5 text-sm text-muted-foreground">Loading builds, deployments, domains and checkpoints…</Card>;
   const { runs, deployments, domains, checkpoints } = operations.data;
-  const projectLink = (id: string) => "/agent/" + id;
+  const projectLink = (id: string) => "/studio/" + id;
   const heading = "text-sm font-semibold";
   const meta = "text-xs text-muted-foreground";
   return <div className="grid gap-4 xl:grid-cols-2">
