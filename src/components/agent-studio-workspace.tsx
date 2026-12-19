@@ -220,6 +220,28 @@ function buildStaticPreviewDocument(
   return document;
 }
 
+function isGenericStarterIndexHtml(value: string) {
+  const html = value.trim().toLowerCase();
+  if (!html || html.length > 18_000) return false;
+  return [
+    /<title>\s*(?:vite\s*\+\s*vanilla|vite app|create\s+.*app|welcome to react|react app)\s*<\/title>/,
+    /<h1>\s*(?:vite \+ vanilla|hello world|welcome to vite|welcome to react)\s*<\/h1>/,
+    /edit\s+<code>src\/app\.(?:tsx|jsx)<\/code>/,
+    /you can start editing the page by modifying/,
+    /<div id=["']root["']><\/div>\s*<script[^>]+src=["'][^"']*\/src\/main\.[jt]sx?["']/,
+  ].some((pattern) => pattern.test(html));
+}
+
+function mergeTerminalFilesWithoutClobberingEntryPoint(saved: ProjectFiles, incoming: ProjectFiles) {
+  const next = { ...saved, ...incoming };
+  const savedIndex = saved["index.html"];
+  const incomingIndex = incoming["index.html"];
+  if (savedIndex && incomingIndex && savedIndex !== incomingIndex && isGenericStarterIndexHtml(incomingIndex)) {
+    next["index.html"] = savedIndex;
+    console.warn("[Agent Studio] Blocked a generic starter-template overwrite of the saved index.html.");
+  }
+  return next;
+}
 function projectFilesEqual(left: ProjectFiles | null, right: ProjectFiles) {
   if (left === right) return true;
   if (!left) return false;
@@ -1121,12 +1143,14 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setBusy(true);
     try {
       const result = await syncAgentTerminalFiles({ data: { projectId, sandboxName: daytonaSandboxName } });
-      await saveProjectFiles(projectId, workspaceOwnerId, result.files, isCreator);
+      const savedFiles = persistedFilesRef.current ?? latestFilesRef.current;
+      const safeFiles = mergeTerminalFilesWithoutClobberingEntryPoint(savedFiles, result.files);
+      await saveProjectFiles(projectId, workspaceOwnerId, safeFiles, isCreator);
       const syncedBinaryAssets = await loadProjectBinaryAssets(projectId, workspaceOwnerId, isCreator);
-      persistedFilesRef.current = result.files;
-      setFiles(result.files);
+      persistedFilesRef.current = safeFiles;
+      setFiles(safeFiles);
       setBinaryAssets(syncedBinaryAssets);
-      setActivePath(preferredProjectPath(result.files));
+      setActivePath((current) => current && current in safeFiles ? current : preferredProjectPath(safeFiles));
       setSaveStatus("saved");
       toast.success("Daytona source files and " + result.binaryAssetCount + " binary assets synced to the editor.");
     } catch (error) {
@@ -1169,7 +1193,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         // sandbox must never delete files from the saved project. Explicit "Sync files"
         // remains the path for intentional deletions.
         const savedFiles = persistedFilesRef.current ?? latestFilesRef.current;
-        const nextFiles = { ...savedFiles, ...terminalFiles };
+        const nextFiles = mergeTerminalFilesWithoutClobberingEntryPoint(savedFiles, terminalFiles);
         if (!projectFilesEqual(savedFiles, nextFiles)) {
           await saveProjectFiles(projectId, workspaceOwnerId, nextFiles, isCreator);
           if (disposed) return;
