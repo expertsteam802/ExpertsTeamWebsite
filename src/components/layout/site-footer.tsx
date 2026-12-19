@@ -8,7 +8,7 @@ const footerGroups = [
       { label: "Learn to Code", to: "/learn" as const },
       { label: "Community", to: "/community" as const },
       { label: "Project Showcase", to: "/showcase" as const },
-      { label: "Expert Intelligence Studio", to: "/devstudio" as const },
+      { label: "DevStudio", to: "/devstudio" as const },
     ],
   },
   {
