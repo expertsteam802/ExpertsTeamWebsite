@@ -1,20 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { AgentProjectDashboard } from "@/components/agent-project-dashboard";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/ai")({
-  head: () => ({
-    meta: [
-      { name: "robots", content: "noindex, nofollow" },
-      { title: "ExpertsTeam — Dev Studio" },
-      {
-        name: "description",
-        content: "Edit project files in ExpertsTeam Dev Studio.",
-      },
-    ],
-  }),
-  component: AiPage,
+  beforeLoad: () => { throw redirect({ to: "/devstudio" }); },
+  component: () => null,
 });
-
-function AiPage() {
-  return <AgentProjectDashboard />;
-}
