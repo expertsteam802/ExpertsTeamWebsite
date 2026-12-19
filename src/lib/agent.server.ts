@@ -1,4 +1,5 @@
 import { posix as path } from "node:path";
+import { isSensitiveProjectPath } from "@/lib/agent-project-paths";
 
 import { generateExpertAiContent } from "./kilo-gateway.server";
 import { EXPERTS_AGENT_BEHAVIOR_GUIDE } from "./agent-behavior.config";
@@ -149,11 +150,6 @@ function isSafeProjectPath(path: string): boolean {
     !/^[a-zA-Z]:/.test(normalized) &&
     !normalized.split("/").some((part) => part === ".." || part === "")
   );
-}
-
-function isSensitiveProjectPath(filePath: string): boolean {
-  const sensitiveName = /^(?:\.env(?:$|\.(?!.*(?:example|sample|template)$).*)|\.npmrc|\.netrc|\.pypirc|id_rsa(?:\.pub)?|id_ed25519(?:\.pub)?|credentials?(?:\..*)?|secrets?(?:\..*)?)$/i;
-  return filePath.replace(/\\/g, "/").split("/").some((segment) => sensitiveName.test(segment));
 }
 
 function skipWhitespace(source: string, start: number): number {
