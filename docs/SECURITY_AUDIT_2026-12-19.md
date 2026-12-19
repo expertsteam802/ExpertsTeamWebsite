@@ -86,7 +86,7 @@ This was not an external penetration test. No unauthorized account, production p
 
 ### P2 — Missing automated security gates in CI
 
-**Evidence:** The original CI had no dedicated CodeQL or dependency-audit workflow and used `prettier --write`. This branch adds CodeQL for JavaScript/TypeScript and GitHub Actions, scheduled `npm audit`, Dependabot for npm and Actions, pinned Actions SHAs, and `prettier --check`. GitHub repository settings for secret scanning/push protection were not accessible through this review and remain unverified.
+**Evidence:** The original CI had no dedicated CodeQL or dependency-audit workflow and used `prettier --write`. This branch adds CodeQL for JavaScript/TypeScript and GitHub Actions, Gitleaks history scanning, scheduled `npm audit`, Dependabot for npm and Actions, pinned Actions SHAs, and `prettier --check` for new security artifacts. GitHub repository settings for secret scanning/push protection were not accessible through this review and remain unverified.
 
 **Additional finding — lockfile drift (remediated in this branch):** Switching CI to `npm ci` exposed a pre-existing `package-lock.json` mismatch: npm reported dozens of transitive packages missing from the lockfile (including OpenTelemetry packages, gRPC, and other dependencies). The lockfile has now been regenerated from the current `package.json`, and both CI and the security audit workflow are back on `npm ci`. The latest checks must pass before this is considered closed.
 
