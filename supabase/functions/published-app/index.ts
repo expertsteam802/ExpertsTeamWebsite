@@ -118,7 +118,7 @@ Deno.serve(async (request: Request) => {
   if (!SERVICE_ROLE_KEY.startsWith("sb_secret_")) {
     serviceHeaders.set("Authorization", "Bearer " + SERVICE_ROLE_KEY);
   }
-  const apiBase = SUPABASE_URL.replace(/\\/$/, "");
+  const apiBase = SUPABASE_URL.replace(/\/$/, "");
   const deploymentLookup = new URL("/rest/v1/agent_project_deployments", apiBase);
   deploymentLookup.searchParams.set("select", "project_id");
   deploymentLookup.searchParams.set("user_id", "eq." + userId);
