@@ -1286,12 +1286,28 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       try {
         fit.fit();
         const size = { cols: terminal.cols, rows: terminal.rows };
-        if (socket?.readyState === WebSocket.OPEN) {
+        if (size.cols > 0 && size.rows > 0 && socket?.readyState === WebSocket.OPEN) {
           socket.send("\0" + JSON.stringify({ type: "resize", ...size }));
         }
       } catch (error) {
         console.debug("[Agent Studio] Terminal fit deferred until its panel is visible.", error);
       }
+    };
+    const revealTerminalPanel = () => {
+      const host = chatTerminalHost.current;
+      if (!host || disposed) return;
+      // Visually refresh the panel without unmounting xterm or restarting the CLI.
+      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+      if (!reduceMotion && typeof host.animate === "function") {
+        host.animate([
+          { opacity: 0.55, clipPath: "inset(0 0 100% 0)", transform: "translateY(5px) scaleY(0.985)" },
+          { opacity: 1, clipPath: "inset(0 0 0 0)", transform: "translateY(0) scaleY(1)" },
+        ], { duration: 420, easing: "cubic-bezier(.2,.8,.2,1)" });
+      }
+      window.requestAnimationFrame(() => {
+        fitTerminal();
+        window.requestAnimationFrame(fitTerminal);
+      });
     };
     chatTerminalRef.current = terminal;
     terminal.reset();
@@ -1350,8 +1366,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             try { nextSocket.send(pendingInput); pendingInput = ""; }
             catch { forceSocketReconnect(); return; }
           }
-          nextSocket.send("\0" + JSON.stringify({ type: "resize", cols: terminal.cols, rows: terminal.rows }));
-          window.requestAnimationFrame(fitTerminal);
+          // Measure on connect, then repeat after layout and OpenCode's first TUI paint.
+          fitTerminal();
+          window.requestAnimationFrame(revealTerminalPanel);
+          [160, 420, 850].forEach((delay) => {
+            window.setTimeout(() => { if (!disposed && socket === nextSocket) fitTerminal(); }, delay);
+          });
         };
         nextSocket.onmessage = (event) => {
           if (disposed || session !== activeSession || socket !== nextSocket) return;
