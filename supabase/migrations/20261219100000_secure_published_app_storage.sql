@@ -53,6 +53,8 @@ using (
       (storage.foldername(name))[1] = 'Published_Apps'
       and (storage.foldername(name))[2] = (select auth.uid())::text
     )
+    or (select has_role((select auth.uid()), 'creator'::app_role))
+    or (select has_role((select auth.uid()), 'admin'::app_role))
   )
 );
 
