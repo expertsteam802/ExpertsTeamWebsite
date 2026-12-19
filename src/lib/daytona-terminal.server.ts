@@ -21,7 +21,11 @@ type CommandResponse = { result?: string; artifacts?: { stdout?: string }; exitC
 type DaytonaSandbox = {
   name?: string;
   state?: string;
+  cpu?: number;
+  memory?: number;
   start: (timeout?: number) => Promise<void>;
+  refreshData?: () => Promise<void>;
+  resize?: (resources: { cpu?: number; memory?: number; disk?: number }, timeout?: number) => Promise<void>;
   stop: () => Promise<void>;
   delete: (timeout?: number, force?: boolean) => Promise<void>;
   setAutostopInterval?: (interval: number) => Promise<void>;
@@ -159,11 +163,16 @@ async function getExistingSandboxForAccount(accountId: DaytonaAccountId, name: s
   }
 }
 
-async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES, persistentTerminal = false, targetOverride?: string): Promise<DaytonaSandbox> {
+async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES, persistentTerminal = false, targetOverride?: string, terminalWorkspace = false): Promise<DaytonaSandbox> {
   // Every terminal session expires after its configured idle window; stopped sandboxes are then deleted immediately.
   const autoStopInterval = idleTimeoutMinutes;
   // Session sandboxes are disposable: delete immediately after Daytona stops them.
   const autoDeleteInterval = 0;
+  // Daytona's default sandbox is only 1 vCPU / 1 GiB RAM. That is too tight
+  // for an interactive coding CLI plus its Node runtime and project tooling.
+  // Give terminal workspaces a modest production-capable floor; previews keep
+  // their existing default allocation.
+  const terminalResources = terminalWorkspace ? { cpu: 2, memory: 4 } : undefined;
   // Only create after a confirmed not-found response. A timeout, auth or region
   // error is ambiguous: creating now could duplicate the user's persistent CLI.
   let sandbox: DaytonaSandbox | undefined;
@@ -178,24 +187,73 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
         language: "typescript",
         public: true,
         ...(persistentTerminal ? { ephemeral: false, ...(targetOverride ? { target: targetOverride } : {}) } : {}),
+        ...(terminalResources ? { resources: terminalResources } : {}),
         autoStopInterval,
         autoDeleteInterval,
       });
     } catch (createError) {
-      // Only persistent names can race: a new member session has a unique
-      // random suffix and must never reconnect to an unrelated old workspace.
-      if (!persistentTerminal) throw createError;
-      try {
-        const racedSandbox = await getExistingSandboxByName(api, name);
-        if (!racedSandbox) throw createError;
-        sandbox = racedSandbox;
-      } catch {
-        throw createError;
+      const createMessage = createError instanceof Error ? createError.message : String(createError);
+      const resourceRejected = Boolean(terminalResources) &&
+        /resource|memory|cpu|quota|capacity|limit exceeded/i.test(createMessage);
+      if (resourceRejected && terminalResources) {
+        // Keep terminal startup available if this organization cannot reserve
+        // the preferred profile. The session still gets OOM diagnostics below.
+        console.warn("[Agent Studio] Daytona could not reserve 2 CPU / 4 GiB for this terminal; retrying with the organization's default allocation:", createError);
+        try {
+          sandbox = await api.create({
+            name,
+            language: "typescript",
+            public: true,
+            ...(persistentTerminal ? { ephemeral: false, ...(targetOverride ? { target: targetOverride } : {}) } : {}),
+            autoStopInterval,
+            autoDeleteInterval,
+          });
+        } catch (fallbackError) {
+          if (!persistentTerminal) throw fallbackError;
+          try {
+            const racedSandbox = await getExistingSandboxByName(api, name);
+            if (!racedSandbox) throw fallbackError;
+            sandbox = racedSandbox;
+          } catch {
+            throw fallbackError;
+          }
+        }
+      } else {
+        // Only persistent names can race: a new member session has a unique
+        // random suffix and must never reconnect to an unrelated old workspace.
+        if (!persistentTerminal) throw createError;
+        try {
+          const racedSandbox = await getExistingSandboxByName(api, name);
+          if (!racedSandbox) throw createError;
+          sandbox = racedSandbox;
+        } catch {
+          throw createError;
+        }
       }
     }
   }
   if (["stopped", "archived"].includes(String(sandbox.state ?? "").toLowerCase())) {
     await sandbox.start(120);
+  }
+
+  if (terminalWorkspace && terminalResources && typeof sandbox.resize === "function") {
+    try {
+      if (typeof sandbox.refreshData === "function") await sandbox.refreshData();
+      const currentCpu = Number(sandbox.cpu ?? 0);
+      const currentMemory = Number(sandbox.memory ?? 0);
+      if (currentCpu < terminalResources.cpu || currentMemory < terminalResources.memory) {
+        // Daytona supports hot increases to CPU and memory on a running sandbox.
+        await sandbox.resize({
+          cpu: Math.max(currentCpu, terminalResources.cpu),
+          memory: Math.max(currentMemory, terminalResources.memory),
+        }, 120);
+      }
+    } catch (error) {
+      // Do not strand a user's terminal if their organization has reached its
+      // resource pool limit. The existing allocation remains usable; diagnostics
+      // below will expose an OOM kill if that is what happened.
+      console.warn("[Agent Studio] Could not raise terminal sandbox resources:", error);
+    }
   }
 
   if (typeof sandbox.setAutostopInterval === "function") await sandbox.setAutostopInterval(autoStopInterval);
@@ -288,7 +346,7 @@ async function uploadFiles(sandbox: DaytonaSandbox, files: Array<{ destination: 
   }
 }
 
-function terminalBridgeSource(workdir: string, bridgeDir: string) {
+export function terminalBridgeSource(workdir: string, bridgeDir: string) {
   const ttyFile = path.join(workdir, ".experts-terminal-tty");
   return [
     'const http = require("node:http");',
@@ -300,7 +358,9 @@ function terminalBridgeSource(workdir: string, bridgeDir: string) {
     "let activeTtyFile = null;",
     "let pendingOutputBytes = 0;",
     "let outputPaused = false;",
-    'const sendLiveOutput = (data) => { if (!activeClient || activeClient.readyState !== 1) return; const payload = Buffer.from(data); activeClient.send(payload); pendingOutputBytes += payload.length; if (!outputPaused && pendingOutputBytes >= 262144 && activeShell) { activeShell.stdout.pause(); activeShell.stderr.pause(); outputPaused = true; } };',
+    // PTY output is binary terminal data. Force WebSocket binary frames so
+    // ANSI/OSC/UTF-8 bytes are never stringified or normalized in transit.
+    'const sendLiveOutput = (data) => { if (!activeClient || activeClient.readyState !== 1) return; const payload = Buffer.from(data); activeClient.send(payload, { binary: true, compress: false }); pendingOutputBytes += payload.length; if (!outputPaused && pendingOutputBytes >= 262144 && activeShell) { activeShell.stdout.pause(); activeShell.stderr.pause(); outputPaused = true; } };',
     'const applyTerminalSize = (cols, rows, attempt = 0) => { let ttyPath = ""; try { ttyPath = activeTtyFile && fs.existsSync(activeTtyFile) ? fs.readFileSync(activeTtyFile, "utf8").trim() : ""; } catch {} if (!ttyPath) { if (attempt < 20) setTimeout(() => applyTerminalSize(cols, rows, attempt + 1), 50); return; } if (!/^\\/dev\\/pts\\/\\d+$/.test(ttyPath)) return; const resize = spawn("stty", ["-F", ttyPath, "rows", String(rows), "cols", String(cols)], { stdio: "ignore" }); resize.on("close", () => { const signal = spawn("pkill", ["-WINCH", "-t", ttyPath.slice(5)], { stdio: "ignore" }); signal.on("error", () => {}); }); };',
     'const server = http.createServer((request, response) => {',
     '  if (request.url === "/health") { response.writeHead(200, { "content-type": "text/plain", "cache-control": "no-store" }); response.end("ok"); return; }',
@@ -325,12 +385,13 @@ function terminalBridgeSource(workdir: string, bridgeDir: string) {
     "    const ttyPath = " + JSON.stringify(ttyFile) + ' + "-" + Date.now();',
     "    activeTtyFile = ttyPath;",
     "    const command = " + JSON.stringify("stty rows 40 cols 120 2>/dev/null || true; tty > ") + " + ttyPath + " + JSON.stringify("; /bin/bash --noprofile --rcfile " + bridgeDir + "/prompt.rc -i") + ";",
-    '    activeShell = spawn("script", ["-q", "-f", "-c", command, "/dev/null"], { cwd: process.env.TERMINAL_CWD || process.cwd(), env: { ...process.env, EXPERTS_SKIP_KILO: client.expertsSkipKilo ? "1" : "0", TERM: "xterm-256color", COLORTERM: "truecolor" }, stdio: ["pipe", "pipe", "pipe"] });',
+    '    const shellEnv = { ...process.env, EXPERTS_SKIP_KILO: client.expertsSkipKilo ? "1" : "0", TERM: "xterm-256color", COLORTERM: "truecolor", FORCE_COLOR: "3", CLICOLOR_FORCE: "1", LANG: process.env.LANG || "C.UTF-8" }; delete shellEnv.NO_COLOR;',
+    '    activeShell = spawn("script", ["--quiet", "--flush", "--return", "--command", command, "/dev/null"], { cwd: process.env.TERMINAL_CWD || process.cwd(), env: shellEnv, stdio: ["pipe", "pipe", "pipe"] });',
     "    activeClient = client;",
     '    activeShell.stdout.on("data", sendLiveOutput);',
     '    activeShell.stderr.on("data", sendLiveOutput);',
     '    activeShell.on("error", (error) => { if (activeClient && activeClient.readyState === 1) activeClient.send(String.fromCharCode(13, 10) + "Terminal startup error: " + error.message + String.fromCharCode(13, 10)); });',
-    '    activeShell.on("close", (code, signal) => { const detail = "Terminal process exited (code=" + code + ", signal=" + signal + ")\\n"; try { fs.appendFileSync(".experts-terminal-bridge/terminal.log", new Date().toISOString() + " " + detail); } catch {} if (activeClient && activeClient.readyState === 1) { activeClient.send("\\r\\n[ExpertsTeam diagnostic] " + detail); activeClient.close(); } activeShell = null; activeClient = null; if (activeTtyFile) { try { fs.unlinkSync(activeTtyFile); } catch {} activeTtyFile = null; } });',
+    '    activeShell.on("close", (code, signal) => { let cgroup = "unavailable"; try { cgroup = fs.readFileSync("/sys/fs/cgroup/memory.events", "utf8").trim().replace(/\\n/g, ", "); } catch {} let memory = "unavailable"; try { memory = fs.readFileSync("/sys/fs/cgroup/memory.current", "utf8").trim() + "/" + fs.readFileSync("/sys/fs/cgroup/memory.max", "utf8").trim(); } catch {} const oomLikely = signal === "SIGKILL" || code === 137; const detail = "Terminal shell exited (code=" + code + ", signal=" + signal + ")." + (oomLikely ? " Possible sandbox memory kill. " : " ") + "cgroup memory=" + memory + "; events=" + cgroup + "\\n"; try { fs.appendFileSync(".experts-terminal-bridge/terminal.log", new Date().toISOString() + " " + detail); } catch {} if (activeClient && activeClient.readyState === 1) { activeClient.send("\\r\\n[ExpertsTeam diagnostic] " + detail); activeClient.close(); } activeShell = null; activeClient = null; if (activeTtyFile) { try { fs.unlinkSync(activeTtyFile); } catch {} activeTtyFile = null; } });',
     "  }",
     '  client.on("message", (buffer) => {',
     "    if (client !== activeClient || !activeShell) return;",
@@ -1010,12 +1071,12 @@ export async function startDaytonaProjectTerminal(
   try {
     let sandbox: DaytonaSandbox;
     try {
-      sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, restoreExistingSession, configuredTarget);
+      sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, restoreExistingSession, configuredTarget, true);
     } catch (regionError) {
       if (!configuredTarget || !isDaytonaRegionError(regionError)) throw regionError;
       console.warn("[Agent Studio] Configured Daytona target is unavailable; retrying with the organization default region.");
       api = client(accountId, false).api;
-      sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, restoreExistingSession);
+      sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, restoreExistingSession, undefined, true);
     }
     const workdir = await workspacePath(sandbox);
     stage = "preparing the project directory";
