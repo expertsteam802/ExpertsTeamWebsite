@@ -94,13 +94,13 @@ This was not an external penetration test. No unauthorized account, production p
 
 **Required fix:** Confirm the refreshed lockfile passes clean `npm ci` in CI. Keep `prettier --check`, triage all high/critical audit findings, and enable GitHub secret scanning/push protection in repository settings.
 
-### P2 — Secrets are visible to the project's interactive coding CLI
+### P2 — Project secrets were previously inherited by the coding CLI (remediated in this branch)
 
-**Evidence:** `docs/PROJECT_ENVIRONMENT_SECRETS.md` documents that private project variables are passed to the owner's isolated Daytona interactive terminal process, and that a coding CLI running in that terminal can read the terminal environment.
+**Evidence:** The live implementation loaded private project variables and passed them to the Daytona terminal bridge, whose coding CLI inherited the environment. The preview and terminal already use separate sandbox names, so this was not a cross-project escape, but it exposed each owner's own project secrets to prompt-injected CLI commands. The terminal sync also previously included sensitive file paths.
 
-**Impact:** Prompt injection in an imported repository, README, dependency script, or user-provided source can attempt to persuade the coding agent to read or transmit credentials. A system prompt saying not to read secrets is not a security boundary.
+**Impact:** A malicious repository instruction could ask the coding agent to print or transmit a project's private Supabase/API credentials. System-prompt rules are not a security boundary.
 
-**Required fix:** Move private credentials behind a runtime/preview sidecar or scoped secret broker. The coding agent should receive only variable names and masked presence metadata. Inject secrets only into the process that needs them, not into the agent CLI's own environment. Keep user project sandboxes isolated and egress-controlled.
+**Remediation in this branch:** The terminal startup no longer loads private or public environment values; the terminal bridge receives only its own control variables. Sensitive paths (including `.env`, credential files, private keys, and package registry auth files) are excluded from CLI text and binary sync. The separate preview runtime still receives the project's runtime environment. This closes the direct CLI environment/file exposure path; a future secret-scanning gate should also detect secrets accidentally hardcoded into ordinary source files.
 
 ### P2 — Staging password verification performs synchronous scrypt before throttling
 
