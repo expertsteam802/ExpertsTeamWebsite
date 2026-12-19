@@ -29,9 +29,9 @@ on public.agent_projects
 for select
 to authenticated
 using (
-  published = true
-  or user_id = (select auth.uid())
+  user_id = (select auth.uid())
   or (select has_role((select auth.uid()), 'creator'::app_role))
+  or (select has_role((select auth.uid()), 'admin'::app_role))
 );
 
 update storage.buckets
