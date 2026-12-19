@@ -138,11 +138,12 @@ This was not an external penetration test. No unauthorized account, production p
 
 - Every table in the reviewed `public` and `storage` schemas had RLS enabled; no RLS-disabled table was found.
 - `has_role(_user_id, _role)` rejects calls where `auth.uid()` is null or differs from the supplied user ID.
+- Only `record_public_project_event` is executable by `anon`; its fixed empty search path and per-IP/per-project rate limits were verified. Other callable `SECURITY DEFINER` functions are authenticated-only. Seven existing functions/triggers used `search_path=public`; no untrusted role can `CREATE` in `public`, and this branch moves those functions to an empty search path because their object references are schema-qualified.
 - The inspected administrator review RPC checks the caller against `user_roles` inside the SECURITY DEFINER function.
 - The reviewed service-role offerwall processing RPC rejects callers whose JWT role is not `service_role`.
 - Plugin OAuth/token storage is server-side; secret lookup RPCs are not executable by `anon` or `authenticated`.
 - Project environment values use AES-256-GCM storage; only an explicit public Supabase-key allowlist is returned to browser builds.
-- The public published-app file handler validates IDs and path segments and serves only objects marked public and ready.
+- The existing published-app proxy validates IDs and path segments and reads indexed objects; this branch adds active-release authorization and private-bucket enforcement. The live raw bucket is not yet private.
 - The `/apps/:slug` iframe omits `allow-same-origin`.
 - GitHub webhook signature verification uses HMAC-SHA256 and constant-time comparison.
 - The TURN credential Edge Function has JWT verification enabled.
