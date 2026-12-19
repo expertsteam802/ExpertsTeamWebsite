@@ -982,6 +982,7 @@ function buildExpertsCliInstructions(sourceFiles: AgentProjectFiles): string {
     "- Deployment: preview, saved files and production deployment are separate. Claim deployment only after provider confirmation and a public URL.",
     "- Environment variable names documented in example templates: " + (uniqueEnvNames.join(", ") || "Unknown; inspect safe example templates. Never read or expose .env values."),
     "- Never expose secrets, service-role keys, tokens, or private credentials. Never commit .env files.",
+    "- CLI security boundary: this terminal sandbox receives no project environment values or credential files. The separate preview runtime receives app environment values when required. Do not try to inspect other processes or reconstruct secrets.",
     "- Preserve the existing application architecture, customer branding, routes, source files, and working features. Never replace a working app with a starter template.",
     "- Default to production-quality implementation: real business logic, durable persistence when required, server-side authorization, validation, robust errors, accessible and responsive UI, SEO, performance, and deployment readiness.",
     "- Default visual quality: distinctive premium art direction, excellent typography, disciplined spacing, coherent design tokens, high-quality imagery, purposeful motion, and useful information density. Avoid generic templates and repetitive card grids.",
