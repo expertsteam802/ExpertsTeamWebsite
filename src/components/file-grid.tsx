@@ -35,7 +35,6 @@ export type CommunityFile = {
   size_bytes: number;
   category: string;
   price: number;
-  payout_account: string | null;
   created_at: string;
   profiles?: { username: string; display_name: string | null } | null;
 };
