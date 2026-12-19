@@ -34,6 +34,7 @@
 14. Distinguish implemented, saved, preview-ready, and deployed states truthfully. Keep user-facing progress concise.
 
 ## Existing repo constraints
+- ExpertsTeam Agent Studio uses the Kilo Gateway as its only AI provider. The anonymous free model is `kilo-auto/free`; do not add provider fallbacks or expose private credentials in browser code.
 - Keep AI gateway requests server-side; never expose service-role keys or private credentials through VITE-prefixed variables or browser storage.
 - The managed Lovable Cloud connection and generated integration files are platform-owned; do not overwrite them to redirect the project to another database.
 - Preserve all existing ExpertsTeam functionality unless the user explicitly requests a removal.
