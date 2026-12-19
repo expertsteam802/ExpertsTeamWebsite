@@ -175,7 +175,7 @@ Deno.serve(async (request: Request) => {
   const candidates = requestedObjectPath.startsWith("Published_Apps/")
     ? [requestedObjectPath]
     : [requestedObjectPath, "Published_Apps/" + requestedObjectPath];
-  const objectPaths = segments.length === 3
+  const objectPaths = identity.length === 3
     ? candidates.map((candidate) => candidate + "/index.html")
     : candidates;
   let objectPath = objectPaths[0]!;
@@ -192,8 +192,8 @@ Deno.serve(async (request: Request) => {
     });
   }
 
-  if (upstream.status === 404 && !extension(objectPath) && segments.length > 3) {
-    const rootCandidates = segments.slice(0, 3).join("/");
+  if (upstream.status === 404 && !extension(objectPath) && identity.length > 3) {
+    const rootCandidates = identity.slice(0, 3).join("/");
     const fallbackPaths = [
       rootCandidates + "/index.html",
       "Published_Apps/" + rootCandidates + "/index.html",
