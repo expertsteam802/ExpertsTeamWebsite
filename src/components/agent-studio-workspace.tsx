@@ -1266,12 +1266,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let recreatingSession = false;
     let pendingInput = "";
     let handleDaytonaRefreshError: ((error: unknown, failedSession: AgentTerminalSession) => Promise<void>) | null = null;
-    // Keep PTY output as bytes all the way into xterm. Decoding each WebSocket
-    // frame in the browser can corrupt split UTF-8/control sequences; xterm's
-    // binary parser handles UTF-8 and ANSI sequences incrementally.
-    const queueTerminalOutput = (chunk: string | Uint8Array) => {
-      if (chunk.length === 0 || disposed) return;
-      const byteLength = typeof chunk === "string" ? new TextEncoder().encode(chunk).byteLength : chunk.byteLength;
+    // Keep every PTY output frame on xterm's byte-stream path. Never decode
+    // each WebSocket frame independently: UTF-8 and terminal control sequences
+    // may be split across frames and must be parsed incrementally by xterm.
+    const queueTerminalOutput = (chunk: Uint8Array) => {
+      if (chunk.byteLength === 0 || disposed) return;
+      const byteLength = chunk.byteLength;
       terminal.write(chunk, () => {
         // Acknowledge only after xterm has parsed the bytes, applying backpressure
         // to the remote PTY instead of allowing unbounded browser write queues.
@@ -1363,7 +1363,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
               } catch { /* Ignore malformed terminal control frames. */ }
               return;
             }
-            queueTerminalOutput(event.data);
+            // Control frames are text; terminal output is normalized to UTF-8
+            // bytes before entering xterm's incremental parser.
+            queueTerminalOutput(new TextEncoder().encode(event.data));
             window.dispatchEvent(new Event("expersteam-terminal-activity"));
           } else if (event.data instanceof ArrayBuffer) {
             queueTerminalOutput(new Uint8Array(event.data));
