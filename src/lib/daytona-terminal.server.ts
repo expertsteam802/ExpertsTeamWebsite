@@ -897,29 +897,36 @@ export async function publishDaytonaProject(
         uploadedPaths.push(objectPath);
       }
 
-      const { data } = storageClient.storage.from("published-apps").getPublicUrl(prefix + "/index.html");
-      const publicUrl = data.publicUrl;
-      if (!publicUrl) throw new Error("The publishing service did not return a public app URL.");
       stage = "verifying the published entry page";
-      let html = "";
-      let lastError = "No response from Supabase Storage.";
-      for (let attempt = 0; attempt < 5; attempt++) {
-        try {
-          const response = await fetch(publicUrl, { cache: "no-store", signal: AbortSignal.timeout(8000) });
-          if (response.ok) {
-            const contentType = response.headers.get("content-type") ?? "";
-            if (!/^(?:text\/html|text\/plain)(?:;|$)/i.test(contentType)) lastError = "The entry point did not return an HTML-compatible content type.";
-            else {
-              const body = await response.text();
-              const normalized = body.replace(/^\uFEFF/, "").trimStart().toLowerCase();
-              if (normalized.startsWith("<!doctype html") || normalized.startsWith("<html")) { html = body; break; }
-              lastError = "The published entry point is not a valid HTML document.";
-            }
-          } else lastError = "Supabase returned HTTP " + response.status + ".";
-        } catch (error) { lastError = error instanceof Error ? error.message : lastError; }
-        if (attempt < 4) await new Promise((resolve) => setTimeout(resolve, (attempt + 1) * 1000));
+      const { data: entryPoint, error: entryPointError } = await storageClient.storage
+        .from("published-apps")
+        .download(prefix + "/index.html");
+      if (entryPointError || !entryPoint) {
+        throw new Error("The uploaded entry point could not be read back from private storage.");
       }
-      if (!html) throw new Error("The files uploaded, but the public entry point failed verification: " + lastError);
+      const html = await entryPoint.text();
+      const normalized = html.replace(/^\\uFEFF/, "").trimStart().toLowerCase();
+      if (!normalized.startsWith("<!doctype html") && !normalized.startsWith("<html")) {
+        throw new Error("The published entry point is not a valid HTML document.");
+      }
+
+      const deploymentUrl = new URL(
+        "/functions/v1/published-app/" + prefix.split("/").map(encodeURIComponent).join("/") + "/index.html",
+        storageClient.supabaseUrl,
+      ).toString();
+      const publicUrl = "https://expertsteam.giize.com/apps/" + slug;
+      const { error: recordError } = await storageClient.rpc("record_agent_project_deployment", {
+        p_project_id: projectId,
+        p_slug: slug,
+        p_environment: "production",
+        p_release_id: releaseId,
+        p_deployment_url: deploymentUrl,
+        p_public_url: publicUrl,
+        p_file_count: outputPaths.length,
+      });
+      if (recordError) {
+        throw new Error("The files uploaded, but the production release could not be recorded: " + recordError.message);
+      }
     } catch (error) {
       if (uploadedPaths.length) {
         await storageClient.storage.from("published-apps").remove(uploadedPaths).catch(() => undefined);
@@ -927,7 +934,7 @@ export async function publishDaytonaProject(
       throw error;
     }
 
-    return { url: storageClient.storage.from("published-apps").getPublicUrl(prefix + "/index.html").data.publicUrl, slug, releaseId, fileCount: outputPaths.length };
+    return { url: publicUrl, deploymentUrl, slug, releaseId, fileCount: outputPaths.length };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     throw new Error("Daytona publishing failed while " + stage + ": " + detail);
