@@ -19,7 +19,8 @@ const PUBLIC_APP_CORS_HEADERS = {
   "Access-Control-Allow-Headers": "*",
   "Access-Control-Max-Age": "86400",
   "Cross-Origin-Resource-Policy": "cross-origin",
-  "Content-Security-Policy": "frame-ancestors *",
+  // Published project HTML is untrusted. CSP sandbox isolates direct navigation from the platform origin.
+  "Content-Security-Policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads; frame-ancestors *",
 };
 
 export const Route = createFileRoute("/api/published-app/$userId/$projectId/$releaseId/$")({
