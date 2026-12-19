@@ -4,6 +4,9 @@
 
 begin;
 
+-- These views intentionally run with their owner privileges so public clients
+-- can read a safe projection without base-table grants. Keep each SELECT list
+-- narrowly scoped; adding a column here is a public data disclosure decision.
 create or replace view public.public_agent_projects
 with (security_barrier = true)
 as
