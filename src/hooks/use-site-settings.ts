@@ -63,6 +63,21 @@ export const siteSettingsQuery = {
   },
 };
 
+export const adminSiteSettingsQuery = {
+  queryKey: ["admin-site-settings"],
+  staleTime: 60 * 1000,
+  refetchOnWindowFocus: false,
+  queryFn: async () => {
+    const { data, error } = await supabase
+      .from("site_settings")
+      .select("*")
+      .eq("id", 1)
+      .maybeSingle();
+    if (error) throw error;
+    return data as unknown as SiteSettings | null;
+  },
+};
+
 export function useSiteSettings() {
   const { data } = useQuery(siteSettingsQuery);
   const branding =
