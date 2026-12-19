@@ -407,8 +407,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
     }
 
     let vercelProjectId = linked?.vercel_project_id ?? null;
-    let newlyCreatedVercelProject = false;
-    if (!vercelProjectId) {
+      if (!vercelProjectId) {
       try {
         const created = await vercelRequestForConnection<VercelProject>(
           "https://api.vercel.com/v10/projects" + teamQuery,
@@ -427,7 +426,6 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
           "create project", context.userId, connection.id,
         );
         vercelProjectId = created.id;
-        newlyCreatedVercelProject = true;
         const { error } = await supabaseAdmin.from("project_vercel_links").upsert({
           project_id: data.projectId,
           user_id: context.userId,
@@ -482,7 +480,6 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
             buildCommand: deploymentConfig.buildCommand ?? null,
             installCommand: deploymentConfig.installCommand ?? null,
             outputDirectory: deploymentConfig.outputDirectory ?? null,
-            ...(newlyCreatedVercelProject ? { ssoProtection: null } : {}),
           }),
         },
         "save project build settings",
@@ -497,8 +494,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
       }
       if (error instanceof Error && /HTTP 403/i.test(error.message)) {
         settingsWarning =
-          "Vercel denied saving persistent dashboard build settings (Project Read/Write permission is required). " +
-          "This deployment will still use the detected build settings. To save defaults for future deployments, approve Project Read/Write in the Vercel integration and reconnect.";
+          "Vercel denied saving persistent project build defaults. This deployment still uses the detected build settings; update dashboard defaults directly in Vercel if needed.";
         console.warn("[Vercel] " + settingsWarning);
       } else {
         throw error;
@@ -760,31 +756,4 @@ export const getVercelProjectAccessSettings = createServerFn({ method: "GET" })
         ? "public-production"
         : "public";
     return { connected: true as const, mode };
-  });
-
-export const updateVercelProjectAccessSettings = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .validator((input: unknown) => z.object({
-    projectId: z.string().uuid(),
-    mode: z.enum(["public-production", "public", "private"]),
-  }).parse(input))
-  .handler(async ({ data, context }) => {
-    await resolveDeploymentProjectOwner(context.supabase, context.userId, data.projectId);
-    const access = await loadVercelProjectAccessContext(context.supabase, context.userId, data.projectId);
-    if (!access) throw new Error("Deploy this project to Vercel before managing its access.");
-    const ssoProtection = data.mode === "public"
-      ? null
-      : { deploymentType: data.mode === "private" ? "all" : "prod_deployment_urls_and_all_previews" };
-    await vercelRequestForConnection<unknown>(
-      "https://api.vercel.com/v9/projects/" + encodeURIComponent(access.link.vercel_project_id!) + access.teamQuery,
-      access.token,
-      { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ssoProtection }) },
-      "update deployment access settings", context.userId, access.connection.id,
-    );
-    await supabaseAdmin.from("plugin_audit_logs").insert({
-      user_id: context.userId, connection_id: access.connection.id, provider: "vercel",
-      action: "projects.deployment_access.update", resource: access.link.vercel_project_id,
-      success: true, details: { projectId: data.projectId, mode: data.mode, ssoProtection },
-    });
-    return { connected: true as const, mode: data.mode };
   });
