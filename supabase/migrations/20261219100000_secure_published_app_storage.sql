@@ -41,6 +41,89 @@ from public.profiles;
 grant select on public.public_profiles to anon, authenticated;
 revoke select on public.profiles from anon;
 
+-- Public downloads expose catalog metadata and public profile labels, never payout accounts.
+create or replace view public.public_files
+with (security_barrier = true)
+as
+select
+  f.id,
+  f.user_id,
+  f.title,
+  f.description,
+  f.storage_path,
+  f.file_name,
+  f.mime_type,
+  f.size_bytes,
+  f.category,
+  f.price,
+  f.downloads,
+  f.created_at,
+  f.updated_at,
+  f.source_url,
+  f.thumbnail_url,
+  case
+    when p.id is null then null
+    else jsonb_build_object('username', p.username, 'display_name', p.display_name)
+  end as profiles
+from public.files f
+left join public.public_profiles p on p.id = f.user_id;
+
+grant select on public.public_files to anon, authenticated;
+revoke select on public.files from anon;
+
+drop policy if exists "Files viewable by everyone" on public.files;
+drop policy if exists "File owners and platform administrators can read full file records" on public.files;
+create policy "File owners and platform administrators can read full file records"
+on public.files
+for select
+to authenticated
+using (
+  user_id = (select auth.uid())
+  or (select has_role((select auth.uid()), 'creator'::app_role))
+  or (select has_role((select auth.uid()), 'admin'::app_role))
+);
+
+-- Public site settings contain only fields deliberately used by the public UI.
+-- Internal terminal routing, builder limits, and ad configuration remain private.
+create or replace view public.public_site_settings
+with (security_barrier = true)
+as
+select
+  id,
+  site_name,
+  tagline,
+  logo_url,
+  owner_email,
+  youtube_url,
+  instagram_url,
+  subscription_price,
+  subscription_quota_bytes,
+  ai_subscription_price,
+  ai_subscription_credits,
+  ai_free_credits,
+  payout_account,
+  jsonb_strip_nulls(jsonb_build_object(
+    'siteBranding', site_branding_settings -> 'siteBranding',
+    'siteCopy', site_branding_settings -> 'siteCopy',
+    'siteNavigation', site_branding_settings -> 'siteNavigation'
+  )) as site_branding_settings,
+  error_dialog_enabled
+from public.site_settings;
+
+grant select on public.public_site_settings to anon, authenticated;
+revoke select on public.site_settings from anon;
+
+drop policy if exists "Site settings readable by everyone" on public.site_settings;
+drop policy if exists "Platform owners can read full site settings" on public.site_settings;
+create policy "Platform owners can read full site settings"
+on public.site_settings
+for select
+to authenticated
+using (
+  (select has_role((select auth.uid()), 'creator'::app_role))
+  or (select has_role((select auth.uid()), 'admin'::app_role))
+);
+
 drop policy if exists "Profiles are viewable by everyone" on public.profiles;
 drop policy if exists "Profile owners and platform administrators can read profiles" on public.profiles;
 create policy "Profile owners and platform administrators can read profiles"
