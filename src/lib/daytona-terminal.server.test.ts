@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Script } from "node:vm";
 import { terminalBridgeSource } from "./daytona-terminal.server";
 
 test("PTY bridge transports terminal output as unmodified binary WebSocket frames", () => {
