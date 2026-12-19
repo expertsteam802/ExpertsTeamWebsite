@@ -23,8 +23,8 @@ where published = true;
 grant select on public.public_agent_projects to anon, authenticated;
 revoke select on public.agent_projects from anon;
 
-drop policy if exists "Owners and published apps readable" on public.agent_projects;
-create policy "Owners and published apps readable"
+drop policy if exists "Project owners and platform administrators can read project rows" on public.agent_projects;
+create policy "Project owners and platform administrators can read project rows"
 on public.agent_projects
 for select
 to authenticated
