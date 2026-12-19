@@ -39,6 +39,15 @@ export type CommunityFile = {
   profiles?: { username: string; display_name: string | null } | null;
 };
 
+function safeHttpsUrl(value: string): string | null {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 export function FileGrid({ files }: { files: CommunityFile[] }) {
   const { user, isAdmin } = useAuth();
   const queryClient = useQueryClient();
@@ -126,8 +135,9 @@ export function FileGrid({ files }: { files: CommunityFile[] }) {
     }
     downloadWindow.opener = null;
     try {
-      const url =
-        file.source_url || (file.storage_path ? await signedUrlFor(file.storage_path) : null);
+      const sourceUrl = file.source_url ? safeHttpsUrl(file.source_url) : null;
+      if (file.source_url && !sourceUrl) throw new Error("This resource has an unsafe download link.");
+      const url = sourceUrl || (file.storage_path ? await signedUrlFor(file.storage_path) : null);
       if (!url) throw new Error("This resource has no download source.");
       downloadWindow.location.href = url;
     } catch (error) {
