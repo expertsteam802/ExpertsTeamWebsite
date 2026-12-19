@@ -17,7 +17,7 @@ The review also found high-priority gaps that should be closed before treating D
 4. **Migration history is materially out of sync.** A comparison found 179 local SQL migration files versus 158 remote migration records; 78 same-named migrations have different version IDs, 28 are local-only, 7 are remote-only, and 3 local version IDs are duplicated. Do not run a blanket `supabase db push` until this is reconciled.
 5. **Public profile reads expose more than profile presentation data.** The public SELECT policy on `profiles` permits all columns, including AI credits, storage quota, subscription state, plan, and entitlement expiry.
 
-This branch prepares a narrow public project view, owner/admin-only base-table access, private published-app Storage, active-release authorization in both published-app proxies, and safer cleanup policies. The database migration is not yet applied to production.
+This branch prepares narrow public project and profile views, owner/admin-only base-table access, private published-app Storage, active-release authorization in both published-app proxies, and safer cleanup policies. The database migration is not yet applied to production.
 
 This was not an external penetration test. No unauthorized account, production project, or customer data was attacked. Findings below are based on the code and database state inspected during this review.
 
@@ -82,7 +82,7 @@ This was not an external penetration test. No unauthorized account, production p
 
 **Impact:** Anonymous visitors can query account and entitlement metadata for all profiles, not just public profile details.
 
-**Required fix:** Keep public profile presentation data in a dedicated `public_profiles` view (ID, username, display name, avatar, bio, and other deliberately public fields). Restrict base-table SELECT to the row owner and authorized administrators. Move public community/message profile lookups to the view; keep a user's own account/credit reads on the protected base table.
+**Remediation in this branch:** Create `public_profiles` with only ID, username, display name, avatar, bio, and creation time; move community and messaging profile lookups to that view; revoke anonymous base-table SELECT; and restrict base-table SELECT to the row owner and platform creator/admin. The migration is not yet applied to production. A user's own account/credit reads and creator/admin management remain on the protected base table.
 
 ### P2 — Missing automated security gates in CI
 
