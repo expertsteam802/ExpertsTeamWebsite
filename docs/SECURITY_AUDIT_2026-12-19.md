@@ -88,11 +88,11 @@ This was not an external penetration test. No unauthorized account, production p
 
 **Evidence:** The original CI had no dedicated CodeQL or dependency-audit workflow and used `prettier --write`. This branch adds CodeQL for JavaScript/TypeScript and GitHub Actions, scheduled `npm audit`, Dependabot for npm and Actions, pinned Actions SHAs, and `prettier --check`. GitHub repository settings for secret scanning/push protection were not accessible through this review and remain unverified.
 
-**Additional finding — lockfile drift:** Switching CI to `npm ci` exposed a pre-existing `package-lock.json` mismatch: npm reports dozens of transitive packages missing from the lockfile (including OpenTelemetry packages, gRPC, and other dependencies). CI has temporarily returned to `npm install` so builds can run while the lockfile is regenerated and committed. This means installs are not yet fully reproducible.
+**Additional finding — lockfile drift (remediated in this branch):** Switching CI to `npm ci` exposed a pre-existing `package-lock.json` mismatch: npm reported dozens of transitive packages missing from the lockfile (including OpenTelemetry packages, gRPC, and other dependencies). The lockfile has now been regenerated from the current `package.json`, and both CI and the security audit workflow are back on `npm ci`. The latest checks must pass before this is considered closed.
 
 **Impact:** Before these changes, known dependency CVEs and source-level security bugs had no dedicated automated gate. The stale lockfile also makes clean, deterministic installs fail and allows dependency resolution to vary between builds.
 
-**Required fix:** Regenerate and commit `package-lock.json` from the current `package.json` using a trusted Node/npm environment, then switch CI and the audit workflow back to `npm ci`. Keep `prettier --check`, triage all high/critical audit findings, and enable GitHub secret scanning/push protection in repository settings.
+**Required fix:** Confirm the refreshed lockfile passes clean `npm ci` in CI. Keep `prettier --check`, triage all high/critical audit findings, and enable GitHub secret scanning/push protection in repository settings.
 
 ### P2 — Secrets are visible to the project's interactive coding CLI
 
