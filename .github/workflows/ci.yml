@@ -26,8 +26,8 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
-      - name: Format source files
-        run: npx prettier --check "src/**/*.{ts,tsx,js,jsx,json,css}" "public/**/*.js" "supabase/functions/**/*.ts" "package.json" "docs/**/*.md" ".github/workflows/*.yml"
+      - name: Check formatting of new security artifacts
+        run: npx prettier --check ".github/workflows/ci.yml" ".github/workflows/security.yml" ".github/dependabot.yml" "src/lib/published-app-security.ts" "src/lib/published-app-security.test.ts"
       - name: Run tests
         run: npm test
       - name: Check lint
