@@ -41,7 +41,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/use-auth";
-import { siteSettingsQuery } from "@/hooks/use-site-settings";
+import { adminSiteSettingsQuery } from "@/hooks/use-site-settings";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { deleteUserAccount } from "@/lib/accounts.functions";
@@ -149,9 +149,8 @@ function AdminPage() {
   const [backgroundUploadPending, setBackgroundUploadPending] = useState(false);
   const [logoUploadPending, setLogoUploadPending] = useState(false);
 
-  // Reuse the exact public site-settings query already mounted by the root
-  // layout. Admin-only fields are included in its narrow projection.
-  const { data: settings } = useQuery(siteSettingsQuery);
+  // Full settings are available only to authenticated platform owners through the RLS-protected base table.
+  const { data: settings } = useQuery({ ...adminSiteSettingsQuery, enabled: isAdmin });
 
   const { data: videoStats = [], isLoading: videoStatsLoading } = useQuery({
     queryKey: ["admin", "video-analytics"],
@@ -680,6 +679,7 @@ function AdminPage() {
     onSuccess: () => {
       toast.success("Site settings saved");
       void queryClient.invalidateQueries({ queryKey: ["site-settings"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin-site-settings"] });
     },
     onError: (error: Error) => toast.error(error.message),
   });
