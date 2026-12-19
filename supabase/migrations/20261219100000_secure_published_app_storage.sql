@@ -145,6 +145,9 @@ alter function public.has_role(uuid, public.app_role) set search_path = '';
 alter function public.is_workspace_member(uuid) set search_path = '';
 alter function public.redeem_invite(text) set search_path = '';
 alter function public.consume_ai_credit() set search_path = '';
+alter function public.prepare_video_view_event() set search_path = '';
+alter function public.increment_video_view_count() set search_path = '';
+alter function public.record_video_view(uuid) set search_path = '';
 
 drop policy if exists "Project owners and platform administrators can read project rows" on public.agent_projects;
 create policy "Project owners and platform administrators can read project rows"
