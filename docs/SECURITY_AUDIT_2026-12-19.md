@@ -118,6 +118,14 @@ This was not an external penetration test. No unauthorized account, production p
 
 **Required fix:** Enable leaked-password protection in Supabase Auth settings and test signup/password-change UX. This is a dashboard-level configuration change, not a source-code fix.
 
+### P2 — Web Push delivery endpoint parses unauthenticated bodies before authorization
+
+**Evidence:** The live `web-push-delivery` Edge Function has `verify_jwt=false` because it accepts a database webhook secret. The original handler parsed arbitrary JSON before checking the webhook secret or a user JWT, compared the shared secret with ordinary string equality, and did not cap request-body size.
+
+**Impact:** Unauthenticated callers could force body parsing and memory use before rejection. A leaked webhook secret also allowed oversized notification payloads and protocol-relative notification URLs.
+
+**Remediation in this branch:** Authenticate the webhook secret before reading the body, compare it without an early-exit string comparison, stream-limit request bodies to 16 KB, validate the target user UUID and notification lengths, and reject protocol-relative/backslash URLs. The deployed Edge Function remains on its old version until this PR's updated source is deployed.
+
 ### P2 — Encryption key fallback creates rotation coupling
 
 **Evidence:** `src/lib/project-secrets.server.ts` falls back from `PROJECT_SECRET_ENCRYPTION_KEY` to the Supabase service-role/secret key. Documentation describes this as an optional override.
