@@ -7,9 +7,6 @@ updates:
       day: monday
       time: "04:00"
     open-pull-requests-limit: 10
-    labels:
-      - dependencies
-      - security
     groups:
       production-dependencies:
         dependency-type: production
@@ -22,6 +19,3 @@ updates:
       day: monday
       time: "04:15"
     open-pull-requests-limit: 5
-    labels:
-      - dependencies
-      - security
