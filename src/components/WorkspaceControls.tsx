@@ -35,7 +35,6 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
   const [githubPagesUrl, setGithubPagesUrl] = useState("");
   const [githubPagesWorkflowUrl, setGithubPagesWorkflowUrl] = useState("");
   const [githubPagesRunUrl, setGithubPagesRunUrl] = useState("");
-  const [vercelAccessMode, setVercelAccessMode] = useState<"public-production" | "public" | "private">("public");
   const queryClient = useQueryClient();
   const githubOAuth = useServerFn(beginGitHubPluginOAuth);
   const listRepos = useServerFn(listConnectedGitHubRepositories);
@@ -91,10 +90,6 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
     queryKey: ["agent-project-secrets", projectId], enabled: Boolean(userId && drawer === "secrets"),
     queryFn: () => listSecrets({ data: { projectId } }),
   });
-
-  useEffect(() => {
-    if (vercelAccess.data?.mode) setVercelAccessMode(vercelAccess.data.mode);
-  }, [vercelAccess.data?.mode]);
 
   useEffect(() => {
     const handleOAuthMessage = (event: MessageEvent) => {
