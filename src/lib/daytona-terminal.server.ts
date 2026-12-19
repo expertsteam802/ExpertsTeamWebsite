@@ -204,7 +204,7 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
     await sandbox.start(120);
   }
 
-  if (persistentTerminal && terminalResources && typeof sandbox.resize === "function") {
+  if (terminalWorkspace && terminalResources && typeof sandbox.resize === "function") {
     try {
       if (typeof sandbox.refreshData === "function") await sandbox.refreshData();
       const currentCpu = Number(sandbox.cpu ?? 0);
