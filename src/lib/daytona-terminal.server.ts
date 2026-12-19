@@ -862,6 +862,8 @@ export async function publishDaytonaProject(
     const releaseId = randomUUID();
     const prefix = userId + "/" + slug + "/" + releaseId;
     const uploadedPaths: string[] = [];
+    let deploymentUrl = "";
+    let publicUrl = "";
     const maxFileBytes = 50 * 1024 * 1024;
 
     try {
@@ -905,16 +907,16 @@ export async function publishDaytonaProject(
         throw new Error("The uploaded entry point could not be read back from private storage.");
       }
       const html = await entryPoint.text();
-      const normalized = html.replace(/^\\uFEFF/, "").trimStart().toLowerCase();
+      const normalized = html.replace(/^\uFEFF/, "").trimStart().toLowerCase();
       if (!normalized.startsWith("<!doctype html") && !normalized.startsWith("<html")) {
         throw new Error("The published entry point is not a valid HTML document.");
       }
 
-      const deploymentUrl = new URL(
+      deploymentUrl = new URL(
         "/functions/v1/published-app/" + prefix.split("/").map(encodeURIComponent).join("/") + "/index.html",
         storageClient.supabaseUrl,
       ).toString();
-      const publicUrl = "https://expertsteam.giize.com/apps/" + slug;
+      publicUrl = "https://expertsteam.giize.com/apps/" + slug;
       const { error: recordError } = await storageClient.rpc("record_agent_project_deployment", {
         p_project_id: projectId,
         p_slug: slug,
