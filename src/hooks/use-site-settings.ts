@@ -44,7 +44,7 @@ export const siteSettingsQuery = {
   refetchOnWindowFocus: false,
   queryFn: async () => {
     const { data, error } = await supabase
-      .from("site_settings")
+      .from("public_site_settings")
       .select("id,site_name,tagline,logo_url,owner_email,youtube_url,instagram_url,subscription_price,subscription_quota_bytes,ai_subscription_price,ai_subscription_credits,ai_free_credits,payout_account,site_branding_settings,error_dialog_enabled")
       .eq("id", 1)
       .maybeSingle();
