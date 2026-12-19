@@ -102,6 +102,14 @@ This was not an external penetration test. No unauthorized account, production p
 
 **Remediation in this branch:** Public catalog pages now use `public_files`, which omits per-file payout accounts. Public pages use `public_site_settings`, which allowlists branding/copy/navigation keys and only the explicitly public contact/payment fields already displayed in the UI. Full base-table reads are restricted to the file owner or platform owner roles. The admin page now uses a separate RLS-protected full-settings query.
 
+### P2 — Anonymous form inserts could spoof workflow fields and spam the database (remediated in this branch)
+
+**Evidence:** The public `software_requests` INSERT policy only checked `user_id`, so a caller could supply internal `status` or `admin_note` values and arbitrarily large text. Contact-message inserts had field-length checks but no server-side submission rate limit and did not force `read_at` to remain null.
+
+**Impact:** Anonymous users could forge request workflow state, create oversized records, mark messages as already read, and repeatedly consume database/storage capacity.
+
+**Remediation in this branch:** BEFORE INSERT triggers now overwrite user IDs and server-managed timestamps, force software requests to `pending` with no admin note, and keep contact messages unread. RLS checks enforce bounded field lengths and valid initial state. A database-side IP-keyed rate limiter caps each public form at five submissions per ten minutes.
+
 ### P2 — Public file links needed a database-level scheme allowlist (remediated in this branch)
 
 **Evidence:** Public file cards open `files.source_url` in a new window. The upload and edit forms validate HTTPS, but direct authenticated database writes could bypass those client checks.
