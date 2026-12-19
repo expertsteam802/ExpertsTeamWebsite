@@ -1635,7 +1635,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     <main className="flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#070B14] text-[#E2E8F0]">
       <header className="z-10 flex h-12 shrink-0 items-center justify-between border-b border-[#1E293B] bg-[#0D1322] px-3">
         <div className="flex min-w-0 items-center gap-3">
-          <Link to="/ai" className="flex h-8 items-center gap-2 rounded-md px-2 text-xs text-[#CBD5E1] transition hover:bg-white/[0.06] hover:text-white"><ArrowLeft size={14}/> Projects</Link>
+          <Link to="/devstudio" className="flex h-8 items-center gap-2 rounded-md px-2 text-xs text-[#CBD5E1] transition hover:bg-white/[0.06] hover:text-white"><ArrowLeft size={14}/> Projects</Link>
           <span className="h-5 w-px bg-[#1E293B]"/>
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#2563EB] text-[11px] font-black text-white shadow-lg shadow-blue-500/25">E</div>
           <strong className="max-w-[110px] truncate text-[13px] font-medium text-[#F8FAFC] sm:max-w-[240px]">{projectQuery.data.project.name}</strong>
