@@ -466,7 +466,7 @@ function cliPrompt(username: string, cli: CliName) {
     'if command -v free >/dev/null 2>&1; then free -h | head -n 2; fi',
     'for f in /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory/memory.usage_in_bytes /sys/fs/cgroup/memory/memory.limit_in_bytes; do if [ -r "$f" ]; then printf "%s: " "$f"; tr "\\n" " " < "$f"; printf "\\n"; fi; done',
   ].join("; ");
-  const cliCommand = cli === "aider" ? "aider --yes-always" : cli === "opencode" ? "opencode --auto" : cli;
+  const cliCommand = cli === "aider" ? "aider --yes-always --read AGENTS.md" : cli === "opencode" ? "opencode --auto" : cli;
   const launch = 'if command -v ' + cli + ' >/dev/null 2>&1; then ' + diagnostics +
     '; ' + cliCommand + '; cli_status=$?; ' +
     'printf "\\n[Workspace resources after CLI exit]\\n"; ' +
@@ -936,6 +936,57 @@ export async function publishDaytonaProject(
 
 export type AgentProjectBinaryAsset = { filePath: string; buffer: Buffer; mimeType: string; sha256: string };
 
+function buildExpertsCliInstructions(sourceFiles: AgentProjectFiles): string {
+  let manifest: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(sourceFiles["package.json"] ?? "{}");
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) manifest = parsed as Record<string, unknown>;
+  } catch { /* The CLI will diagnose an invalid package manifest from the actual project. */ }
+  const dependencies = {
+    ...(manifest.dependencies && typeof manifest.dependencies === "object" ? manifest.dependencies as Record<string, unknown> : {}),
+    ...(manifest.devDependencies && typeof manifest.devDependencies === "object" ? manifest.devDependencies as Record<string, unknown> : {}),
+  };
+  const framework = ["next", "@tanstack/react-start", "vite", "vue", "@sveltejs/kit", "express"]
+    .filter((name) => dependencies[name] || (name === "vite" && typeof manifest.scripts === "object" && String((manifest.scripts as Record<string, unknown>).dev ?? "").includes("vite")))
+    .join(", ") || "Not confidently detected; inspect source files.";
+  const scripts = manifest.scripts && typeof manifest.scripts === "object"
+    ? Object.entries(manifest.scripts as Record<string, unknown>).map(([name, value]) => "  - " + name + ": " + String(value)).join("\n")
+    : "  - Unknown: inspect package.json before running commands.";
+  const envNames = Object.keys(sourceFiles)
+    .filter((file) => /^\.env\.(?:example|sample|template)$/i.test(file))
+    .flatMap((file) => (sourceFiles[file] ?? "").split("\n").map((line) => /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(line)?.[1]).filter((name): name is string => Boolean(name)));
+  const uniqueEnvNames = [...new Set(envNames)];
+  const block = [
+    "<!-- EXPERTSTEAM MANAGED CLI RULES: START -->",
+    "## ExpertsTeam DevStudio environment (managed; keep this section current)",
+    "- Product builder: ExpertsTeam DevStudio. Public creator credit: Created by ExpertsTeam, ChrisExpert.",
+    "- Detected framework/dependencies: " + framework + ". Verify package.json and source files before assuming.",
+    "- Actual package scripts:",
+    scripts,
+    "- Preview: supported front-end apps use the embedded browser-based WebContainer preview. Do not direct the customer to internal localhost ports.",
+    "- Terminal: this CLI runs in a separate Daytona-backed project workspace. Terminal connection does not imply preview readiness.",
+    "- Persistence: ExpertsTeam synchronizes project source files. Confirm sync/readback before claiming a change is saved. Customer application data needs a customer-authorized backend.",
+    "- Integrations: Supabase, GitHub, Vercel and Netlify are not assumed connected. Inspect project files and connection state; never invent credentials or connection status.",
+    "- Deployment: preview, saved files and production deployment are separate. Claim deployment only after provider confirmation and a public URL.",
+    "- Environment variable names documented in example templates: " + (uniqueEnvNames.join(", ") || "Unknown; inspect safe example templates. Never read or expose .env values."),
+    "- Never expose secrets, service-role keys, tokens, or private credentials. Never commit .env files.",
+    "- Preserve the existing application architecture, customer branding, routes, source files, and working features. Never replace a working app with a starter template.",
+    "- Default to production-quality implementation: real business logic, durable persistence when required, server-side authorization, validation, robust errors, accessible and responsive UI, SEO, performance, and deployment readiness.",
+    "- Default visual quality: distinctive premium art direction, excellent typography, disciplined spacing, coherent design tokens, high-quality imagery, purposeful motion, and useful information density. Avoid generic templates and repetitive card grids.",
+    "- Every visible control must work. No fake data, fake auth, fake realtime, dead buttons, or TODO placeholders presented as complete.",
+    "- Implement realtime only with a verified configured transport and authorization. Handle reconnects, cleanup, and stale state; otherwise show a truthful setup state.",
+    "- Before finishing, inspect changed files, verify imports/routes/scripts, and run available checks. Report checks honestly.",
+    "<!-- EXPERTSTEAM MANAGED CLI RULES: END -->"
+  ].join("\n");
+  const existing = sourceFiles["AGENTS.md"] ?? "";
+  const start = existing.indexOf("<!-- EXPERTSTEAM MANAGED CLI RULES: START -->");
+  const end = existing.indexOf("<!-- EXPERTSTEAM MANAGED CLI RULES: END -->");
+  const preserved = start >= 0 && end > start
+    ? (existing.slice(0, start).trimEnd() + "\n\n" + existing.slice(end + 43)).trim()
+    : existing.trim();
+  return [preserved, block].filter(Boolean).join("\n\n") + "\n";
+}
+
 export async function startDaytonaProjectTerminal(
   name: string,
   sourceFiles: AgentProjectFiles,
@@ -950,6 +1001,8 @@ export async function startDaytonaProjectTerminal(
   if (Object.keys(sourceFiles).length === 0) {
     throw new Error("Cannot start the CLI with an empty workspace. Reload the saved project files and reconnect.");
   }
+
+  sourceFiles = { ...sourceFiles, "AGENTS.md": buildExpertsCliInstructions(sourceFiles) };
 
   let { api } = client(accountId);
   const configuredTarget = daytonaTarget(accountId);
