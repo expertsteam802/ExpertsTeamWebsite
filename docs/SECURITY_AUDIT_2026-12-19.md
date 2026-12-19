@@ -158,6 +158,15 @@ ExpertsTeam should build a **DevStudio Security Gate** with four stages:
 
 Do not advertise SOC 2, ISO certification, 24/7 security operations, or independent penetration testing until those controls and attestations actually exist.
 
+## Competitor references
+
+- Bolt Security & Trust: https://bolt.new/platform/security
+- Bolt security audit release notes: https://support.bolt.new/release-notes
+- Lovable automatic pre-publish and scheduled scans: https://lovable.dev/blog/how-lovable-protects-your-apps-automatically
+- Lovable security scanner architecture: https://lovable.dev/blog/a-founders-guide-to-lovable-security
+- Replit secure-by-default platform: https://replit.com/security
+- Replit Security Agent: https://replit.com/blog/meet-replit-security-agent
+
 ## External security baselines
 
 - OWASP ASVS 5.0: https://owasp.org/www-project-application-security-verification-standard/
