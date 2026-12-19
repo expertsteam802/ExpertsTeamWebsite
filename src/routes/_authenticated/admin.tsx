@@ -115,6 +115,30 @@ async function compressBrandingBackground(file: File): Promise<File> {
   }
 }
 
+function getAccountDeletionErrorMessage(error: unknown): string {
+  if (typeof error === "string" && error.trim()) return error;
+  if (error && typeof error === "object") {
+    const value = error as Record<string, unknown>;
+    for (const key of ["message", "error", "details", "hint", "description"]) {
+      const candidate = value[key];
+      if (typeof candidate === "string" && candidate.trim()) return candidate;
+      if (candidate && typeof candidate === "object") {
+        const nested = candidate as Record<string, unknown>;
+        if (typeof nested["message"] === "string" && nested["message"].trim()) {
+          return nested["message"];
+        }
+      }
+    }
+    try {
+      const serialized = JSON.stringify(error);
+      if (serialized && serialized !== "{}" && serialized !== "[]") return serialized;
+    } catch {
+      // Fall through to the actionable fallback below.
+    }
+  }
+  return "The server returned no error details. Check the server logs for the account-deletion request and retry.";
+}
+
 function AdminPage() {
   const { isAdmin, isCreator, user } = useAuth();
   const queryClient = useQueryClient();
@@ -803,7 +827,7 @@ function AdminPage() {
       toast.success("User account permanently deleted");
       void queryClient.invalidateQueries({ queryKey: ["admin"] });
     },
-    onError: (error: Error) => toast.error("Could not delete user: " + error.message),
+    onError: (error: unknown) => toast.error("Could not delete user: " + getAccountDeletionErrorMessage(error)),
   });
 
   const changeMemberRole = useMutation({
