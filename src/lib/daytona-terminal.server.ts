@@ -541,6 +541,10 @@ const PREVIEW_META_FILE = ".experts-preview-files.json";
 function previewSandboxName(projectId: string, accountId: DaytonaAccountId = "daytona1") {
   return "experts-preview-" + accountId + "-" + projectId.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 30);
 }
+function isSensitiveCliPath(filePath: string): boolean {
+  const sensitiveName = /^(?:\.env(?:$|\.(?!.*(?:example|sample|template)$).*)|\.npmrc|\.netrc|\.pypirc|\.ssh|id_rsa(?:\.pub)?|id_ed25519(?:\.pub)?|credentials?(?:\..*)?|secrets?(?:\..*)?|.*\.(?:pem|key|p12|pfx|jks)|service[-_]?account(?:\..*)?|firebase-adminsdk.*\.json)$/i;
+  return filePath.replace(/\\/g, "/").split("/").some((segment) => sensitiveName.test(segment));
+}
 function safePreviewPath(filePath: string) {
   return Boolean(filePath && !filePath.startsWith("/") && !filePath.includes("\\\\") &&
     !filePath.split("/").some((part) => !part || part === "." || part === "..") &&
@@ -769,16 +773,19 @@ export async function publishDaytonaProject(
   binaryAssets: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }> = [],
 ) {
   if (!/^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/.test(slug)) throw new Error("The public app address is invalid.");
-  const entries = Object.entries(sourceFiles);
+  void projectEnvironment;
+  const buildSourceFiles = Object.fromEntries(Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveCliPath(filePath)));
+  const buildBinaryAssets = binaryAssets.filter((asset) => !isSensitiveCliPath(asset.filePath));
+  const entries = Object.entries(buildSourceFiles);
   const binaryPaths = new Set<string>();
-  for (const asset of binaryAssets) {
-    if (!safePreviewPath(asset.filePath) || binaryPaths.has(asset.filePath) || Object.prototype.hasOwnProperty.call(sourceFiles, asset.filePath)) {
+  for (const asset of buildBinaryAssets) {
+    if (!safePreviewPath(asset.filePath) || binaryPaths.has(asset.filePath) || Object.prototype.hasOwnProperty.call(buildSourceFiles, asset.filePath)) {
       throw new Error("The project contains an invalid or duplicate binary asset path: " + asset.filePath);
     }
     if (!Buffer.isBuffer(asset.buffer)) throw new Error("A binary project asset is invalid: " + asset.filePath);
     binaryPaths.add(asset.filePath);
   }
-  if ((!entries.length && !binaryAssets.length) || entries.some(([filePath]) => !safePreviewPath(filePath))) {
+  if ((!entries.length && !buildBinaryAssets.length) || entries.some(([filePath]) => !safePreviewPath(filePath))) {
     throw new Error("The project contains no publishable source files or has an invalid file path.");
   }
 
@@ -792,15 +799,15 @@ export async function publishDaytonaProject(
     const oldText = await readText(sandbox, path.join(workdir, PREVIEW_META_FILE));
     let oldManifest: Record<string, string> = {};
     try { oldManifest = oldText ? JSON.parse(oldText) as Record<string, string> : {}; } catch { oldManifest = {}; }
-    const binaryByPath = new Map(binaryAssets.map((asset) => [asset.filePath, asset]));
+    const binaryByPath = new Map(buildBinaryAssets.map((asset) => [asset.filePath, asset]));
     const nextManifest = Object.fromEntries([
       ...entries.map(([filePath, content]) => [filePath, createHash("sha256").update(content).digest("hex")] as const),
-      ...binaryAssets.map((asset) => [asset.filePath, asset.sha256 || createHash("sha256").update(asset.buffer).digest("hex")] as const),
+      ...buildBinaryAssets.map((asset) => [asset.filePath, asset.sha256 || createHash("sha256").update(asset.buffer).digest("hex")] as const),
     ]);
     const removed = Object.keys(oldManifest).filter((filePath) => !(filePath in nextManifest));
     if (removed.length) await command(sandbox, "rm -rf -- " + removed.map((filePath) => shellQuote(path.join(workdir, filePath))).join(" "), workdir, undefined, 45);
     const changedText = entries.filter(([filePath]) => oldManifest[filePath] !== nextManifest[filePath]);
-    const changedBinary = binaryAssets.filter((asset) => oldManifest[asset.filePath] !== nextManifest[asset.filePath]);
+    const changedBinary = buildBinaryAssets.filter((asset) => oldManifest[asset.filePath] !== nextManifest[asset.filePath]);
     const changedPaths = [...changedText.map(([filePath]) => filePath), ...changedBinary.map((asset) => asset.filePath)];
     if (changedPaths.length) {
       const dirs = [...new Set(changedPaths.map((filePath) => path.dirname(path.join(workdir, filePath))))];
@@ -813,7 +820,7 @@ export async function publishDaytonaProject(
     await sandbox.fs.uploadFile(Buffer.from(JSON.stringify(nextManifest), "utf8"), path.join(workdir, PREVIEW_META_FILE));
 
     let pkg: Record<string, unknown> = {};
-    try { pkg = JSON.parse(sourceFiles["package.json"] ?? "{}") as Record<string, unknown>; }
+    try { pkg = JSON.parse(buildSourceFiles["package.json"] ?? "{}") as Record<string, unknown>; }
     catch { throw new Error("package.json contains invalid JSON. Fix it before publishing."); }
     const scripts = pkg.scripts && typeof pkg.scripts === "object" ? pkg.scripts as Record<string, string> : {};
     const buildScript = typeof scripts.build === "string" ? scripts.build : "";
@@ -822,14 +829,14 @@ export async function publishDaytonaProject(
 
     if (buildScript) {
       stage = "installing production dependencies";
-      await installDaytonaDependencies(sandbox, sourceFiles, workdir);
+      await installDaytonaDependencies(sandbox, buildSourceFiles, workdir);
       stage = "building the production app";
       const baseArgs = /vite/i.test(buildScript) ? " --base ./" : "";
-      const buildCommand = sourceFiles["pnpm-lock.yaml"] ? "pnpm run build" + (baseArgs ? " --" + baseArgs : "")
-        : sourceFiles["yarn.lock"] ? "corepack yarn build" + baseArgs
-        : sourceFiles["bun.lock"] || sourceFiles["bun.lockb"] ? "bun run build" + (baseArgs ? " --" + baseArgs : "")
+      const buildCommand = buildSourceFiles["pnpm-lock.yaml"] ? "pnpm run build" + (baseArgs ? " --" + baseArgs : "")
+        : buildSourceFiles["yarn.lock"] ? "corepack yarn build" + baseArgs
+        : buildSourceFiles["bun.lock"] || buildSourceFiles["bun.lockb"] ? "bun run build" + (baseArgs ? " --" + baseArgs : "")
         : "npm run build" + (baseArgs ? " --" + baseArgs : "");
-      await command(sandbox, buildCommand, workdir, projectEnvironment, 600);
+      await command(sandbox, buildCommand, workdir, undefined, 600);
 
       stage = "collecting build output";
       const candidates = [".output/public", "dist", "build", "out", "dist/client", "build/client", ".svelte-kit/output/client", "public", "www"];
@@ -850,8 +857,8 @@ export async function publishDaytonaProject(
         .map((value) => value.slice(path.join(workdir, outputDirectory).length + 1))
         .filter(publishableFile);
     } else {
-      if (!sourceFiles["index.html"]) throw new Error("Add an index.html file or a package.json build script before publishing.");
-      outputPaths = [...entries.map(([filePath]) => filePath), ...binaryAssets.map((asset) => asset.filePath)].filter(publishableFile);
+      if (!buildSourceFiles["index.html"]) throw new Error("Add an index.html file or a package.json build script before publishing.");
+      outputPaths = [...entries.map(([filePath]) => filePath), ...buildBinaryAssets.map((asset) => asset.filePath)].filter(publishableFile);
     }
 
     if (!outputPaths.length || !outputPaths.includes("index.html")) {
@@ -862,6 +869,8 @@ export async function publishDaytonaProject(
     const releaseId = randomUUID();
     const prefix = userId + "/" + slug + "/" + releaseId;
     const uploadedPaths: string[] = [];
+    let deploymentUrl = "";
+    let publicUrl = "";
     const maxFileBytes = 50 * 1024 * 1024;
 
     try {
@@ -869,7 +878,7 @@ export async function publishDaytonaProject(
         const binaryAsset = binaryByPath.get(relativePath);
         let buffer = buildScript
           ? await sandbox.fs.downloadFile(path.join(workdir, outputDirectory, relativePath))
-          : binaryAsset?.buffer ?? Buffer.from(sourceFiles[relativePath] ?? "", "utf8");
+          : binaryAsset?.buffer ?? Buffer.from(buildSourceFiles[relativePath] ?? "", "utf8");
 
         if (buffer.byteLength > maxFileBytes) {
           throw new Error(relativePath + " exceeds the published-app storage limit of 50 MiB per file.");
@@ -897,29 +906,36 @@ export async function publishDaytonaProject(
         uploadedPaths.push(objectPath);
       }
 
-      const { data } = storageClient.storage.from("published-apps").getPublicUrl(prefix + "/index.html");
-      const publicUrl = data.publicUrl;
-      if (!publicUrl) throw new Error("The publishing service did not return a public app URL.");
       stage = "verifying the published entry page";
-      let html = "";
-      let lastError = "No response from Supabase Storage.";
-      for (let attempt = 0; attempt < 5; attempt++) {
-        try {
-          const response = await fetch(publicUrl, { cache: "no-store", signal: AbortSignal.timeout(8000) });
-          if (response.ok) {
-            const contentType = response.headers.get("content-type") ?? "";
-            if (!/^(?:text\/html|text\/plain)(?:;|$)/i.test(contentType)) lastError = "The entry point did not return an HTML-compatible content type.";
-            else {
-              const body = await response.text();
-              const normalized = body.replace(/^\uFEFF/, "").trimStart().toLowerCase();
-              if (normalized.startsWith("<!doctype html") || normalized.startsWith("<html")) { html = body; break; }
-              lastError = "The published entry point is not a valid HTML document.";
-            }
-          } else lastError = "Supabase returned HTTP " + response.status + ".";
-        } catch (error) { lastError = error instanceof Error ? error.message : lastError; }
-        if (attempt < 4) await new Promise((resolve) => setTimeout(resolve, (attempt + 1) * 1000));
+      const { data: entryPoint, error: entryPointError } = await storageClient.storage
+        .from("published-apps")
+        .download(prefix + "/index.html");
+      if (entryPointError || !entryPoint) {
+        throw new Error("The uploaded entry point could not be read back from private storage.");
       }
-      if (!html) throw new Error("The files uploaded, but the public entry point failed verification: " + lastError);
+      const html = await entryPoint.text();
+      const normalized = html.replace(/^\uFEFF/, "").trimStart().toLowerCase();
+      if (!normalized.startsWith("<!doctype html") && !normalized.startsWith("<html")) {
+        throw new Error("The published entry point is not a valid HTML document.");
+      }
+
+      deploymentUrl = new URL(
+        "/functions/v1/published-app/" + prefix.split("/").map(encodeURIComponent).join("/") + "/index.html",
+        storageClient.supabaseUrl,
+      ).toString();
+      publicUrl = "https://expertsteam.giize.com/apps/" + slug;
+      const { error: recordError } = await storageClient.rpc("record_agent_project_deployment", {
+        p_project_id: projectId,
+        p_slug: slug,
+        p_environment: "production",
+        p_release_id: releaseId,
+        p_deployment_url: deploymentUrl,
+        p_public_url: publicUrl,
+        p_file_count: outputPaths.length,
+      });
+      if (recordError) {
+        throw new Error("The files uploaded, but the production release could not be recorded: " + recordError.message);
+      }
     } catch (error) {
       if (uploadedPaths.length) {
         await storageClient.storage.from("published-apps").remove(uploadedPaths).catch(() => undefined);
@@ -927,7 +943,7 @@ export async function publishDaytonaProject(
       throw error;
     }
 
-    return { url: storageClient.storage.from("published-apps").getPublicUrl(prefix + "/index.html").data.publicUrl, slug, releaseId, fileCount: outputPaths.length };
+    return { url: publicUrl, deploymentUrl, slug, releaseId, fileCount: outputPaths.length };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     throw new Error("Daytona publishing failed while " + stage + ": " + detail);
@@ -998,11 +1014,15 @@ export async function startDaytonaProjectTerminal(
   idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES,
   restoreExistingSession = true,
 ) {
-  if (Object.keys(sourceFiles).length === 0) {
+  // The AI CLI runs in a separate sandbox from the preview server. Never copy private env/credential files or inject project secrets into the agent process.
+  void projectEnvironment;
+  const cliSourceFiles = Object.fromEntries(Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveCliPath(filePath)));
+  const cliBinaryAssets = binaryAssets.filter((asset) => !isSensitiveCliPath(asset.filePath));
+  if (Object.keys(cliSourceFiles).length === 0) {
     throw new Error("Cannot start the CLI with an empty workspace. Reload the saved project files and reconnect.");
   }
 
-  sourceFiles = { ...sourceFiles, "AGENTS.md": buildExpertsCliInstructions(sourceFiles) };
+  const workspaceFiles = { ...cliSourceFiles, "AGENTS.md": buildExpertsCliInstructions(cliSourceFiles) };
 
   let { api } = client(accountId);
   const configuredTarget = daytonaTarget(accountId);
@@ -1027,12 +1047,12 @@ export async function startDaytonaProjectTerminal(
     try { previousManifest = previous ? JSON.parse(previous) as Record<string, string> : {}; } catch { previousManifest = {}; }
 
     const textManifest = Object.fromEntries(
-      Object.entries(sourceFiles).map(([filePath, content]) => [
+      Object.entries(workspaceFiles).map(([filePath, content]) => [
         filePath,
         createHash("sha256").update(content).digest("hex"),
       ]),
     );
-    const assetManifest = Object.fromEntries(binaryAssets.map((asset) => [asset.filePath, asset.sha256]));
+    const assetManifest = Object.fromEntries(cliBinaryAssets.map((asset) => [asset.filePath, asset.sha256]));
     const nextManifest = { ...textManifest, ...assetManifest };
     const nextPaths = Object.keys(nextManifest);
     // Startup restoration must never delete sandbox-only files. They may be
@@ -1061,12 +1081,12 @@ export async function startDaytonaProjectTerminal(
       }
     }))).filter((filePath): filePath is string => Boolean(filePath));
     if (changed.length) {
-      const assetsByPath = new Map(binaryAssets.map((asset) => [asset.filePath, asset.buffer]));
+      const assetsByPath = new Map(cliBinaryAssets.map((asset) => [asset.filePath, asset.buffer]));
       const uploads = changed.map((filePath) => ({
         destination: path.join(workdir, filePath),
         source: assetsByPath.has(filePath)
           ? assetsByPath.get(filePath)!
-          : Buffer.from(sourceFiles[filePath] ?? "", "utf8"),
+          : Buffer.from(workspaceFiles[filePath] ?? "", "utf8"),
       }));
       const dirs = [...new Set(changed.map((filePath) => path.dirname(path.join(workdir, filePath))))];
       await command(sandbox, "mkdir -p " + dirs.map(shellQuote).join(" "), workdir, undefined, 30);
@@ -1171,7 +1191,6 @@ export async function startDaytonaProjectTerminal(
         "nohup node server.cjs > server.log 2>&1 < /dev/null &",
         bridgeDir,
         {
-          ...projectEnvironment,
           TERMINAL_TOKEN: token,
           TERMINAL_CWD: workdir,
           TERMINAL_PORT: String(TERMINAL_PORT),
@@ -1219,10 +1238,12 @@ export async function writeDaytonaProjectFiles(
   sourceFiles: AgentProjectFiles,
   binaryAssets: AgentProjectBinaryAsset[] = [],
 ) {
-  const textEntries = Object.entries(sourceFiles);
+  const safeSourceFiles = Object.fromEntries(Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveCliPath(filePath)));
+  const safeBinaryAssets = binaryAssets.filter((asset) => !isSensitiveCliPath(asset.filePath));
+  const textEntries = Object.entries(safeSourceFiles);
   const binaryByPath = new Map<string, AgentProjectBinaryAsset>();
-  for (const asset of binaryAssets) {
-    if (!safePreviewPath(asset.filePath) || binaryByPath.has(asset.filePath) || Object.prototype.hasOwnProperty.call(sourceFiles, asset.filePath)) {
+  for (const asset of safeBinaryAssets) {
+    if (!safePreviewPath(asset.filePath) || binaryByPath.has(asset.filePath) || Object.prototype.hasOwnProperty.call(safeSourceFiles, asset.filePath)) {
       throw new Error("The project contains an invalid or duplicate file path: " + asset.filePath);
     }
     binaryByPath.set(asset.filePath, asset);
@@ -1240,7 +1261,7 @@ export async function writeDaytonaProjectFiles(
   const textManifest = Object.fromEntries(textEntries.map(([filePath, content]) => [
     filePath, createHash("sha256").update(content).digest("hex"),
   ]));
-  const binaryManifest = Object.fromEntries(binaryAssets.map((asset) => [
+  const binaryManifest = Object.fromEntries(safeBinaryAssets.map((asset) => [
     asset.filePath, asset.sha256 || createHash("sha256").update(asset.buffer).digest("hex"),
   ]));
   const nextManifest = { ...textManifest, ...binaryManifest };
@@ -1249,7 +1270,7 @@ export async function writeDaytonaProjectFiles(
     await command(sandbox, "rm -rf -- " + removed.map((filePath) => shellQuote(path.join(workdir, filePath))).join(" "), workdir, undefined, 60);
   }
   const changedText = textEntries.filter(([filePath]) => previousManifest[filePath] !== nextManifest[filePath]);
-  const changedBinary = binaryAssets.filter((asset) => previousManifest[asset.filePath] !== nextManifest[asset.filePath]);
+  const changedBinary = safeBinaryAssets.filter((asset) => previousManifest[asset.filePath] !== nextManifest[asset.filePath]);
   const changedPaths = [...changedText.map(([filePath]) => filePath), ...changedBinary.map((asset) => asset.filePath)];
   if (changedPaths.length) {
     const directories = [...new Set(changedPaths.map((filePath) => path.dirname(path.join(workdir, filePath))))];

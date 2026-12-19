@@ -24,9 +24,13 @@ export const Route = createFileRoute("/apps/$slug")({
   component: LiveApp,
 });
 
-function getPublicStorageUrl(deploymentUrl: string): string | null {
+function getPublishedAppFunctionUrl(deploymentUrl: string): string | null {
   try {
-    const deployment = new URL(deploymentUrl);
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://expertsteam.giize.com";
+    const deployment = new URL(deploymentUrl, origin);
+    if (deployment.origin === origin && deployment.pathname.startsWith("/api/published-app/")) {
+      return deployment.toString();
+    }
     const markers = [
       "/storage/v1/object/public/published-apps/",
       "/functions/v1/published-app/",
@@ -42,9 +46,9 @@ function getPublicStorageUrl(deploymentUrl: string): string | null {
       .filter(Boolean)
       .map((segment) => decodeURIComponent(segment));
     // Older releases stored the deployment directory rather than index.html.
-    // Resolve directory URLs to the app entry point instead of requesting a
-    // Storage "folder" object (which returns HTTP 400).
-    if (pathSegments.length === 3) pathSegments.push("index.html");
+    // Resolve both legacy layouts to the app entry point.
+    const objectSegments = pathSegments[0] === "Published_Apps" ? pathSegments.slice(1) : pathSegments;
+    if (objectSegments.length === 3) pathSegments.push("index.html");
     if (
       pathSegments.length < 4 ||
       pathSegments.some((segment) =>
@@ -54,8 +58,10 @@ function getPublicStorageUrl(deploymentUrl: string): string | null {
     ) {
       return null;
     }
-    const objectPath = pathSegments.join("/");
-    return supabase.storage.from("published-apps").getPublicUrl(objectPath).data.publicUrl;
+    // Raw public Storage URLs bypass the published-app sandbox. Route legacy
+    // releases through the Edge Function, which enforces publication state and CSP.
+    const functionPath = "/functions/v1/published-app/" + pathSegments.map(encodeURIComponent).join("/");
+    return new URL(functionPath, deployment.origin).toString();
   } catch {
     return null;
   }
@@ -70,7 +76,7 @@ function LiveApp() {
     enabled: Boolean(slug),
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("agent_projects")
+        .from("public_agent_projects")
         .select("name,deployment_url")
         .eq("slug", slug)
         .eq("published", true)
@@ -83,7 +89,7 @@ function LiveApp() {
       const driveProxyUrl = data.deployment_url.startsWith("/api/published-app/")
         ? new URL(data.deployment_url, window.location.origin).toString()
         : null;
-      return { ...data, directUrl: driveProxyUrl || getPublicStorageUrl(data.deployment_url) };
+      return { ...data, directUrl: driveProxyUrl || getPublishedAppFunctionUrl(data.deployment_url) };
     },
   });
 

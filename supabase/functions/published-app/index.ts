@@ -1,8 +1,9 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const STORAGE_PREFIX = "/storage/v1/object/public/published-apps/";
+const secretKeysRaw = Deno.env.get("SUPABASE_SECRET_KEYS");
+const secretKeys = secretKeysRaw ? JSON.parse(secretKeysRaw) as Record<string, string> : {};
+const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? secretKeys.default ?? "";
 const MIME_TYPES: Record<string, string> = {
   html: "text/html; charset=utf-8",
   htm: "text/html; charset=utf-8",
@@ -43,7 +44,7 @@ function headersFor(contentType: string, cacheControl: string) {
     "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
     "Access-Control-Allow-Headers": "Range, Content-Type",
     "Accept-Ranges": "bytes",
-    "Content-Security-Policy": "frame-ancestors *",
+    "Content-Security-Policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads; frame-ancestors *",
   };
 }
 
@@ -102,11 +103,55 @@ Deno.serve(async (request: Request) => {
     return new Response("Invalid path", { status: 400 });
   }
 
+  // A public function must never turn an arbitrary object path into a public
+  // read. Require an active production release owned by the matching project.
+  const identity = segments[0] === "Published_Apps" ? segments.slice(1) : segments;
+  const [userId, slug, releaseId] = identity;
+  if (
+    !SERVICE_ROLE_KEY ||
+    !userId || !/^[0-9a-f-]{36}$/i.test(userId) ||
+    !slug || !/^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/.test(slug) ||
+    !releaseId || !/^[a-zA-Z0-9-]{8,80}$/.test(releaseId)
+  ) {
+    return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
+  }
+
+  const serviceHeaders = new Headers({ apikey: SERVICE_ROLE_KEY });
+  if (!SERVICE_ROLE_KEY.startsWith("sb_secret_")) {
+    serviceHeaders.set("Authorization", "Bearer " + SERVICE_ROLE_KEY);
+  }
+  const apiBase = SUPABASE_URL.replace(/\/$/, "");
+  const deploymentLookup = new URL("/rest/v1/agent_project_deployments", apiBase);
+  deploymentLookup.searchParams.set("select", "project_id");
+  deploymentLookup.searchParams.set("user_id", "eq." + userId);
+  deploymentLookup.searchParams.set("slug", "eq." + slug);
+  deploymentLookup.searchParams.set("release_id", "eq." + releaseId);
+  deploymentLookup.searchParams.set("environment", "eq.production");
+  deploymentLookup.searchParams.set("is_current", "eq.true");
+  const deploymentResponse = await fetch(deploymentLookup, { headers: serviceHeaders, cache: "no-store" });
+  if (!deploymentResponse.ok) {
+    return new Response("Published release verification unavailable", { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
+  const deployments = await deploymentResponse.json() as Array<{ project_id?: string }>;
+  const projectId = deployments[0]?.project_id;
+  if (!projectId) {
+    return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
+  }
+  const projectLookup = new URL("/rest/v1/agent_projects", apiBase);
+  projectLookup.searchParams.set("select", "id");
+  projectLookup.searchParams.set("id", "eq." + projectId);
+  projectLookup.searchParams.set("user_id", "eq." + userId);
+  projectLookup.searchParams.set("published", "eq.true");
+  const projectResponse = await fetch(projectLookup, { headers: serviceHeaders, cache: "no-store" });
+  if (!projectResponse.ok) {
+    return new Response("Published project verification unavailable", { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
+  const projects = await projectResponse.json() as Array<{ id?: string }>;
+  if (!projects.length) {
+    return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
+  }
+
   const extension = (path: string) => path.split("/").pop()?.split(".").pop()?.toLowerCase() ?? "";
-  const makeStorageUrl = (path: string) =>
-    (SUPABASE_URL.endsWith("/") ? SUPABASE_URL.slice(0, -1) : SUPABASE_URL) +
-    STORAGE_PREFIX +
-    path.split("/").map(encodeURIComponent).join("/");
   const requestHeaders = request.headers.get("Range")
     ? { Range: request.headers.get("Range")! }
     : undefined;
@@ -123,8 +168,7 @@ Deno.serve(async (request: Request) => {
     SUPABASE_URL.replace(/\/$/, "") +
     "/storage/v1/object/published-apps/" +
     path.split("/").map(encodeURIComponent).join("/");
-  const storageUrlFor = (path: string) =>
-    SERVICE_ROLE_KEY ? authenticatedStorageUrl(path) : makeStorageUrl(path);
+  const storageUrlFor = (path: string) => authenticatedStorageUrl(path);
 
   // Older publishers stored files under Published_Apps/, while the original
   // edge function used the unprefixed user/project/release path. Support both
@@ -133,8 +177,9 @@ Deno.serve(async (request: Request) => {
   const candidates = requestedObjectPath.startsWith("Published_Apps/")
     ? [requestedObjectPath]
     : [requestedObjectPath, "Published_Apps/" + requestedObjectPath];
-  const objectPaths =
-    segments.length === 3 ? candidates.map((candidate) => candidate + "/index.html") : candidates;
+  const objectPaths = identity.length === 3
+    ? candidates.map((candidate) => candidate + "/index.html")
+    : candidates;
   let objectPath = objectPaths[0]!;
   let upstream = await fetch(storageUrlFor(objectPath), {
     method: request.method,
@@ -149,8 +194,8 @@ Deno.serve(async (request: Request) => {
     });
   }
 
-  if (upstream.status === 404 && !extension(objectPath) && segments.length > 3) {
-    const rootCandidates = segments.slice(0, 3).join("/");
+  if (upstream.status === 404 && !extension(objectPath) && identity.length > 3) {
+    const rootCandidates = identity.slice(0, 3).join("/");
     const fallbackPaths = [
       rootCandidates + "/index.html",
       "Published_Apps/" + rootCandidates + "/index.html",
@@ -184,8 +229,8 @@ Deno.serve(async (request: Request) => {
   const contentType = MIME_TYPES[ext] ?? "application/octet-stream";
   const cacheControl =
     ext === "html" || ext === "htm"
-      ? "public, max-age=60, stale-while-revalidate=300"
-      : "public, max-age=31536000, immutable";
+      ? "public, max-age=60"
+      : "public, max-age=60";
   const headers = new Headers(headersFor(contentType, cacheControl));
   const length = upstream.headers.get("content-length");
   const range = upstream.headers.get("content-range");
