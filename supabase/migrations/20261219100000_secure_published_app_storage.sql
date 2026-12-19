@@ -132,6 +132,20 @@ using (
   or (select has_role((select auth.uid()), 'admin'::app_role))
 );
 
+-- Extend the private rate-limit key table to the two public form scopes.
+alter table public.agent_public_rpc_rate_limits
+  drop constraint if exists agent_public_rpc_rate_limits_scope_check;
+alter table public.agent_public_rpc_rate_limits
+  add constraint agent_public_rpc_rate_limits_scope_check
+  check (scope = any (array[
+    'staging_password',
+    'public_analytics',
+    'staging_project',
+    'public_analytics_project',
+    'public_form_contact',
+    'public_form_software_request'
+  ]::text[]));
+
 -- Public forms are rate-limited at the database boundary, not just in the browser.
 create or replace function public.consume_agent_public_rpc_limit(
   p_scope text,
