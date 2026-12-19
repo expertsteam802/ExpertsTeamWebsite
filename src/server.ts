@@ -93,6 +93,8 @@ function withWebContainerIsolationHeaders(response: Response, request: Request):
   // Applying COEP to the rest of the platform blocks third-party iframe embeds.
   const pathname = new URL(request.url).pathname;
   const isStudioRoute =
+    pathname === "/devstudio" ||
+    pathname.startsWith("/devstudio/") ||
     pathname === "/ai" ||
     pathname.startsWith("/ai/") ||
     pathname === "/agent" ||
