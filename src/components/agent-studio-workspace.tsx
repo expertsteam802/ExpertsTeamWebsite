@@ -447,7 +447,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (!user || !projectQuery.data || !filesReady || hydratedFilesKey !== `${projectId}:${projectQuery.data.project.updated_at}` || hydratedRef.current !== `${projectId}:${projectQuery.data.project.updated_at}` || projectFilesEqual(persistedFilesRef.current, files)) return;
     const timer = window.setTimeout(async () => {
-      saveTimerRef.current = null;      setSaveStatus("saving");
+      saveTimerRef.current = null;
+      setSaveStatus("saving");
       try {
         if (!projectFilesEqual(persistedFilesRef.current, files)) {
           setSaveStatus("saving");
@@ -896,7 +897,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         throw new Error("This framework needs a production build script before it can be published.");
       }
       let outputDirectory = runtime.workdir;
-      if (buildScript) {        toast.message("Building a production release…");
+      if (buildScript) {
+        toast.message("Building a production release…");
         const publicEnvironment = await getProjectPublicEnvironment({ data: { projectId } });
         const isViteProject = Boolean(manifest.dependencies?.vite || manifest.devDependencies?.vite);
         const buildArgs = ["run", "build", ...(isViteProject ? ["--", "--base=./"] : [])];
@@ -1294,9 +1296,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     const revealTerminalPanel = () => {
       const host = chatTerminalHost.current;
       if (!host || disposed) return;
-      // A short visual close/reveal gives the panel a fresh layout pass without
-      // unmounting xterm, closing its WebSocket, or restarting the CLI session.
-      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      // Visually refresh the panel without unmounting xterm or restarting the CLI.
+      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
       if (!reduceMotion && typeof host.animate === "function") {
         host.animate([
           { opacity: 0.55, clipPath: "inset(0 0 100% 0)", transform: "translateY(5px) scaleY(0.985)" },
@@ -1362,10 +1363,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           if (!connectedBefore) terminal.writeln("\r\n\x1b[90mConnected · " + activeSession.cli + " · Daytona account " + (activeSession.accountId === "daytona2" ? "2" : "1") + "\x1b[0m");
           connectedBefore = true;
           if (pendingInput) {
-            try { nextSocket.send(pendingInput); pendingInput = ""; }            catch { forceSocketReconnect(); return; }
+            try { nextSocket.send(pendingInput); pendingInput = ""; }
+            catch { forceSocketReconnect(); return; }
           }
-          // Send a measured size as soon as the socket is ready, then repeat
-          // after the panel/font layout and OpenCode's first TUI paint settle.
+          // Measure on connect, then repeat after layout and OpenCode's first TUI paint.
           fitTerminal();
           window.requestAnimationFrame(revealTerminalPanel);
           [160, 420, 850].forEach((delay) => {
