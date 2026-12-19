@@ -102,6 +102,14 @@ This was not an external penetration test. No unauthorized account, production p
 
 **Remediation in this branch:** Public catalog pages now use `public_files`, which omits per-file payout accounts. Public pages use `public_site_settings`, which allowlists branding/copy/navigation keys and only the explicitly public contact/payment fields already displayed in the UI. Full base-table reads are restricted to the file owner or platform owner roles. The admin page now uses a separate RLS-protected full-settings query.
 
+### P2 — Public file links needed a database-level scheme allowlist (remediated in this branch)
+
+**Evidence:** Public file cards open `files.source_url` in a new window. The upload and edit forms validate HTTPS, but direct authenticated database writes could bypass those client checks.
+
+**Impact:** A malicious owner could store a script or data URL that the public download UI would attempt to navigate to.
+
+**Remediation in this branch:** Add database constraints allowing only HTTPS source/thumbnail URLs, and validate the source URL again immediately before opening it. Public file cards now read from a view that omits the per-file payout account.
+
 ### P2 — Project secrets were previously inherited by the coding CLI (remediated in this branch)
 
 **Evidence:** The live implementation loaded private project variables and passed them to the Daytona terminal bridge, whose coding CLI inherited the environment. The preview and terminal already use separate sandbox names, so this was not a cross-project escape, but it exposed each owner's own project secrets to prompt-injected CLI commands. The terminal sync also previously included sensitive file paths.
