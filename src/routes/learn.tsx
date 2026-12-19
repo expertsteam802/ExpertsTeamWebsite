@@ -80,8 +80,8 @@ function LearnPage() {
     staleTime: 5 * 60 * 1000,
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("files")
-        .select("*, profiles(username, display_name)")
+        .from("public_files")
+        .select("*")
         .in("category", ["book", "lesson", "resource", "file"])
         .order("created_at", { ascending: false });
       if (error) throw error;

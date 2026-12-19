@@ -459,8 +459,7 @@ export function AgentProjectDashboard() {
       }
 
       // Remove every public production release before deleting the project row.
-      // The bucket is public for downloads, but deletion is owner-scoped by its
-      // first path segment and the published-apps Storage policy.
+      // The bucket is private; owners can list and delete only their own release paths.
       const { data: deployments, error: deploymentError } = await supabase.from("agent_project_deployments")
         .select("release_id").eq("project_id", project.id).eq("user_id", user.id);
       if (deploymentError) throw new Error("Could not load published releases: " + deploymentError.message);
@@ -478,7 +477,12 @@ export function AgentProjectDashboard() {
         }
       };
       for (const release of deployments ?? []) {
-        if (release.release_id) await collectReleaseFiles(user.id + "/" + project.id + "/" + release.release_id);
+        if (!release.release_id) continue;
+        const folders = [
+          user.id + "/" + project.id + "/" + release.release_id,
+          "Published_Apps/" + user.id + "/" + project.id + "/" + release.release_id,
+        ];
+        for (const folder of folders) await collectReleaseFiles(folder);
       }
       for (let i = 0; i < releaseFiles.length; i += 100) {
         const { error: removeError } = await supabase.storage.from("published-apps").remove(releaseFiles.slice(i, i + 100));

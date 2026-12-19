@@ -99,7 +99,7 @@ function ShowcasePage() {
     queryKey: ["public-project-showcase"],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("agent_projects")
+        .from("public_agent_projects")
         .select("id,name,slug,updated_at,thumbnail_url,deployment_url")
         .eq("published", true)
         .not("slug", "is", null)

@@ -3262,7 +3262,73 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      public_agent_projects: {
+        Row: {
+          id: string
+          slug: string
+          name: string
+          description: string | null
+          framework: string | null
+          published: boolean
+          deployment_url: string | null
+          thumbnail_url: string | null
+          created_at: string
+          updated_at: string
+        }
+        Relationships: []
+      },
+      public_profiles: {
+        Row: {
+          id: string
+          username: string | null
+          display_name: string | null
+          avatar_url: string | null
+          bio: string | null
+          created_at: string
+        }
+        Relationships: []
+      },
+      public_files: {
+        Row: {
+          id: string
+          user_id: string
+          title: string
+          description: string | null
+          storage_path: string | null
+          file_name: string
+          mime_type: string | null
+          size_bytes: number
+          category: string
+          price: number
+          downloads: number
+          created_at: string
+          updated_at: string
+          source_url: string | null
+          thumbnail_url: string | null
+          profiles: Json | null
+        }
+        Relationships: []
+      },
+      public_site_settings: {
+        Row: {
+          id: number
+          site_name: string
+          tagline: string
+          logo_url: string | null
+          owner_email: string
+          youtube_url: string
+          instagram_url: string
+          subscription_price: number
+          subscription_quota_bytes: number
+          ai_subscription_price: number
+          ai_subscription_credits: number
+          ai_free_credits: number
+          payout_account: string | null
+          site_branding_settings: Json
+          error_dialog_enabled: boolean
+        }
+        Relationships: []
+      }
     }
     Functions: {
       count_unread_conversations: { Args: { p_active_conversation_id?: string | null }; Returns: number }
