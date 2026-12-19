@@ -21,6 +21,39 @@ function base64Url(bytes: Uint8Array) {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
+function constantTimeStringEquals(left: string, right: string): boolean {
+  let difference = left.length ^ right.length;
+  const length = Math.max(left.length, right.length);
+  for (let index = 0; index < length; index += 1) {
+    difference |= (left.charCodeAt(index) || 0) ^ (right.charCodeAt(index) || 0);
+  }
+  return difference === 0;
+}
+
+async function readLimitedBody(request: Request, maxBytes: number): Promise<string> {
+  const reader = request.body?.getReader();
+  if (!reader) return "";
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    totalBytes += value.byteLength;
+    if (totalBytes > maxBytes) {
+      await reader.cancel();
+      throw new Error("PAYLOAD_TOO_LARGE");
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(body);
+}
+
 async function getVapidKeys() {
   const { data, error } = await admin.rpc("get_web_push_runtime_secrets");
   if (error) throw new Error("Could not load Web Push runtime configuration.");
@@ -52,31 +85,49 @@ Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (request.method !== "POST") return Response.json({ error: "Method not allowed" }, { status: 405, headers: corsHeaders });
 
-  let input: Record<string, unknown>;
-  try { input = await request.json(); } catch {
-    return Response.json({ error: "Invalid JSON" }, { status: 400, headers: corsHeaders });
-  }
-
   const { data: secretRows, error: secretError } = await admin.rpc("get_web_push_runtime_secrets");
   const runtime = secretRows?.[0];
   if (secretError || !runtime?.webhook_secret) {
     return Response.json({ error: "Web Push is not initialized" }, { status: 503, headers: corsHeaders });
   }
 
-  const hookKey = request.headers.get("x-webpush-hook-key");
-  const isDatabaseWebhook = Boolean(hookKey && hookKey === runtime.webhook_secret);
+  const hookKey = request.headers.get("x-webpush-hook-key") ?? "";
+  const isDatabaseWebhook = constantTimeStringEquals(hookKey, runtime.webhook_secret);
   if (!isDatabaseWebhook) {
     const token = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
     if (!token) return Response.json({ error: "Sign in required" }, { status: 401, headers: corsHeaders });
     const { data: authData, error: authError } = await admin.auth.getUser(token);
     if (authError || !authData.user) return Response.json({ error: "Invalid session" }, { status: 401, headers: corsHeaders });
+  }
+
+  let input: Record<string, unknown>;
+  try {
+    const rawBody = await readLimitedBody(request, 16 * 1024);
+    input = JSON.parse(rawBody) as Record<string, unknown>;
+  } catch (error) {
+    if (error instanceof Error && error.message === "PAYLOAD_TOO_LARGE") {
+      return Response.json({ error: "Payload too large" }, { status: 413, headers: corsHeaders });
+    }
+    return Response.json({ error: "Invalid JSON" }, { status: 400, headers: corsHeaders });
+  }
+
+  if (!isDatabaseWebhook) {
     if (input.action !== "public-key") return Response.json({ error: "Unsupported action" }, { status: 400, headers: corsHeaders });
     const keys = await getVapidKeys();
     return Response.json({ publicKey: keys.publicKey }, { headers: corsHeaders });
   }
 
   const userId = input.user_id;
-  if (typeof userId !== "string" || typeof input.title !== "string" || typeof input.body !== "string") {
+  if (
+    typeof userId !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId) ||
+    typeof input.title !== "string" ||
+    input.title.trim().length < 1 ||
+    input.title.length > 120 ||
+    typeof input.body !== "string" ||
+    input.body.trim().length < 1 ||
+    input.body.length > 1200
+  ) {
     return Response.json({ error: "Invalid notification payload" }, { status: 400, headers: corsHeaders });
   }
   const keys = await getVapidKeys();
@@ -90,8 +141,8 @@ Deno.serve(async (request: Request) => {
   const payload = JSON.stringify({
     title: input.title,
     body: input.body,
-    url: typeof input.url === "string" && input.url.startsWith("/") ? input.url : "/messages",
-    tag: typeof input.tag === "string" ? input.tag : "expertsteam-notification",
+    url: typeof input.url === "string" && input.url.startsWith("/") && !input.url.startsWith("//") && !input.url.includes("\\") ? input.url : "/messages",
+    tag: typeof input.tag === "string" && input.tag.length <= 80 ? input.tag : "expertsteam-notification",
     kind: input.kind === "call" ? "call" : "message",
   });
   const results = await Promise.all((subscriptions ?? []).map(async (subscription) => {
