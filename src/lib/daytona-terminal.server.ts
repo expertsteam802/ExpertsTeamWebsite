@@ -1002,7 +1002,9 @@ export async function startDaytonaProjectTerminal(
     throw new Error("Cannot start the CLI with an empty workspace. Reload the saved project files and reconnect.");
   }
 
-  sourceFiles = { ...sourceFiles, "AGENTS.md": buildExpertsCliInstructions(sourceFiles) };\n\n  let { api } = client(accountId);
+  sourceFiles = { ...sourceFiles, "AGENTS.md": buildExpertsCliInstructions(sourceFiles) };
+
+  let { api } = client(accountId);
   const configuredTarget = daytonaTarget(accountId);
   let stage = restoreExistingSession ? "restoring or creating your Daytona workspace" : "creating a fresh Daytona workspace";
   try {
