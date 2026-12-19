@@ -14,7 +14,7 @@ export const Route = createFileRoute("/api/platform-media/$id")({
         return new Response(file.bytes, { headers: {
           "Content-Type": file.mimeType,
           "Content-Length": String(file.sizeBytes),
-          "Cache-Control": "public, max-age=300, stale-while-revalidate=3600",
+          "Cache-Control": "public, max-age=60",
           "X-Content-Type-Options": "nosniff",
           "Cross-Origin-Resource-Policy": "cross-origin",
           // Shared uploads can contain HTML/SVG; never execute them in the platform origin.
