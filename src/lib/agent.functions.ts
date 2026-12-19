@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { baseProjectSlug } from "@/lib/agent-project-slug";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 import { executePluginAction } from "@/lib/plugin-center.functions";
@@ -1314,7 +1315,7 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
       binaryAssets.map((asset) => asset.buffer.byteLength),
     );
 
-    const { data: settings, error: settingsError } = await context.supabase
+    const { data: settings, error: settingsError } = await supabaseAdmin
       .from("site_settings").select("site_branding_settings").eq("id", 1).single();
     if (settingsError) throw new Error("Could not load the administrator's terminal policy.");
     const root = settings.site_branding_settings && typeof settings.site_branding_settings === "object" && !Array.isArray(settings.site_branding_settings)
