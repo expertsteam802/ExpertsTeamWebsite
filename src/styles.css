@@ -1564,6 +1564,13 @@ html, body, .et-shell, .et-topbar, .et-secondary-sidebar, .et-main,
 .expert-terminal-host .xterm-screen {
   position: relative;
 }
+.expert-terminal-host .xterm-rows {
+  font-variant-ligatures: none;
+  text-rendering: geometricPrecision;
+}
+.expert-terminal-host .xterm-helper-textarea {
+  opacity: 0;
+}
 .expert-terminal-host .xterm-viewport {
   overflow-y: auto;
   overflow-x: hidden;
