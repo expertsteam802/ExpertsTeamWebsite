@@ -94,6 +94,14 @@ This was not an external penetration test. No unauthorized account, production p
 
 **Required fix:** Confirm the refreshed lockfile passes clean `npm ci` in CI. Keep `prettier --check`, triage all high/critical audit findings, and enable GitHub secret scanning/push protection in repository settings.
 
+### P2 — Public catalog and settings tables exposed internal columns (remediated in this branch)
+
+**Evidence:** The public `files` table policy allowed every visitor to select all columns, including per-file `payout_account`. The public `site_settings` policy exposed the full `site_branding_settings` JSON, including internal `terminalSettings` and `builderLimits`, and the `ad_settings` column.
+
+**Impact:** Public clients could enumerate private payout details and internal platform configuration by querying the base tables directly, even though the normal UI only needed a smaller projection.
+
+**Remediation in this branch:** Public catalog pages now use `public_files`, which omits per-file payout accounts. Public pages use `public_site_settings`, which allowlists branding/copy/navigation keys and only the explicitly public contact/payment fields already displayed in the UI. Full base-table reads are restricted to the file owner or platform owner roles. The admin page now uses a separate RLS-protected full-settings query.
+
 ### P2 — Project secrets were previously inherited by the coding CLI (remediated in this branch)
 
 **Evidence:** The live implementation loaded private project variables and passed them to the Daytona terminal bridge, whose coding CLI inherited the environment. The preview and terminal already use separate sandbox names, so this was not a cross-project escape, but it exposed each owner's own project secrets to prompt-injected CLI commands. The terminal sync also previously included sensitive file paths.
@@ -138,7 +146,7 @@ This was not an external penetration test. No unauthorized account, production p
 
 - Every table in the reviewed `public` and `storage` schemas had RLS enabled; no RLS-disabled table was found.
 - `has_role(_user_id, _role)` rejects calls where `auth.uid()` is null or differs from the supplied user ID.
-- Only `record_public_project_event` is executable by `anon`; its fixed empty search path and per-IP/per-project rate limits were verified. Other callable `SECURITY DEFINER` functions are authenticated-only. Seven existing functions/triggers used `search_path=public`; no untrusted role can `CREATE` in `public`, and this branch moves those functions to an empty search path because their object references are schema-qualified.
+- Only `record_public_project_event` is executable by `anon`; its fixed empty search path and per-IP/per-project rate limits were verified. Other callable `SECURITY DEFINER` functions are authenticated-only. Nine existing functions/triggers used `search_path=public` or `public, pg_temp`; no untrusted role can `CREATE` in `public`, and this branch moves those functions plus the public video-view RPC to an empty search path because their object references are schema-qualified. The video-view trigger also overwrites client-supplied viewer identity with a per-IP/per-day key and enforces one view per video per day.
 - The inspected administrator review RPC checks the caller against `user_roles` inside the SECURITY DEFINER function.
 - The reviewed service-role offerwall processing RPC rejects callers whose JWT role is not `service_role`.
 - Plugin OAuth/token storage is server-side; secret lookup RPCs are not executable by `anon` or `authenticated`.
