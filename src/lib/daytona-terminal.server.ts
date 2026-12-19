@@ -542,8 +542,8 @@ function previewSandboxName(projectId: string, accountId: DaytonaAccountId = "da
   return "experts-preview-" + accountId + "-" + projectId.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 30);
 }
 function isSensitiveCliPath(filePath: string): boolean {
-  const sensitiveName = /^(?:\\.env(?:$|\\.(?!.*(?:example|sample|template)$).*)|\\.npmrc|\\.netrc|\\.pypirc|\\.ssh|id_rsa(?:\\.pub)?|id_ed25519(?:\\.pub)?|credentials?(?:\\..*)?|secrets?(?:\\..*)?|.*\\.(?:pem|key|p12|pfx|jks)|service[-_]?account(?:\\..*)?|firebase-adminsdk.*\\.json)$/i;
-  return filePath.replace(/\\\\/g, "/").split("/").some((segment) => sensitiveName.test(segment));
+  const sensitiveName = /^(?:\.env(?:$|\.(?!.*(?:example|sample|template)$).*)|\.npmrc|\.netrc|\.pypirc|\.ssh|id_rsa(?:\.pub)?|id_ed25519(?:\.pub)?|credentials?(?:\..*)?|secrets?(?:\..*)?|.*\.(?:pem|key|p12|pfx|jks)|service[-_]?account(?:\..*)?|firebase-adminsdk.*\.json)$/i;
+  return filePath.replace(/\\/g, "/").split("/").some((segment) => sensitiveName.test(segment));
 }
 function safePreviewPath(filePath: string) {
   return Boolean(filePath && !filePath.startsWith("/") && !filePath.includes("\\\\") &&
@@ -962,7 +962,7 @@ export async function startDaytonaProjectTerminal(
 ) {
   // The AI CLI runs in a separate sandbox from the preview server. Never copy private env/credential files or inject private project secrets into the agent process. The preview sandbox receives runtime secrets independently.
   void projectEnvironment;
-  const cliSourceFiles = Object.fromEntries(Object.entries(cliSourceFiles).filter(([filePath]) => !isSensitiveCliPath(filePath)));
+  const cliSourceFiles = Object.fromEntries(Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveCliPath(filePath)));
   const cliBinaryAssets = binaryAssets.filter((asset) => !isSensitiveCliPath(asset.filePath));
   if (Object.keys(cliSourceFiles).length === 0) {
     throw new Error("Cannot start the CLI with an empty workspace. Reload the saved project files and reconnect.");
