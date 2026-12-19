@@ -50,8 +50,8 @@ function EntertainmentPage() {
     queryKey: ["files", "games-apps"],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("files")
-        .select("*, profiles(username, display_name)")
+        .from("public_files")
+        .select("*")
         .in("category", ["game", "app", "resource"])
         .order("created_at", { ascending: false });
       if (error) throw error;
