@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { PUBLISHED_APP_DOCUMENT_CSP } from "./published-app-security";
+import { UNTRUSTED_PUBLIC_DOCUMENT_CSP } from "./published-app-security";
 
 test("published app documents are sandboxed without same-origin privileges", () => {
   assert.match(PUBLISHED_APP_DOCUMENT_CSP, /\bsandbox\b/);
