@@ -192,15 +192,43 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
         autoDeleteInterval,
       });
     } catch (createError) {
-      // Only persistent names can race: a new member session has a unique
-      // random suffix and must never reconnect to an unrelated old workspace.
-      if (!persistentTerminal) throw createError;
-      try {
-        const racedSandbox = await getExistingSandboxByName(api, name);
-        if (!racedSandbox) throw createError;
-        sandbox = racedSandbox;
-      } catch {
-        throw createError;
+      const createMessage = createError instanceof Error ? createError.message : String(createError);
+      const resourceRejected = Boolean(terminalResources) &&
+        /resource|memory|cpu|quota|capacity|limit exceeded/i.test(createMessage);
+      if (resourceRejected && terminalResources) {
+        // Keep terminal startup available if this organization cannot reserve
+        // the preferred profile. The session still gets OOM diagnostics below.
+        console.warn("[Agent Studio] Daytona could not reserve 2 CPU / 4 GiB for this terminal; retrying with the organization's default allocation:", createError);
+        try {
+          sandbox = await api.create({
+            name,
+            language: "typescript",
+            public: true,
+            ...(persistentTerminal ? { ephemeral: false, ...(targetOverride ? { target: targetOverride } : {}) } : {}),
+            autoStopInterval,
+            autoDeleteInterval,
+          });
+        } catch (fallbackError) {
+          if (!persistentTerminal) throw fallbackError;
+          try {
+            const racedSandbox = await getExistingSandboxByName(api, name);
+            if (!racedSandbox) throw fallbackError;
+            sandbox = racedSandbox;
+          } catch {
+            throw fallbackError;
+          }
+        }
+      } else {
+        // Only persistent names can race: a new member session has a unique
+        // random suffix and must never reconnect to an unrelated old workspace.
+        if (!persistentTerminal) throw createError;
+        try {
+          const racedSandbox = await getExistingSandboxByName(api, name);
+          if (!racedSandbox) throw createError;
+          sandbox = racedSandbox;
+        } catch {
+          throw createError;
+        }
       }
     }
   }
