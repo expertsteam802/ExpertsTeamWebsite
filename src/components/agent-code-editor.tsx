@@ -183,8 +183,19 @@ export function AgentCodeEditor({ projectId }: { projectId: string }) {
         // Remove the synthetic Vite manifest created by older preview code.
         delete previewFiles["package.json"];
       }
-      if (!previewFiles["index.html"]) {
-        previewFiles["index.html"] = '<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>ExpertsTeam Preview</title></head><body><h1>Project preview</h1></body></html>';
+      const hasHtmlEntry = Object.keys(previewFiles).some((path) => /\.html?$/i.test(path));
+      if (!previewFiles["package.json"] && !hasHtmlEntry) {
+        throw new Error("This project has no package.json or HTML entry file. Add project files before starting Preview.");
+      }
+      if (previewFiles["package.json"] && !isGeneratedVitePreviewManifest(previewFiles["package.json"])) {
+        let manifest: { scripts?: Record<string, string>; dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+        try { manifest = JSON.parse(previewFiles["package.json"]) as typeof manifest; }
+        catch { throw new Error("package.json contains invalid JSON. Fix it before starting Preview."); }
+        const hasStartScript = Boolean(manifest.scripts?.dev || manifest.scripts?.start);
+        const hasDependencies = Object.keys(manifest.dependencies ?? {}).length > 0 || Object.keys(manifest.devDependencies ?? {}).length > 0;
+        if (hasDependencies && !hasStartScript) {
+          throw new Error("package.json has dependencies but no dev or start script. Add a development script before starting Preview.");
+        }
       }
       setFiles(previewFiles);
       setCloudFiles(previewFiles);
