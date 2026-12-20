@@ -437,7 +437,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     }
     const preferredPath = preferredProjectPath(projectQuery.data.files);
     setActivePath(preferredPath);
-    setOpenPaths(Object.keys(projectQuery.data.files).sort().slice(0, 4));
+    setOpenPaths([...new Set([preferredPath, ...Object.keys(projectQuery.data.files).sort().slice(0, 3)])].filter(Boolean));
     // Do not enable autosave until React has committed this exact file tree.
     setFilesReady(false);
     setHydratedFilesKey("");
