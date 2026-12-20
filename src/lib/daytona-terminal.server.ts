@@ -196,27 +196,15 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
       const resourceRejected = Boolean(terminalResources) &&
         /resource|memory|cpu|quota|capacity|limit exceeded/i.test(createMessage);
       if (resourceRejected && terminalResources) {
-        // Keep terminal startup available if this organization cannot reserve
-        // the preferred profile. The session still gets OOM diagnostics below.
-        console.warn("[Agent Studio] Daytona could not reserve 2 CPU / 4 GiB for this terminal; retrying with the organization's default allocation:", createError);
-        try {
-          sandbox = await api.create({
-            name,
-            language: "typescript",
-            public: true,
-            ...(persistentTerminal ? { ephemeral: false, ...(targetOverride ? { target: targetOverride } : {}) } : {}),
-            autoStopInterval,
-            autoDeleteInterval,
-          });
-        } catch (fallbackError) {
-          if (!persistentTerminal) throw fallbackError;
-          try {
-            const racedSandbox = await getExistingSandboxByName(api, name);
-            if (!racedSandbox) throw fallbackError;
-            sandbox = racedSandbox;
-          } catch {
-            throw fallbackError;
-          }
+        // Never silently downgrade a coding CLI to Daytona's 1 GiB default.
+        // OpenCode can be OOM-killed in that profile (exit 137), leaving a
+        // misleadingly healthy terminal shell with no running agent.
+        if (persistentTerminal) {
+          const racedSandbox = await getExistingSandboxByName(api, name).catch(() => undefined);
+          if (racedSandbox) sandbox = racedSandbox;
+          else throw new Error("Daytona cannot allocate the required 2 CPU / 4 GiB terminal profile for this organization. The 1 GiB default is not sufficient for OpenCode and would cause exit 137. Increase the Daytona organization's available resources, then reconnect.");
+        } else {
+          throw createError;
         }
       } else {
         // Only persistent names can race: a new member session has a unique
@@ -249,11 +237,27 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
         }, 120);
       }
     } catch (error) {
-      // Do not strand a user's terminal if their organization has reached its
-      // resource pool limit. The existing allocation remains usable; diagnostics
-      // below will expose an OOM kill if that is what happened.
-      console.warn("[Agent Studio] Could not raise terminal sandbox resources:", error);
+      throw new Error("Daytona could not raise this terminal to 2 CPU / 4 GiB. Refusing to launch the coding CLI in an undersized sandbox because it can be OOM-killed (exit 137). " + (error instanceof Error ? error.message : String(error)));
     }
+  }
+
+  // Verify the container's real cgroup limit, not only the SDK's cached
+  // sandbox.memory value. A silent resize failure or stale metadata must not
+  // allow OpenCode to launch under the 1 GiB default.
+  const memoryLimitOutput = await command(
+    sandbox,
+    "if [ -r /sys/fs/cgroup/memory.max ]; then cat /sys/fs/cgroup/memory.max; elif [ -r /sys/fs/cgroup/memory/memory.limit_in_bytes ]; then cat /sys/fs/cgroup/memory/memory.limit_in_bytes; else echo unknown; fi",
+    await workspacePath(sandbox),
+    undefined,
+    15,
+  );
+  const memoryLimitBytes = Number(memoryLimitOutput.trim());
+  const minimumMemoryBytes = 3 * 1024 * 1024 * 1024;
+  if (Number.isFinite(memoryLimitBytes) && memoryLimitBytes > 0 && memoryLimitBytes < minimumMemoryBytes) {
+    throw new Error("Daytona terminal memory is limited to " + (memoryLimitBytes / 1024 / 1024 / 1024).toFixed(2) + " GiB. At least 3 GiB is required for a stable coding CLI. Increase the Daytona organization's resources and reconnect.");
+  }
+  if (!Number.isFinite(memoryLimitBytes) && memoryLimitOutput.trim() !== "max") {
+    throw new Error("Could not verify the Daytona terminal memory limit; refusing to launch the coding CLI in an unverified sandbox.");
   }
 
   if (typeof sandbox.setAutostopInterval === "function") await sandbox.setAutostopInterval(autoStopInterval);
@@ -358,10 +362,13 @@ export function terminalBridgeSource(workdir: string, bridgeDir: string) {
     "let activeTtyFile = null;",
     "let pendingOutputBytes = 0;",
     "let outputPaused = false;",
+    "let resizeTimer = null;",
+    "let resizeRevision = 0;",
+    "let pendingResize = null;",
     // PTY output is binary terminal data. Force WebSocket binary frames so
     // ANSI/OSC/UTF-8 bytes are never stringified or normalized in transit.
     'const sendLiveOutput = (data) => { if (!activeClient || activeClient.readyState !== 1) return; const payload = Buffer.from(data); activeClient.send(payload, { binary: true, compress: false }); pendingOutputBytes += payload.length; if (!outputPaused && pendingOutputBytes >= 262144 && activeShell) { activeShell.stdout.pause(); activeShell.stderr.pause(); outputPaused = true; } };',
-    'const applyTerminalSize = (cols, rows, attempt = 0) => { let ttyPath = ""; try { ttyPath = activeTtyFile && fs.existsSync(activeTtyFile) ? fs.readFileSync(activeTtyFile, "utf8").trim() : ""; } catch {} if (!ttyPath) { if (attempt < 20) setTimeout(() => applyTerminalSize(cols, rows, attempt + 1), 50); return; } if (!/^\\/dev\\/pts\\/\\d+$/.test(ttyPath)) return; const resize = spawn("stty", ["-F", ttyPath, "rows", String(rows), "cols", String(cols)], { stdio: "ignore" }); resize.on("close", () => { const signal = spawn("pkill", ["-WINCH", "-t", ttyPath.slice(5)], { stdio: "ignore" }); signal.on("error", () => {}); }); };',
+    'const applyTerminalSize = (cols, rows, attempt = 0) => { pendingResize = { cols, rows }; if (resizeTimer) clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { resizeTimer = null; const size = pendingResize; pendingResize = null; if (!size) return; const revision = ++resizeRevision; let ttyPath = ""; try { ttyPath = activeTtyFile && fs.existsSync(activeTtyFile) ? fs.readFileSync(activeTtyFile, "utf8").trim() : ""; } catch {} if (!ttyPath) { if (attempt < 20) setTimeout(() => applyTerminalSize(size.cols, size.rows, attempt + 1), 50); return; } if (!/^\\/dev\\/pts\\/\\d+$/.test(ttyPath)) return; const resize = spawn("stty", ["-F", ttyPath, "rows", String(size.rows), "cols", String(size.cols)], { stdio: "ignore" }); resize.on("close", (code) => { if (code !== 0 || revision !== resizeRevision) return; const signal = spawn("pkill", ["-WINCH", "-t", ttyPath.slice(5)], { stdio: "ignore" }); signal.on("close", () => { if (revision === resizeRevision && activeClient && activeClient.readyState === 1) activeClient.send(String.fromCharCode(0) + JSON.stringify({ type: "resize-ack", cols: size.cols, rows: size.rows, revision })); }); signal.on("error", () => {}); }); resize.on("error", () => {}); }, 40); };',
     'const server = http.createServer((request, response) => {',
     '  if (request.url === "/health") { response.writeHead(200, { "content-type": "text/plain", "cache-control": "no-store" }); response.end("ok"); return; }',
     "  response.writeHead(404); response.end();",
@@ -476,7 +483,7 @@ function parseJsoncObject(source: string): Record<string, unknown> | null {
   }
 }
 
-function mergeOpenCodeV1Permissions(existing: string | null) {
+export function mergeOpenCodeV1Permissions(existing: string | null) {
   // The installed @opencode/cli package exposes the V1 "opencode" binary.
   // V1 uses singular "permission" rules; V2's ordered "permissions" arrays
   // are rejected by V1, including when nested under agents.<id>.
@@ -500,11 +507,21 @@ function mergeOpenCodeV1Permissions(existing: string | null) {
 
   const migratedConfig = { ...parsed };
   delete migratedConfig.permissions;
+  const existingKeybind = parsed.keybind && typeof parsed.keybind === "object" && !Array.isArray(parsed.keybind)
+    ? parsed.keybind as Record<string, unknown>
+    : {};
+  const submitBindings = String(existingKeybind.input_submit ?? "return")
+    .split(",").map((binding) => binding.trim()).filter(Boolean);
+  for (const binding of ["return", "enter", "kpenter"]) {
+    if (!submitBindings.includes(binding)) submitBindings.push(binding);
+  }
+
   return {
     ...migratedConfig,
     "$schema": parsed["$schema"] || "https://opencode.ai/config.json",
     permission: "allow",
     agents,
+    keybind: { ...existingKeybind, input_submit: submitBindings.join(",") },
   };
 }
 
