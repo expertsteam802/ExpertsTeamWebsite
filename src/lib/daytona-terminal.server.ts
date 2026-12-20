@@ -247,7 +247,6 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
   if (typeof sandbox.refreshActivity === "function") await sandbox.refreshActivity();
   return sandbox;
 }
-
 async function getOrCreateSandboxForAccount(
   accountId: DaytonaAccountId,
   name: string,
@@ -497,8 +496,7 @@ export function mergeOpenCodeV1Permissions(existing: string | null) {
     if (!submitBindings.includes(binding)) submitBindings.push(binding);
   }
 
-  return {
-    ...migratedConfig,
+  return {    ...migratedConfig,
     "$schema": parsed["$schema"] || "https://opencode.ai/config.json",
     permission: "allow",
     agents,
@@ -541,28 +539,35 @@ function cliPrompt(username: string, cli: CliName) {
     "\nPROMPT_COMMAND=\nif [ \"" + skipEnv + "\" != \"1\" ]; then\n  " + launch + "\nfi\n";
 }
 
+export function opencodeInstallAllowScriptsFlag(npmVersion: string) {
+  const major = Number(/^\\s*(\\d+)/.exec(npmVersion)?.[1] ?? 0);
+  // npm 12 blocks package lifecycle scripts unless explicitly allowlisted.
+  // @opencode/cli uses postinstall to select/download the native executable.
+  return major >= 12 ? "--allow-scripts=@opencode/cli" : "";
+}
+
 async function ensureCliInstalled(sandbox: DaytonaSandbox, cli: CliName, workdir: string) {
   const home = await command(sandbox, 'printf %s "$HOME"', workdir, undefined, 10);
   const globalBin = path.join(home, ".npm-global", "bin");
   const localBin = path.join(home, ".local", "bin");
   // Keep the image's original PATH: Daytona images may expose npm from a
   // version-manager directory that is not one of the standard system paths.
-  // Replacing PATH with only the CLI install directories makes later direct
-  // process commands fail with "zsh: command not found: npm".
+  // Replacing PATH with only the CLI install directories breaks later commands.
   const systemPath = (await command(sandbox, 'printf %s "$PATH"', workdir, undefined, 10)).trim();
   const pathValue = [globalBin, localBin, systemPath, "/usr/local/bin", "/usr/bin", "/bin"]
     .filter(Boolean)
     .join(":");
+  const verifyCommand = "export PATH=" + shellQuote(pathValue) + ":$PATH; " +
+    "command -v " + cli + " >/dev/null 2>&1 && " + cli + " --version >/dev/null 2>&1 && command -v " + cli + " || true";
   const existing = await command(
     sandbox,
-    "bash -lc " + shellQuote("export PATH=" + shellQuote(pathValue) + ":$PATH; command -v " + cli + " || true"),
+    "bash -lc " + shellQuote(verifyCommand),
     workdir,
     { PATH: pathValue },
     20,
   );
-  // Reuse the CLI already present in this Daytona workspace. In particular,
-  // do not downgrade a working Kilo installation: the interactive terminal
-  // and the embedded terminal must run the same workspace-installed binary.
+  // A PATH shim is not proof that the CLI is usable: OpenCode's npm package
+  // can exist while its native-binary postinstall was blocked by npm 12.
   if (existing.trim()) return { home, globalBin, localBin, pathValue };
 
   if (cli === "aider") {
@@ -575,22 +580,28 @@ async function ensureCliInstalled(sandbox: DaytonaSandbox, cli: CliName, workdir
     await command(sandbox, "bash -lc " + shellQuote(install), workdir, { PATH: pathValue }, 300);
   } else {
     const packageName = cli === "kilo" ? "@kilocode/cli" : "@opencode/cli";
+    const npmVersion = cli === "opencode"
+      ? await command(sandbox, "npm --version", workdir, { PATH: pathValue }, 20)
+      : "";
+    const allowScripts = cli === "opencode" ? opencodeInstallAllowScriptsFlag(npmVersion) : "";
     const install = [
+      "export PATH=" + shellQuote(pathValue) + ":$PATH",
       "mkdir -p " + shellQuote(globalBin),
       "npm config set prefix " + shellQuote(path.join(home, ".npm-global")),
-      "npm install --global --no-audit --no-fund " + shellQuote(packageName),
+      "npm install --global --force --no-audit --no-fund " + allowScripts + " " + shellQuote(packageName),
     ].join(" && ");
     await command(sandbox, "bash -lc " + shellQuote(install), workdir, { PATH: pathValue }, 300);
   }
 
   const check = await command(
     sandbox,
-    "bash -lc " + shellQuote("export PATH=" + shellQuote(pathValue) + ":$PATH; command -v " + cli),
+    "bash -lc " + shellQuote("export PATH=" + shellQuote(pathValue) + ":$PATH; command -v " + cli + " >/dev/null 2>&1 && " + cli + " --version"),
     workdir,
     { PATH: pathValue },
-    20,
+    30,
   );
-  if (!check.trim()) throw new Error(cli + " installed but its command is not available in the workspace.");
+  if (!check.trim()) throw new Error(cli + " installed but its executable could not be started. " +
+    (cli === "opencode" ? "The native OpenCode binary or npm postinstall is unavailable; check npm lifecycle-script permissions." : "Check the CLI installation output."));
   return { home, globalBin, localBin, pathValue };
 }
 
@@ -747,8 +758,7 @@ export async function startDaytonaProjectPreview(
           BIND_ADDR: "0.0.0.0",
           PORT: String(port),
           ...(isVite ? { __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: host } : {}),
-        }, 30);
-      const localProbe = "node -e " + shellQuote(
+        }, 30);      const localProbe = "node -e " + shellQuote(
         'const target = "http://127.0.0.1:' + port + '"; (async () => { for (let i = 0; i < 40; i++) { try { const response = await fetch(target, { signal: AbortSignal.timeout(1000) }); if (response.status < 500) process.exit(0); } catch {} await new Promise(resolve => setTimeout(resolve, 500)); } process.exit(1); })();',
       );
       try {
@@ -997,8 +1007,7 @@ export type AgentProjectBinaryAsset = { filePath: string; buffer: Buffer; mimeTy
 
 function buildExpertsCliInstructions(sourceFiles: AgentProjectFiles): string {
   let manifest: Record<string, unknown> = {};
-  try {
-    const parsed: unknown = JSON.parse(sourceFiles["package.json"] ?? "{}");
+  try {    const parsed: unknown = JSON.parse(sourceFiles["package.json"] ?? "{}");
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) manifest = parsed as Record<string, unknown>;
   } catch { /* The CLI will diagnose an invalid package manifest from the actual project. */ }
   const dependencies = {
@@ -1247,8 +1256,7 @@ export async function startDaytonaProjectTerminal(
     if (healthy) await sandbox.fs.uploadFile(Buffer.from("persistent-cli-session-v8", "utf8"), bridgeVersionFile);
     if (!healthy) {
       const logs = await command(sandbox, "tail -n 80 server.log 2>/dev/null || true", bridgeDir, undefined, 10).catch(() => "");
-      throw new Error("The terminal bridge did not start. " + logs.slice(-2500));
-    }
+      throw new Error("The terminal bridge did not start. " + logs.slice(-2500));    }
 
     stage = "verifying the terminal bridge";
     // Check the bridge over HTTP only. A WebSocket probe creates an interactive shell
