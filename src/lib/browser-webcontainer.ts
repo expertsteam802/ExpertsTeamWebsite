@@ -492,10 +492,12 @@ async function startBrowserPreviewOnce(
         dependencies?: Record<string, string>;
         devDependencies?: Record<string, string>;
       };
+      const allDependencies = { ...(manifest.dependencies ?? {}), ...(manifest.devDependencies ?? {}) };
+      const isTanStackStart = Boolean(allDependencies["@tanstack/react-start"] || allDependencies["@tanstack/start"]);
       const viteSection = manifest.devDependencies?.vite ? "devDependencies"
         : manifest.dependencies?.vite ? "dependencies" : null;
       const viteVersion = viteSection ? manifest[viteSection]?.vite ?? "" : "";
-      if (viteSection && /^(?:\^|~|>=)?\s*8(?:\.|$)/.test(viteVersion)) {
+      if (!isTanStackStart && viteSection && /^(?:\^|~|>=)?\s*8(?:\.|$)/.test(viteVersion)) {
         manifest[viteSection]!.vite = "^6.4.6";
         runtimeFiles["package.json"] = JSON.stringify(manifest, null, 2) + "\n";
         useVite6RuntimeFallback = true;
