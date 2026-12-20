@@ -184,8 +184,8 @@ export function AgentCodeEditor({ projectId }: { projectId: string }) {
         delete previewFiles["package.json"];
       }
       const hasHtmlEntry = Object.keys(previewFiles).some((path) => /\.html?$/i.test(path));
-      if (!previewFiles["package.json"] && !hasHtmlEntry) {
-        throw new Error("This project has no package.json or HTML entry file. Add project files before starting Preview.");
+      if ((!previewFiles["package.json"] || isGeneratedVitePreviewManifest(previewFiles["package.json"])) && !hasHtmlEntry) {
+        throw new Error("This project has no runnable package.json or HTML entry file. Add the real project files before starting Preview.");
       }
       if (previewFiles["package.json"] && !isGeneratedVitePreviewManifest(previewFiles["package.json"])) {
         let manifest: { scripts?: Record<string, string>; dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
