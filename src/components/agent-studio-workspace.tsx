@@ -523,12 +523,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   }, [files, newFileName, openEditorFile]);
 
   const closeEditorTab = useCallback((path: string) => {
-    setOpenPaths((current) => {
-      const next = current.filter((item) => item !== path);
-      if (activePath === path) setActivePath(next[next.length - 1] ?? "");
-      return next;
-    });
-  }, [activePath]);
+    const next = openPaths.filter((item) => item !== path);
+    setOpenPaths(next);
+    if (activePath === path) setActivePath(next[next.length - 1] ?? "");
+  }, [activePath, openPaths]);
 
   const deleteEditorFile = useCallback(() => {
     if (!activePath || paths.length <= 1) return;
