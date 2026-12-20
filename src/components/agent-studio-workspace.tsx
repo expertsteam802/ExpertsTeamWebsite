@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeft, Code2, Eye, FileCode2, Play, Save, SquareTerminal, TerminalSquare, Database, Github, Upload, MessageSquare } from "lucide-react";
+import { ArrowLeft, Code2, Eye, FileCode2, Play, Save, SquareTerminal, TerminalSquare, Database, Github, Upload, MessageSquare, FilePlus2, X, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
@@ -21,6 +21,7 @@ import { json } from "@codemirror/lang-json";
 import { EditorView } from "@codemirror/view";
 import { Terminal } from "@xterm/xterm";
 import { BoltFileTree } from "@/components/bolt-port/FileTree";
+import { MonacoEditor } from "@/components/monaco-editor";
 import { BoltPreviewPanel } from "@/components/bolt-port/Preview";
 import { WorkspaceControls, type WorkspaceModal } from "@/components/WorkspaceControls";
 import { FitAddon } from "@xterm/addon-fit";
@@ -270,6 +271,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [files, setFiles] = useState<ProjectFiles>({});
   const [binaryAssets, setBinaryAssets] = useState<Record<string, Uint8Array>>({});
   const [activePath, setActivePath] = useState("");
+  const [openPaths, setOpenPaths] = useState<string[]>([]);
+  const [newFileName, setNewFileName] = useState("");
+  const [showNewFile, setShowNewFile] = useState(false);
   const [tab, setTab] = useState<WorkbenchTab>("preview");
   const [mobilePane, setMobilePane] = useState<"chat" | "workbench">("workbench");
   const [chatPanelWidth, setChatPanelWidth] = useState(300);
@@ -431,7 +435,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     if (["node", "node.js", "nodejs"].includes(String(projectQuery.data.project.framework).toLowerCase())) {
       setPreviewUrl(projectQuery.data.project.published ? projectQuery.data.project.deployment_url ?? "" : "");
     }
-    setActivePath(preferredProjectPath(projectQuery.data.files));
+    const preferredPath = preferredProjectPath(projectQuery.data.files);
+    setActivePath(preferredPath);
+    setOpenPaths(Object.keys(projectQuery.data.files).sort().slice(0, 4));
     // Do not enable autosave until React has committed this exact file tree.
     setFilesReady(false);
     setHydratedFilesKey("");
@@ -491,6 +497,47 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     })
     .sort((a, b) => a.localeCompare(b)), [files]);
   const activeContent = files[activePath] ?? "";
+
+  const openEditorFile = useCallback((path: string) => {
+    setActivePath(path);
+    setOpenPaths((current) => current.includes(path) ? current : [...current, path]);
+    setTab("code");
+  }, []);
+
+  const createEditorFile = useCallback(() => {
+    const path = newFileName.trim().replace(/\\/g, "/").replace(/^\/+/, "");
+    if (!path || path.split("/").some((part) => !part || part === "." || part === "..")) {
+      toast.error("Enter a valid project-relative file path.");
+      return;
+    }
+    if (Object.prototype.hasOwnProperty.call(files, path)) {
+      openEditorFile(path);
+      setNewFileName("");
+      setShowNewFile(false);
+      return;
+    }
+    setFiles((current) => ({ ...current, [path]: "" }));
+    openEditorFile(path);
+    setNewFileName("");
+    setShowNewFile(false);
+  }, [files, newFileName, openEditorFile]);
+
+  const closeEditorTab = useCallback((path: string) => {
+    setOpenPaths((current) => {
+      const next = current.filter((item) => item !== path);
+      if (activePath === path) setActivePath(next[next.length - 1] ?? "");
+      return next;
+    });
+  }, [activePath]);
+
+  const deleteEditorFile = useCallback(() => {
+    if (!activePath || paths.length <= 1) return;
+    const next = { ...files };
+    delete next[activePath];
+    setFiles(next);
+    setOpenPaths((current) => current.filter((path) => path !== activePath));
+    setActivePath(paths.find((path) => path !== activePath) ?? "");
+  }, [activePath, files, paths]);
 
   useEffect(() => {
     if (!runtimeActiveRef.current && !browserTerminalRef.current) return;
@@ -587,9 +634,19 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (sourceFiles["index.html"] && isGeneratedVitePreviewManifest(sourceFiles["package.json"])) {
         delete sourceFiles["package.json"];
       }
-      if (!sourceFiles["index.html"] && !sourceFiles["package.json"]) {
-        const existingHtml = Object.entries(sourceFiles).find(([path]) => /\.html?$/i.test(path));
-        sourceFiles["index.html"] = existingHtml?.[1] ?? '<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>ExpertsTeam Preview</title></head><body><h1>Project preview</h1></body></html>';
+      // Never manufacture or persist an index.html: it can mask a framework
+      // entry point and make the preview render a blank placeholder.
+      const hasHtmlEntry = Object.keys(sourceFiles).some((path) => /\.html?$/i.test(path));
+      if (!sourceFiles["package.json"] && !hasHtmlEntry) {
+        throw new Error("This project has no package.json or HTML entry file. Add project files before starting Preview.");
+      }
+      if (sourceFiles["package.json"] && !hasPackageDevServer(sourceFiles)) {
+        let manifest: { dependencies?: Record<string, string>; devDependencies?: Record<string, string> } = {};
+        try { manifest = JSON.parse(sourceFiles["package.json"]) as typeof manifest; }
+        catch { throw new Error("package.json contains invalid JSON. Fix it in Code before starting Preview."); }
+        if (Object.keys(manifest.dependencies ?? {}).length || Object.keys(manifest.devDependencies ?? {}).length) {
+          throw new Error("package.json has dependencies but no dev or start script. Add a development script; static HTML fallback is disabled.");
+        }
       }
       if (!projectFilesEqual(persistedFilesRef.current, sourceFiles)) {
         setSaveStatus("saving");
@@ -1779,12 +1836,13 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             <div className="flex min-h-0 flex-1">
               <aside style={{ width: explorerPanelWidth }} className="flex min-w-[160px] max-w-[400px] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-sm:w-[150px]">
                 <div className="flex h-10 shrink-0 items-center justify-between border-b border-white/[0.06] px-3"><span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#94A3B8]">Files</span><span className="text-[10px] text-[#94A3B8]">{paths.length}</span></div>
-                <div className="min-h-0 flex-1 overflow-y-auto p-2"><BoltFileTree paths={paths} selectedPath={activePath} onSelect={setActivePath}/></div>
+                <div className="min-h-0 flex-1 overflow-y-auto p-2"><div className="flex items-center justify-between px-1 pb-2"><span className="text-[10px] text-[#64748B]">Project files</span><button type="button" title="New file" aria-label="New file" onClick={() => setShowNewFile((value) => !value)} className="grid h-7 w-7 place-items-center rounded text-[#94A3B8] hover:bg-white/[0.07] hover:text-white"><FilePlus2 size={14}/></button></div>{showNewFile && <form className="mb-2 flex gap-1" onSubmit={(event) => { event.preventDefault(); createEditorFile(); }}><input autoFocus value={newFileName} onChange={(event) => setNewFileName(event.target.value)} placeholder="src/components/New.tsx" className="h-8 min-w-0 flex-1 rounded border border-[#1E293B] bg-[#070B14] px-2 text-[10px] text-white outline-none focus:border-[#3B82F6]"/><button type="submit" disabled={!newFileName.trim()} className="grid h-8 w-8 shrink-0 place-items-center rounded bg-[#2563EB] text-white disabled:opacity-40"><FilePlus2 size={13}/></button></form>}<BoltFileTree paths={paths} selectedPath={activePath} onSelect={openEditorFile}/></div>
               </aside>
               <div role="separator" aria-orientation="vertical" aria-label="Resize file explorer and editor" className="w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6]" onPointerDown={(event) => { setIsResizingPanels(true); explorerResizeStart.current = { x: event.clientX, width: explorerPanelWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!explorerResizeStart.current) return; setExplorerPanelWidth(Math.max(160, Math.min(400, explorerResizeStart.current.width + event.clientX - explorerResizeStart.current.x))); }} onPointerUp={() => { explorerResizeStart.current = null; setIsResizingPanels(false); }} onPointerCancel={() => { explorerResizeStart.current = null; setIsResizingPanels(false); }} />
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                <div className="flex h-10 shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#0D1322] px-3"><span className="flex min-w-0 items-center gap-2 truncate text-[11px] text-[#CBD5E1]">{activePath ? <><FileCode2 size={13} className="shrink-0 text-[#60A5FA]"/><span className="truncate">{activePath}</span></> : "Select a file"}</span>{saveStatus !== "saved" && <span className={`flex items-center gap-1.5 text-[10px] ${saveStatus === "error" ? "text-rose-300" : "text-[#CBD5E1]"}`}><Save size={11}/>{saveStatus === "saving" ? "Saving changes…" : saveStatus === "loading" ? "Loading files…" : "Save failed"}</span>}</div>
-                {activePath ? <div className="min-h-0 flex-1 overflow-hidden"><CodeMirror value={activeContent} height="100%" theme={oneDark} extensions={[editorLanguage(activePath), expertsEditorTheme]} onChange={(value) => setFiles(current => ({...current,[activePath]:value}))} basicSetup={{ lineNumbers:true, foldGutter:true, highlightActiveLine:true, highlightActiveLineGutter:true, bracketMatching:true, closeBrackets:true, autocompletion:true, indentOnInput:true }} /></div> : <div className="grid flex-1 place-items-center text-[11px] text-[#94A3B8]">Select a file from the explorer</div>}
+                <div className="flex h-10 shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#0D1322] px-3"><span className="flex min-w-0 items-center gap-2 truncate text-[11px] text-[#CBD5E1]">{activePath ? <><FileCode2 size={13} className="shrink-0 text-[#60A5FA]"/><span className="truncate">{activePath}</span></> : "Select a file"}</span><div className="flex items-center gap-3">{saveStatus !== "saved" && <span className={`flex items-center gap-1.5 text-[10px] ${saveStatus === "error" ? "text-rose-300" : "text-[#CBD5E1]"}`}><Save size={11}/>{saveStatus === "saving" ? "Saving…" : saveStatus === "loading" ? "Loading…" : "Save failed"}</span>}{activePath && <button type="button" title="Delete current file" aria-label="Delete current file" disabled={paths.length <= 1} onClick={deleteEditorFile} className="rounded p-1 text-[#94A3B8] hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-30"><Trash2 size={13}/></button>}</div></div>
+                <div className="flex h-9 shrink-0 items-stretch overflow-x-auto border-b border-white/[0.07] bg-[#090F1B]">{openPaths.map((path) => <div key={path} className={`group flex shrink-0 items-center border-r border-white/[0.06] ${activePath === path ? "border-t-2 border-t-[#3B82F6] bg-[#070B14]" : "border-t-2 border-t-transparent"}`}><button type="button" onClick={() => setActivePath(path)} className={`max-w-48 truncate px-3 text-[10px] ${activePath === path ? "text-[#E2E8F0]" : "text-[#94A3B8] hover:text-white"}`}>{path.split("/").pop()}</button><button type="button" aria-label={"Close " + path} onClick={() => closeEditorTab(path)} className="mr-1 rounded p-1 text-[#64748B] opacity-0 hover:bg-white/10 hover:text-white group-hover:opacity-100 focus:opacity-100"><X size={11}/></button></div>)}</div>
+                {activePath ? <div className="min-h-0 flex-1 overflow-hidden"><MonacoEditor value={activeContent} filePath={activePath} editable onChange={(value) => setFiles((current) => ({ ...current, [activePath]: value }))} className="h-full min-h-0" fallback={<CodeMirror value={activeContent} height="100%" theme={oneDark} extensions={[editorLanguage(activePath), expertsEditorTheme]} onChange={(value) => setFiles((current) => ({ ...current, [activePath]: value }))} basicSetup={{ lineNumbers:true, foldGutter:true, highlightActiveLine:true, highlightActiveLineGutter:true, bracketMatching:true, closeBrackets:true, autocompletion:true, indentOnInput:true }} />}/></div> : <div className="grid flex-1 place-items-center text-[11px] text-[#94A3B8]">Select a file from the explorer or create a new file.</div>}
               </div>
             </div>
           </div>}
