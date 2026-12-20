@@ -558,10 +558,10 @@ async function ensureCliInstalled(sandbox: DaytonaSandbox, cli: CliName, workdir
     .filter(Boolean)
     .join(":");
   const verifyCommand = "export PATH=" + shellQuote(pathValue) + ":$PATH; " +
-    "command -v " + cli + " >/dev/null 2>&1 && " + cli + " --version";
+    "command -v " + cli + " >/dev/null 2>&1 && " + cli + " --version >/dev/null 2>&1 && command -v " + cli + " || true";
   const existing = await command(
     sandbox,
-    "bash -lc " + shellQuote(verifyCommand + " 2>&1 || true"),
+    "bash -lc " + shellQuote(verifyCommand),
     workdir,
     { PATH: pathValue },
     20,
