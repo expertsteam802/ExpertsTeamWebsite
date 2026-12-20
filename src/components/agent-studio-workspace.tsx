@@ -635,8 +635,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       // Never manufacture or persist an index.html: it can mask a framework
       // entry point and make the preview render a blank placeholder.
       const hasHtmlEntry = Object.keys(sourceFiles).some((path) => /\.html?$/i.test(path));
-      if (!sourceFiles["package.json"] && !hasHtmlEntry) {
-        throw new Error("This project has no package.json or HTML entry file. Add project files before starting Preview.");
+      if ((!sourceFiles["package.json"] || isGeneratedVitePreviewManifest(sourceFiles["package.json"])) && !hasHtmlEntry) {
+        throw new Error("This project has no runnable package.json or HTML entry file. Add the real project files before starting Preview.");
       }
       if (sourceFiles["package.json"] && !hasPackageDevServer(sourceFiles)) {
         let manifest: { dependencies?: Record<string, string>; devDependencies?: Record<string, string> } = {};
