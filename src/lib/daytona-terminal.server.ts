@@ -223,9 +223,8 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
     await sandbox.start(120);
   }
 
-  // Verify the container's real cgroup limit, not only the SDK's cached
-  // sandbox.memory value. A silent resize failure or stale metadata must not
-  // allow OpenCode to launch under the 1 GiB default.
+  // Verify the container's real cgroup limit rather than trusting SDK metadata.
+  // The free default is 1 GiB; reject sandboxes provisioned below that floor.
   const memoryLimitOutput = await command(
     sandbox,
     "if [ -r /sys/fs/cgroup/memory.max ]; then cat /sys/fs/cgroup/memory.max; elif [ -r /sys/fs/cgroup/memory/memory.limit_in_bytes ]; then cat /sys/fs/cgroup/memory/memory.limit_in_bytes; else echo unknown; fi",
