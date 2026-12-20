@@ -226,7 +226,9 @@ export function AgentProjectDashboard() {
     if(!blank && !initialPrompt.trim()){toast.error("Please describe what you would like to build.");return;}
     if(!blank && projectName.trim().length>100){toast.error("Project names must be 100 characters or fewer.");return;}
     setBusy(true);
-    const chosen = framework==="auto" ? detectAgentFramework(initialPrompt) : framework;
+    // A blank workspace has no prompt to infer a stack from. Keep it framework-neutral
+    // rather than silently creating a Vite project; prompt-based builds use auto-detection.
+    const chosen = framework==="auto" ? (blank ? "html" : detectAgentFramework(initialPrompt)) : framework;
     const name = blank ? "Untitled Project" : projectName.trim().replace(/\s+/g," ");
     const starter = createFrameworkStarterFiles(chosen,name);
     try {
