@@ -242,23 +242,23 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
   }
 
   // Verify the container's real cgroup limit, not only the SDK's cached
-    // sandbox.memory value. A silent resize failure or stale metadata must not
-    // allow OpenCode to launch under the 1 GiB default.
-    const memoryLimitOutput = await command(
-      sandbox,
-      "if [ -r /sys/fs/cgroup/memory.max ]; then cat /sys/fs/cgroup/memory.max; elif [ -r /sys/fs/cgroup/memory/memory.limit_in_bytes ]; then cat /sys/fs/cgroup/memory/memory.limit_in_bytes; else echo unknown; fi",
-      await workspacePath(sandbox),
-      undefined,
-      15,
-    );
-    const memoryLimitBytes = Number(memoryLimitOutput.trim());
-    const minimumMemoryBytes = 3 * 1024 * 1024 * 1024;
-    if (Number.isFinite(memoryLimitBytes) && memoryLimitBytes > 0 && memoryLimitBytes < minimumMemoryBytes) {
-      throw new Error("Daytona terminal memory is limited to " + (memoryLimitBytes / 1024 / 1024 / 1024).toFixed(2) + " GiB. At least 3 GiB is required for a stable coding CLI. Increase the Daytona organization's resources and reconnect.");
-    }
-    if (!Number.isFinite(memoryLimitBytes) && memoryLimitOutput.trim() !== "max" && memoryLimitOutput.trim() !== "unknown") {
-      throw new Error("Could not verify the Daytona terminal memory limit; refusing to launch the coding CLI in an unverified sandbox.");
-    }
+  // sandbox.memory value. A silent resize failure or stale metadata must not
+  // allow OpenCode to launch under the 1 GiB default.
+  const memoryLimitOutput = await command(
+    sandbox,
+    "if [ -r /sys/fs/cgroup/memory.max ]; then cat /sys/fs/cgroup/memory.max; elif [ -r /sys/fs/cgroup/memory/memory.limit_in_bytes ]; then cat /sys/fs/cgroup/memory/memory.limit_in_bytes; else echo unknown; fi",
+    await workspacePath(sandbox),
+    undefined,
+    15,
+  );
+  const memoryLimitBytes = Number(memoryLimitOutput.trim());
+  const minimumMemoryBytes = 3 * 1024 * 1024 * 1024;
+  if (Number.isFinite(memoryLimitBytes) && memoryLimitBytes > 0 && memoryLimitBytes < minimumMemoryBytes) {
+    throw new Error("Daytona terminal memory is limited to " + (memoryLimitBytes / 1024 / 1024 / 1024).toFixed(2) + " GiB. At least 3 GiB is required for a stable coding CLI. Increase the Daytona organization's resources and reconnect.");
+  }
+  if (!Number.isFinite(memoryLimitBytes) && memoryLimitOutput.trim() !== "max") {
+    throw new Error("Could not verify the Daytona terminal memory limit; refusing to launch the coding CLI in an unverified sandbox.");
+  }
 
   if (typeof sandbox.setAutostopInterval === "function") await sandbox.setAutostopInterval(autoStopInterval);
   if (typeof sandbox.setAutoDeleteInterval === "function") await sandbox.setAutoDeleteInterval(autoDeleteInterval);
