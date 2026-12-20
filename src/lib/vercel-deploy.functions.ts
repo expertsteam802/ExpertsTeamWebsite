@@ -24,13 +24,13 @@ type DetectedDeploymentConfig = { framework: string | null; buildCommand?: strin
 function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: string | null): DetectedDeploymentConfig {
   const byPath = new Map(files.map((file) => [file.file.replace(/^\.\//, ""), file]));
   const rootPackageFile = byPath.get("package.json");
-  const nestedPackageFiles = files.filter((file) => /(^|\\/)package\\.json$/i.test(file.file) && file.file !== "package.json");
+  const nestedPackageFiles = files.filter((file) => /(^|\/)package\.json$/i.test(file.file) && file.file !== "package.json");
   // If the app lives in a single nested directory, tell Vercel to build from that
   // directory instead of invoking npm from a parent with no package.json.
   const nestedPackageFile = nestedPackageFiles.length === 1 ? nestedPackageFiles[0] : undefined;
   const packageFile = rootPackageFile ?? nestedPackageFile;
   const rootDirectory = !rootPackageFile && nestedPackageFile
-    ? nestedPackageFile.file.replace(/\\/g, "/").replace(/\\/package\\.json$/i, "")
+    ? nestedPackageFile.file.replace(/\\/g, "/").replace(/\/package\.json$/i, "")
     : null;
   let manifest: Record<string, unknown> = {};
   if (packageFile) {
@@ -108,11 +108,12 @@ function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: s
     packageFile.bytes = Buffer.from(JSON.stringify(manifest, null, 2) + "\n", "utf8");
   }
   const lockFiles = new Set(files.map((file) => file.file.replace(/^\.\//, "")));
+  const appLockFiles = new Set([...lockFiles].map((file) => rootDirectory && file.startsWith(rootDirectory + "/") ? file.slice(rootDirectory.length + 1) : file));
   const packageManager = typeof manifest.packageManager === "string" ? manifest.packageManager.toLowerCase() : "";
   let installCommand: string | undefined;
-  if (packageManager.startsWith("pnpm") || lockFiles.has("pnpm-lock.yaml")) installCommand = "pnpm install --no-frozen-lockfile";
-  else if (packageManager.startsWith("yarn") || lockFiles.has("yarn.lock")) installCommand = "yarn install";
-  else if (packageManager.startsWith("bun") || lockFiles.has("bun.lock") || lockFiles.has("bun.lockb")) installCommand = "bun install";
+  if (packageManager.startsWith("pnpm") || appLockFiles.has("pnpm-lock.yaml")) installCommand = "pnpm install --no-frozen-lockfile";
+  else if (packageManager.startsWith("yarn") || appLockFiles.has("yarn.lock")) installCommand = "yarn install";
+  else if (packageManager.startsWith("bun") || appLockFiles.has("bun.lock") || appLockFiles.has("bun.lockb")) installCommand = "bun install";
   else if (packageFile || framework === "vite") installCommand = "npm install";
   else installCommand = "";
   // Run the package script so the local node_modules/.bin directory is resolved.
