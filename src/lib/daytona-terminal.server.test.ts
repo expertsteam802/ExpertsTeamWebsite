@@ -91,4 +91,5 @@ test("PTY bridge relaunches the CLI only after the persistent shell reaches its 
   assert.match(source, /cliState === "idle"/);
   assert.match(source, /TERMINAL_CLI_RELAUNCH_ENABLED/);
   assert.match(source, /experts_relaunch_cli/);
+  assert.match(source, /process\\.on\\("SIGTERM"/);
 });
