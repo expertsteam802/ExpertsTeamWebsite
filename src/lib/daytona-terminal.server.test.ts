@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Script } from "node:vm";
 import { spawnSync } from "node:child_process";
-import { DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, DAYTONA_FREE_TERMINAL_RESOURCES, terminalBridgeSource, mergeOpenCodeV1Permissions, opencodeInstallAllowScriptsFlag, opencodeNpmInstallFlags, cliPrompt } from "./daytona-terminal.server";
+import { DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, DAYTONA_FREE_TERMINAL_RESOURCES, terminalBridgeSource, mergeOpenCodeV1Permissions, opencodeInstallAllowScriptsFlag, opencodeNpmInstallFlags, cliPrompt, cliLaunchCommand, kiloCliPermissions, buildExpertsCliInstructions } from "./daytona-terminal.server";
 
 test("Daytona terminal uses its documented free default without custom resize requirements", () => {
   assert.deepEqual(DAYTONA_FREE_TERMINAL_RESOURCES, { cpu: 1, memory: 1 });
@@ -74,13 +74,34 @@ test("OpenCode npm install avoids force so npm filters native optional dependenc
   assert.doesNotMatch(opencodeNpmInstallFlags("12.2.1"), /--force/);
 });
 
+
+test("Kilo CLI receives unrestricted tool permissions and web search for every provider", () => {
+  const config = kiloCliPermissions();
+  assert.equal(config.permission, "allow");
+  assert.equal(config.web_search, true);
+});
+
+test("OpenCode CLI launch enables hosted Exa and Parallel web search providers", () => {
+  const launch = cliLaunchCommand("opencode");
+  assert.match(launch, /OPENCODE_ENABLE_EXA=1/);
+  assert.match(launch, /OPENCODE_ENABLE_PARALLEL=1/);
+  assert.match(launch, /opencode --auto/);
+});
+
+test("managed CLI instructions explicitly authorize public ExpertsTeam and Community research", () => {
+  const instructions = buildExpertsCliInstructions({ "package.json": "{}" });
+  assert.match(instructions, /https:\/\/expertsteam\.giize\.com/);
+  assert.match(instructions, /public Community pages/);
+  assert.match(instructions, /online search and page fetching are enabled/);
+});
+
 test("CLI prompt records running versus idle state and exposes a one-shot relaunch", () => {
   const prompt = cliPrompt("ExpertsTeam", "opencode", "/workspace/.experts-terminal-cli-state");
   assert.match(prompt, /EXPERTS_CLI_STATE_FILE/);
   assert.match(prompt, /EXPERTS_CLI_RELAUNCH_COMMAND/);
   assert.match(prompt, /EXPERTS_CLI_AUTOSTARTED/);
   assert.match(prompt, /experts_relaunch_cli/);
-  assert.match(prompt, /opencode --auto/);
+  assert.match(prompt, /OPENCODE_ENABLE_EXA=1 OPENCODE_ENABLE_PARALLEL=1 opencode --auto/);
   assert.match(prompt, /DEBUG/);
   const syntax = spawnSync("bash", ["-n"], { input: prompt, encoding: "utf8" });
   assert.equal(syntax.status, 0, syntax.stderr);
