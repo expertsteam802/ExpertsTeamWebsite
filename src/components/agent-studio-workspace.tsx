@@ -11,7 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { loadProjectBinaryAssets, loadProjectFiles, saveProjectFiles } from "@/lib/project-files";
 import { uploadViaDriveChunks } from "@/lib/upload";
 import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles, refreshAgentTerminal } from "@/lib/agent.functions";
-import { getBrowserRuntime, resetBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, watchBrowserProject, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
+import { getBrowserRuntime, resetBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, beginBrowserProjectPublish, watchBrowserProject, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
 import CodeMirror from "@uiw/react-codemirror";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { javascript } from "@codemirror/lang-javascript";
@@ -779,6 +779,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setPublishing(true);
     const uploadedObjectIds: string[] = [];
     let uploadBearer = "";
+    let releaseRuntimePublishLock: (() => void) | null = null;
     try {
       if (!user) throw new Error("Sign in to publish this project.");
       // Persist the exact editor snapshot before either deployment target reads it.
@@ -816,7 +817,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       // WebContainer filesystem for the release walker/build pipeline, so sync
       // the exact saved snapshot here instead of treating preview visibility
       // as proof that a dev server is active.
-      await syncBrowserProject(projectId, withVisualInspector({ ...publishFiles, ...binaryAssets }));
+      releaseRuntimePublishLock = await beginBrowserProjectPublish();
+      await syncBrowserProject(projectId, withVisualInspector({ ...publishFiles, ...binaryAssets }), { allowDuringPublish: true });
       runtimeActiveRef.current = true;
       setRuntimeReady(true);
       const runtime = await getBrowserRuntime();
@@ -1188,6 +1190,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       }
       toast.error(error instanceof Error ? error.message : "Could not publish this project.");
     } finally {
+      releaseRuntimePublishLock?.();
       setPublishing(false);
     }
   };
