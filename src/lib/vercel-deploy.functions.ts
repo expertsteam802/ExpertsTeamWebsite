@@ -19,11 +19,19 @@ type VercelDeployment = {
 
 type DeploymentFile = { file: string; bytes: Buffer };
 
-type DetectedDeploymentConfig = { framework: string | null; buildCommand?: string; installCommand?: string; outputDirectory?: string; detectedStack: string; repairs: string[] };
+type DetectedDeploymentConfig = { framework: string | null; buildCommand?: string; installCommand?: string; outputDirectory?: string; rootDirectory?: string | null; detectedStack: string; repairs: string[] };
 
 function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: string | null): DetectedDeploymentConfig {
   const byPath = new Map(files.map((file) => [file.file.replace(/^\.\//, ""), file]));
-  const packageFile = byPath.get("package.json");
+  const rootPackageFile = byPath.get("package.json");
+  const nestedPackageFiles = files.filter((file) => /(^|\/)package\.json$/i.test(file.file) && file.file !== "package.json");
+  // If the app lives in a single nested directory, tell Vercel to build from that
+  // directory instead of invoking npm from a parent with no package.json.
+  const nestedPackageFile = nestedPackageFiles.length === 1 ? nestedPackageFiles[0] : undefined;
+  const packageFile = rootPackageFile ?? nestedPackageFile;
+  const rootDirectory = !rootPackageFile && nestedPackageFile
+    ? nestedPackageFile.file.replace(/\\/g, "/").replace(/\/package\.json$/i, "")
+    : null;
   let manifest: Record<string, unknown> = {};
   if (packageFile) {
     try { manifest = JSON.parse(packageFile.bytes.toString("utf8")) as Record<string, unknown>; }
@@ -60,6 +68,14 @@ function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: s
   else if (declared === "node" || typeof scripts.start === "string") { detectedStack = "Node.js"; }
   else if (hasHtmlEntry) { detectedStack = "HTML/CSS/JavaScript"; }
   const repairs: string[] = [];
+  if (!packageFile && ["nextjs", "sveltekit", "tanstack-start", "vite", "create-react-app", "express"].includes(framework ?? "")) {
+    throw new Error("This " + detectedStack + " project has no package.json in its app directory. Add the real package manifest before deploying. DevStudio will not invent dependencies or create an index.html fallback.");
+  }
+  if (framework === "tanstack-start" && !buildScript && packageFile) {
+    if (!packageNames.has("vite")) throw new Error("TanStack Start requires Vite in the project dependencies before production deployment.");
+    scripts.build = "vite build";
+    repairs.push("Added the TanStack Start production build script");
+  }
   if (framework === "vite" && !packageNames.has("vite")) {
     devDependencies.vite = "^8.1.5";
     packageNames.add("vite");
@@ -92,16 +108,18 @@ function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: s
     packageFile.bytes = Buffer.from(JSON.stringify(manifest, null, 2) + "\n", "utf8");
   }
   const lockFiles = new Set(files.map((file) => file.file.replace(/^\.\//, "")));
+  const appLockFiles = new Set([...lockFiles].map((file) => rootDirectory && file.startsWith(rootDirectory + "/") ? file.slice(rootDirectory.length + 1) : file));
   const packageManager = typeof manifest.packageManager === "string" ? manifest.packageManager.toLowerCase() : "";
   let installCommand: string | undefined;
-  if (packageManager.startsWith("pnpm") || lockFiles.has("pnpm-lock.yaml")) installCommand = "pnpm install --no-frozen-lockfile";
-  else if (packageManager.startsWith("yarn") || lockFiles.has("yarn.lock")) installCommand = "yarn install";
-  else if (packageManager.startsWith("bun") || lockFiles.has("bun.lock") || lockFiles.has("bun.lockb")) installCommand = "bun install";
+  if (packageManager.startsWith("pnpm") || appLockFiles.has("pnpm-lock.yaml")) installCommand = "pnpm install --no-frozen-lockfile";
+  else if (packageManager.startsWith("yarn") || appLockFiles.has("yarn.lock")) installCommand = "yarn install";
+  else if (packageManager.startsWith("bun") || appLockFiles.has("bun.lock") || appLockFiles.has("bun.lockb")) installCommand = "bun install";
   else if (packageFile || framework === "vite") installCommand = "npm install";
+  else installCommand = "";
   // Run the package script so the local node_modules/.bin directory is resolved.
-  const buildCommand = typeof scripts.build === "string" ? "npm run build" : undefined;
+  const buildCommand = typeof scripts.build === "string" ? "npm run build" : packageFile ? undefined : "";
   const outputDirectory = framework === "vite" ? "dist" : framework === "create-react-app" ? "build" : undefined;
-  return { framework, ...(buildCommand ? { buildCommand } : {}), ...(installCommand ? { installCommand } : {}), ...(outputDirectory ? { outputDirectory } : {}), detectedStack, repairs };
+  return { framework, ...(buildCommand !== undefined ? { buildCommand } : {}), ...(installCommand !== undefined ? { installCommand } : {}), ...(outputDirectory ? { outputDirectory } : {}), rootDirectory, detectedStack, repairs };
 }
 async function getVercelBuildDiagnostics(deploymentId: string, token: string, teamQuery: string): Promise<string | null> {
   try {
@@ -480,6 +498,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
             buildCommand: deploymentConfig.buildCommand ?? null,
             installCommand: deploymentConfig.installCommand ?? null,
             outputDirectory: deploymentConfig.outputDirectory ?? null,
+            rootDirectory: deploymentConfig.rootDirectory ?? null,
           }),
         },
         "save project build settings",
@@ -559,6 +578,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
             buildCommand: deploymentConfig.buildCommand ?? null,
             installCommand: deploymentConfig.installCommand ?? null,
             outputDirectory: deploymentConfig.outputDirectory ?? null,
+            rootDirectory: deploymentConfig.rootDirectory ?? null,
           },
         }),
       },
