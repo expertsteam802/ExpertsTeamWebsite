@@ -47,12 +47,13 @@ export function createFrameworkStarterFiles(framework: AgentFramework, name: str
       ".gitignore":"node_modules\n.next\n.env*\n",
     };
     case "tanstack": return {
-      "package.json":pkg(name,{dev:"vite --host 0.0.0.0",build:"vite build",start:"vite preview --host 0.0.0.0"},{"@tanstack/react-router":"^1.170.41","@tanstack/react-start":"^1.168.60","react":"^19.2.0","react-dom":"^19.2.0"},{"@tanstack/router-plugin":"^1.168.42","@vitejs/plugin-react":"^5.2.0","vite":"^8.1.5","typescript":"^5.8.3"}),
+      "package.json":pkg(name,{dev:"vite dev --host 0.0.0.0",build:"vite build",start:"node .output/server/index.mjs"},{"@tanstack/react-router":"^1.170.41","@tanstack/react-start":"^1.168.60","react":"^19.2.0","react-dom":"^19.2.0"},{"@vitejs/plugin-react":"^5.2.0","vite":"^8.1.5","typescript":"^5.8.3","@types/react":"^19.2.0","@types/react-dom":"^19.2.0","@types/node":"^22.16.5"}),
       "vite.config.ts":'import {defineConfig} from "vite"; import {tanstackStart} from "@tanstack/react-start/plugin/vite"; import react from "@vitejs/plugin-react"; export default defineConfig({plugins:[tanstackStart(),react()],server:{host:"0.0.0.0"}})',
-      "src/routes/__root.tsx":'import {createRootRoute,Outlet} from "@tanstack/react-router"; export const Route=createRootRoute({component:()=> <Outlet/>});',
+      "src/router.tsx":'import {createRouter} from "@tanstack/react-router"; import {routeTree} from "./routeTree.gen"; export function getRouter(){return createRouter({routeTree,scrollRestoration:true});}',
+      "src/routes/__root.tsx":'import type {ReactNode} from "react"; import {createRootRoute,Outlet,HeadContent,Scripts} from "@tanstack/react-router"; export const Route=createRootRoute({head:()=>({meta:[{charSet:"utf-8"},{name:"viewport",content:"width=device-width,initial-scale=1"},{title:"ExpertsTeam App"}]}),component:RootComponent}); function RootComponent(){return <RootDocument><Outlet/></RootDocument>} function RootDocument({children}:{children:ReactNode}){return <html lang="en"><head><HeadContent/></head><body>{children}<Scripts/></body></html>}',
       "src/routes/index.tsx":'import {createFileRoute} from "@tanstack/react-router"; export const Route=createFileRoute("/")({component:()=> <main><h1>TanStack Start</h1><p>Built with ExpertsTeam.</p></main>});',
-      "src/main.tsx":'import {StrictMode} from "react"; import {createRoot} from "react-dom/client"; import {RouterProvider,createRouter} from "@tanstack/react-router"; import {routeTree} from "./routeTree.gen"; const router=createRouter({routeTree}); createRoot(document.getElementById("root")!).render(<StrictMode><RouterProvider router={router}/></StrictMode>);',
-      "index.html":'<!doctype html><html><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/></head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>',
+      "tsconfig.json":JSON.stringify({compilerOptions:{target:"ES2022",lib:["ES2022","DOM","DOM.Iterable"],strict:true,skipLibCheck:true,jsx:"react-jsx",module:"ESNext",moduleResolution:"Bundler",noEmit:true,esModuleInterop:true,types:["vite/client"]},include:["src/**/*.ts","src/**/*.tsx","vite.config.ts"]},null,2),
+      ".gitignore":"node_modules\\n.output\\n.env*\\n",
     };
     case "vue": return {
       "package.json":pkg(name,{dev:"vite --host 0.0.0.0",build:"vite build",preview:"vite preview --host 0.0.0.0"},{"vue":"^3.5.13"},{"@vitejs/plugin-vue":"^5.2.1","vite":"^6.1.0","typescript":"^5.8.3"}),
