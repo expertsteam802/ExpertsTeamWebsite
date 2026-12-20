@@ -1406,6 +1406,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
               try {
                 const control = JSON.parse(event.data.slice(1)) as { type?: string };
                 if (control.type === "pong") lastPongAt = Date.now();
+                else if (control.type === "resize-ack") {
+                  const applied = control as { cols?: number; rows?: number };
+                  if (applied.cols !== terminal.cols || applied.rows !== terminal.rows) fitTerminal();
+                }
               } catch { /* Ignore malformed terminal control frames. */ }
               return;
             }
