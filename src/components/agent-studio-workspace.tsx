@@ -290,6 +290,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [publishedUrl, setPublishedUrl] = useState("");
   const [previewPorts, setPreviewPorts] = useState<BrowserPreviewPort[]>([]);
   const [selectedPreviewPort, setSelectedPreviewPort] = useState<number | null>(null);
+  const chatTerminalPanel = useRef<HTMLElement>(null);
   const chatTerminalHost = useRef<HTMLDivElement>(null);
   const browserTerminalHost = useRef<HTMLDivElement>(null);
   const chatTerminalRef = useRef<Terminal | null>(null);
@@ -1294,20 +1295,28 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       }
     };
     const revealTerminalPanel = () => {
-      const host = chatTerminalHost.current;
-      if (!host || disposed) return;
-      // Visually refresh the panel without unmounting xterm or restarting the CLI.
+      const panel = chatTerminalPanel.current;
+      if (!panel || disposed) return;
+      // Reopen the whole CLI panel visually (like closing/reopening its tab),
+      // while keeping xterm, its PTY socket, and the running agent mounted.
       const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
-      if (!reduceMotion && typeof host.animate === "function") {
-        host.animate([
-          { opacity: 0.55, clipPath: "inset(0 0 100% 0)", transform: "translateY(5px) scaleY(0.985)" },
-          { opacity: 1, clipPath: "inset(0 0 0 0)", transform: "translateY(0) scaleY(1)" },
-        ], { duration: 420, easing: "cubic-bezier(.2,.8,.2,1)" });
-      }
-      window.requestAnimationFrame(() => {
+      if (reduceMotion || typeof panel.animate !== "function") {
         fitTerminal();
         window.requestAnimationFrame(fitTerminal);
-      });
+        return;
+      }
+      const animation = panel.animate([
+        { opacity: 0, transform: "translateX(-100%)", clipPath: "inset(0 100% 0 0)" },
+        { opacity: 1, transform: "translateX(0)", clipPath: "inset(0 0 0 0)" },
+      ], { duration: 520, easing: "cubic-bezier(.22,.8,.25,1)", fill: "none" });
+      // Fit while the panel is visible and again after the reveal settles.
+      window.requestAnimationFrame(fitTerminal);
+      animation.finished.then(() => {
+        if (!disposed) {
+          fitTerminal();
+          window.requestAnimationFrame(fitTerminal);
+        }
+      }).catch(() => { /* Animation was cancelled by a newer reveal. */ });
     };
     chatTerminalRef.current = terminal;
     terminal.reset();
@@ -1699,7 +1708,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           }
           setSaveStatus("saved");
         }} onPublish={() => void publishProject()} publishing={publishing} publishedUrl={publishedUrl} onFocusChat={() => { setMobilePane("chat"); chatTerminalHost.current?.scrollIntoView({ block: "nearest" }); }} modal={workspaceModal} onModalChange={setWorkspaceModal}/>
-        <aside style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[38vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-lg:!w-full lg:min-w-[280px] lg:flex`}>
+        <aside ref={chatTerminalPanel} style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[38vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-lg:!w-full lg:min-w-[280px] lg:flex`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
             <span className="flex items-center gap-2 text-[11px] font-semibold text-[#E2E8F0]"><MessageSquare size={13} className="text-[#60A5FA]"/> Expert Intelligence Chat</span>
             <span className={`rounded-full border px-2 py-1 text-[9px] ${terminalConnected ? "border-[#10B981]/25 bg-[#10B981]/10 text-[#6EE7B7]" : terminalError ? "border-rose-500/25 bg-rose-500/10 text-rose-300" : "border-[#1E293B] bg-[#070B14] text-[#94A3B8]"}`}>{terminalConnected ? "Connected" : terminalError ? "Unavailable" : "Launching agent"}</span>
