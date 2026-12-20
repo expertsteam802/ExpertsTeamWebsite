@@ -61,6 +61,24 @@ function loadMonaco(): Promise<MonacoApi> {
   if (!monacoLoader) {
     monacoLoader = new Promise<MonacoApi>((resolve, reject) => {
       const workerMain = MONACO_BASE + "/base/worker/workerMain.js";
+      let settled = false;
+      let initialized = false;
+      let requirePoll: number | null = null;
+      const timeout = window.setTimeout(() => fail(new Error("Monaco did not finish loading within 20 seconds.")), 20000);
+      const fail = (error: Error) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeout);
+        if (requirePoll !== null) window.clearInterval(requirePoll);
+        reject(error);
+      };
+      const succeed = (api: MonacoApi) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeout);
+        if (requirePoll !== null) window.clearInterval(requirePoll);
+        resolve(api);
+      };
       window.MonacoEnvironment = {
         getWorkerUrl: () => {
           const source = "self.MonacoEnvironment={baseUrl:'" + MONACO_BASE + "/'};importScripts('" + workerMain + "');";
@@ -68,25 +86,29 @@ function loadMonaco(): Promise<MonacoApi> {
         },
       };
       const initialize = () => {
+        if (initialized || settled) return;
         const amd = window.require;
-        if (!amd) {
-          reject(new Error("Monaco loader did not initialize."));
-          return;
+        if (typeof amd !== "function") return;
+        initialized = true;
+        if (requirePoll !== null) window.clearInterval(requirePoll);
+        try {
+          amd.config({ paths: { vs: MONACO_BASE } });
+          amd(["vs/editor/editor.main"], () => {
+            if (window.monaco) succeed(window.monaco);
+            else fail(new Error("Monaco editor loaded without exposing its API."));
+          });
+        } catch (error) {
+          fail(error instanceof Error ? error : new Error(String(error)));
         }
-        amd.config({ paths: { vs: MONACO_BASE } });
-        amd(["vs/editor/editor.main"], () => {
-          if (window.monaco) resolve(window.monaco);
-          else reject(new Error("Monaco editor failed to load."));
-        });
       };
       const existing = document.querySelector<HTMLScriptElement>('script[data-experts-monaco-loader="true"]');
       if (existing) {
-        const amd = (window as unknown as { require?: MonacoAmdRequire }).require;
-        if (typeof amd === "function") initialize();
-        else {
-          existing.addEventListener("load", initialize, { once: true });
-          existing.addEventListener("error", () => reject(new Error("Could not load Monaco from the CDN.")), { once: true });
-        }
+        existing.addEventListener("load", initialize, { once: true });
+        existing.addEventListener("error", () => fail(new Error("Could not load Monaco from the CDN.")), { once: true });
+        // The loader may already have fired its load event before this component
+        // mounted (for example after a route change or React StrictMode remount).
+        initialize();
+        if (!initialized) requirePoll = window.setInterval(initialize, 50);
         return;
       }
       const script = document.createElement("script");
@@ -94,7 +116,10 @@ function loadMonaco(): Promise<MonacoApi> {
       script.src = MONACO_BASE + "/loader.js";
       script.async = true;
       script.onload = initialize;
-      script.onerror = () => reject(new Error("Could not load Monaco from the CDN."));
+      script.onerror = () => {
+        script.remove();
+        fail(new Error("Could not load Monaco from the CDN."));
+      };
       document.head.appendChild(script);
     }).catch((error: unknown) => {
       monacoLoader = null;
@@ -166,16 +191,31 @@ export function MonacoEditor({
         language: languageForPath(filePathRef.current),
         theme: "vs-dark",
         automaticLayout: true,
-        minimap: { enabled: true, renderCharacters: false, scale: 0.75 },
         fontSize: 13,
         lineNumbers: "on",
+        lineNumbersMinChars: 3,
         tabSize: 2,
+        insertSpaces: true,
         wordWrap: "on",
+        wrappingIndent: "indent",
         scrollBeyondLastLine: false,
         smoothScrolling: true,
+        cursorSmoothCaretAnimation: "on",
+        cursorBlinking: "smooth",
         bracketPairColorization: { enabled: true },
+        autoClosingBrackets: "always",
+        autoClosingQuotes: "always",
+        autoIndent: "full",
+        formatOnPaste: true,
+        formatOnType: true,
+        renderWhitespace: "selection",
+        guides: { indentation: true, bracketPairs: true },
+        quickSuggestions: { other: true, comments: false, strings: true },
+        suggestOnTriggerCharacters: true,
         readOnly: !editableRef.current,
         padding: { top: 10, bottom: 10 },
+        minimap: { enabled: true, renderCharacters: false, scale: 0.75, maxColumn: 100 },
+        scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, alwaysConsumeMouseWheel: false },
       });
       editorRef.current = editor;
       onEditorReadyRef.current?.({
