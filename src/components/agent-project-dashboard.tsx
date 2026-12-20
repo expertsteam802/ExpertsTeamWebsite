@@ -226,11 +226,12 @@ export function AgentProjectDashboard() {
     if(!blank && !initialPrompt.trim()){toast.error("Please describe what you would like to build.");return;}
     if(!blank && projectName.trim().length>100){toast.error("Project names must be 100 characters or fewer.");return;}
     setBusy(true);
-    // A blank workspace has no prompt to infer a stack from. Keep it framework-neutral
-    // rather than silently creating a Vite project; prompt-based builds use auto-detection.
+    // Blank Project must start exactly empty: no scaffold, manifest, index.html,
+    // placeholder source files, or background starter-file save.
+    // Keep the selected framework only as workspace metadata when one was chosen.
     const chosen = framework==="auto" ? (blank ? "html" : detectAgentFramework(initialPrompt)) : framework;
     const name = blank ? "Untitled Project" : projectName.trim().replace(/\s+/g," ");
-    const starter = createFrameworkStarterFiles(chosen,name);
+    const starter = blank ? {} : createFrameworkStarterFiles(chosen,name);
     try {
       const {data,error}=await supabase.from("agent_projects").insert({
         user_id:user.id,name,description:initialPrompt.trim().slice(0,500),framework:chosen,files:{},
@@ -238,7 +239,7 @@ export function AgentProjectDashboard() {
         workspace_settings:{}
       }).select("id").single();
       if(error) throw error;
-      await saveProjectFiles(data.id,user.id,starter);
+      if (Object.keys(starter).length > 0) await saveProjectFiles(data.id,user.id,starter);
 
       // Open the project workspace as soon as its record and starter files exist.
       // AI generation must never keep the user stranded on the welcome dashboard.
