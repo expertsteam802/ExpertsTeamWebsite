@@ -1294,29 +1294,41 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         console.debug("[Agent Studio] Terminal fit deferred until its panel is visible.", error);
       }
     };
-    const revealTerminalPanel = () => {
+    const animateChatDividerResize = () => {
       const panel = chatTerminalPanel.current;
       if (!panel || disposed) return;
-      // Reopen the whole CLI panel visually (like closing/reopening its tab),
-      // while keeping xterm, its PTY socket, and the running agent mounted.
+      // Preserve an explicit user resize. The automatic first-render motion is
+      // only the initial layout settling after the CLI has connected.
+      try {
+        if (window.localStorage.getItem("experts-studio-chat-width-manual:" + projectId)) return;
+      } catch { /* storage may be unavailable */ }
+      if (chatResizeStart.current) return;
+      const targetWidth = Math.max(280, Math.min(360, Math.floor(window.innerWidth * 0.38)));
+      const currentWidth = panel.getBoundingClientRect().width;
+      if (Math.abs(targetWidth - currentWidth) < 2) {
+        setChatPanelWidth(targetWidth);
+        fitTerminal();
+        return;
+      }
       const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
       if (reduceMotion || typeof panel.animate !== "function") {
-        fitTerminal();
+        setChatPanelWidth(targetWidth);
         window.requestAnimationFrame(fitTerminal);
         return;
       }
-      const animation = panel.animate([
-        { opacity: 0, transform: "translateX(-100%)", clipPath: "inset(0 100% 0 0)" },
-        { opacity: 1, transform: "translateX(0)", clipPath: "inset(0 0 0 0)" },
-      ], { duration: 520, easing: "cubic-bezier(.22,.8,.25,1)", fill: "none" });
-      // Fit while the panel is visible and again after the reveal settles.
+      // Animate the actual panel width: the blue resize divider and workbench
+      // move with it while xterm and the connected PTY remain mounted.
+      const animation = panel.animate(
+        [{ width: currentWidth + "px" }, { width: targetWidth + "px" }],
+        { duration: 760, easing: "cubic-bezier(.2,.75,.25,1)", fill: "none" },
+      );
       window.requestAnimationFrame(fitTerminal);
       animation.finished.then(() => {
-        if (!disposed) {
-          fitTerminal();
-          window.requestAnimationFrame(fitTerminal);
-        }
-      }).catch(() => { /* Animation was cancelled by a newer reveal. */ });
+        if (disposed) return;
+        setChatPanelWidth(targetWidth);
+        fitTerminal();
+        window.requestAnimationFrame(fitTerminal);
+      }).catch(() => { /* Animation was cancelled by a manual resize. */ });
     };
     chatTerminalRef.current = terminal;
     terminal.reset();
@@ -1375,10 +1387,13 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             try { nextSocket.send(pendingInput); pendingInput = ""; }
             catch { forceSocketReconnect(); return; }
           }
-          // Measure on connect, then repeat after layout and OpenCode's first TUI paint.
+          // Let the CLI mount and paint first; then animate the actual resize
+          // divider one second after connection, with a final PTY fit afterward.
           fitTerminal();
-          window.requestAnimationFrame(revealTerminalPanel);
-          [160, 420, 850].forEach((delay) => {
+          window.setTimeout(() => {
+            if (!disposed && socket === nextSocket) animateChatDividerResize();
+          }, 1000);
+          [160, 420, 850, 1850].forEach((delay) => {
             window.setTimeout(() => { if (!disposed && socket === nextSocket) fitTerminal(); }, delay);
           });
         };
