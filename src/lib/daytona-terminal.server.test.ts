@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Script } from "node:vm";
-import { terminalBridgeSource } from "./daytona-terminal.server";
+import { terminalBridgeSource, mergeOpenCodeV1Permissions } from "./daytona-terminal.server";
 
 test("PTY bridge transports terminal output as unmodified binary WebSocket frames", () => {
   const source = terminalBridgeSource("/workspace", "/workspace/.experts-terminal-bridge");
@@ -19,4 +19,31 @@ test("PTY bridge reports shell exit signals and cgroup OOM evidence", () => {
   assert.match(source, /memory\.events/);
   assert.match(source, /memory\.current/);
   assert.match(source, /Possible sandbox memory kill/);
+});
+
+
+test("PTY bridge coalesces rapid resize events and acknowledges applied PTY dimensions", () => {
+  const source = terminalBridgeSource("/workspace", "/workspace/.experts-terminal-bridge");
+  assert.match(source, /pendingResize = \{ cols, rows \}/);
+  assert.match(source, /resizeRevision/);
+  assert.match(source, /type: "resize-ack"/);
+  assert.match(source, /pkill", \["-WINCH", "-t"/);
+});
+
+
+
+test("OpenCode config preserves custom keybinds and enables all Enter submit variants", () => {
+  const config = mergeOpenCodeV1Permissions(JSON.stringify({
+    keybind: { input_submit: "ctrl+enter", messages_half_page_up: "ctrl+u" },
+    permission: "ask",
+  }));
+  assert.deepEqual(config?.keybind, {
+    input_submit: "ctrl+enter,return,enter,kpenter",
+    messages_half_page_up: "ctrl+u",
+  });
+});
+
+test("generated PTY bridge is valid JavaScript", () => {
+  const source = terminalBridgeSource("/workspace", "/workspace/.experts-terminal-bridge");
+  assert.doesNotThrow(() => new Script(source));
 });

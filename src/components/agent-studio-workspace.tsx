@@ -25,6 +25,7 @@ import { BoltPreviewPanel } from "@/components/bolt-port/Preview";
 import { WorkspaceControls, type WorkspaceModal } from "@/components/WorkspaceControls";
 import { FitAddon } from "@xterm/addon-fit";
 import { baseProjectSlug } from "@/lib/agent-project-slug";
+import { normalizeTerminalInput } from "@/lib/terminal-input";
 import "@xterm/xterm/css/xterm.css";
 
 type ProjectFiles = Record<string, string>;
@@ -1266,6 +1267,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let connecting = false;
     let recreatingSession = false;
     let pendingInput = "";
+    let resizeSequence = 0;
     let handleDaytonaRefreshError: ((error: unknown, failedSession: AgentTerminalSession) => Promise<void>) | null = null;
     // Keep every PTY output frame on xterm's byte-stream path. Never decode
     // each WebSocket frame independently: UTF-8 and terminal control sequences
@@ -1288,7 +1290,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         fit.fit();
         const size = { cols: terminal.cols, rows: terminal.rows };
         if (size.cols > 0 && size.rows > 0 && socket?.readyState === WebSocket.OPEN) {
-          socket.send("\0" + JSON.stringify({ type: "resize", ...size }));
+          socket.send("\0" + JSON.stringify({ type: "resize", ...size, sequence: ++resizeSequence }));
         }
       } catch (error) {
         console.debug("[Agent Studio] Terminal fit deferred until its panel is visible.", error);
@@ -1404,6 +1406,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
               try {
                 const control = JSON.parse(event.data.slice(1)) as { type?: string };
                 if (control.type === "pong") lastPongAt = Date.now();
+                else if (control.type === "resize-ack") {
+                  const applied = control as { cols?: number; rows?: number };
+                  if (applied.cols !== terminal.cols || applied.rows !== terminal.rows) fitTerminal();
+                }
               } catch { /* Ignore malformed terminal control frames. */ }
               return;
             }
@@ -1521,7 +1527,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       scheduleDaytonaReconnect();
     };
 
-    terminal.onData((value) => {
+    terminal.onData((rawValue) => {
+      const value = normalizeTerminalInput(rawValue);
       if (socket?.readyState === WebSocket.OPEN && Date.now() - lastPongAt <= 45000) {
         try { socket.send(value); }
         catch {
@@ -1536,7 +1543,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       window.dispatchEvent(new Event("expersteam-terminal-activity"));
     });
     terminal.onResize(({ cols, rows }) => {
-      if (socket?.readyState === WebSocket.OPEN) socket.send("\0" + JSON.stringify({ type: "resize", cols, rows }));
+      if (socket?.readyState === WebSocket.OPEN) socket.send("\0" + JSON.stringify({ type: "resize", cols, rows, sequence: ++resizeSequence }));
     });
 
     const onVisible = () => {
