@@ -150,7 +150,7 @@ export function AgentCodeEditor({ projectId }: { projectId: string }) {
   }, [activePath]);
 
   const deleteActiveFile = useCallback(() => {
-    if (!activePath || paths.length <= 1) return;
+    if (!activePath) return;
     const nextFiles = { ...files };
     delete nextFiles[activePath];
     const nextPaths = paths.filter((path) => path !== activePath);
@@ -310,7 +310,7 @@ export function AgentCodeEditor({ projectId }: { projectId: string }) {
                 <div className="flex shrink-0 items-center gap-3">
                   <span>{languageLabel(activePath)}</span>
                   <button type="button" title="Download current file" aria-label="Download current file" onClick={() => downloadFile(activePath, activeContent)} className="hover:text-white"><Download size={13} /></button>
-                  <button type="button" title="Delete current file" aria-label="Delete current file" disabled={paths.length <= 1} onClick={deleteActiveFile} className="hover:text-rose-300 disabled:opacity-30"><Trash2 size={13} /></button>
+                  <button type="button" title="Delete current file" aria-label="Delete current file" onClick={deleteActiveFile} className="hover:text-rose-300 disabled:opacity-30"><Trash2 size={13} /></button>
                 </div>
               </div>
               <div className="min-h-0 flex-1">
