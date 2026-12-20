@@ -174,6 +174,7 @@ export function MonacoEditor({
   const editorRef = useRef<MonacoEditorInstance | null>(null);
   const modelsRef = useRef<Map<string, MonacoModel>>(new Map());
   const activeModelRef = useRef<MonacoModel | null>(null);
+  const activeModelPathRef = useRef(filePath);
   const onChangeRef = useRef(onChange);
   const onEditorReadyRef = useRef(onEditorReady);
   const valueRef = useRef(value);
@@ -199,6 +200,7 @@ export function MonacoEditor({
       const initialModel = monaco.editor.createModel(valueRef.current, languageForPath(initialPath), initialUri);
       modelsRef.current.set(initialPath, initialModel);
       activeModelRef.current = initialModel;
+      activeModelPathRef.current = initialPath;
       const editor = monaco.editor.create(containerRef.current, {
         model: initialModel,
         theme: "vs-dark",
@@ -275,12 +277,16 @@ export function MonacoEditor({
       for (const model of modelsRef.current.values()) model.dispose();
       modelsRef.current.clear();
       activeModelRef.current = null;
+      activeModelPathRef.current = "";
       onEditorReadyRef.current?.(null);
     };
   }, []);
 
   useEffect(() => {
     const model = activeModelRef.current;
+    // During a tab switch, the incoming value belongs to the next file. Do not
+    // write it into the previously active model before the model-switch effect runs.
+    if (activeModelPathRef.current !== filePathRef.current) return;
     if (model && model.getValue() !== value) model.setValue(value);
   }, [value]);
 
@@ -295,6 +301,7 @@ export function MonacoEditor({
       modelsRef.current.set(filePath, model);
     }
     activeModelRef.current = model;
+    activeModelPathRef.current = filePath;
     if (editor.getModel() !== model) editor.setModel(model);
     editor.updateOptions({ readOnly: !editable });
     setDiagnostics(monaco.editor.getModelMarkers({ resource: model.uri }).slice(0, 30));
