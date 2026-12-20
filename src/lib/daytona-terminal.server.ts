@@ -362,10 +362,13 @@ export function terminalBridgeSource(workdir: string, bridgeDir: string) {
     "let activeTtyFile = null;",
     "let pendingOutputBytes = 0;",
     "let outputPaused = false;",
+    "let resizeTimer = null;",
+    "let resizeRevision = 0;",
+    "let pendingResize = null;",
     // PTY output is binary terminal data. Force WebSocket binary frames so
     // ANSI/OSC/UTF-8 bytes are never stringified or normalized in transit.
     'const sendLiveOutput = (data) => { if (!activeClient || activeClient.readyState !== 1) return; const payload = Buffer.from(data); activeClient.send(payload, { binary: true, compress: false }); pendingOutputBytes += payload.length; if (!outputPaused && pendingOutputBytes >= 262144 && activeShell) { activeShell.stdout.pause(); activeShell.stderr.pause(); outputPaused = true; } };',
-    'const applyTerminalSize = (cols, rows, attempt = 0) => { let ttyPath = ""; try { ttyPath = activeTtyFile && fs.existsSync(activeTtyFile) ? fs.readFileSync(activeTtyFile, "utf8").trim() : ""; } catch {} if (!ttyPath) { if (attempt < 20) setTimeout(() => applyTerminalSize(cols, rows, attempt + 1), 50); return; } if (!/^\\/dev\\/pts\\/\\d+$/.test(ttyPath)) return; const resize = spawn("stty", ["-F", ttyPath, "rows", String(rows), "cols", String(cols)], { stdio: "ignore" }); resize.on("close", () => { const signal = spawn("pkill", ["-WINCH", "-t", ttyPath.slice(5)], { stdio: "ignore" }); signal.on("error", () => {}); }); };',
+    'const applyTerminalSize = (cols, rows) => { pendingResize = { cols, rows }; if (resizeTimer) clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { resizeTimer = null; const size = pendingResize; pendingResize = null; if (!size) return; const revision = ++resizeRevision; let ttyPath = ""; try { ttyPath = activeTtyFile && fs.existsSync(activeTtyFile) ? fs.readFileSync(activeTtyFile, "utf8").trim() : ""; } catch {} if (!ttyPath || !/^\/dev\/pts\/\d+$/.test(ttyPath)) return; const resize = spawn("stty", ["-F", ttyPath, "rows", String(size.rows), "cols", String(size.cols)], { stdio: "ignore" }); resize.on("close", (code) => { if (code !== 0 || revision !== resizeRevision) return; const signal = spawn("pkill", ["-WINCH", "-t", ttyPath.slice(5)], { stdio: "ignore" }); signal.on("close", () => { if (revision === resizeRevision && activeClient && activeClient.readyState === 1) activeClient.send(String.fromCharCode(0) + JSON.stringify({ type: "resize-ack", cols: size.cols, rows: size.rows, revision })); }); signal.on("error", () => {}); }); resize.on("error", () => {}); }, 40); };',
     'const server = http.createServer((request, response) => {',
     '  if (request.url === "/health") { response.writeHead(200, { "content-type": "text/plain", "cache-control": "no-store" }); response.end("ok"); return; }',
     "  response.writeHead(404); response.end();",
@@ -401,7 +404,8 @@ export function terminalBridgeSource(workdir: string, bridgeDir: string) {
     "    if (client !== activeClient || !activeShell) return;",
     "    const value = buffer.toString();",
     '    if (value.charCodeAt(0) === 0) { try { const control = JSON.parse(value.slice(1)); if (control.type === "ping") client.send(String.fromCharCode(0) + JSON.stringify({ type: "pong", nonce: control.nonce ?? null })); else if (control.type === "ack") { pendingOutputBytes = Math.max(0, pendingOutputBytes - Math.max(0, Number(control.bytes) || 0)); if (outputPaused && pendingOutputBytes < 65536 && activeShell) { activeShell.stdout.resume(); activeShell.stderr.resume(); outputPaused = false; } } else if (control.type === "resize") { const cols = Math.max(2, Math.min(300, Number(control.cols) || 120)); const rows = Math.max(2, Math.min(100, Number(control.rows) || 40)); applyTerminalSize(cols, rows); } } catch {} return; }',
-    "    if (activeShell.stdin.writable) activeShell.stdin.write(value);",
+    '    const normalizedInput = value.replace(/\x1b\[57414(?:;[0-9:]+)?u/g, "\r").replace(/\x1b\[13(?:;[0-9:]+)?u/g, "\r");',
+    "    if (activeShell.stdin.writable) activeShell.stdin.write(normalizedInput);",
     "  });",
     '  let heartbeatAlive = true;',
     '  client.on("pong", () => { heartbeatAlive = true; });',
@@ -504,11 +508,21 @@ function mergeOpenCodeV1Permissions(existing: string | null) {
 
   const migratedConfig = { ...parsed };
   delete migratedConfig.permissions;
+  const existingKeybind = parsed.keybind && typeof parsed.keybind === "object" && !Array.isArray(parsed.keybind)
+    ? parsed.keybind as Record<string, unknown>
+    : {};
+  const submitBindings = String(existingKeybind.input_submit ?? "return")
+    .split(",").map((binding) => binding.trim()).filter(Boolean);
+  for (const binding of ["return", "enter", "kpenter"]) {
+    if (!submitBindings.includes(binding)) submitBindings.push(binding);
+  }
+
   return {
     ...migratedConfig,
     "$schema": parsed["$schema"] || "https://opencode.ai/config.json",
     permission: "allow",
     agents,
+    keybind: { ...existingKeybind, input_submit: submitBindings.join(",") },
   };
 }
 
