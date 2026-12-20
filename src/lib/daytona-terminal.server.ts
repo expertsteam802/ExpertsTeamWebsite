@@ -246,7 +246,7 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
     const memoryLimitOutput = await command(
       sandbox,
       "if [ -r /sys/fs/cgroup/memory.max ]; then cat /sys/fs/cgroup/memory.max; elif [ -r /sys/fs/cgroup/memory/memory.limit_in_bytes ]; then cat /sys/fs/cgroup/memory/memory.limit_in_bytes; else echo unknown; fi",
-      undefined,
+      await workspacePath(sandbox),
       undefined,
       15,
     );
