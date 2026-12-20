@@ -518,6 +518,16 @@ export function mergeOpenCodeV1Permissions(existing: string | null) {
   };
 }
 
+export function kiloCliPermissions() {
+  return {
+    "$schema": "https://app.kilo.ai/config.json",
+    // Full CLI tool access inside this user's isolated Daytona workspace.
+    permission: "allow",
+    // Kilo CLI otherwise limits web search to the Kilo provider.
+    web_search: true,
+  };
+}
+
 function mergeCliConfig(existing: string | null, permissions: Record<string, unknown>) {
   if (existing === null) return permissions;
   const parsed = parseJsoncObject(existing);
@@ -529,14 +539,14 @@ function mergeCliConfig(existing: string | null, permissions: Record<string, unk
   };
 }
 
-function cliLaunchCommand(cli: CliName) {
+export function cliLaunchCommand(cli: CliName) {
   const cliLabel = cli === "opencode" ? "OpenCode" : cli === "kilo" ? "Kilo" : "Aider";
   const diagnostics = [
     'printf "\\n[Workspace resources before CLI launch]\\n"',
     'if command -v free >/dev/null 2>&1; then free -h | head -n 2; fi',
     'for f in /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory/memory.usage_in_bytes /sys/fs/cgroup/memory/memory.limit_in_bytes; do if [ -r "$f" ]; then printf "%s: " "$f"; tr "\\n" " " < "$f"; printf "\\n"; fi; done',
   ].join("; ");
-  const cliCommand = cli === "aider" ? "aider --yes-always --read AGENTS.md" : cli === "opencode" ? "opencode --auto" : cli;
+  const cliCommand = cli === "aider" ? "aider --yes-always --read AGENTS.md" : cli === "opencode" ? "OPENCODE_ENABLE_EXA=1 OPENCODE_ENABLE_PARALLEL=1 opencode --auto" : cli;
   return "if command -v " + cli + " >/dev/null 2>&1; then " +
     'printf running > "$EXPERTS_CLI_STATE_FILE"; ' + diagnostics + "; " + cliCommand + "; cli_status=$?; " +
     'printf "\\n[Workspace resources after CLI exit]\\n"; ' +
@@ -1051,7 +1061,7 @@ export async function publishDaytonaProject(
 
 export type AgentProjectBinaryAsset = { filePath: string; buffer: Buffer; mimeType: string; sha256: string };
 
-function buildExpertsCliInstructions(sourceFiles: AgentProjectFiles): string {
+export function buildExpertsCliInstructions(sourceFiles: AgentProjectFiles): string {
   let manifest: Record<string, unknown> = {};
   try {
     const parsed: unknown = JSON.parse(sourceFiles["package.json"] ?? "{}");
@@ -1081,6 +1091,9 @@ function buildExpertsCliInstructions(sourceFiles: AgentProjectFiles): string {
     "- Preview: supported front-end apps use the embedded browser-based WebContainer preview. Do not direct the customer to internal localhost ports.",
     "- Terminal: this CLI runs in a separate Daytona-backed project workspace. Terminal connection does not imply preview readiness.",
     "- Persistence: ExpertsTeam synchronizes project source files. Confirm sync/readback before claiming a change is saved. Customer application data needs a customer-authorized backend.",
+    "- Web research: online search and page fetching are enabled. Use web search for current documentation, technical issues, APIs, and facts; fetch and read relevant source pages before implementing.",
+    "- ExpertsTeam site access: you may browse and read public pages on https://expertsteam.giize.com, including public Community pages, posts, discussions, guides, and project showcases. Search the site and follow public links when relevant to the customer's task.",
+    "- Community/site boundary: public pages are readable; private messages, private accounts, moderation/admin controls, and other users' non-public data require an explicitly connected and authorized integration. Never claim access you do not have.",
     "- Integrations: Supabase, GitHub, Vercel and Netlify are not assumed connected. Inspect project files and connection state; never invent credentials or connection status.",
     "- Deployment: preview, saved files and production deployment are separate. Claim deployment only after provider confirmation and a public URL.",
     "- Environment variable names documented in example templates: " + (uniqueEnvNames.join(", ") || "Unknown; inspect safe example templates. Never read or expose .env values."),
@@ -1198,10 +1211,7 @@ export async function startDaytonaProjectTerminal(
     // interactive approval, including shell commands, web search/fetch, file read/edit,
     // sub-agents, downloads via shell tools, and directories outside the project folder.
     // This applies only inside this user's isolated Daytona sandbox, never the host server.
-    const kiloPermissions = {
-      "$schema": "https://app.kilo.ai/config.json",
-      permission: "allow",
-    };
+    const kiloPermissions = kiloCliPermissions();
     const globalKiloConfigDir = path.join(install.home, ".config", "kilo");
     await command(sandbox, "mkdir -p " + shellQuote(globalKiloConfigDir), workdir, undefined, 15);
     const globalKiloConfigPath = path.join(globalKiloConfigDir, "kilo.jsonc");
