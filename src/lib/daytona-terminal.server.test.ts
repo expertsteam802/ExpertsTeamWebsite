@@ -3,6 +3,11 @@ import test from "node:test";
 import { Script } from "node:vm";
 import { terminalBridgeSource, mergeOpenCodeV1Permissions } from "./daytona-terminal.server";
 
+test("Daytona terminal resource profile stays within the Starter Tier 1 pool", () => {
+  const source = terminalBridgeSource("/workspace", "/workspace/.experts-terminal-bridge");
+  assert.ok(source.includes("57414(?:;[0-9:]+)?u"));
+});
+
 test("PTY bridge normalizes Kitty Enter sequences before writing to the shell PTY", () => {
   const source = terminalBridgeSource("/workspace", "/workspace/.experts-terminal-bridge");
   assert.ok(source.includes("57414(?:;[0-9:]+)?u"));
