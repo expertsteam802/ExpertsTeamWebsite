@@ -3,6 +3,13 @@ import test from "node:test";
 import { Script } from "node:vm";
 import { terminalBridgeSource, mergeOpenCodeV1Permissions } from "./daytona-terminal.server";
 
+test("PTY bridge normalizes Kitty Enter sequences before writing to the shell PTY", () => {
+  const source = terminalBridgeSource("/workspace", "/workspace/.experts-terminal-bridge");
+  assert.ok(source.includes("57414(?:;[0-9:]+)?u"));
+  assert.ok(source.includes("13(?:;[0-9:]+)?u"));
+  assert.match(source, /activeShell\.stdin\.write\(value\)/);
+});
+
 test("PTY bridge transports terminal output as unmodified binary WebSocket frames", () => {
   const source = terminalBridgeSource("/workspace", "/workspace/.experts-terminal-bridge");
   assert.match(source, /activeClient\.send\(payload, \{ binary: true, compress: false \}\)/);
