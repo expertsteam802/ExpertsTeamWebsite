@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { detectAgentFramework } from "./framework-scaffolds";
+import { createFrameworkStarterFiles, detectAgentFramework } from "./framework-scaffolds";
 
 test("detects explicit framework requests", () => {
   assert.equal(detectAgentFramework("Build this with TanStack Start"), "tanstack");
@@ -16,4 +16,18 @@ test("infers a full-stack framework for generic product requirements", () => {
 
 test("selects plain HTML for static sites", () => {
   assert.equal(detectAgentFramework("Create a static landing page"), "html");
+});
+
+
+test("TanStack Start starter uses its framework router and document shell, never index.html", () => {
+  const files = createFrameworkStarterFiles("tanstack", "TanStack App");
+  assert.equal(files["index.html"], undefined);
+  assert.equal(files["src/main.tsx"], undefined);
+  assert.match(files["src/router.tsx"] ?? "", /createRouter/);
+  assert.match(files["src/routes/__root.tsx"] ?? "", /HeadContent/);
+  assert.match(files["src/routes/__root.tsx"] ?? "", /Scripts/);
+  assert.match(files["src/routes/index.tsx"] ?? "", /createFileRoute/);
+  const manifest = JSON.parse(files["package.json"]) as { scripts: Record<string, string> };
+  assert.equal(manifest.scripts.dev, "vite dev --host 0.0.0.0");
+  assert.equal(manifest.scripts.start, "node .output/server/index.mjs");
 });
