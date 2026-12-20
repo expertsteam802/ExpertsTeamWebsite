@@ -963,7 +963,28 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         const publicEnvironment = await getProjectPublicEnvironment({ data: { projectId } });
         const isViteProject = Boolean(manifest.dependencies?.vite || manifest.devDependencies?.vite);
         const buildArgs = ["run", "build", ...(isViteProject ? ["--", "--base=./"] : [])];
-        const build = await runtime.spawn(manager, buildArgs, { env: publicEnvironment });
+        // WebContainer's process default directory is not a reliable project-root
+        // contract across runtime restores. Verify the real manifest immediately
+        // before spawning and pin npm/yarn/pnpm to the same directory that was
+        // inspected above; never let a publish command run from an empty /home.
+        const publishRoot = runtime.workdir.replace(/\\/$/, "");
+        const publishManifestPath = publishRoot + "/package.json";
+        const publishManifestText = await runtime.fs.readFile(publishManifestPath, "utf-8").catch(() => "");
+        if (!publishManifestText) {
+          const rootEntries = await runtime.fs.readdir(publishRoot).catch(() => []);
+          throw new Error(
+            "Production build stopped: package.json is missing from the publish root " + publishRoot +
+            ". Root files: " + rootEntries.map((entry) => typeof entry === "string" ? entry : String(entry)).join(", ") +
+            ". DevStudio will not create a placeholder package.json or index.html.",
+          );
+        }
+        let verifiedManifest: { scripts?: Record<string, string> } = {};
+        try { verifiedManifest = JSON.parse(publishManifestText) as { scripts?: Record<string, string> }; }
+        catch { throw new Error("The package.json in the publish root is invalid JSON."); }
+        if (verifiedManifest.scripts?.build !== buildScript) {
+          throw new Error("The project package.json changed during publishing. Save the latest files and retry the production release.");
+        }
+        const build = await runtime.spawn(manager, buildArgs, { cwd: publishRoot, env: publicEnvironment });
         let buildOutput = "";
         const reader = build.output.getReader();
         const outputReader = (async () => {
