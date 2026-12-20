@@ -12,6 +12,8 @@ interface RuntimeState {
   installProcess: WebContainerProcess | null;
   shellProcess: WebContainerProcess | null;
   syncQueue: Promise<void>;
+  publishLocked: boolean;
+  pendingSync: { projectId: string; files: BrowserProjectFiles } | null;
   apiKeyConfigured: boolean;
   previewPortUnsubscribe: (() => void) | null;
   installedDependencySignature: string | null;
@@ -33,6 +35,8 @@ const createRuntimeState = (): RuntimeState => ({
   installProcess: null,
   shellProcess: null,
   syncQueue: Promise.resolve(),
+  publishLocked: false,
+  pendingSync: null,
   apiKeyConfigured: false,
   previewPortUnsubscribe: null,
   installedDependencySignature: null,
@@ -311,7 +315,36 @@ async function runInBatches<T>(
   }
 }
 
-export async function syncBrowserProject(projectId: string, files: BrowserProjectFiles) {
+export async function beginBrowserProjectPublish() {
+  // Drain every earlier sync before freezing the filesystem. While this lease
+  // is held, later editor/asset/terminal sync requests are coalesced and replayed
+  // only after the production build and release walker have finished.
+  await runtimeState.syncQueue.catch(() => undefined);
+  runtimeState.publishLocked = true;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    runtimeState.publishLocked = false;
+    const pending = runtimeState.pendingSync;
+    runtimeState.pendingSync = null;
+    if (pending) {
+      void syncBrowserProject(pending.projectId, pending.files).catch((error) => {
+        console.warn("[Agent Studio] Deferred runtime sync failed after publishing:", error);
+      });
+    }
+  };
+}
+
+export async function syncBrowserProject(
+  projectId: string,
+  files: BrowserProjectFiles,
+  options: { allowDuringPublish?: boolean } = {},
+) {
+  if (runtimeState.publishLocked && !options.allowDuringPublish) {
+    runtimeState.pendingSync = { projectId, files };
+    return;
+  }
   runtimeState.syncQueue = runtimeState.syncQueue.catch(() => undefined).then(async () => {
     const runtime = await getBrowserRuntime();
     const entries = Object.entries(files).map(([rawPath, contents]) => ({
