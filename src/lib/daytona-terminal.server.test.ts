@@ -42,3 +42,8 @@ test("OpenCode config preserves custom keybinds and enables all Enter submit var
     messages_half_page_up: "ctrl+u",
   });
 });
+
+test("generated PTY bridge is valid JavaScript", () => {
+  const source = terminalBridgeSource("/workspace", "/workspace/.experts-terminal-bridge");
+  assert.doesNotThrow(() => new Script(source));
+});
