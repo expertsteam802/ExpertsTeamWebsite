@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Script } from "node:vm";
-import { DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, DAYTONA_FREE_TERMINAL_RESOURCES, terminalBridgeSource, mergeOpenCodeV1Permissions } from "./daytona-terminal.server";
+import { DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, DAYTONA_FREE_TERMINAL_RESOURCES, terminalBridgeSource, mergeOpenCodeV1Permissions, opencodeInstallAllowScriptsFlag } from "./daytona-terminal.server";
 
 test("Daytona terminal uses its documented free default without custom resize requirements", () => {
   assert.deepEqual(DAYTONA_FREE_TERMINAL_RESOURCES, { cpu: 1, memory: 1 });
@@ -58,4 +58,11 @@ test("OpenCode config preserves custom keybinds and enables all Enter submit var
 test("generated PTY bridge is valid JavaScript", () => {
   const source = terminalBridgeSource("/workspace", "/workspace/.experts-terminal-bridge");
   assert.doesNotThrow(() => new Script(source));
+});
+
+test("OpenCode npm install allows the native binary postinstall on npm 12+", () => {
+  assert.equal(opencodeInstallAllowScriptsFlag("12.0.0"), "--allow-scripts=@opencode/cli");
+  assert.equal(opencodeInstallAllowScriptsFlag("12.2.1"), "--allow-scripts=@opencode/cli");
+  assert.equal(opencodeInstallAllowScriptsFlag("11.6.2"), "");
+  assert.equal(opencodeInstallAllowScriptsFlag("10.9.0"), "");
 });
