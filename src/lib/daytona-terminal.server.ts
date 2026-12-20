@@ -517,8 +517,7 @@ function mergeCliConfig(existing: string | null, permissions: Record<string, unk
   };
 }
 
-function cliPrompt(username: string, cli: CliName) {
-  const safeUsername = username.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 39) || "ExpertsTeam";
+function cliLaunchCommand(cli: CliName) {
   const cliLabel = cli === "opencode" ? "OpenCode" : cli === "kilo" ? "Kilo" : "Aider";
   const diagnostics = [
     'printf "\\n[Workspace resources before CLI launch]\\n"',
@@ -526,19 +525,47 @@ function cliPrompt(username: string, cli: CliName) {
     'for f in /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory/memory.usage_in_bytes /sys/fs/cgroup/memory/memory.limit_in_bytes; do if [ -r "$f" ]; then printf "%s: " "$f"; tr "\\n" " " < "$f"; printf "\\n"; fi; done',
   ].join("; ");
   const cliCommand = cli === "aider" ? "aider --yes-always --read AGENTS.md" : cli === "opencode" ? "opencode --auto" : cli;
-  const launch = 'if command -v ' + cli + ' >/dev/null 2>&1; then ' + diagnostics +
-    '; ' + cliCommand + '; cli_status=$?; ' +
-    'printf "\\n[Workspace resources after CLI exit]\\n"; ' +
-    'for f in /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory/memory.usage_in_bytes /sys/fs/cgroup/memory/memory.limit_in_bytes; do if [ -r "$f" ]; then printf "%s: " "$f"; tr "\\n" " " < "$f"; printf "\\n"; fi; done; ' +
-    'stty sane 2>/dev/null || true; ' +
-    'printf "\\033[?1000l\\033[?1002l\\033[?1003l\\033[?1006l\\033[?1015l\\033[?1004l\\033[?2004l\\033[?1049l\\033[?25h\\033[0m"; ' +
-    'printf "\\n' + cliLabel + ' exited with code %s. The terminal is still available.\\n" "$cli_status"; ' +
-    'if [ "$cli_status" -eq 137 ]; then printf "[Diagnostic] Exit 137 usually means the process received SIGKILL. Review memory.current, memory.max and oom_kill counters above.\\n"; fi; ' +
-    'else printf "\\nThe ' + cliLabel + ' runtime is unavailable. Reconnect the workspace to repair it.\\n"; fi';
-  const skipEnv = "$" + "${EXPERTS_SKIP_KILO:-0}";
-  return "export PS1=" + shellQuote(safeUsername + "@expertsteam:\\w$ ") +
-    "\nexport AIDER_YES_ALWAYS=1" +
-    "\nPROMPT_COMMAND=\nif [ \"" + skipEnv + "\" != \"1\" ]; then\n  " + launch + "\nfi\n";
+  return [
+    "if command -v " + cli + " >/dev/null 2>&1; then",
+    'printf running > "$EXPERTS_CLI_STATE_FILE"',
+    diagnostics,
+    cliCommand,
+    "cli_status=$?",
+    'printf "\\n[Workspace resources after CLI exit]\\n"',
+    'for f in /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory/memory.usage_in_bytes /sys/fs/cgroup/memory/memory.limit_in_bytes; do if [ -r "$f" ]; then printf "%s: " "$f"; tr "\\n" " " < "$f"; printf "\\n"; fi; done',
+    "stty sane 2>/dev/null || true",
+    'printf "\\033[?1000l\\033[?1002l\\033[?1003l\\033[?1006l\\033[?1015l\\033[?1004l\\033[?2004l\\033[?1049l\\033[?25h\\033[0m"',
+    'printf "\\n' + cliLabel + ' exited with code %s. The terminal is still available.\\n" "$cli_status"',
+    'if [ "$cli_status" -eq 137 ]; then printf "[Diagnostic] Exit 137 usually means the process received SIGKILL. Review memory.current, memory.max and oom_kill counters above.\\n"; fi',
+    'printf idle > "$EXPERTS_CLI_STATE_FILE"',
+    "else",
+    'printf unavailable > "$EXPERTS_CLI_STATE_FILE"',
+    'printf "\\nThe ' + cliLabel + ' runtime is unavailable. Reconnect the workspace to repair it.\\n"',
+    "fi",
+  ].join("; ");
+}
+
+export function cliPrompt(username: string, cli: CliName, cliStateFile: string) {
+  const safeUsername = username.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 39) || "ExpertsTeam";
+  const launchCommand = cliLaunchCommand(cli);
+  return [
+    "export PS1=" + shellQuote(safeUsername + "@expertsteam:\\w$ "),
+    "export AIDER_YES_ALWAYS=1",
+    "export EXPERTS_CLI_STATE_FILE=" + shellQuote(cliStateFile),
+    "export EXPERTS_CLI_RELAUNCH_COMMAND=" + shellQuote(launchCommand),
+    'experts_relaunch_cli() { eval "$EXPERTS_CLI_RELAUNCH_COMMAND"; }',
+    "export EXPERTS_CLI_AUTOSTARTED=0",
+    'trap \'printf busy > "$EXPERTS_CLI_STATE_FILE"\' DEBUG',
+    "_experts_prompt_command() {",
+    '  if [ "${EXPERTS_SKIP_KILO:-0}" != "1" ] && [ "${EXPERTS_CLI_AUTOSTARTED:-0}" != "1" ]; then',
+    "    EXPERTS_CLI_AUTOSTARTED=1",
+    "    experts_relaunch_cli",
+    "  fi",
+    '  printf idle > "$EXPERTS_CLI_STATE_FILE"',
+    "}",
+    "PROMPT_COMMAND=_experts_prompt_command",
+    "",
+  ].join("\n");
 }
 
 export function opencodeInstallAllowScriptsFlag(npmVersion: string) {
