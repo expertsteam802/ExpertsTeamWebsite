@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { normalizeTerminalInput } from "./terminal-input";
+
+test("preserves ordinary terminal input and normal Return", () => {
+  assert.equal(normalizeTerminalInput("hello world\r"), "hello world\r");
+});
+
+test("normalizes Kitty keypad Enter and encoded Enter without changing other keys", () => {
+  assert.equal(normalizeTerminalInput("\u001b[57414;129u"), "\r");
+  assert.equal(normalizeTerminalInput("\u001b[13;1u"), "\r");
+  assert.equal(normalizeTerminalInput("\u001b[97;1u"), "\u001b[97;1u");
+});
