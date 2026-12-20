@@ -196,27 +196,15 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
       const resourceRejected = Boolean(terminalResources) &&
         /resource|memory|cpu|quota|capacity|limit exceeded/i.test(createMessage);
       if (resourceRejected && terminalResources) {
-        // Keep terminal startup available if this organization cannot reserve
-        // the preferred profile. The session still gets OOM diagnostics below.
-        console.warn("[Agent Studio] Daytona could not reserve 2 CPU / 4 GiB for this terminal; retrying with the organization's default allocation:", createError);
-        try {
-          sandbox = await api.create({
-            name,
-            language: "typescript",
-            public: true,
-            ...(persistentTerminal ? { ephemeral: false, ...(targetOverride ? { target: targetOverride } : {}) } : {}),
-            autoStopInterval,
-            autoDeleteInterval,
-          });
-        } catch (fallbackError) {
-          if (!persistentTerminal) throw fallbackError;
-          try {
-            const racedSandbox = await getExistingSandboxByName(api, name);
-            if (!racedSandbox) throw fallbackError;
-            sandbox = racedSandbox;
-          } catch {
-            throw fallbackError;
-          }
+        // Never silently downgrade a coding CLI to Daytona's 1 GiB default.
+        // OpenCode can be OOM-killed in that profile (exit 137), leaving a
+        // misleadingly healthy terminal shell with no running agent.
+        if (persistentTerminal) {
+          const racedSandbox = await getExistingSandboxByName(api, name).catch(() => undefined);
+          if (racedSandbox) sandbox = racedSandbox;
+          else throw new Error("Daytona cannot allocate the required 2 CPU / 4 GiB terminal profile for this organization. The 1 GiB default is not sufficient for OpenCode and would cause exit 137. Increase the Daytona organization's available resources, then reconnect.");
+        } else {
+          throw createError;
         }
       } else {
         // Only persistent names can race: a new member session has a unique
@@ -249,10 +237,26 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
         }, 120);
       }
     } catch (error) {
-      // Do not strand a user's terminal if their organization has reached its
-      // resource pool limit. The existing allocation remains usable; diagnostics
-      // below will expose an OOM kill if that is what happened.
-      console.warn("[Agent Studio] Could not raise terminal sandbox resources:", error);
+      throw new Error("Daytona could not raise this terminal to 2 CPU / 4 GiB. Refusing to launch the coding CLI in an undersized sandbox because it can be OOM-killed (exit 137). " + (error instanceof Error ? error.message : String(error)));
+    }
+
+    // Verify the container's real cgroup limit, not only the SDK's cached
+    // sandbox.memory value. A silent resize failure or stale metadata must not
+    // allow OpenCode to launch under the 1 GiB default.
+    const memoryLimitOutput = await command(
+      sandbox,
+      "if [ -r /sys/fs/cgroup/memory.max ]; then cat /sys/fs/cgroup/memory.max; elif [ -r /sys/fs/cgroup/memory/memory.limit_in_bytes ]; then cat /sys/fs/cgroup/memory/memory.limit_in_bytes; else echo unknown; fi",
+      undefined,
+      undefined,
+      15,
+    );
+    const memoryLimitBytes = Number(memoryLimitOutput.trim());
+    const minimumMemoryBytes = 3 * 1024 * 1024 * 1024;
+    if (Number.isFinite(memoryLimitBytes) && memoryLimitBytes > 0 && memoryLimitBytes < minimumMemoryBytes) {
+      throw new Error("Daytona terminal memory is limited to " + (memoryLimitBytes / 1024 / 1024 / 1024).toFixed(2) + " GiB. At least 3 GiB is required for a stable coding CLI. Increase the Daytona organization's resources and reconnect.");
+    }
+    if (!Number.isFinite(memoryLimitBytes) && memoryLimitOutput.trim() !== "max" && memoryLimitOutput.trim() !== "unknown") {
+      throw new Error("Could not verify the Daytona terminal memory limit; refusing to launch the coding CLI in an unverified sandbox.");
     }
   }
 
