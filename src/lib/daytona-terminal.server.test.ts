@@ -3,7 +3,14 @@ import test from "node:test";
 import { Script } from "node:vm";
 import { terminalBridgeSource, mergeOpenCodeV1Permissions } from "./daytona-terminal.server";
 
-test("PTY bridge normalizes Kitty Enter sequences before writing to the shell PTY", () => {\n  const source = terminalBridgeSource("/workspace", "/workspace/.experts-terminal-bridge");\n  assert.match(source, /57414\(\?:;\[0-9:\]\+\)\?u/);\n  assert.match(source, /13\(\?:;\[0-9:\]\+\)\?u/);\n  assert.match(source, /activeShell\.stdin\.write\(value\)/);\n});\n\ntest("PTY bridge transports terminal output as unmodified binary WebSocket frames", () => {
+test("PTY bridge normalizes Kitty Enter sequences before writing to the shell PTY", () => {
+  const source = terminalBridgeSource("/workspace", "/workspace/.experts-terminal-bridge");
+  assert.ok(source.includes("57414(?:;[0-9:]+)?u"));
+  assert.ok(source.includes("13(?:;[0-9:]+)?u"));
+  assert.match(source, /activeShell\.stdin\.write\(value\)/);
+});
+
+test("PTY bridge transports terminal output as unmodified binary WebSocket frames", () => {
   const source = terminalBridgeSource("/workspace", "/workspace/.experts-terminal-bridge");
   assert.match(source, /activeClient\.send\(payload, \{ binary: true, compress: false \}\)/);
   assert.match(source, /TERM: "xterm-256color"/);
