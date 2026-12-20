@@ -538,7 +538,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   }, [activePath, files, paths]);
 
   useEffect(() => {
-    if (!runtimeActiveRef.current && !browserTerminalRef.current) return;
+    // Publishing owns a frozen, saved file snapshot. Do not let the editor's
+    // debounced preview sync race the production build and remove/replace files
+    // while npm is reading the project manifest.
+    if (publishing || !runtimeActiveRef.current && !browserTerminalRef.current) return;
     const timer = window.setTimeout(() => {
       void syncBrowserProject(projectId, withVisualInspector({ ...files, ...binaryAssets })).catch((error) => {
         console.error("[Agent Studio] Browser runtime file sync failed:", error);
@@ -546,7 +549,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       });
     }, 180);
     return () => window.clearTimeout(timer);
-  }, [files, binaryAssets, projectId]);
+  }, [files, binaryAssets, projectId, publishing]);
 
   useEffect(() => {
     if (!previewHtml) return;
@@ -969,6 +972,13 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         // inspected above; never let a publish command run from an empty /home.
         const publishRoot = runtime.workdir.replace(/\\/$/, "");
         const publishManifestPath = publishRoot + "/package.json";
+        // Reassert the manifest from the immutable, just-saved publish snapshot
+        // after framework-specific preparation and immediately before npm runs.
+        // The editor's debounced sync is paused for the duration of publishing.
+        const snapshotManifest = publishFiles["package.json"];
+        if (typeof snapshotManifest === "string" && snapshotManifest.length > 0) {
+          await runtime.fs.writeFile(publishManifestPath, snapshotManifest);
+        }
         const publishManifestText = await runtime.fs.readFile(publishManifestPath, "utf-8").catch(() => "");
         if (!publishManifestText) {
           const rootEntries = await runtime.fs.readdir(publishRoot).catch(() => []);
