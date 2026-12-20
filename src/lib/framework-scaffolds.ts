@@ -14,13 +14,20 @@ export const FRAMEWORK_OPTIONS = [
 
 export function detectAgentFramework(prompt: string): AgentFramework {
   const p = prompt.toLowerCase();
-  if (/sveltekit|svelte/.test(p)) return "sveltekit";
+  // Honor explicit framework choices before inferring from product requirements.
+  if (/sveltekit|svelte(?:\.js)?/.test(p)) return "sveltekit";
   if (/vue\s*3?|vue\.js/.test(p)) return "vue";
   if (/tanstack/.test(p)) return "tanstack";
   if (/next(?:\.js|js)?|server.?render|app router/.test(p)) return "nextjs";
-  if (/node(?:\.js)? api|express api|backend api|rest api/.test(p)) return "node";
-  if (/html\s*\/\s*js|vanilla|plain javascript|static website/.test(p)) return "html";
-  return "vite";
+  if (/node(?:\.js)? api|express api|backend api|rest api|backend service/.test(p)) return "node";
+  if (/html\s*\/\s*js|vanilla javascript|plain javascript|static website|static site/.test(p)) return "html";
+  if (/\b(?:vite|react|react\.js|spa|single.page app|client.side app|browser game|three\.js|3d game)\b/.test(p)) return "vite";
+
+  // For an unspecified web product, prefer the full-stack framework instead of
+  // silently labeling every generic request as a Vite project.
+  if (/\b(?:saas|full.?stack|authentication|auth|database|api route|server action|admin dashboard|web app|web application|platform|marketplace|e.?commerce|storefront)\b/.test(p)) return "nextjs";
+  if (/\b(?:landing page|portfolio|brochure site|documentation site|static page)\b/.test(p)) return "html";
+  return "nextjs";
 }
 
 const css = "*{box-sizing:border-box}html,body,#root,#app{min-height:100%;margin:0}body{font-family:Inter,ui-sans-serif,system-ui,sans-serif;background:#0b1020;color:#e8eefc}";
