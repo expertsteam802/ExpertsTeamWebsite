@@ -333,6 +333,7 @@ async function uploadFiles(sandbox: DaytonaSandbox, files: Array<{ destination: 
 
 export function terminalBridgeSource(workdir: string, bridgeDir: string) {
   const ttyFile = path.join(workdir, ".experts-terminal-tty");
+  const cliStateFile = path.join(workdir, ".experts-terminal-cli-state");
   return [
     'const http = require("node:http");',
     'const { spawn } = require("node:child_process");',
@@ -369,11 +370,21 @@ export function terminalBridgeSource(workdir: string, bridgeDir: string) {
     "    pendingOutputBytes = 0;",
     "    if (outputPaused && activeShell) { activeShell.stdout.resume(); activeShell.stderr.resume(); }",
     "    outputPaused = false;",
+    "    if (!client.expertsSkipKilo && process.env.TERMINAL_CLI_RELAUNCH_ENABLED === \"1\") {",
+    "      try {",
+    "        const cliState = fs.readFileSync(" + JSON.stringify(cliStateFile) + ", \"utf8\").trim();",
+    "        if (cliState === \"idle\" && activeShell.stdin.writable) {",
+    "          fs.writeFileSync(" + JSON.stringify(cliStateFile) + ", \"starting\");",
+    "          activeShell.stdin.write(\"experts_relaunch_cli\\r\");",
+    "        }",
+    "      } catch {}",
+    "    }",
     "  } else {",
+    "    try { fs.unlinkSync(" + JSON.stringify(cliStateFile) + "); } catch {}",
     "    const ttyPath = " + JSON.stringify(ttyFile) + ' + "-" + Date.now();',
     "    activeTtyFile = ttyPath;",
     "    const command = " + JSON.stringify("stty rows 40 cols 120 2>/dev/null || true; tty > ") + " + ttyPath + " + JSON.stringify("; /bin/bash --noprofile --rcfile " + bridgeDir + "/prompt.rc -i") + ";",
-    '    const shellEnv = { ...process.env, EXPERTS_SKIP_KILO: client.expertsSkipKilo ? "1" : "0", TERM: "xterm-256color", COLORTERM: "truecolor", FORCE_COLOR: "3", CLICOLOR_FORCE: "1", LANG: process.env.LANG || "C.UTF-8" }; delete shellEnv.NO_COLOR;',
+    '    const shellEnv = { ...process.env, EXPERTS_SKIP_KILO: client.expertsSkipKilo ? "1" : "0", EXPERTS_CLI_RELAUNCH_ENABLED: process.env.TERMINAL_CLI_RELAUNCH_ENABLED || "0", TERM: "xterm-256color", COLORTERM: "truecolor", FORCE_COLOR: "3", CLICOLOR_FORCE: "1", LANG: process.env.LANG || "C.UTF-8" }; delete shellEnv.NO_COLOR;',
     '    activeShell = spawn("script", ["--quiet", "--flush", "--return", "--command", command, "/dev/null"], { cwd: process.env.TERMINAL_CWD || process.cwd(), env: shellEnv, stdio: ["pipe", "pipe", "pipe"] });',
     "    activeClient = client;",
     '    activeShell.stdout.on("data", sendLiveOutput);',
@@ -1240,7 +1251,7 @@ export async function startDaytonaProjectTerminal(
     await uploadFiles(sandbox, [
       { destination: path.join(bridgeDir, "package.json"), source: Buffer.from(JSON.stringify({ private: true, type: "commonjs", dependencies: { ws: "^8.18.3" } }), "utf8") },
       { destination: path.join(bridgeDir, "server.cjs"), source: Buffer.from(terminalBridgeSource(workdir, bridgeDir), "utf8") },
-      { destination: path.join(bridgeDir, "prompt.rc"), source: Buffer.from(cliPrompt(username, cli), "utf8") },
+      { destination: path.join(bridgeDir, "prompt.rc"), source: Buffer.from(cliPrompt(username, cli, path.join(workdir, ".experts-terminal-cli-state")), "utf8") },
       { destination: tokenPath, source: Buffer.from(token, "utf8") },
     ]);
 
@@ -1255,7 +1266,7 @@ export async function startDaytonaProjectTerminal(
     // Upgrade once to the persistent-session bridge, then preserve the live process on page revisits.
     const bridgeVersionFile = path.join(workdir, ".experts-terminal-bridge-version");
     const bridgeVersion = await readText(sandbox, bridgeVersionFile);
-    if (bridgeVersion?.trim() !== "persistent-cli-session-v8") {
+    if (bridgeVersion?.trim() !== "persistent-cli-session-v9") {
       await command(sandbox, "pkill -f '[n]ode server.cjs' 2>/dev/null || true", bridgeDir, undefined, 10);
     }
     const healthScript = "node -e " + shellQuote('fetch("http://127.0.0.1:4175/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))');
@@ -1271,6 +1282,7 @@ export async function startDaytonaProjectTerminal(
           TERMINAL_TOKEN: token,
           TERMINAL_CWD: workdir,
           TERMINAL_PORT: String(TERMINAL_PORT),
+          TERMINAL_CLI_RELAUNCH_ENABLED: "1",
           PATH: install.pathValue,
         },
         15,
@@ -1281,7 +1293,7 @@ export async function startDaytonaProjectTerminal(
       try { await command(sandbox, healthScript, bridgeDir, undefined, 10); healthy = true; break; }
       catch { healthy = false; await new Promise((resolve) => setTimeout(resolve, 400)); }
     }
-    if (healthy) await sandbox.fs.uploadFile(Buffer.from("persistent-cli-session-v8", "utf8"), bridgeVersionFile);
+    if (healthy) await sandbox.fs.uploadFile(Buffer.from("persistent-cli-session-v9", "utf8"), bridgeVersionFile);
     if (!healthy) {
       const logs = await command(sandbox, "tail -n 80 server.log 2>/dev/null || true", bridgeDir, undefined, 10).catch(() => "");
       throw new Error("The terminal bridge did not start. " + logs.slice(-2500));
