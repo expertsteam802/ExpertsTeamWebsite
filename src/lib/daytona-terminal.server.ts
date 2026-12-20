@@ -403,6 +403,7 @@ export function terminalBridgeSource(workdir: string, bridgeDir: string) {
     '  const heartbeat = setInterval(() => { if (client.readyState !== 1) { clearInterval(heartbeat); return; } if (!heartbeatAlive) { clearInterval(heartbeat); client.terminate(); return; } heartbeatAlive = false; client.ping(); }, 25000);',
     '  client.on("close", () => { clearInterval(heartbeat); if (activeClient === client) { activeClient = null; if (outputPaused && activeShell) { activeShell.stdout.resume(); activeShell.stderr.resume(); outputPaused = false; pendingOutputBytes = 0; } } });',
     "});",
+    'process.on("SIGTERM", () => { if (activeShell && !activeShell.killed) activeShell.kill("SIGTERM"); process.exit(0); });',
     'server.listen(Number(process.env.TERMINAL_PORT || ' + TERMINAL_PORT + '), "0.0.0.0");',
   ].join("\n");
 }
