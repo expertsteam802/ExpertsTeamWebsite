@@ -239,8 +239,9 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
     } catch (error) {
       throw new Error("Daytona could not raise this terminal to 2 CPU / 4 GiB. Refusing to launch the coding CLI in an undersized sandbox because it can be OOM-killed (exit 137). " + (error instanceof Error ? error.message : String(error)));
     }
+  }
 
-    // Verify the container's real cgroup limit, not only the SDK's cached
+  // Verify the container's real cgroup limit, not only the SDK's cached
     // sandbox.memory value. A silent resize failure or stale metadata must not
     // allow OpenCode to launch under the 1 GiB default.
     const memoryLimitOutput = await command(
@@ -258,7 +259,6 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
     if (!Number.isFinite(memoryLimitBytes) && memoryLimitOutput.trim() !== "max" && memoryLimitOutput.trim() !== "unknown") {
       throw new Error("Could not verify the Daytona terminal memory limit; refusing to launch the coding CLI in an unverified sandbox.");
     }
-  }
 
   if (typeof sandbox.setAutostopInterval === "function") await sandbox.setAutostopInterval(autoStopInterval);
   if (typeof sandbox.setAutoDeleteInterval === "function") await sandbox.setAutoDeleteInterval(autoDeleteInterval);
