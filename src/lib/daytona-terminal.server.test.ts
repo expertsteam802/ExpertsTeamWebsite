@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Script } from "node:vm";
 import { spawnSync } from "node:child_process";
-import { DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, DAYTONA_FREE_TERMINAL_RESOURCES, terminalBridgeSource, mergeOpenCodeV1Permissions, opencodeInstallAllowScriptsFlag, opencodeNpmInstallFlags, cliPrompt } from "./daytona-terminal.server";
+import { DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, DAYTONA_FREE_TERMINAL_RESOURCES, terminalBridgeSource, mergeOpenCodeV1Permissions, opencodeInstallAllowScriptsFlag, opencodeNpmInstallFlags, cliPrompt, cliLaunchCommand, kiloCliPermissions, buildExpertsCliInstructions } from "./daytona-terminal.server";
 
 test("Daytona terminal uses its documented free default without custom resize requirements", () => {
   assert.deepEqual(DAYTONA_FREE_TERMINAL_RESOURCES, { cpu: 1, memory: 1 });
@@ -75,10 +75,24 @@ test("OpenCode npm install avoids force so npm filters native optional dependenc
 });
 
 
-test("Kilo CLI config explicitly enables web search for every model provider", () => {
-  const config = { permission: "allow", web_search: true };
+test("Kilo CLI receives unrestricted tool permissions and web search for every provider", () => {
+  const config = kiloCliPermissions();
   assert.equal(config.permission, "allow");
   assert.equal(config.web_search, true);
+});
+
+test("OpenCode CLI launch enables hosted Exa and Parallel web search providers", () => {
+  const launch = cliLaunchCommand("opencode");
+  assert.match(launch, /OPENCODE_ENABLE_EXA=1/);
+  assert.match(launch, /OPENCODE_ENABLE_PARALLEL=1/);
+  assert.match(launch, /opencode --auto/);
+});
+
+test("managed CLI instructions explicitly authorize public ExpertsTeam and Community research", () => {
+  const instructions = buildExpertsCliInstructions({ "package.json": "{}" });
+  assert.match(instructions, /https:\/\/expertsteam\.giize\.com/);
+  assert.match(instructions, /public Community pages/);
+  assert.match(instructions, /web search and page fetching are enabled/);
 });
 
 test("CLI prompt records running versus idle state and exposes a one-shot relaunch", () => {
