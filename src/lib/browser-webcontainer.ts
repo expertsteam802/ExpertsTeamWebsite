@@ -532,6 +532,8 @@ async function startBrowserPreviewOnce(
 
   // Static HTML/CSS/JS projects need no npm manifest or dependency install.
   const hasStaticEntry = Boolean(runtimeFiles["index.html"] || runtimeFiles["public/index.html"]);
+  const allProjectDependencies = { ...(packageJson.dependencies ?? {}), ...(packageJson.devDependencies ?? {}) };
+  const isTanStackStart = Boolean(allProjectDependencies["@tanstack/react-start"] || allProjectDependencies["@tanstack/start"]);
   const hasRunScript = Boolean(packageJson.scripts?.dev || packageJson.scripts?.start);
   const hasDependencies = Boolean(
     Object.keys(packageJson.dependencies ?? {}).length ||
@@ -564,7 +566,9 @@ async function startBrowserPreviewOnce(
     onOutput?.("\r\nPlain HTML project detected. Skipping npm installation; starting the built-in static server…\r\n");
   } else {
     if (!packageContent) throw new Error("This project has no package.json or plain HTML entry point (index.html).");
-    if (!hasRunScript) throw new Error("This project has dependencies but no dev or start script in package.json.");
+    if (!hasRunScript) throw new Error(isTanStackStart
+      ? "TanStack Start was detected, but package.json has no dev or start script. Configure its Start/Vite runtime; DevStudio will not fall back to index.html."
+      : "This project has dependencies but no dev or start script in package.json.");
 
     // Use one explicit project root for filesystem checks, npm, and the dev server.
     await runtime.fs.mkdir(runtime.workdir, { recursive: true });
