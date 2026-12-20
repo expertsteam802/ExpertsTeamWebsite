@@ -1268,7 +1268,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let recreatingSession = false;
     let pendingInput = "";
     let resizeSequence = 0;
-    let lastResizeAck = 0;
     let handleDaytonaRefreshError: ((error: unknown, failedSession: AgentTerminalSession) => Promise<void>) | null = null;
     // Keep every PTY output frame on xterm's byte-stream path. Never decode
     // each WebSocket frame independently: UTF-8 and terminal control sequences
@@ -1407,7 +1406,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
               try {
                 const control = JSON.parse(event.data.slice(1)) as { type?: string };
                 if (control.type === "pong") lastPongAt = Date.now();
-                else if (control.type === "resize-ack" && typeof (control as { revision?: unknown }).revision === "number") lastResizeAck = Math.max(lastResizeAck, (control as { revision: number }).revision);
               } catch { /* Ignore malformed terminal control frames. */ }
               return;
             }
