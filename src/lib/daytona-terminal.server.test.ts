@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Script } from "node:vm";
+import { spawnSync } from "node:child_process";
 import { DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, DAYTONA_FREE_TERMINAL_RESOURCES, terminalBridgeSource, mergeOpenCodeV1Permissions, opencodeInstallAllowScriptsFlag, opencodeNpmInstallFlags, cliPrompt } from "./daytona-terminal.server";
 
 test("Daytona terminal uses its documented free default without custom resize requirements", () => {
@@ -81,6 +82,8 @@ test("CLI prompt records running versus idle state and exposes a one-shot relaun
   assert.match(prompt, /experts_relaunch_cli/);
   assert.match(prompt, /opencode --auto/);
   assert.match(prompt, /DEBUG/);
+  const syntax = spawnSync("bash", ["-n"], { input: prompt, encoding: "utf8" });
+  assert.equal(syntax.status, 0, syntax.stderr);
 });
 
 test("PTY bridge relaunches the CLI only after the persistent shell reaches its idle prompt", () => {
