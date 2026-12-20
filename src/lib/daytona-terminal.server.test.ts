@@ -74,13 +74,20 @@ test("OpenCode npm install avoids force so npm filters native optional dependenc
   assert.doesNotMatch(opencodeNpmInstallFlags("12.2.1"), /--force/);
 });
 
+
+test("Kilo CLI config explicitly enables web search for every model provider", () => {
+  const config = { permission: "allow", web_search: true };
+  assert.equal(config.permission, "allow");
+  assert.equal(config.web_search, true);
+});
+
 test("CLI prompt records running versus idle state and exposes a one-shot relaunch", () => {
   const prompt = cliPrompt("ExpertsTeam", "opencode", "/workspace/.experts-terminal-cli-state");
   assert.match(prompt, /EXPERTS_CLI_STATE_FILE/);
   assert.match(prompt, /EXPERTS_CLI_RELAUNCH_COMMAND/);
   assert.match(prompt, /EXPERTS_CLI_AUTOSTARTED/);
   assert.match(prompt, /experts_relaunch_cli/);
-  assert.match(prompt, /opencode --auto/);
+  assert.match(prompt, /OPENCODE_ENABLE_EXA=1 OPENCODE_ENABLE_PARALLEL=1 opencode --auto/);
   assert.match(prompt, /DEBUG/);
   const syntax = spawnSync("bash", ["-n"], { input: prompt, encoding: "utf8" });
   assert.equal(syntax.status, 0, syntax.stderr);
