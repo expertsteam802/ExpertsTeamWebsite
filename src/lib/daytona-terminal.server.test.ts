@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Script } from "node:vm";
-import { terminalBridgeSource, mergeOpenCodeV1Permissions } from "./daytona-terminal.server";
+import { DAYTONA_STARTER_TERMINAL_MIN_MEMORY_BYTES, DAYTONA_STARTER_TERMINAL_RESOURCES, terminalBridgeSource, mergeOpenCodeV1Permissions } from "./daytona-terminal.server";
 
 test("Daytona terminal resource profile stays within the Starter Tier 1 pool", () => {
-  const source = terminalBridgeSource("/workspace", "/workspace/.experts-terminal-bridge");
-  assert.ok(source.includes("57414(?:;[0-9:]+)?u"));
+  assert.deepEqual(DAYTONA_STARTER_TERMINAL_RESOURCES, { cpu: 1, memory: 2 });
+  assert.equal(DAYTONA_STARTER_TERMINAL_MIN_MEMORY_BYTES, 1536 * 1024 * 1024);
 });
 
 test("PTY bridge normalizes Kitty Enter sequences before writing to the shell PTY", () => {
