@@ -13,6 +13,8 @@ const BRIDGE_DIR = ".experts-terminal-bridge";
 const TOKEN_FILE = ".experts-terminal-token";
 const TERMINAL_PORT = 4175;
 const WORKSPACE_IDLE_MINUTES = 30;
+export const DAYTONA_STARTER_TERMINAL_RESOURCES = { cpu: 1, memory: 2 } as const;
+export const DAYTONA_STARTER_TERMINAL_MIN_MEMORY_BYTES = 1536 * 1024 * 1024;
 // A live CLI session must not be stopped or deleted by Daytona while its owner is away.
 // Zero disables auto-stop. In the v0 SDK, -1 disables auto-delete; zero can delete immediately after stop.
 
@@ -168,11 +170,10 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
   const autoStopInterval = idleTimeoutMinutes;
   // Session sandboxes are disposable: delete immediately after Daytona stops them.
   const autoDeleteInterval = 0;
-  // Daytona's default sandbox is only 1 vCPU / 1 GiB RAM. That is too tight
-  // for an interactive coding CLI plus its Node runtime and project tooling.
-  // Give terminal workspaces a modest production-capable floor; previews keep
-  // their existing default allocation.
-  const terminalResources = terminalWorkspace ? { cpu: 2, memory: 4 } : undefined;
+  // Keep terminal workspaces inside Daytona's email-verified Starter/Tier 1
+  // resource pool. One vCPU and 2 GiB RAM are requested explicitly; previews
+  // retain Daytona's normal default allocation.
+  const terminalResources = terminalWorkspace ? DAYTONA_STARTER_TERMINAL_RESOURCES : undefined;
   // Only create after a confirmed not-found response. A timeout, auth or region
   // error is ambiguous: creating now could duplicate the user's persistent CLI.
   let sandbox: DaytonaSandbox | undefined;
@@ -197,12 +198,12 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
         /resource|memory|cpu|quota|capacity|limit exceeded/i.test(createMessage);
       if (resourceRejected && terminalResources) {
         // Never silently downgrade a coding CLI to Daytona's 1 GiB default.
-        // OpenCode can be OOM-killed in that profile (exit 137), leaving a
-        // misleadingly healthy terminal shell with no running agent.
+        // Keep the configured Starter profile explicit so resource failures
+        // are surfaced rather than masking an undersized runtime.
         if (persistentTerminal) {
           const racedSandbox = await getExistingSandboxByName(api, name).catch(() => undefined);
           if (racedSandbox) sandbox = racedSandbox;
-          else throw new Error("Daytona cannot allocate the required 2 CPU / 4 GiB terminal profile for this organization. The 1 GiB default is not sufficient for OpenCode and would cause exit 137. Increase the Daytona organization's available resources, then reconnect.");
+          else throw new Error("Daytona could not allocate the Starter terminal profile (1 vCPU / 2 GiB RAM). Check the organization's remaining Tier 1 resource pool, then reconnect.");
         } else {
           throw createError;
         }
@@ -237,7 +238,7 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
         }, 120);
       }
     } catch (error) {
-      throw new Error("Daytona could not raise this terminal to 2 CPU / 4 GiB. Refusing to launch the coding CLI in an undersized sandbox because it can be OOM-killed (exit 137). " + (error instanceof Error ? error.message : String(error)));
+      throw new Error("Daytona could not resize this existing terminal to the Starter profile (1 vCPU / 2 GiB RAM). Refusing to launch it below the configured memory floor. " + (error instanceof Error ? error.message : String(error)));
     }
   }
 
@@ -252,9 +253,9 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
     15,
   );
   const memoryLimitBytes = Number(memoryLimitOutput.trim());
-  const minimumMemoryBytes = 3 * 1024 * 1024 * 1024;
+  const minimumMemoryBytes = DAYTONA_STARTER_TERMINAL_MIN_MEMORY_BYTES;
   if (Number.isFinite(memoryLimitBytes) && memoryLimitBytes > 0 && memoryLimitBytes < minimumMemoryBytes) {
-    throw new Error("Daytona terminal memory is limited to " + (memoryLimitBytes / 1024 / 1024 / 1024).toFixed(2) + " GiB. At least 3 GiB is required for a stable coding CLI. Increase the Daytona organization's resources and reconnect.");
+    throw new Error("Daytona terminal memory is limited to " + (memoryLimitBytes / 1024 / 1024 / 1024).toFixed(2) + " GiB. At least 1.5 GiB is required for the configured Starter terminal profile. Free unused Daytona resources or reconnect after capacity is available.");
   }
   if (!Number.isFinite(memoryLimitBytes) && memoryLimitOutput.trim() !== "max") {
     throw new Error("Could not verify the Daytona terminal memory limit; refusing to launch the coding CLI in an unverified sandbox.");
