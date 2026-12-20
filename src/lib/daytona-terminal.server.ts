@@ -579,6 +579,10 @@ export function opencodeInstallAllowScriptsFlag(npmVersion: string) {
   return major >= 12 ? "--allow-scripts=@opencode/cli" : "";
 }
 
+export function opencodeNpmInstallFlags(npmVersion: string) {
+  return ["--no-audit", "--no-fund", opencodeInstallAllowScriptsFlag(npmVersion)].filter(Boolean).join(" ");
+}
+
 async function ensureCliInstalled(sandbox: DaytonaSandbox, cli: CliName, workdir: string) {
   const home = await command(sandbox, 'printf %s "$HOME"', workdir, undefined, 10);
   const globalBin = path.join(home, ".npm-global", "bin");
@@ -618,7 +622,7 @@ async function ensureCliInstalled(sandbox: DaytonaSandbox, cli: CliName, workdir
     // Do not use npm --force for OpenCode: it bypasses platform filtering for
     // optional native binaries and can download every OS/architecture package.
     const npmInstallFlags = cli === "opencode"
-      ? "--no-audit --no-fund " + allowScripts
+      ? opencodeNpmInstallFlags(npmVersion)
       : "--force --no-audit --no-fund";
     const install = [
       "export PATH=" + shellQuote(pathValue) + ":$PATH",
