@@ -609,7 +609,24 @@ async function ensureCliInstalled(sandbox: DaytonaSandbox, cli: CliName, workdir
   if (existing.trim()) return { home, globalBin, localBin, pathValue };
 
   if (cli === "aider") {
-    const npmInstallFlags = cli === "opencode" ? "--no-audit --no-fund " + allowScripts : "--force --no-audit --no-fund";
+    const install = [
+      "export PATH=" + shellQuote(pathValue) + ":$PATH",
+      "if ! command -v uv >/dev/null 2>&1; then curl -LsSf https://aider.chat/install.sh | sh; fi",
+      "export PATH=" + shellQuote(pathValue) + ":$PATH",
+      "command -v uv >/dev/null 2>&1 && uv tool install --force --python 3.12 aider-chat@latest",
+    ].join(" && ");
+    await command(sandbox, "bash -lc " + shellQuote(install), workdir, { PATH: pathValue }, 300);
+  } else {
+    const packageName = cli === "kilo" ? "@kilocode/cli" : "@opencode/cli";
+    const npmVersion = cli === "opencode"
+      ? await command(sandbox, "npm --version", workdir, { PATH: pathValue }, 20)
+      : "";
+    const allowScripts = cli === "opencode" ? opencodeInstallAllowScriptsFlag(npmVersion) : "";
+    // Do not use npm --force for OpenCode: it bypasses platform filtering for
+    // optional native binaries and can download every OS/architecture package.
+    const npmInstallFlags = cli === "opencode"
+      ? "--no-audit --no-fund " + allowScripts
+      : "--force --no-audit --no-fund";
     const install = [
       "export PATH=" + shellQuote(pathValue) + ":$PATH",
       "mkdir -p " + shellQuote(globalBin),
@@ -623,19 +640,6 @@ async function ensureCliInstalled(sandbox: DaytonaSandbox, cli: CliName, workdir
       const postinstallPath = path.join(globalNodeModules, "@opencode", "cli", "postinstall.mjs");
       await command(sandbox, "node " + shellQuote(postinstallPath), workdir, { PATH: pathValue }, 300);
     }
-  } else {
-    const packageName = cli === "kilo" ? "@kilocode/cli" : "@opencode/cli";
-    const npmVersion = cli === "opencode"
-      ? await command(sandbox, "npm --version", workdir, { PATH: pathValue }, 20)
-      : "";
-    const allowScripts = cli === "opencode" ? opencodeInstallAllowScriptsFlag(npmVersion) : "";
-    const install = [
-      "export PATH=" + shellQuote(pathValue) + ":$PATH",
-      "mkdir -p " + shellQuote(globalBin),
-      "npm config set prefix " + shellQuote(path.join(home, ".npm-global")),
-      "npm install --global --force --no-audit --no-fund " + allowScripts + " " + shellQuote(packageName),
-    ].join(" && ");
-    await command(sandbox, "bash -lc " + shellQuote(install), workdir, { PATH: pathValue }, 300);
   }
 
   const check = await command(
