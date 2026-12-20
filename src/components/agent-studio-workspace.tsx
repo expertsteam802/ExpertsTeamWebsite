@@ -972,7 +972,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         // contract across runtime restores. Verify the real manifest immediately
         // before spawning and pin npm/yarn/pnpm to the same directory that was
         // inspected above; never let a publish command run from an empty /home.
-        const publishRoot = runtime.workdir.replace(/\\/$/, "");
+        const publishRoot = runtime.workdir.replace(/\/$/, "");
         const publishManifestPath = publishRoot + "/package.json";
         // Reassert the manifest from the immutable, just-saved publish snapshot
         // after framework-specific preparation and immediately before npm runs.
