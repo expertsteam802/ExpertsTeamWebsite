@@ -333,6 +333,7 @@ async function uploadFiles(sandbox: DaytonaSandbox, files: Array<{ destination: 
 
 export function terminalBridgeSource(workdir: string, bridgeDir: string) {
   const ttyFile = path.join(workdir, ".experts-terminal-tty");
+  const cliStateFile = path.join(workdir, ".experts-terminal-cli-state");
   return [
     'const http = require("node:http");',
     'const { spawn } = require("node:child_process");',
@@ -369,11 +370,21 @@ export function terminalBridgeSource(workdir: string, bridgeDir: string) {
     "    pendingOutputBytes = 0;",
     "    if (outputPaused && activeShell) { activeShell.stdout.resume(); activeShell.stderr.resume(); }",
     "    outputPaused = false;",
+    "    if (!client.expertsSkipKilo && process.env.TERMINAL_CLI_RELAUNCH_ENABLED === \"1\") {",
+    "      try {",
+    "        const cliState = fs.readFileSync(" + JSON.stringify(cliStateFile) + ", \"utf8\").trim();",
+    "        if (cliState === \"idle\" && activeShell.stdin.writable) {",
+    "          fs.writeFileSync(" + JSON.stringify(cliStateFile) + ", \"starting\");",
+    "          activeShell.stdin.write(\"experts_relaunch_cli\\r\");",
+    "        }",
+    "      } catch {}",
+    "    }",
     "  } else {",
+    "    try { fs.unlinkSync(" + JSON.stringify(cliStateFile) + "); } catch {}",
     "    const ttyPath = " + JSON.stringify(ttyFile) + ' + "-" + Date.now();',
     "    activeTtyFile = ttyPath;",
     "    const command = " + JSON.stringify("stty rows 40 cols 120 2>/dev/null || true; tty > ") + " + ttyPath + " + JSON.stringify("; /bin/bash --noprofile --rcfile " + bridgeDir + "/prompt.rc -i") + ";",
-    '    const shellEnv = { ...process.env, EXPERTS_SKIP_KILO: client.expertsSkipKilo ? "1" : "0", TERM: "xterm-256color", COLORTERM: "truecolor", FORCE_COLOR: "3", CLICOLOR_FORCE: "1", LANG: process.env.LANG || "C.UTF-8" }; delete shellEnv.NO_COLOR;',
+    '    const shellEnv = { ...process.env, EXPERTS_SKIP_KILO: client.expertsSkipKilo ? "1" : "0", EXPERTS_CLI_RELAUNCH_ENABLED: process.env.TERMINAL_CLI_RELAUNCH_ENABLED || "0", TERM: "xterm-256color", COLORTERM: "truecolor", FORCE_COLOR: "3", CLICOLOR_FORCE: "1", LANG: process.env.LANG || "C.UTF-8" }; delete shellEnv.NO_COLOR;',
     '    activeShell = spawn("script", ["--quiet", "--flush", "--return", "--command", command, "/dev/null"], { cwd: process.env.TERMINAL_CWD || process.cwd(), env: shellEnv, stdio: ["pipe", "pipe", "pipe"] });',
     "    activeClient = client;",
     '    activeShell.stdout.on("data", sendLiveOutput);',
@@ -392,6 +403,7 @@ export function terminalBridgeSource(workdir: string, bridgeDir: string) {
     '  const heartbeat = setInterval(() => { if (client.readyState !== 1) { clearInterval(heartbeat); return; } if (!heartbeatAlive) { clearInterval(heartbeat); client.terminate(); return; } heartbeatAlive = false; client.ping(); }, 25000);',
     '  client.on("close", () => { clearInterval(heartbeat); if (activeClient === client) { activeClient = null; if (outputPaused && activeShell) { activeShell.stdout.resume(); activeShell.stderr.resume(); outputPaused = false; pendingOutputBytes = 0; } } });',
     "});",
+    'process.on("SIGTERM", () => { if (activeShell && !activeShell.killed) activeShell.kill("SIGTERM"); process.exit(0); });',
     'server.listen(Number(process.env.TERMINAL_PORT || ' + TERMINAL_PORT + '), "0.0.0.0");',
   ].join("\n");
 }
@@ -517,8 +529,7 @@ function mergeCliConfig(existing: string | null, permissions: Record<string, unk
   };
 }
 
-function cliPrompt(username: string, cli: CliName) {
-  const safeUsername = username.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 39) || "ExpertsTeam";
+function cliLaunchCommand(cli: CliName) {
   const cliLabel = cli === "opencode" ? "OpenCode" : cli === "kilo" ? "Kilo" : "Aider";
   const diagnostics = [
     'printf "\\n[Workspace resources before CLI launch]\\n"',
@@ -526,19 +537,40 @@ function cliPrompt(username: string, cli: CliName) {
     'for f in /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory/memory.usage_in_bytes /sys/fs/cgroup/memory/memory.limit_in_bytes; do if [ -r "$f" ]; then printf "%s: " "$f"; tr "\\n" " " < "$f"; printf "\\n"; fi; done',
   ].join("; ");
   const cliCommand = cli === "aider" ? "aider --yes-always --read AGENTS.md" : cli === "opencode" ? "opencode --auto" : cli;
-  const launch = 'if command -v ' + cli + ' >/dev/null 2>&1; then ' + diagnostics +
-    '; ' + cliCommand + '; cli_status=$?; ' +
+  return "if command -v " + cli + " >/dev/null 2>&1; then " +
+    'printf running > "$EXPERTS_CLI_STATE_FILE"; ' + diagnostics + "; " + cliCommand + "; cli_status=$?; " +
     'printf "\\n[Workspace resources after CLI exit]\\n"; ' +
     'for f in /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory/memory.usage_in_bytes /sys/fs/cgroup/memory/memory.limit_in_bytes; do if [ -r "$f" ]; then printf "%s: " "$f"; tr "\\n" " " < "$f"; printf "\\n"; fi; done; ' +
-    'stty sane 2>/dev/null || true; ' +
+    "stty sane 2>/dev/null || true; " +
     'printf "\\033[?1000l\\033[?1002l\\033[?1003l\\033[?1006l\\033[?1015l\\033[?1004l\\033[?2004l\\033[?1049l\\033[?25h\\033[0m"; ' +
     'printf "\\n' + cliLabel + ' exited with code %s. The terminal is still available.\\n" "$cli_status"; ' +
     'if [ "$cli_status" -eq 137 ]; then printf "[Diagnostic] Exit 137 usually means the process received SIGKILL. Review memory.current, memory.max and oom_kill counters above.\\n"; fi; ' +
-    'else printf "\\nThe ' + cliLabel + ' runtime is unavailable. Reconnect the workspace to repair it.\\n"; fi';
-  const skipEnv = "$" + "${EXPERTS_SKIP_KILO:-0}";
-  return "export PS1=" + shellQuote(safeUsername + "@expertsteam:\\w$ ") +
-    "\nexport AIDER_YES_ALWAYS=1" +
-    "\nPROMPT_COMMAND=\nif [ \"" + skipEnv + "\" != \"1\" ]; then\n  " + launch + "\nfi\n";
+    'printf idle > "$EXPERTS_CLI_STATE_FILE"; ' +
+    'else printf unavailable > "$EXPERTS_CLI_STATE_FILE"; ' +
+    'printf "\\nThe ' + cliLabel + ' runtime is unavailable. Reconnect the workspace to repair it.\\n"; fi';
+}
+
+export function cliPrompt(username: string, cli: CliName, cliStateFile: string) {
+  const safeUsername = username.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 39) || "ExpertsTeam";
+  const launchCommand = cliLaunchCommand(cli);
+  return [
+    "export PS1=" + shellQuote(safeUsername + "@expertsteam:\\w$ "),
+    "export AIDER_YES_ALWAYS=1",
+    "export EXPERTS_CLI_STATE_FILE=" + shellQuote(cliStateFile),
+    "export EXPERTS_CLI_RELAUNCH_COMMAND=" + shellQuote(launchCommand),
+    'experts_relaunch_cli() { eval "$EXPERTS_CLI_RELAUNCH_COMMAND"; }',
+    "export EXPERTS_CLI_AUTOSTARTED=0",
+    'trap \'printf busy > "$EXPERTS_CLI_STATE_FILE"\' DEBUG',
+    "_experts_prompt_command() {",
+    '  if [ "${EXPERTS_SKIP_KILO:-0}" != "1" ] && [ "${EXPERTS_CLI_AUTOSTARTED:-0}" != "1" ]; then',
+    "    EXPERTS_CLI_AUTOSTARTED=1",
+    "    experts_relaunch_cli",
+    "  fi",
+    '  printf idle > "$EXPERTS_CLI_STATE_FILE"',
+    "}",
+    "PROMPT_COMMAND=_experts_prompt_command",
+    "",
+  ].join("\n");
 }
 
 export function opencodeInstallAllowScriptsFlag(npmVersion: string) {
@@ -546,6 +578,10 @@ export function opencodeInstallAllowScriptsFlag(npmVersion: string) {
   // npm 12 blocks package lifecycle scripts unless explicitly allowlisted.
   // @opencode/cli uses postinstall to select/download the native executable.
   return major >= 12 ? "--allow-scripts=@opencode/cli" : "";
+}
+
+export function opencodeNpmInstallFlags(npmVersion: string) {
+  return ["--no-audit", "--no-fund", opencodeInstallAllowScriptsFlag(npmVersion)].filter(Boolean).join(" ");
 }
 
 async function ensureCliInstalled(sandbox: DaytonaSandbox, cli: CliName, workdir: string) {
@@ -583,14 +619,24 @@ async function ensureCliInstalled(sandbox: DaytonaSandbox, cli: CliName, workdir
     const npmVersion = cli === "opencode"
       ? await command(sandbox, "npm --version", workdir, { PATH: pathValue }, 20)
       : "";
-    const allowScripts = cli === "opencode" ? opencodeInstallAllowScriptsFlag(npmVersion) : "";
+    // Do not use npm --force for OpenCode: it bypasses platform filtering for
+    // optional native binaries and can download every OS/architecture package.
+    const npmInstallFlags = cli === "opencode"
+      ? opencodeNpmInstallFlags(npmVersion)
+      : "--force --no-audit --no-fund";
     const install = [
       "export PATH=" + shellQuote(pathValue) + ":$PATH",
       "mkdir -p " + shellQuote(globalBin),
       "npm config set prefix " + shellQuote(path.join(home, ".npm-global")),
-      "npm install --global --force --no-audit --no-fund " + allowScripts + " " + shellQuote(packageName),
+      "npm install --global " + npmInstallFlags + " " + shellQuote(packageName),
     ].join(" && ");
     await command(sandbox, "bash -lc " + shellQuote(install), workdir, { PATH: pathValue }, 300);
+    if (cli === "opencode") {
+      // Repair a skipped npm lifecycle script without forcing every platform binary.
+      const globalNodeModules = (await command(sandbox, "npm root -g", workdir, { PATH: pathValue }, 20)).trim();
+      const postinstallPath = path.join(globalNodeModules, "@opencode", "cli", "postinstall.mjs");
+      await command(sandbox, "node " + shellQuote(postinstallPath), workdir, { PATH: pathValue }, 300);
+    }
   }
 
   const check = await command(
@@ -1213,7 +1259,7 @@ export async function startDaytonaProjectTerminal(
     await uploadFiles(sandbox, [
       { destination: path.join(bridgeDir, "package.json"), source: Buffer.from(JSON.stringify({ private: true, type: "commonjs", dependencies: { ws: "^8.18.3" } }), "utf8") },
       { destination: path.join(bridgeDir, "server.cjs"), source: Buffer.from(terminalBridgeSource(workdir, bridgeDir), "utf8") },
-      { destination: path.join(bridgeDir, "prompt.rc"), source: Buffer.from(cliPrompt(username, cli), "utf8") },
+      { destination: path.join(bridgeDir, "prompt.rc"), source: Buffer.from(cliPrompt(username, cli, path.join(workdir, ".experts-terminal-cli-state")), "utf8") },
       { destination: tokenPath, source: Buffer.from(token, "utf8") },
     ]);
 
@@ -1228,7 +1274,7 @@ export async function startDaytonaProjectTerminal(
     // Upgrade once to the persistent-session bridge, then preserve the live process on page revisits.
     const bridgeVersionFile = path.join(workdir, ".experts-terminal-bridge-version");
     const bridgeVersion = await readText(sandbox, bridgeVersionFile);
-    if (bridgeVersion?.trim() !== "persistent-cli-session-v8") {
+    if (bridgeVersion?.trim() !== "persistent-cli-session-v9") {
       await command(sandbox, "pkill -f '[n]ode server.cjs' 2>/dev/null || true", bridgeDir, undefined, 10);
     }
     const healthScript = "node -e " + shellQuote('fetch("http://127.0.0.1:4175/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))');
@@ -1244,6 +1290,7 @@ export async function startDaytonaProjectTerminal(
           TERMINAL_TOKEN: token,
           TERMINAL_CWD: workdir,
           TERMINAL_PORT: String(TERMINAL_PORT),
+          TERMINAL_CLI_RELAUNCH_ENABLED: "1",
           PATH: install.pathValue,
         },
         15,
@@ -1254,7 +1301,7 @@ export async function startDaytonaProjectTerminal(
       try { await command(sandbox, healthScript, bridgeDir, undefined, 10); healthy = true; break; }
       catch { healthy = false; await new Promise((resolve) => setTimeout(resolve, 400)); }
     }
-    if (healthy) await sandbox.fs.uploadFile(Buffer.from("persistent-cli-session-v8", "utf8"), bridgeVersionFile);
+    if (healthy) await sandbox.fs.uploadFile(Buffer.from("persistent-cli-session-v9", "utf8"), bridgeVersionFile);
     if (!healthy) {
       const logs = await command(sandbox, "tail -n 80 server.log 2>/dev/null || true", bridgeDir, undefined, 10).catch(() => "");
       throw new Error("The terminal bridge did not start. " + logs.slice(-2500));
