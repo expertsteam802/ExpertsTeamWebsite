@@ -114,3 +114,16 @@ test("PTY bridge relaunches the CLI only after the persistent shell reaches its 
   assert.match(source, /experts_relaunch_cli/);
   assert.match(source, /process\.on\("SIGTERM"/);
 });
+
+
+test("managed CLI instructions identify TanStack Start instead of its underlying Vite bundler", () => {
+  const instructions = buildExpertsCliInstructions({
+    "package.json": JSON.stringify({
+      scripts: { dev: "vite --host 0.0.0.0" },
+      dependencies: { "@tanstack/react-start": "^1.168.60", "@tanstack/react-router": "^1.170.41", react: "^19.2.0", "react-dom": "^19.2.0" },
+      devDependencies: { vite: "^8.1.5", "@tanstack/router-plugin": "^1.168.42" },
+    }),
+  });
+  assert.match(instructions, /Detected framework\/dependencies: TanStack Start/);
+  assert.doesNotMatch(instructions, /Detected framework\/dependencies: .*vite/i);
+});
