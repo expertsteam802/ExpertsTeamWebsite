@@ -1071,9 +1071,15 @@ export function buildExpertsCliInstructions(sourceFiles: AgentProjectFiles): str
     ...(manifest.dependencies && typeof manifest.dependencies === "object" ? manifest.dependencies as Record<string, unknown> : {}),
     ...(manifest.devDependencies && typeof manifest.devDependencies === "object" ? manifest.devDependencies as Record<string, unknown> : {}),
   };
-  const framework = ["next", "@tanstack/react-start", "vite", "vue", "@sveltejs/kit", "express"]
-    .filter((name) => dependencies[name] || (name === "vite" && typeof manifest.scripts === "object" && String((manifest.scripts as Record<string, unknown>).dev ?? "").includes("vite")))
-    .join(", ") || "Not confidently detected; inspect source files.";
+  // TanStack Start is built on Vite, but Vite is its bundler—not its framework.
+  // Prefer the framework identity and suppress the underlying Vite implementation
+  // from the managed CLI summary so agents choose TanStack-aware commands/docs.
+  const hasTanStackStart = Boolean(dependencies["@tanstack/react-start"] || dependencies["@tanstack/start"]);
+  const framework = hasTanStackStart
+    ? "TanStack Start"
+    : ["next", "vue", "@sveltejs/kit", "express", "vite"]
+      .filter((name) => dependencies[name] || (name === "vite" && typeof manifest.scripts === "object" && String((manifest.scripts as Record<string, unknown>).dev ?? "").includes("vite")))
+      .join(", ") || "Not confidently detected; inspect source files.";
   const scripts = manifest.scripts && typeof manifest.scripts === "object"
     ? Object.entries(manifest.scripts as Record<string, unknown>).map(([name, value]) => "  - " + name + ": " + String(value)).join("\n")
     : "  - Unknown: inspect package.json before running commands.";
