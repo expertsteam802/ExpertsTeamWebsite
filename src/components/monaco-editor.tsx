@@ -63,17 +63,20 @@ function loadMonaco(): Promise<MonacoApi> {
       const workerMain = MONACO_BASE + "/base/worker/workerMain.js";
       let settled = false;
       let initialized = false;
+      let requirePoll: number | null = null;
       const timeout = window.setTimeout(() => fail(new Error("Monaco did not finish loading within 20 seconds.")), 20000);
       const fail = (error: Error) => {
         if (settled) return;
         settled = true;
         window.clearTimeout(timeout);
+        if (requirePoll !== null) window.clearInterval(requirePoll);
         reject(error);
       };
       const succeed = (api: MonacoApi) => {
         if (settled) return;
         settled = true;
         window.clearTimeout(timeout);
+        if (requirePoll !== null) window.clearInterval(requirePoll);
         resolve(api);
       };
       window.MonacoEnvironment = {
@@ -87,6 +90,7 @@ function loadMonaco(): Promise<MonacoApi> {
         const amd = window.require;
         if (typeof amd !== "function") return;
         initialized = true;
+        if (requirePoll !== null) window.clearInterval(requirePoll);
         try {
           amd.config({ paths: { vs: MONACO_BASE } });
           amd(["vs/editor/editor.main"], () => {
@@ -104,6 +108,7 @@ function loadMonaco(): Promise<MonacoApi> {
         // The loader may already have fired its load event before this component
         // mounted (for example after a route change or React StrictMode remount).
         initialize();
+        if (!initialized) requirePoll = window.setInterval(initialize, 50);
         return;
       }
       const script = document.createElement("script");
