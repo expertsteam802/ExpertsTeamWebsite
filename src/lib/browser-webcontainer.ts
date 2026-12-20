@@ -153,6 +153,8 @@ export function resetBrowserRuntime() {
   runtimeState.activePaths.clear();
   runtimeState.lastSyncedFiles.clear();
   runtimeState.syncQueue = Promise.resolve();
+  runtimeState.publishLocked = false;
+  runtimeState.pendingSync = null;
   runtimeState.installedDependencySignature = null;
   runtimeState.previewStartPromise = null;
   runtimeState.previewProjectId = null;
