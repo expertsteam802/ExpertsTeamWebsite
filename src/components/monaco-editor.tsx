@@ -13,6 +13,7 @@ interface MonacoEditorInstance {
   executeEdits(source: string, edits: Array<{ range: MonacoSelection; text: string; forceMoveMarkers: boolean }>): boolean;
   revealLineInCenter(lineNumber: number): void;
   setPosition(position: { lineNumber: number; column: number }): void;
+  setModel(model: MonacoModel | null): void;
   focus(): void;
   dispose(): void;
 }
@@ -24,7 +25,10 @@ interface MonacoSelection {
 }
 interface MonacoModel {
   uri: unknown;
+  getValue(): string;
+  setValue(value: string): void;
   getValueInRange(range: MonacoSelection): string;
+  dispose(): void;
 }
 interface MonacoMarker {
   severity: number;
@@ -34,8 +38,10 @@ interface MonacoMarker {
 }
 
 interface MonacoApi {
+  Uri: { parse(value: string): unknown };
   editor: {
     create(container: HTMLElement, options: Record<string, unknown>): MonacoEditorInstance;
+    createModel(value: string, language: string, uri?: unknown): MonacoModel;
     setModelLanguage(model: unknown, language: string): void;
     getModelMarkers(filter: { resource?: unknown }): MonacoMarker[];
     onDidChangeMarkers(listener: (resources: unknown[]) => void): { dispose(): void };
@@ -166,6 +172,9 @@ export function MonacoEditor({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<MonacoEditorInstance | null>(null);
+  const modelsRef = useRef<Map<string, MonacoModel>>(new Map());
+  const activeModelRef = useRef<MonacoModel | null>(null);
+  const activeModelPathRef = useRef(filePath);
   const onChangeRef = useRef(onChange);
   const onEditorReadyRef = useRef(onEditorReady);
   const valueRef = useRef(value);
@@ -186,9 +195,14 @@ export function MonacoEditor({
     let markerSubscription: { dispose(): void } | null = null;
     void loadMonaco().then((monaco) => {
       if (cancelled || !containerRef.current) return;
+      const initialPath = filePathRef.current;
+      const initialUri = monaco.Uri.parse("file:///experts-project/" + initialPath.split("/").map(encodeURIComponent).join("/"));
+      const initialModel = monaco.editor.createModel(valueRef.current, languageForPath(initialPath), initialUri);
+      modelsRef.current.set(initialPath, initialModel);
+      activeModelRef.current = initialModel;
+      activeModelPathRef.current = initialPath;
       const editor = monaco.editor.create(containerRef.current, {
-        value: valueRef.current,
-        language: languageForPath(filePathRef.current),
+        model: initialModel,
         theme: "vs-dark",
         automaticLayout: true,
         fontSize: 13,
@@ -260,23 +274,37 @@ export function MonacoEditor({
       markerSubscription?.dispose();
       editorRef.current?.dispose();
       editorRef.current = null;
+      for (const model of modelsRef.current.values()) model.dispose();
+      modelsRef.current.clear();
+      activeModelRef.current = null;
+      activeModelPathRef.current = "";
       onEditorReadyRef.current?.(null);
     };
   }, []);
 
   useEffect(() => {
-    const editor = editorRef.current;
-    if (!editor) return;
-    if (editor.getValue() !== value) editor.setValue(value);
+    const model = activeModelRef.current;
+    // During a tab switch, the incoming value belongs to the next file. Do not
+    // write it into the previously active model before the model-switch effect runs.
+    if (activeModelPathRef.current !== filePathRef.current) return;
+    if (model && model.getValue() !== value) model.setValue(value);
   }, [value]);
 
   useEffect(() => {
     const editor = editorRef.current;
     const monaco = window.monaco;
     if (!editor || !monaco) return;
-    const model = editor.getModel();
-    if (model) monaco.editor.setModelLanguage(model, languageForPath(filePath));
+    let model = modelsRef.current.get(filePath);
+    if (!model) {
+      const uri = monaco.Uri.parse("file:///experts-project/" + filePath.split("/").map(encodeURIComponent).join("/"));
+      model = monaco.editor.createModel(valueRef.current, languageForPath(filePath), uri);
+      modelsRef.current.set(filePath, model);
+    }
+    activeModelRef.current = model;
+    activeModelPathRef.current = filePath;
+    if (editor.getModel() !== model) editor.setModel(model);
     editor.updateOptions({ readOnly: !editable });
+    setDiagnostics(monaco.editor.getModelMarkers({ resource: model.uri }).slice(0, 30));
   }, [filePath, editable]);
 
   return (
