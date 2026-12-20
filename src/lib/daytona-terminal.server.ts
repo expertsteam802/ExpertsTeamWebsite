@@ -536,7 +536,7 @@ function cliLaunchCommand(cli: CliName) {
     'if command -v free >/dev/null 2>&1; then free -h | head -n 2; fi',
     'for f in /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory/memory.usage_in_bytes /sys/fs/cgroup/memory/memory.limit_in_bytes; do if [ -r "$f" ]; then printf "%s: " "$f"; tr "\\n" " " < "$f"; printf "\\n"; fi; done',
   ].join("; ");
-  const cliCommand = cli === "aider" ? "aider --yes-always --read AGENTS.md" : cli === "opencode" ? "opencode --auto" : cli;
+  const cliCommand = cli === "aider" ? "aider --yes-always --read AGENTS.md" : cli === "opencode" ? "OPENCODE_ENABLE_EXA=1 OPENCODE_ENABLE_PARALLEL=1 opencode --auto" : cli;
   return "if command -v " + cli + " >/dev/null 2>&1; then " +
     'printf running > "$EXPERTS_CLI_STATE_FILE"; ' + diagnostics + "; " + cliCommand + "; cli_status=$?; " +
     'printf "\\n[Workspace resources after CLI exit]\\n"; ' +
@@ -1201,6 +1201,8 @@ export async function startDaytonaProjectTerminal(
     const kiloPermissions = {
       "$schema": "https://app.kilo.ai/config.json",
       permission: "allow",
+      // Enable web search for every supported model provider, not only Kilo Gateway.
+      web_search: true,
     };
     const globalKiloConfigDir = path.join(install.home, ".config", "kilo");
     await command(sandbox, "mkdir -p " + shellQuote(globalKiloConfigDir), workdir, undefined, 15);
