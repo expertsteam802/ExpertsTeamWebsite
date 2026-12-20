@@ -635,7 +635,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       // Never manufacture or persist an index.html: it can mask a framework
       // entry point and make the preview render a blank placeholder.
       const hasHtmlEntry = Object.keys(sourceFiles).some((path) => /\.html?$/i.test(path));
-      if ((!sourceFiles["package.json"] || isGeneratedVitePreviewManifest(sourceFiles["package.json"])) && !hasHtmlEntry) {
+      if (!sourceFiles["package.json"] && !hasHtmlEntry) {
         throw new Error("This project has no runnable package.json or HTML entry file. Add the real project files before starting Preview.");
       }
       if (sourceFiles["package.json"] && !hasPackageDevServer(sourceFiles)) {
@@ -645,6 +645,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         if (Object.keys(manifest.dependencies ?? {}).length || Object.keys(manifest.devDependencies ?? {}).length) {
           throw new Error("package.json has dependencies but no dev or start script. Add a development script; static HTML fallback is disabled.");
         }
+      }
+      if (!hasHtmlEntry && !hasPackageDevServer(sourceFiles)) {
+        throw new Error("package.json has no dev or start script and the project has no HTML entry file. Add a runnable script before starting Preview.");
       }
       if (!projectFilesEqual(persistedFilesRef.current, sourceFiles)) {
         setSaveStatus("saving");
