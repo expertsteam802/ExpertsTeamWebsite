@@ -402,7 +402,7 @@ export function terminalBridgeSource(workdir: string, bridgeDir: string) {
     "  }",
     '  client.on("message", (buffer) => {',
     "    if (client !== activeClient || !activeShell) return;",
-    "    const value = buffer.toString();",
+    "    const value = buffer.toString().replace(new RegExp(String.fromCharCode(27) + \"\\\\[57414(?:;[0-9:]+)?u\", \"g\"), String.fromCharCode(13)).replace(new RegExp(String.fromCharCode(27) + \"\\\\[13(?:;[0-9:]+)?u\", \"g\"), String.fromCharCode(13));",
     '    if (value.charCodeAt(0) === 0) { try { const control = JSON.parse(value.slice(1)); if (control.type === "ping") client.send(String.fromCharCode(0) + JSON.stringify({ type: "pong", nonce: control.nonce ?? null })); else if (control.type === "ack") { pendingOutputBytes = Math.max(0, pendingOutputBytes - Math.max(0, Number(control.bytes) || 0)); if (outputPaused && pendingOutputBytes < 65536 && activeShell) { activeShell.stdout.resume(); activeShell.stderr.resume(); outputPaused = false; } } else if (control.type === "resize") { const cols = Math.max(2, Math.min(300, Number(control.cols) || 120)); const rows = Math.max(2, Math.min(100, Number(control.rows) || 40)); applyTerminalSize(cols, rows); } } catch {} return; }',
     "    if (activeShell.stdin.writable) activeShell.stdin.write(value);",
     "  });",
