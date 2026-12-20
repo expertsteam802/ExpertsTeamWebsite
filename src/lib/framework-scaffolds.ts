@@ -53,7 +53,7 @@ export function createFrameworkStarterFiles(framework: AgentFramework, name: str
       "src/routes/__root.tsx":'import type {ReactNode} from "react"; import {createRootRoute,Outlet,HeadContent,Scripts} from "@tanstack/react-router"; export const Route=createRootRoute({head:()=>({meta:[{charSet:"utf-8"},{name:"viewport",content:"width=device-width,initial-scale=1"},{title:"ExpertsTeam App"}]}),component:RootComponent}); function RootComponent(){return <RootDocument><Outlet/></RootDocument>} function RootDocument({children}:{children:ReactNode}){return <html lang="en"><head><HeadContent/></head><body>{children}<Scripts/></body></html>}',
       "src/routes/index.tsx":'import {createFileRoute} from "@tanstack/react-router"; export const Route=createFileRoute("/")({component:()=> <main><h1>TanStack Start</h1><p>Built with ExpertsTeam.</p></main>});',
       "tsconfig.json":JSON.stringify({compilerOptions:{target:"ES2022",lib:["ES2022","DOM","DOM.Iterable"],strict:true,skipLibCheck:true,jsx:"react-jsx",module:"ESNext",moduleResolution:"Bundler",noEmit:true,esModuleInterop:true,types:["vite/client"]},include:["src/**/*.ts","src/**/*.tsx","vite.config.ts"]},null,2),
-      ".gitignore":"node_modules\\n.output\\n.env*\\n",
+      ".gitignore":"node_modules\n.output\n.env*\n",
     };
     case "vue": return {
       "package.json":pkg(name,{dev:"vite --host 0.0.0.0",build:"vite build",preview:"vite preview --host 0.0.0.0"},{"vue":"^3.5.13"},{"@vitejs/plugin-vue":"^5.2.1","vite":"^6.1.0","typescript":"^5.8.3"}),
