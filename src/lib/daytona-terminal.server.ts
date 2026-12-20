@@ -13,6 +13,8 @@ const BRIDGE_DIR = ".experts-terminal-bridge";
 const TOKEN_FILE = ".experts-terminal-token";
 const TERMINAL_PORT = 4175;
 const WORKSPACE_IDLE_MINUTES = 30;
+export const DAYTONA_STARTER_TERMINAL_RESOURCES = { cpu: 1, memory: 2 } as const;
+export const DAYTONA_STARTER_TERMINAL_MIN_MEMORY_BYTES = 1536 * 1024 * 1024;
 // A live CLI session must not be stopped or deleted by Daytona while its owner is away.
 // Zero disables auto-stop. In the v0 SDK, -1 disables auto-delete; zero can delete immediately after stop.
 
@@ -171,7 +173,7 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
   // Keep terminal workspaces inside Daytona's email-verified Starter/Tier 1
   // resource pool. One vCPU and 2 GiB RAM are requested explicitly; previews
   // retain Daytona's normal default allocation.
-  const terminalResources = terminalWorkspace ? { cpu: 1, memory: 2 } : undefined;
+  const terminalResources = terminalWorkspace ? DAYTONA_STARTER_TERMINAL_RESOURCES : undefined;
   // Only create after a confirmed not-found response. A timeout, auth or region
   // error is ambiguous: creating now could duplicate the user's persistent CLI.
   let sandbox: DaytonaSandbox | undefined;
@@ -251,7 +253,7 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
     15,
   );
   const memoryLimitBytes = Number(memoryLimitOutput.trim());
-  const minimumMemoryBytes = 1536 * 1024 * 1024;
+  const minimumMemoryBytes = DAYTONA_STARTER_TERMINAL_MIN_MEMORY_BYTES;
   if (Number.isFinite(memoryLimitBytes) && memoryLimitBytes > 0 && memoryLimitBytes < minimumMemoryBytes) {
     throw new Error("Daytona terminal memory is limited to " + (memoryLimitBytes / 1024 / 1024 / 1024).toFixed(2) + " GiB. At least 1.5 GiB is required for the configured Starter terminal profile. Free unused Daytona resources or reconnect after capacity is available.");
   }
