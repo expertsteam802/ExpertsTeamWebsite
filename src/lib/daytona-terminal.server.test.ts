@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Script } from "node:vm";
-import { DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, DAYTONA_FREE_TERMINAL_RESOURCES, terminalBridgeSource, mergeOpenCodeV1Permissions, opencodeInstallAllowScriptsFlag } from "./daytona-terminal.server";
+import { spawnSync } from "node:child_process";
+import { DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, DAYTONA_FREE_TERMINAL_RESOURCES, terminalBridgeSource, mergeOpenCodeV1Permissions, opencodeInstallAllowScriptsFlag, opencodeNpmInstallFlags, cliPrompt } from "./daytona-terminal.server";
 
 test("Daytona terminal uses its documented free default without custom resize requirements", () => {
   assert.deepEqual(DAYTONA_FREE_TERMINAL_RESOURCES, { cpu: 1, memory: 1 });
@@ -65,4 +66,30 @@ test("OpenCode npm install allows the native binary postinstall on npm 12+", () 
   assert.equal(opencodeInstallAllowScriptsFlag("12.2.1"), "--allow-scripts=@opencode/cli");
   assert.equal(opencodeInstallAllowScriptsFlag("11.6.2"), "");
   assert.equal(opencodeInstallAllowScriptsFlag("10.9.0"), "");
+});
+
+test("OpenCode npm install avoids force so npm filters native optional dependencies", () => {
+  assert.equal(opencodeNpmInstallFlags("12.2.1"), "--no-audit --no-fund --allow-scripts=@opencode/cli");
+  assert.equal(opencodeNpmInstallFlags("11.9.0"), "--no-audit --no-fund");
+  assert.doesNotMatch(opencodeNpmInstallFlags("12.2.1"), /--force/);
+});
+
+test("CLI prompt records running versus idle state and exposes a one-shot relaunch", () => {
+  const prompt = cliPrompt("ExpertsTeam", "opencode", "/workspace/.experts-terminal-cli-state");
+  assert.match(prompt, /EXPERTS_CLI_STATE_FILE/);
+  assert.match(prompt, /EXPERTS_CLI_RELAUNCH_COMMAND/);
+  assert.match(prompt, /EXPERTS_CLI_AUTOSTARTED/);
+  assert.match(prompt, /experts_relaunch_cli/);
+  assert.match(prompt, /opencode --auto/);
+  assert.match(prompt, /DEBUG/);
+  const syntax = spawnSync("bash", ["-n"], { input: prompt, encoding: "utf8" });
+  assert.equal(syntax.status, 0, syntax.stderr);
+});
+
+test("PTY bridge relaunches the CLI only after the persistent shell reaches its idle prompt", () => {
+  const source = terminalBridgeSource("/workspace", "/workspace/.experts-terminal-bridge");
+  assert.match(source, /cliState === "idle"/);
+  assert.match(source, /TERMINAL_CLI_RELAUNCH_ENABLED/);
+  assert.match(source, /experts_relaunch_cli/);
+  assert.match(source, /process\.on\("SIGTERM"/);
 });

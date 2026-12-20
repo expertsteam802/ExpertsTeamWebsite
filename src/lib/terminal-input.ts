@@ -4,7 +4,8 @@
  * keypad Enter as CSI 57414 u (and Enter as CSI 13 u).
  */
 export function normalizeTerminalInput(value: string): string {
+  const escape = String.fromCharCode(27);
   return value
-    .replace(/\u001b\[57414(?:;[0-9:]+)?u/g, "\r")
-    .replace(/\u001b\[13(?:;[0-9:]+)?u/g, "\r");
+    .replace(new RegExp(escape + "\\[57414(?:;[0-9:]+)?u", "g"), "\r")
+    .replace(new RegExp(escape + "\\[13(?:;[0-9:]+)?u", "g"), "\r");
 }
