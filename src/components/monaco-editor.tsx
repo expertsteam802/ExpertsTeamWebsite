@@ -191,7 +191,6 @@ export function MonacoEditor({
         language: languageForPath(filePathRef.current),
         theme: "vs-dark",
         automaticLayout: true,
-        minimap: { enabled: true, renderCharacters: false, scale: 0.75 },
         fontSize: 13,
         lineNumbers: "on",
         lineNumbersMinChars: 3,
