@@ -277,6 +277,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [isResizingPanels, setIsResizingPanels] = useState(false);
   const [panelSizesLoaded, setPanelSizesLoaded] = useState(false);
   const chatResizeStart = useRef<{ x: number; width: number } | null>(null);
+  const chatResizeAnimationRef = useRef<Animation | null>(null);
   const explorerResizeStart = useRef<{ x: number; width: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [filesReady, setFilesReady] = useState(false);
@@ -1318,17 +1319,20 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       }
       // Animate the actual panel width: the blue resize divider and workbench
       // move with it while xterm and the connected PTY remain mounted.
+      chatResizeAnimationRef.current?.cancel();
       const animation = panel.animate(
         [{ width: startWidth + "px" }, { width: targetWidth + "px" }],
         { duration: 760, easing: "cubic-bezier(.2,.75,.25,1)", fill: "none" },
       );
+      chatResizeAnimationRef.current = animation;
       window.requestAnimationFrame(fitTerminal);
       animation.finished.then(() => {
-        if (disposed) return;
+        if (disposed || chatResizeAnimationRef.current !== animation) return;
+        chatResizeAnimationRef.current = null;
         setChatPanelWidth(targetWidth);
         fitTerminal();
         window.requestAnimationFrame(fitTerminal);
-      }).catch(() => { /* Animation was cancelled by a manual resize. */ });
+      }).catch(() => { if (chatResizeAnimationRef.current === animation) chatResizeAnimationRef.current = null; });
     };
     chatTerminalRef.current = terminal;
     terminal.reset();
@@ -1739,7 +1743,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           </div>
           <div ref={chatTerminalHost} className="expert-terminal-host min-h-0 flex-1 overflow-hidden p-0 [&_.xterm]:p-2"/>
         </aside>
-        <div role="separator" aria-orientation="vertical" aria-label="Resize chat and workbench panels" className="hidden w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6] lg:block" onPointerDown={(event) => { setIsResizingPanels(true); chatResizeStart.current = { x: event.clientX, width: chatPanelWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!chatResizeStart.current) return; const maxWidth = Math.min(440, Math.floor(window.innerWidth * 0.44)); setChatPanelWidth(Math.max(340, Math.min(maxWidth, chatResizeStart.current.width + event.clientX - chatResizeStart.current.x))); }} onPointerUp={() => { chatResizeStart.current = null; try { window.localStorage.setItem("experts-studio-chat-width-manual:" + projectId, String(chatPanelWidth)); } catch { /* storage may be unavailable */ } setIsResizingPanels(false); }} onPointerCancel={() => { chatResizeStart.current = null; setIsResizingPanels(false); }} />
+        <div role="separator" aria-orientation="vertical" aria-label="Resize chat and workbench panels" className="hidden w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6] lg:block" onPointerDown={(event) => { chatResizeAnimationRef.current?.cancel(); chatResizeAnimationRef.current = null; setIsResizingPanels(true); chatResizeStart.current = { x: event.clientX, width: chatPanelWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!chatResizeStart.current) return; const maxWidth = Math.min(440, Math.floor(window.innerWidth * 0.44)); setChatPanelWidth(Math.max(340, Math.min(maxWidth, chatResizeStart.current.width + event.clientX - chatResizeStart.current.x))); }} onPointerUp={() => { chatResizeStart.current = null; try { window.localStorage.setItem("experts-studio-chat-width-manual:" + projectId, String(chatPanelWidth)); } catch { /* storage may be unavailable */ } setIsResizingPanels(false); }} onPointerCancel={() => { chatResizeStart.current = null; setIsResizingPanels(false); }} />
         <section className={`${mobilePane === "workbench" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col bg-[#070B14] lg:flex`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] bg-[#0D1322] px-3">
             <div className="flex h-full items-stretch gap-1">
