@@ -84,7 +84,8 @@ export function parseNpmLockfile(content: string): LockedNpmPackage[] {
 }
 
 function parsePnpmPackageKey(rawKey: string): { name: string; version: string } | null {
-  const key = rawKey.replace(/^\//, "").replace(/\([^)]*\)$/g, "");
+  const withoutPeerSuffix = rawKey.replace(/\([^)]*\)$/g, "");
+  const key = withoutPeerSuffix.replace(/^\//, "");
   const parts = key.split("/");
   if (parts.length >= 3 && parts[0]?.startsWith("@")) {
     return { name: parts[0] + "/" + parts[1], version: parts[2] ?? "" };
@@ -94,7 +95,10 @@ function parsePnpmPackageKey(rawKey: string): { name: string; version: string } 
   }
   const separator = key.lastIndexOf("@");
   if (separator <= 0) return null;
-  return { name: key.slice(0, separator), version: key.slice(separator + 1) };
+  const name = key.slice(0, separator);
+  const rawVersion = key.slice(separator + 1);
+  const version = rawVersion.replace(/_.+$/, "");
+  return { name, version };
 }
 
 export function parsePnpmLockfile(content: string): LockedNpmPackage[] {
