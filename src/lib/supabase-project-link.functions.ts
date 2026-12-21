@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { encryptProjectSecret } from "@/lib/project-secrets.server";
+import { analyzeSupabaseRlsSnapshot, normalizeSupabaseAdvisorFindings } from "@/lib/supabase-security-scan";
 
 type RpcClient = {
   rpc: (
@@ -244,5 +245,159 @@ export const attachOwnSupabaseProject = createServerFn({ method: "POST" })
       projectRef,
       publishableKey,
       environmentVariablesAdded: Object.keys(envValues).length,
+    };
+  });
+
+async function managementPost<T>(url: string, token: string, body: Record<string, unknown>): Promise<T> {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + token,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(30000),
+  });
+  const payload = await response.json().catch(() => ({})) as { message?: string };
+  if (!response.ok) {
+    throw new Error(
+      "Supabase Management API " + response.status + ": " + (payload.message || "Request failed"),
+    );
+  }
+  return payload as T;
+}
+
+const PROJECT_RLS_SCAN_SQL = `
+SELECT
+  n.nspname AS schema_name,
+  c.relname AS table_name,
+  c.relrowsecurity AS rls_enabled,
+  c.relforcerowsecurity AS rls_forced,
+  COALESCE(
+    pg_catalog.json_agg(
+      pg_catalog.json_build_object(
+        'name', p.polname,
+        'command', CASE p.polcmd
+          WHEN 'r' THEN 'SELECT'
+          WHEN 'a' THEN 'INSERT'
+          WHEN 'w' THEN 'UPDATE'
+          WHEN 'd' THEN 'DELETE'
+          WHEN '*' THEN 'ALL'
+          ELSE p.polcmd::text
+        END,
+        'roles', ARRAY(
+          SELECT CASE WHEN role_list.role_oid = 0
+            THEN 'public'
+            ELSE pg_catalog.pg_get_userbyid(role_list.role_oid)
+          END
+          FROM pg_catalog.unnest(p.polroles) AS role_list(role_oid)
+        ),
+        'using', pg_catalog.pg_get_expr(p.polqual, p.polrelid),
+        'with_check', pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid)
+      )
+    ) FILTER (WHERE p.oid IS NOT NULL),
+    '[]'::json
+  ) AS policies
+FROM pg_catalog.pg_class AS c
+JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
+LEFT JOIN pg_catalog.pg_policy AS p ON p.polrelid = c.oid
+WHERE n.nspname = 'public'
+  AND c.relkind IN ('r', 'p')
+  AND c.relpersistence <> 't'
+GROUP BY n.nspname, c.relname, c.relrowsecurity, c.relforcerowsecurity
+ORDER BY n.nspname, c.relname
+LIMIT 500;
+`;
+
+function extractManagementRows(payload: unknown): unknown[] {
+  if (Array.isArray(payload)) return payload;
+  if (!payload || typeof payload !== "object") return [];
+  const record = payload as Record<string, unknown>;
+  if (Array.isArray(record.data)) return record.data;
+  if (Array.isArray(record.result)) return record.result;
+  if (Array.isArray(record.rows)) return record.rows;
+  return [];
+}
+
+export const scanProjectSupabaseSecurity = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
+    const { data: link, error: linkError } = await supabaseAdmin
+      .from("project_supabase_links")
+      .select("user_id,plugin_connection_id,supabase_project_ref,supabase_project_name")
+      .eq("project_id", data.projectId)
+      .maybeSingle();
+    if (linkError) throw new Error("Could not read the project's Supabase link.");
+    if (!link) {
+      return {
+        status: "not_connected" as const,
+        message: "Connect this project to Supabase Management to scan its live database policies.",
+        projectName: "",
+        projectRef: "",
+        tablesScanned: 0,
+        findings: [],
+        counts: { critical: 0, high: 0, medium: 0, low: 0 },
+        checkedAt: new Date().toISOString(),
+      };
+    }
+    if (link.user_id !== context.userId && link.user_id !== ownerUserId) {
+      throw new Error("The linked Supabase account is not authorized for this project.");
+    }
+
+    const { data: connection, error: connectionError } = await supabaseAdmin
+      .from("user_plugin_connections")
+      .select("id,display_name,provider_account_id,provider_username,scopes")
+      .eq("id", link.plugin_connection_id)
+      .eq("user_id", link.user_id)
+      .eq("provider", "supabase")
+      .eq("status", "connected")
+      .maybeSingle();
+    if (connectionError || !connection) {
+      throw new Error("The linked Supabase Management connection is unavailable. Reconnect Supabase in Connections.");
+    }
+    const managementConnection = connection as SupabaseManagementConnection;
+    const token = await getManagementToken(managementConnection, link.user_id);
+    const projectRef = String(link.supabase_project_ref);
+    const baseUrl = "https://api.supabase.com/v1/projects/" + encodeURIComponent(projectRef);
+
+    const [advisorResult, rlsResult] = await Promise.allSettled([
+      management<{ lints?: unknown[] }>(baseUrl + "/advisors/security?lint_type=sql", token),
+      managementPost<unknown>(baseUrl + "/database/query/read-only", token, { query: PROJECT_RLS_SCAN_SQL }),
+    ]);
+
+    const advisorFindings = advisorResult.status === "fulfilled"
+      ? normalizeSupabaseAdvisorFindings(advisorResult.value)
+      : [];
+    const rlsRows = rlsResult.status === "fulfilled" ? extractManagementRows(rlsResult.value) : [];
+    const rlsReport = analyzeSupabaseRlsSnapshot(rlsRows);
+    const findings = [...advisorFindings, ...rlsReport.findings];
+    const counts = {
+      critical: findings.filter((item) => item.severity === "critical").length,
+      high: findings.filter((item) => item.severity === "high").length,
+      medium: findings.filter((item) => item.severity === "medium").length,
+      low: findings.filter((item) => item.severity === "low").length,
+    };
+    const errors = [
+      ...(advisorResult.status === "rejected" ? ["Security Advisor: " + (advisorResult.reason instanceof Error ? advisorResult.reason.message : String(advisorResult.reason))] : []),
+      ...(rlsResult.status === "rejected" ? ["RLS catalog query: " + (rlsResult.reason instanceof Error ? rlsResult.reason.message : String(rlsResult.reason))] : []),
+    ];
+    if (advisorResult.status === "rejected" && rlsResult.status === "rejected") {
+      throw new Error("Supabase security scan could not access database:read. Reconnect Supabase with database read permissions. " + errors.join(" "));
+    }
+    return {
+      status: errors.length ? "partial" as const : "complete" as const,
+      message: errors.length
+        ? "Some Supabase checks could not run. Review the permission or API error below."
+        : "Live Supabase Security Advisor and public-schema RLS policies checked in read-only mode.",
+      projectName: String(link.supabase_project_name ?? ""),
+      projectRef,
+      tablesScanned: rlsReport.tablesScanned,
+      findings,
+      counts,
+      errors,
+      checkedAt: new Date().toISOString(),
     };
   });
