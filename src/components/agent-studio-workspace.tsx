@@ -1704,7 +1704,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       // Flush the exact editor snapshot before the server creates a terminal.
       // Autosave is debounced, so launching immediately after project hydration
       // can otherwise race the first save and make the server see an empty tree.
-      const startupFiles = latestFilesRef.current;
+      const editorFiles = latestFilesRef.current;
+      // Prefer the live editor buffer, but recover from the already-hydrated
+      // query snapshot if React has not yet reflected that tree in the ref.
+      const startupFiles = Object.keys(editorFiles).length
+        ? editorFiles
+        : projectQuery.data?.files ?? {};
       if (!Object.keys(startupFiles).length) {
         throw new Error("This project has no source files yet. Create or generate project files before launching the coding agent.");
       }
@@ -1857,7 +1862,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       </div>
       <div className="flex min-h-0 flex-1">
         <WorkspaceControls projectId={projectId} userId={workspaceOwnerId} files={files} onRestore={async (next) => { await saveProjectFiles(projectId, workspaceOwnerId, next); persistedFilesRef.current = next; setFiles(next); setActivePath(preferredProjectPath(next)); if (runtimeActiveRef.current) await syncBrowserProject(projectId, withVisualInspector({ ...next, ...binaryAssets })); setSaveStatus("saved"); }} onSave={async () => { if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null; if (!projectFilesEqual(persistedFilesRef.current, files)) { setSaveStatus("saving"); await saveProjectFiles(projectId, workspaceOwnerId, files); persistedFilesRef.current = files; } setSaveStatus("saved"); }} onReload={async () => {
-          const [next, assets] = await Promise.all([loadProjectFiles(projectId, isCreator), loadProjectBinaryAssets(projectId, workspaceOwnerId, isCreator)]);
+          const [next, assets] = await Promise.all([loadProjectFiles(projectId), loadProjectBinaryAssets(projectId, workspaceOwnerId)]);
           setFiles(next);
           persistedFilesRef.current = next;
           setBinaryAssets(assets);
