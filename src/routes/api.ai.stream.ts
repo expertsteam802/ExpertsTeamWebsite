@@ -380,7 +380,7 @@ Be conversational and responsive to the user's tone without sacrificing clarity.
                 }, upstreamAbortController.signal, userProvider, {
                   tools: platformTools,
                   executeAction: async (input) => executePluginAction({
-                    data: { connectionId: input.connectionId, action: input.action, payload: input.payload, approved: false },
+                    data: { connectionId: input.connectionId, action: input.action, payload: input.payload, approved: input.approved === true },
                   }),
                 })) {
                   if (upstreamAbortController.signal.aborted) return;
