@@ -572,7 +572,7 @@ async function runCurrencyTool(amount: number, from: string, to: string): Promis
 export type ChatPlatformTool = { connectionId: string; provider: string; displayName: string; actions: string[] };
 export type ChatPlatformAccess = {
   tools: ChatPlatformTool[];
-  executeAction: (input: { connectionId: string; action: string; payload: Record<string, unknown> }) => Promise<unknown>;
+  executeAction: (input: { connectionId: string; action: string; payload: Record<string, unknown>; approved?: boolean }) => Promise<unknown>;
 };
 
 export async function* streamExpertAiWithWebSearch(
