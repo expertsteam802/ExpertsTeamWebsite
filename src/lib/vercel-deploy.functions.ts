@@ -2,6 +2,7 @@ import { assertProjectSecurityPublishable } from "@/lib/project-security-scan";
 import { createHash } from "node:crypto";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { resolveVercelProjectDeploymentLinkState } from "@/lib/vercel-deployment";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -616,11 +617,8 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
         vercel_project_id: vercelProjectId,
         vercel_project_name: projectName,
         team_id: teamId,
-        // Never replace the last known-good production URL with a failed or
-        // still-building deployment URL.
-        production_url: readyState === "READY" ? liveUrl : linked?.production_url ?? null,
+        ...resolveVercelProjectDeploymentLinkState(readyState, liveUrl, linked, deployedAt),
         last_deployment_id: deployment.id,
-        last_deployed_at: readyState === "READY" ? deployedAt : linked?.last_deployed_at ?? null,
         updated_at: deployedAt,
       }, { onConflict: "project_id" });
     if (saveDeploymentError) {
