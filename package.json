@@ -7,7 +7,7 @@
     "dev": "vite dev",
     "build": "vite build",
     "build:dev": "vite build --mode development",
-    "test": "npx --yes tsx --test src/lib/framework-scaffolds.test.ts src/lib/agent.server.test.ts src/lib/daytona-terminal.server.test.ts src/lib/terminal-input.test.ts src/lib/agent-project-slug.test.ts src/lib/github-webhook-signature.test.ts src/lib/youtube.test.ts src/lib/document-extract.server.test.ts",
+    "test": "npx --yes tsx --test src/lib/framework-scaffolds.test.ts src/lib/agent.server.test.ts src/lib/daytona-terminal.server.test.ts src/lib/terminal-input.test.ts src/lib/agent-project-slug.test.ts src/lib/github-webhook-signature.test.ts src/lib/youtube.test.ts src/lib/document-extract.server.test.ts src/lib/published-content-security.test.ts",
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write ."
