@@ -1,0 +1,58 @@
+export type BrowserPreviewDiagnostic = {
+  id: string;
+  projectId: string;
+  kind: "console-error" | "uncaught-exception" | "unhandled-rejection";
+  message: string;
+  stack: string;
+  pathname: string;
+  port: number | null;
+  timestamp: number;
+};
+
+function safeText(value: unknown, maxLength: number): string {
+  if (typeof value === "string") return value.replace(/\s+/g, " ").trim().slice(0, maxLength);
+  if (value === null || value === undefined) return "";
+  try {
+    const serialized = JSON.stringify(value);
+    return (serialized ?? String(value)).replace(/\s+/g, " ").trim().slice(0, maxLength);
+  } catch {
+    return String(value).replace(/\s+/g, " ").trim().slice(0, maxLength);
+  }
+}
+
+export function normalizeWebContainerPreviewMessage(
+  payload: unknown,
+  projectId: string,
+  timestamp = Date.now(),
+): BrowserPreviewDiagnostic | null {
+  if (!projectId || !payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+  const message = payload as Record<string, unknown>;
+  const kind = message.type === "PREVIEW_CONSOLE_ERROR" ? "console-error"
+    : message.type === "PREVIEW_UNCAUGHT_EXCEPTION" ? "uncaught-exception"
+      : message.type === "PREVIEW_UNHANDLED_REJECTION" ? "unhandled-rejection"
+        : null;
+  if (!kind) return null;
+
+  const args = Array.isArray(message.args) ? message.args : [];
+  const text = safeText(message.message, 1800) || args.map((value) => safeText(value, 500)).filter(Boolean).join(" · ");
+  const pathname = [
+    safeText(message.pathname, 300),
+    safeText(message.search, 300),
+    safeText(message.hash, 200),
+  ].filter(Boolean).join("") || "/";
+  const port = typeof message.port === "number" && Number.isInteger(message.port) ? message.port : null;
+  const stack = safeText(message.stack, 7000);
+  const title = kind === "console-error" ? "Console error"
+    : kind === "unhandled-rejection" ? "Unhandled promise rejection" : "Uncaught exception";
+  const detail = text || title;
+  return {
+    id: [timestamp, kind, port ?? "na", pathname, detail.slice(0, 80)].join(":"),
+    projectId,
+    kind,
+    message: detail.slice(0, 1800),
+    stack,
+    pathname,
+    port,
+    timestamp,
+  };
+}
