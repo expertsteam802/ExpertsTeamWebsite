@@ -894,8 +894,10 @@ export async function startDaytonaProjectPreview(
     const nodeModules = await command(sandbox, "test -d node_modules && echo yes || echo no", workdir, undefined, 10);
     if (nodeModules.trim() !== "yes" || changed.some(([filePath]) => filePath === "package.json" || /lock/.test(filePath))) {
       await installDaytonaDependencies(sandbox, sourceFiles, workdir, packageInstallEnvironment(projectEnvironment));
-      await removePackageManagerCredentialFiles(sandbox, sourceFiles, workdir);
     }
+    // Registry config may be needed for installation, but must not remain
+    // readable by the running app or its build scripts.
+    await removePackageManagerCredentialFiles(sandbox, sourceFiles, workdir);
     if (options.preferProduction && scripts.build) {
       stage = "building the Node.js production server";
       const buildCommand = sourceFiles["pnpm-lock.yaml"] ? "pnpm run build"
