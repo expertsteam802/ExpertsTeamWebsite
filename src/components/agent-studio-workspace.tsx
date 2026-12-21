@@ -337,7 +337,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (!data) throw new Error("Project not found or you do not have access.");
       if (data.user_id !== user.id && !isCreator) throw new Error("Project not found or you do not have access.");
       if (error) throw error;
-      const files = await loadProjectFiles(projectId, isCreator);
+      const files = await loadProjectFiles(projectId);
       return { project: data, files };
     },
   });
