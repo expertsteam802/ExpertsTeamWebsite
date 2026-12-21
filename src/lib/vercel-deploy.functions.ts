@@ -823,6 +823,22 @@ export const rollbackVercelDeployment = createServerFn({ method: "POST" })
       context.userId,
       access.connection.id,
     );
+    const promotedUrl = deployment.url
+      ? (deployment.url.startsWith("http") ? deployment.url : "https://" + deployment.url)
+      : access.link.production_url;
+    const { error: linkUpdateError } = await supabaseAdmin
+      .from("project_vercel_links")
+      .update({
+        production_url: promotedUrl,
+        last_deployment_id: deployment.id ?? data.deploymentId,
+        last_deployed_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("project_id", data.projectId)
+      .eq("user_id", context.userId);
+    if (linkUpdateError) {
+      throw new Error("Vercel accepted the rollback, but the project link could not be refreshed. Reload Vercel deployment settings.");
+    }
 
     return {
       status: "requested" as const,
