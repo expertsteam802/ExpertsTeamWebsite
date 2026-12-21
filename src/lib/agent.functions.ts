@@ -7,7 +7,7 @@ import { baseProjectSlug } from "@/lib/agent-project-slug";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 import { executePluginAction } from "@/lib/plugin-center.functions";
 import { assertProjectOwnership, getUserRoles } from "@/lib/agent-project-access.server";
-import { parseNpmLockfile, mapOsvAdvisories } from "@/lib/project-dependency-advisories";
+import { parseProjectDependencyLockfile, mapOsvAdvisories } from "@/lib/project-dependency-advisories";
 
 export const claimFreeAiCredits = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -1831,13 +1831,14 @@ export const scanProjectDependencyAdvisories = createServerFn({ method: "POST" }
   .handler(async ({ data, context }) => {
     const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     const files = await loadProjectSourceFiles(context.supabase, data.projectId, ownerUserId);
-    const lockfile = files["package-lock.json"];
+    const lockfile = parseProjectDependencyLockfile(files);
     if (!lockfile) {
       return {
         status: "unsupported" as const,
-        message: files["pnpm-lock.yaml"] || files["yarn.lock"] || files["bun.lock"]
-          ? "This project uses a non-npm lockfile. OSV scanning currently requires package-lock.json."
-          : "No package-lock.json was found. Generate and commit an npm lockfile to scan exact installed versions.",
+        lockfileType: null,
+        message: files["bun.lockb"]
+          ? "This project has a binary bun.lockb file. Convert it to the text bun.lock format to scan exact package versions."
+          : "No supported lockfile was found. Add package-lock.json, pnpm-lock.yaml, yarn.lock or bun.lock.",
         packagesScanned: 0,
         totalPackages: 0,
         truncated: false,
@@ -1845,8 +1846,28 @@ export const scanProjectDependencyAdvisories = createServerFn({ method: "POST" }
         checkedAt: new Date().toISOString(),
       };
     }
-    if (lockfile.length > 15_000_000) throw new Error("package-lock.json is too large for an advisory scan.");
-    const packages = parseNpmLockfile(lockfile);
+    const lockfilePath = {
+      npm: "package-lock.json",
+      pnpm: "pnpm-lock.yaml",
+      yarn: "yarn.lock",
+      bun: "bun.lock",
+    }[lockfile.lockfileType];
+    if ((files[lockfilePath]?.length ?? 0) > 15_000_000) {
+      throw new Error(lockfilePath + " is too large for an advisory scan.");
+    }
+    const packages = lockfile.packages;
+    if (!packages.length) {
+      return {
+        status: "unsupported" as const,
+        lockfileType: lockfile.lockfileType,
+        message: "No exact package versions could be read from " + lockfilePath + ". Regenerate the lockfile with its package manager.",
+        packagesScanned: 0,
+        totalPackages: 0,
+        truncated: false,
+        findings: [],
+        checkedAt: new Date().toISOString(),
+      };
+    }
     const selected = packages.slice(0, 500);
     const findings = [];
     for (let offset = 0; offset < selected.length; offset += 100) {
@@ -1870,9 +1891,10 @@ export const scanProjectDependencyAdvisories = createServerFn({ method: "POST" }
     }
     return {
       status: "complete" as const,
+      lockfileType: lockfile.lockfileType,
       message: selected.length < packages.length
-        ? "The first 500 unique locked packages were checked. Reduce dependencies to scan the full lockfile."
-        : "Locked npm packages checked against OSV.dev.",
+        ? "The first 500 unique locked packages from " + lockfilePath + " were checked. Reduce dependencies to scan the full lockfile."
+        : "Locked packages from " + lockfilePath + " checked against OSV.dev.",
       packagesScanned: selected.length,
       totalPackages: packages.length,
       truncated: selected.length < packages.length,
