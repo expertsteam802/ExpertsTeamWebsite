@@ -1,3 +1,4 @@
+import { assertProjectSecurityPublishable } from "@/lib/project-security-scan";
 import { createHash } from "node:crypto";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -369,6 +370,8 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
       const driveFallback = await loadNormalUserProjectFilesFromDrive({ data: { projectId: data.projectId } });
       if (driveFallback.handled && driveFallback.files) files = driveFallback.files;
     }
+
+    assertProjectSecurityPublishable(files);
 
     const deploymentFileMap = new Map<string, DeploymentFile>();
     for (const [path, content] of Object.entries(files)) {
