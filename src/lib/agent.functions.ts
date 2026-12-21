@@ -1394,12 +1394,13 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     const failures: string[] = [];
     for (const accountId of configuredAccounts as ("daytona1" | "daytona2")[]) {
       try {
-        const restoreExistingSession = rank === "admin" || rank === "developer" || rank === "creator";
+        // Every CLI launch gets a unique ephemeral sandbox, including staff ranks.
+        // No role receives a resumable or persistent Daytona workspace.
         const sandboxName = daytonaTerminalSandboxName(
           context.userId,
           data.projectId,
           accountId,
-          restoreExistingSession ? undefined : randomUUID(),
+          randomUUID(),
         );
         const started = await startDaytonaProjectTerminal(
           sandboxName,
@@ -1410,7 +1411,7 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
           projectEnvironment,
           accountId,
           idleTimeoutMinutes,
-          restoreExistingSession,
+          false,
         );
         return { ...started, provider: "daytona" as const };
       } catch (error) {
