@@ -241,7 +241,9 @@ export const deployProjectToGitHubPages=createServerFn({method:"POST"})
     const viteDetected=packageNames.has("vite")||Object.keys(files).some(path=>/^vite\.config\.[cm]?[jt]sx?$/.test(path));
     if(viteDetected) {
       manifest.scripts={...(manifest.scripts??{}),build:typeof manifest.scripts?.build==="string"?manifest.scripts.build:"vite build"};
-      if(!packageNames.has("vite")) manifest.devDependencies={...(manifest.devDependencies??{}),vite:"latest"};
+      if(!packageNames.has("vite")) {
+        throw new Error("A Vite configuration was found, but Vite is missing from package.json. Add a reviewed Vite version and update the lockfile before deploying to GitHub Pages.");
+      }
       files["package.json"]=JSON.stringify(manifest,null,2)+"\n";
     }
     const hasBuildScript=typeof manifest.scripts?.build==="string"||typeof manifest.scripts?.generate==="string";
@@ -286,13 +288,13 @@ export const deployProjectToGitHubPages=createServerFn({method:"POST"})
       "        run: |",
       "          set -euo pipefail",
       "          if [ -f pnpm-lock.yaml ]; then",
-      "            corepack enable; pnpm install --frozen-lockfile || pnpm install",
+      "            corepack enable; pnpm install --frozen-lockfile",
       "          elif [ -f yarn.lock ]; then",
-      "            corepack enable; yarn install --immutable || yarn install --frozen-lockfile || yarn install",
+      "            corepack enable; yarn install --frozen-lockfile",
       "          elif [ -f bun.lock ] || [ -f bun.lockb ]; then",
-      "            npm install --global bun; bun install --frozen-lockfile || bun install",
+      "            npm install --global bun; bun install --frozen-lockfile",
       "          else",
-      "            if [ -f package-lock.json ]; then npm ci || npm install; else npm install; fi",
+      "            if [ -f package-lock.json ]; then npm ci; else npm install --ignore-scripts; fi",
       "          fi",
       "          HAS_BUILD=$(node -e \"const p=require('./package.json');process.stdout.write(p.scripts?.build?'build':p.scripts?.generate?'generate':'no')\")",
       "          HAS_VITE=$(node -e \"const p=require('./package.json');const d={...p.dependencies,...p.devDependencies};process.stdout.write(d.vite?'yes':'no')\")",
