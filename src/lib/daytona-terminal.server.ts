@@ -186,7 +186,9 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
         name,
         language: "typescript",
         public: true,
-        ...(persistentTerminal ? { ephemeral: false, ...(targetOverride ? { target: targetOverride } : {}) } : {}),
+        // Member sessions are explicitly ephemeral: no resumable workspace or snapshots.
+        ephemeral: !persistentTerminal,
+        ...(persistentTerminal && targetOverride ? { target: targetOverride } : {}),
         autoStopInterval,
         autoDeleteInterval,
       });
