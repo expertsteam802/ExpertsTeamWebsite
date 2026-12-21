@@ -1,5 +1,6 @@
 /* eslint-disable no-control-regex */
 import { WebContainer, configureAPIKey, type FileSystemTree, type WebContainerProcess } from "@webcontainer/api";
+import { normalizeWebContainerPreviewMessage, type BrowserPreviewDiagnostic } from "./preview-diagnostics";
 
 export type BrowserPreviewPort = { port: number; url: string; ready: boolean };
 
@@ -19,6 +20,9 @@ interface RuntimeState {
   installedDependencySignature: string | null;
   releaseBrowserLock: (() => void) | null;
   runtimeErrorUnsubscribe: (() => void) | null;
+  previewMessageUnsubscribe: (() => void) | null;
+  previewDiagnostics: BrowserPreviewDiagnostic[];
+  previewDiagnosticListeners: Set<(diagnostic: BrowserPreviewDiagnostic) => void>;
   previewStartPromise: Promise<{ url: string; runtime: WebContainer; ports: BrowserPreviewPort[] }> | null;
   cancelPreviewStart: ((error: Error) => void) | null;
   previewProjectId: string | null;
@@ -42,6 +46,9 @@ const createRuntimeState = (): RuntimeState => ({
   installedDependencySignature: null,
   releaseBrowserLock: null,
   runtimeErrorUnsubscribe: null,
+  previewMessageUnsubscribe: null,
+  previewDiagnostics: [],
+  previewDiagnosticListeners: new Set(),
   previewStartPromise: null,
   cancelPreviewStart: null,
   previewProjectId: null,
@@ -65,6 +72,9 @@ const runtimeState: RuntimeState =
 // Older hot-reloaded tabs may retain a runtime object created before preview
 // generations were introduced. Normalize it before any preview lifecycle call.
 if (!Number.isSafeInteger(runtimeState.previewGeneration)) runtimeState.previewGeneration = 0;
+if (!Array.isArray(runtimeState.previewDiagnostics)) runtimeState.previewDiagnostics = [];
+if (!(runtimeState.previewDiagnosticListeners instanceof Set)) runtimeState.previewDiagnosticListeners = new Set();
+if (typeof runtimeState.previewMessageUnsubscribe !== "function") runtimeState.previewMessageUnsubscribe = null;
 
 if (runtimeWindow) runtimeWindow.__expertsTeamWebContainerRuntime = runtimeState;
 if (import.meta.hot) import.meta.hot.data.expertsTeamRuntime = runtimeState;
@@ -121,12 +131,26 @@ function explainBootFailure(error: unknown) {
   return error instanceof Error ? error : new Error(message);
 }
 
+export function getBrowserPreviewDiagnostics(projectId: string): BrowserPreviewDiagnostic[] {
+  return runtimeState.previewDiagnostics.filter((diagnostic) => diagnostic.projectId === projectId);
+}
+
+export function subscribeBrowserPreviewDiagnostics(
+  listener: (diagnostic: BrowserPreviewDiagnostic) => void,
+): () => void {
+  runtimeState.previewDiagnosticListeners.add(listener);
+  return () => runtimeState.previewDiagnosticListeners.delete(listener);
+}
+
 export function resetBrowserRuntime() {
   runtimeState.cancelPreviewStart?.(new Error("The browser runtime was reset. Start Preview again."));
   runtimeState.cancelPreviewStart = null;
   const instance = runtimeWindow?.__expertsTeamWebContainerInstance;
   runtimeState.runtimeErrorUnsubscribe?.();
   runtimeState.runtimeErrorUnsubscribe = null;
+  runtimeState.previewMessageUnsubscribe?.();
+  runtimeState.previewMessageUnsubscribe = null;
+  runtimeState.previewDiagnostics = [];
   runtimeState.previewPortUnsubscribe?.();
   runtimeState.previewPortUnsubscribe = null;
   runtimeState.devProcess?.kill();
@@ -195,7 +219,7 @@ export function getBrowserRuntime() {
   const bootOptions = {
     workdirName: "experts-project",
     coep: "credentialless" as const,
-    forwardPreviewErrors: "exceptions-only" as const,
+    forwardPreviewErrors: true,
   };
 
   // WebContainer instances are exclusive across tabs for the same origin.
@@ -249,6 +273,24 @@ export function getBrowserRuntime() {
       if (/unreachable|worker.*(?:closed|terminated)|runtime.*(?:crash|unreachable)|webassembly.*(?:memory|unreachable)/i.test(message)) {
         console.error("[Agent Studio] WebContainer runtime became unusable; resetting it:", message);
         resetBrowserRuntime();
+      }
+    });
+    runtimeState.previewMessageUnsubscribe?.();
+    runtimeState.previewMessageUnsubscribe = instance.on("preview-message", (message) => {
+      const diagnostic = normalizeWebContainerPreviewMessage(message, runtimeState.activeProjectId ?? "");
+      if (!diagnostic) return;
+      const previous = runtimeState.previewDiagnostics[runtimeState.previewDiagnostics.length - 1];
+      if (previous
+        && previous.projectId === diagnostic.projectId
+        && previous.kind === diagnostic.kind
+        && previous.pathname === diagnostic.pathname
+        && previous.message === diagnostic.message
+        && diagnostic.timestamp - previous.timestamp < 1500) return;
+      runtimeState.previewDiagnostics = [...runtimeState.previewDiagnostics, diagnostic].slice(-40);
+      for (const listener of runtimeState.previewDiagnosticListeners) {
+        try { listener(diagnostic); } catch (error) {
+          console.warn("[Agent Studio] Preview diagnostic listener failed:", error);
+        }
       }
     });
     return instance;
@@ -361,6 +403,7 @@ export async function syncBrowserProject(
     };
 
     if (runtimeState.activeProjectId !== projectId) {
+      runtimeState.previewDiagnostics = [];
       runtimeState.previewPortUnsubscribe?.();
       runtimeState.previewPortUnsubscribe = null;
       runtimeState.devProcess?.kill();
