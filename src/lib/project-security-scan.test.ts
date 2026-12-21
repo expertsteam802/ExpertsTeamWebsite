@@ -43,6 +43,23 @@ test("ignores binary and oversized source entries", () => {
   assert.equal(report.findings.length, 0);
 });
 
+test("detects package registry credentials and private key material", () => {
+  const report = scanProjectSecurity({
+    ".npmrc": "//registry.npmjs.org/:_authToken=private-token-value",
+    "keys/deploy.pem": "-----BEGIN PRIVATE KEY-----\\nredacted\\n-----END PRIVATE KEY-----",
+  });
+  assert.equal(report.counts.critical, 2);
+  assert.equal(report.findings.some((item) => item.detail.includes("private-token-value")), false);
+});
+
+test("flags wildcard and latest dependency versions", () => {
+  const report = scanProjectSecurity({
+    "package.json": JSON.stringify({ dependencies: { unsafe: "*", floating: "latest" } }),
+  });
+  assert.equal(report.counts.medium, 1);
+  assert.equal(report.blocked, false);
+});
+
 test("does not block normal environment references or placeholders", () => {
   const report = scanProjectSecurity({
     "src/config.ts": [
