@@ -38,6 +38,10 @@ jobs:
         run: npm audit fix --package-lock-only --ignore-scripts --no-fund --fetch-timeout=60000 --fetch-retries=1
       - name: Refresh Bun lockfile from package manifest
         run: bun install --lockfile-only --ignore-scripts
+      - name: Update vulnerable Bun transitive dependencies
+        continue-on-error: true
+        timeout-minutes: 2
+        run: bun update brace-expansion cross-spawn launch-editor minimatch semver --lockfile-only --ignore-scripts
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
       - name: Upload verified npm lockfile
