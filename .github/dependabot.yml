@@ -8,6 +8,10 @@ updates:
       time: "03:00"
       timezone: Africa/Kigali
     open-pull-requests-limit: 10
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - version-update:semver-major
     groups:
       npm-patch-and-minor:
         applies-to: version-updates
@@ -23,3 +27,7 @@ updates:
       time: "03:30"
       timezone: Africa/Kigali
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - version-update:semver-major
