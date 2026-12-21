@@ -606,9 +606,13 @@ export async function* streamExpertAiWithWebSearch(
     return;
   }
   const directSearch = explicitResearchRequest(userText);
+  const factualResearch = isFactualResearchQuestion(userText);
   let plan: ResearchPlan = { action: "answer" };
 
-  if (!shouldSkipResearchPlanner(userText)) {
+  // Skip a model-planning round trip when factual research intent is already clear.
+  if (directSearch || factualResearch) {
+    plan = { action: "search", query: userText };
+  } else if (!shouldSkipResearchPlanner(userText)) {
     try {
       const plannerRequest: GatewayRequest = {
         systemInstruction: {
@@ -656,7 +660,7 @@ export async function* streamExpertAiWithWebSearch(
     }
   }
 
-  if (directSearch && plan.action === "answer") plan = { action: "search" };
+  if ((directSearch || factualResearch) && plan.action === "answer") plan = { action: "search", query: userText };
   if (plan.action === "answer") {
     yield* streamExpertAiText(activeRequest, signal, userProvider);
     return;
