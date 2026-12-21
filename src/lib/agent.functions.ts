@@ -1390,12 +1390,15 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
       loadProjectPublicEnvironment(secretsClient, ownerUserId, data.projectId),
     ]);
     const projectEnvironment = { ...publicEnvironment, ...privateEnvironment };
-    const { daytonaTerminalSandboxName, startDaytonaProjectTerminal } = await import("./daytona-terminal.server");
+    const { daytonaTerminalSandboxName, deleteDaytonaProjectTerminal, startDaytonaProjectTerminal } = await import("./daytona-terminal.server");
     const failures: string[] = [];
     for (const accountId of configuredAccounts as ("daytona1" | "daytona2")[]) {
       try {
         // Every CLI launch gets a unique ephemeral sandbox, including staff ranks.
         // No role receives a resumable or persistent Daytona workspace.
+        // Remove the old rank-based persistent workspace before opening a fresh session.
+        const legacySandboxName = daytonaTerminalSandboxName(context.userId, data.projectId, accountId);
+        await deleteDaytonaProjectTerminal(legacySandboxName);
         const sandboxName = daytonaTerminalSandboxName(
           context.userId,
           data.projectId,
@@ -1411,7 +1414,6 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
           projectEnvironment,
           accountId,
           idleTimeoutMinutes,
-          false,
         );
         return { ...started, provider: "daytona" as const };
       } catch (error) {
