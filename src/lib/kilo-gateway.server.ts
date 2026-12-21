@@ -288,86 +288,76 @@ async function callOpenApis(request: GatewayRequest): Promise<GatewayResponse> {
 
 
 
-const KILO_EXA_MCP_URL = "https://mcp.exa.ai/mcp";
+const KILO_WEBSEARCH_URL = "https://api.kilo.ai/api/exa/search";
 const KILO_WEBSEARCH_MAX_RESPONSE_BYTES = 256 * 1024;
 
-function parseKiloWebSearchMcpResponse(body: string): string {
-  const candidates = [body, ...body.split(/\r?\n/).flatMap((line) => {
-    const trimmed = line.trim();
-    return trimmed.startsWith("data:") ? [trimmed.slice(5).trim()] : [];
-  })];
-  for (const candidate of candidates) {
-    if (!candidate || candidate === "[DONE]") continue;
-    try {
-      const payload = JSON.parse(candidate) as {
-        result?: { content?: { type?: string; text?: string }[] };
-        error?: { message?: string };
-      };
-      if (payload.error?.message) throw new Error("Kilo web search: " + payload.error.message);
-      const text = payload.result?.content?.find((item) => item.type === "text" && item.text)?.text;
-      if (text?.trim()) return text.trim();
-    } catch (error) {
-      if (error instanceof Error && error.message.startsWith("Kilo web search:")) throw error;
-    }
-  }
-  throw new Error("Kilo web search returned no readable results.");
-}
+type KiloWebSearchResult = {
+  title?: string;
+  url: string;
+  publishedDate?: string;
+  author?: string;
+  highlights?: string[];
+};
 
 async function runExpertAiWebSearch(query: string, signal?: AbortSignal): Promise<string> {
+  const apiKey = process.env.KILO_API_KEY || process.env.KILO_GATEWAY_API_KEY;
+  if (!apiKey) {
+    throw new Error("Kilo-native web search needs the existing Kilo account API key. Set KILO_API_KEY in the deployment environment; no separate Exa key is needed.");
+  }
+
   const startedAt = Date.now();
-  const response = await fetch(KILO_EXA_MCP_URL, {
+  const response = await fetch(KILO_WEBSEARCH_URL, {
     method: "POST",
     headers: {
+      Authorization: "Bearer " + apiKey,
       "Content-Type": "application/json",
-      Accept: "application/json, text/event-stream",
+      Accept: "application/json",
     },
     body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: {
-        name: "web_search_exa",
-        arguments: {
-          query: query.slice(0, 500),
-          type: "auto",
-          numResults: 8,
-          livecrawl: "fallback",
-          contextMaxCharacters: 14000,
-        },
-      },
+      query: query.slice(0, 500),
+      type: "auto",
+      numResults: 10,
+      contents: { highlights: true },
     }),
     signal: signal
       ? AbortSignal.any([signal, AbortSignal.timeout(25000)])
       : AbortSignal.timeout(25000),
   });
+  const body = await response.text();
   if (!response.ok) {
-    const detail = (await response.text()).slice(0, 1000);
-    throw new Error("Kilo web search is unavailable (HTTP " + response.status + "). " + detail);
+    throw new Error("Kilo-native web search failed (HTTP " + response.status + "): " + body.slice(0, 700));
   }
-  if (!response.body) throw new Error("Kilo web search returned no response body.");
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let body = "";
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      body += decoder.decode(value, { stream: true });
-      if (body.length > KILO_WEBSEARCH_MAX_RESPONSE_BYTES) {
-        await reader.cancel().catch(() => undefined);
-        throw new Error("Kilo web search response exceeded the safe size limit.");
-      }
-    }
-    body += decoder.decode();
-  } finally {
-    reader.releaseLock();
+  if (body.length > KILO_WEBSEARCH_MAX_RESPONSE_BYTES) {
+    throw new Error("Kilo-native web search response exceeded the safe size limit.");
   }
-  const results = parseKiloWebSearchMcpResponse(body);
-  console.info("[Expert Intelligence] Kilo-native websearch completed in", Date.now() - startedAt, "ms for:", query.slice(0, 180));
+
+  const payload = JSON.parse(body) as { results?: unknown };
+  if (!Array.isArray(payload.results)) {
+    throw new Error("Kilo-native web search returned an unexpected response.");
+  }
+  const results = payload.results
+    .filter((item): item is KiloWebSearchResult =>
+      Boolean(item && typeof item === "object" && typeof (item as KiloWebSearchResult).url === "string"),
+    )
+    .slice(0, 10)
+    .map((item) => ({
+      title: typeof item.title === "string" ? item.title.slice(0, 500) : item.url,
+      url: item.url,
+      publishedDate: typeof item.publishedDate === "string" ? item.publishedDate : undefined,
+      author: typeof item.author === "string" ? item.author.slice(0, 160) : undefined,
+      highlights: Array.isArray(item.highlights)
+        ? item.highlights.filter((highlight): highlight is string => typeof highlight === "string").slice(0, 5).map((highlight) => highlight.slice(0, 2500))
+        : [],
+    }));
+  if (!results.length) {
+    return JSON.stringify({ searchedAt: new Date().toISOString(), query, searchTool: "Kilo websearch", results: [] });
+  }
+
+  console.info("[Expert Intelligence] Kilo-account websearch completed in", Date.now() - startedAt, "ms for:", query.slice(0, 180));
   return JSON.stringify({
     searchedAt: new Date().toISOString(),
     query,
-    searchTool: "Kilo Code websearch",
+    searchTool: "Kilo websearch (Kilo-authenticated Exa proxy)",
     results,
   }, null, 2);
 }
@@ -785,7 +775,7 @@ export async function* streamExpertAiText(
   }
   const response = await fetch(KILO_GATEWAY_URL, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream", ...(process.env.KILO_API_KEY || process.env.KILO_GATEWAY_API_KEY ? { Authorization: "Bearer " + (process.env.KILO_API_KEY || process.env.KILO_GATEWAY_API_KEY) } : {}) },
     body: JSON.stringify({
       model: DEFAULT_KILO_MODEL,
       messages: toMessages(activeRequest),
