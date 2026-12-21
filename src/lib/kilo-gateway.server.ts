@@ -437,6 +437,27 @@ function explicitResearchRequest(userText: string): boolean {
   return /\b(search|look up|browse|find online|on the internet|web search|live search|latest|current|currently|today|tonight|this week|this month|recent|breaking|price now|version now|release date|when did .{1,100} release|when was .{1,100} released|when is .{1,80} coming out|public.{0,30}(?:figure|fidgure|profile|bio)|full biography|complete biography|biography|public profile|background information|right now|as of now)\b/i.test(userText);
 }
 
+/**
+ * Short follow-ups often inherit their subject from the previous user turn
+ * ("release date", "price?", "platforms?"). Detect those before deciding to
+ * skip research, and build a standalone query from the prior subject.
+ */
+function contextualResearchFollowUp(contents: GatewayRequest["contents"], lastUserIndex: number, userText: string): string | null {
+  const value = userText.trim();
+  if (!value || value.length > 110) return null;
+  const asksForChangingFact = /\\b(?:releas\\w*|relese|laun\\w*|date|price|cost|platforms?|available|availability|when|where|latest|current|today|trailer|preorder|edition|version|status|schedule)\\b/i.test(value);
+  if (!asksForChangingFact) return null;
+  const previousUser = contents.slice(0, lastUserIndex).reverse().find((item) => {
+    if (item.role !== "user") return false;
+    const text = item.parts.map((part) => part.text ?? "").join(" ").trim();
+    return text.length >= 3 && !/^(ok|okay|yes|yeah|yep|no|nope|bro|broo|thanks|thank you|continue|next|done)$/i.test(text);
+  });
+  if (!previousUser) return null;
+  const subject = previousUser.parts.map((part) => part.text ?? "").join(" ").trim();
+  if (!subject || subject.length > 500) return null;
+  return (subject + " " + value + " official current information").slice(0, 500);
+}
+
 function calculateSafe(expression: string): number {
   const source = expression.toLowerCase().replace(/^(what is|calculate|compute|work out)\s+/i, "")
     .replace(/\b(times|multiplied by)\b/g, "*").replace(/\b(divided by|over)\b/g, "/")
@@ -606,8 +627,9 @@ export async function* streamExpertAiWithWebSearch(
     yield* streamExpertAiText(activeRequest, signal, userProvider);
     return;
   }
-  const directSearch = explicitResearchRequest(userText);
-  const factualResearch = isFactualResearchQuestion(userText);
+  const contextualQuery = contextualResearchFollowUp(activeRequest.contents, lastUserIndex, userText);
+  const directSearch = explicitResearchRequest(userText) || Boolean(contextualQuery);
+  const factualResearch = isFactualResearchQuestion(userText) || Boolean(contextualQuery);
   const previousAssistantMessage = activeRequest.contents.slice(0, lastUserIndex).reverse().find((item) => item.role === "model");
   const previousAssistantAskedForApproval = Boolean(previousAssistantMessage && /requires (?:explicit )?(?:user )?approval|explicitly approve|confirm this action/i.test(previousAssistantMessage.parts.map((part) => part.text ?? "").join("\n")));
   const latestUserExplicitlyApproves = previousAssistantAskedForApproval &&
@@ -617,7 +639,7 @@ export async function* streamExpertAiWithWebSearch(
 
   // Skip a model-planning round trip when factual research intent is already clear.
   if (directSearch || factualResearch) {
-    plan = { action: "search", query: userText };
+    plan = { action: "search", query: contextualQuery || userText };
   } else if (!shouldSkipResearchPlanner(userText) || latestUserExplicitlyApproves) {
     try {
       const plannerRequest: GatewayRequest = {
