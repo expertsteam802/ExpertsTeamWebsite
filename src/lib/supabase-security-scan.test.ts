@@ -29,6 +29,18 @@ test("detects unconditional public read and write policies", () => {
   assert.ok(report.findings.every((finding) => finding.severity === "high"));
 });
 
+test("detects unconditional public delete policies", () => {
+  const report = analyzeSupabaseRlsSnapshot([{
+    schema_name: "public",
+    table_name: "accounts",
+    rls_enabled: true,
+    policies: [{ name: "delete all", command: "DELETE", roles: ["authenticated"], using: "true" }],
+  }]);
+  assert.equal(report.findings.length, 1);
+  assert.equal(report.findings[0]?.severity, "medium");
+  assert.match(report.findings[0]?.detail ?? "", /DELETE/);
+});
+
 test("does not treat scoped policies as unrestricted and flags RLS with no policies as low", () => {
   const report = analyzeSupabaseRlsSnapshot([
     {
