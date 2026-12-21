@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { assertProjectSecurityPublishable } from "@/lib/project-security-scan";
 import { createServerFn } from "@tanstack/react-start";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -161,6 +162,7 @@ export const deployProjectToNetlify=createServerFn({method:"POST"})
   .handler(async({data,context})=>{
     const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
     const {project,files,binaryAssets}=await loadSavedProjectFiles(context.supabase,ownerUserId,data.projectId,ownerUserId!==context.userId);
+    assertProjectSecurityPublishable(files);
     const entries:Array<{path:string;bytes:Buffer}>=[
       ...Object.entries(files).map(([path,content])=>({path,bytes:Buffer.from(content,"utf8")})),
       ...binaryAssets.map(asset=>({path:asset.path,bytes:asset.buffer})),
@@ -224,6 +226,7 @@ export const deployProjectToGitHubPages=createServerFn({method:"POST"})
   .handler(async({data,context})=>{
     const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
     const {files,binaryAssets}=await loadSavedProjectFiles(context.supabase,ownerUserId,data.projectId,ownerUserId!==context.userId);
+    assertProjectSecurityPublishable(files);
     const {data:link,error:linkError}=await context.supabase.from("project_repos")
       .select("repo_owner,repo_name,active_branch,default_branch").eq("project_id",data.projectId).eq("user_id",ownerUserId).maybeSingle();
     if(linkError||!link) throw new Error("Link a GitHub repository to this project before deploying to GitHub Pages.");
