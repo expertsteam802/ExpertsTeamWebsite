@@ -377,13 +377,13 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
   const saveTimerRef = useRef<number | null>(null);
   const latestSaveRef = useRef<{ projectId: string; userId: string | null; files: ProjectFiles; shouldSave: boolean; skipDrive: boolean }>({
-    projectId, userId: workspaceOwnerId || null, files, shouldSave: false, skipDrive: isCreator,
+    projectId, userId: workspaceOwnerId || null, files, shouldSave: false, skipDrive: false,
   });
   latestSaveRef.current = {
     projectId,
     userId: workspaceOwnerId || null,
     files,
-    skipDrive: isCreator,
+    skipDrive: false,
     shouldSave: Boolean(
       user && projectQuery.data && filesReady &&
       hydratedRef.current === `${projectId}:${projectQuery.data.project.updated_at}` &&
@@ -469,7 +469,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           let lastError: unknown = null;
           for (let attempt = 0; attempt < 3; attempt += 1) {
             try {
-              await saveProjectFiles(projectId, workspaceOwnerId, files, isCreator);
+              await saveProjectFiles(projectId, workspaceOwnerId, files);
               lastError = null;
               break;
             } catch (error) {
@@ -659,7 +659,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       }
       if (!projectFilesEqual(persistedFilesRef.current, sourceFiles)) {
         setSaveStatus("saving");
-        await saveProjectFiles(projectId, workspaceOwnerId, sourceFiles, isCreator);
+        await saveProjectFiles(projectId, workspaceOwnerId, sourceFiles);
         persistedFilesRef.current = sourceFiles;
         setFiles(sourceFiles);
         setSaveStatus("saved");
@@ -794,7 +794,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (publishFiles["index.html"] && isGeneratedVitePreviewManifest(publishFiles["package.json"])) {
         delete publishFiles["package.json"];
       }
-      await saveProjectFiles(projectId, workspaceOwnerId, publishFiles, isCreator);
+      await saveProjectFiles(projectId, workspaceOwnerId, publishFiles);
       persistedFilesRef.current = publishFiles;
       setFiles(publishFiles);
       const projectFramework = String(projectQuery.data?.project.framework ?? "").toLowerCase();
@@ -1222,7 +1222,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       try {
         if (!projectFilesEqual(persistedFilesRef.current, files)) {
           setSaveStatus("saving");
-          await saveProjectFiles(projectId, workspaceOwnerId, files, isCreator);
+          await saveProjectFiles(projectId, workspaceOwnerId, files);
           persistedFilesRef.current = files;
           setSaveStatus("saved");
         }
@@ -1245,7 +1245,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       const result = await syncAgentTerminalFiles({ data: { projectId, sandboxName: daytonaSandboxName } });
       const savedFiles = persistedFilesRef.current ?? latestFilesRef.current;
       const safeFiles = mergeTerminalFilesWithoutClobberingEntryPoint(savedFiles, result.files);
-      await saveProjectFiles(projectId, workspaceOwnerId, safeFiles, isCreator);
+      await saveProjectFiles(projectId, workspaceOwnerId, safeFiles);
       const syncedBinaryAssets = await loadProjectBinaryAssets(projectId, workspaceOwnerId, isCreator);
       persistedFilesRef.current = safeFiles;
       setFiles(safeFiles);
@@ -1295,7 +1295,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         const savedFiles = persistedFilesRef.current ?? latestFilesRef.current;
         const nextFiles = mergeTerminalFilesWithoutClobberingEntryPoint(savedFiles, terminalFiles);
         if (!projectFilesEqual(savedFiles, nextFiles)) {
-          await saveProjectFiles(projectId, workspaceOwnerId, nextFiles, isCreator);
+          await saveProjectFiles(projectId, workspaceOwnerId, nextFiles);
           if (disposed) return;
           persistedFilesRef.current = nextFiles;
           setFiles(nextFiles);
@@ -1856,7 +1856,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         <button type="button" onClick={() => setMobilePane("workbench")} className={`flex-1 rounded-md px-3 py-2 text-[11px] font-medium ${mobilePane === "workbench" ? "bg-[#1E293B] text-[#93C5FD]" : "text-[#94A3B8]"}`}>Preview · Code · Terminal</button>
       </div>
       <div className="flex min-h-0 flex-1">
-        <WorkspaceControls projectId={projectId} userId={workspaceOwnerId} files={files} onRestore={async (next) => { await saveProjectFiles(projectId, workspaceOwnerId, next, isCreator); persistedFilesRef.current = next; setFiles(next); setActivePath(preferredProjectPath(next)); if (runtimeActiveRef.current) await syncBrowserProject(projectId, withVisualInspector({ ...next, ...binaryAssets })); setSaveStatus("saved"); }} onSave={async () => { if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null; if (!projectFilesEqual(persistedFilesRef.current, files)) { setSaveStatus("saving"); await saveProjectFiles(projectId, workspaceOwnerId, files, isCreator); persistedFilesRef.current = files; } setSaveStatus("saved"); }} onReload={async () => {
+        <WorkspaceControls projectId={projectId} userId={workspaceOwnerId} files={files} onRestore={async (next) => { await saveProjectFiles(projectId, workspaceOwnerId, next); persistedFilesRef.current = next; setFiles(next); setActivePath(preferredProjectPath(next)); if (runtimeActiveRef.current) await syncBrowserProject(projectId, withVisualInspector({ ...next, ...binaryAssets })); setSaveStatus("saved"); }} onSave={async () => { if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null; if (!projectFilesEqual(persistedFilesRef.current, files)) { setSaveStatus("saving"); await saveProjectFiles(projectId, workspaceOwnerId, files); persistedFilesRef.current = files; } setSaveStatus("saved"); }} onReload={async () => {
           const [next, assets] = await Promise.all([loadProjectFiles(projectId, isCreator), loadProjectBinaryAssets(projectId, workspaceOwnerId, isCreator)]);
           setFiles(next);
           persistedFilesRef.current = next;
