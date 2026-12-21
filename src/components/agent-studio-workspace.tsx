@@ -12,7 +12,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { loadProjectBinaryAssets, loadProjectFiles, saveProjectFiles } from "@/lib/project-files";
 import { uploadViaDriveChunks } from "@/lib/upload";
 import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles, refreshAgentTerminal, stopAgentTerminal } from "@/lib/agent.functions";
-import { getBrowserRuntime, resetBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, beginBrowserProjectPublish, watchBrowserProject, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
+import { getBrowserRuntime, resetBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, beginBrowserProjectPublish, watchBrowserProject, getBrowserPreviewDiagnostics, subscribeBrowserPreviewDiagnostics, clearBrowserPreviewDiagnostics, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
+import type { BrowserPreviewDiagnostic } from "@/lib/preview-diagnostics";
 import CodeMirror from "@uiw/react-codemirror";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { javascript } from "@codemirror/lang-javascript";
@@ -306,6 +307,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const terminalSessionRef = useRef<{ write: (value: string) => void; resize: (size: { cols: number; rows: number }) => void; close: () => void } | null>(null);
   const runtimeActiveRef = useRef(false);
   const [runtimeOutput, setRuntimeOutput] = useState("");
+  const [previewDiagnostics, setPreviewDiagnostics] = useState<BrowserPreviewDiagnostic[]>([]);
   const [runtimeReady, setRuntimeReady] = useState(false);
   const [terminalConnected, setTerminalConnected] = useState(false);
   const [terminalError, setTerminalError] = useState(false);
@@ -404,6 +406,16 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       });
     }
   }, []);
+
+  useEffect(() => {
+    setPreviewDiagnostics(getBrowserPreviewDiagnostics(projectId));
+    return subscribeBrowserPreviewDiagnostics((diagnostic) => {
+      if (diagnostic.projectId !== projectId) return;
+      setPreviewDiagnostics((current) => current.some((item) => item.id === diagnostic.id)
+        ? current
+        : [...current, diagnostic].slice(-40));
+    });
+  }, [projectId]);
 
   // Binary assets are not required to render the workspace UI or start the AI
   // panel. Fetch them in the background so large image/media projects do not
@@ -631,6 +643,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     previewBootingRef.current = true;
     setPreviewBooting(true);
     setTab("preview");
+    clearBrowserPreviewDiagnostics(projectId);
+    setPreviewDiagnostics([]);
     setRuntimeOutput("Starting the browser preview…");
     setPreviewUrl("");
     setPreviewHtml("");
@@ -1918,6 +1932,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             previewPorts={previewPorts}
             selectedPreviewPort={selectedPreviewPort}
             runtimeOutput={runtimeOutput}
+            previewDiagnostics={previewDiagnostics}
+            onClearPreviewDiagnostics={() => { clearBrowserPreviewDiagnostics(projectId); setPreviewDiagnostics([]); }}
             busy={busy}
             booting={previewBooting}
             canRun={filesReady}
