@@ -2,17 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Script } from "node:vm";
 import { spawnSync } from "node:child_process";
-import { DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, DAYTONA_FREE_TERMINAL_RESOURCES, terminalBridgeSource, mergeOpenCodeV1Permissions, opencodeInstallAllowScriptsFlag, opencodeNpmInstallFlags, cliPrompt, cliLaunchCommand, kiloCliPermissions, buildExpertsCliInstructions } from "./daytona-terminal.server";
+import { DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, DAYTONA_FREE_TERMINAL_RESOURCES, DAYTONA_TERMINAL_SESSION_TTL_MINUTES, terminalBridgeSource, mergeOpenCodeV1Permissions, mergeOpenCodeV1TuiConfig, mergeOpenCodeV2CliConfig, opencodeInstallAllowScriptsFlag, opencodeNpmInstallFlags, cliPrompt, cliLaunchCommand, kiloCliPermissions, buildExpertsCliInstructions } from "./daytona-terminal.server";
 
-test("Daytona terminal uses its documented free default without custom resize requirements", () => {
+test("Daytona terminal uses its documented free default and a hard session TTL", () => {
   assert.deepEqual(DAYTONA_FREE_TERMINAL_RESOURCES, { cpu: 1, memory: 1 });
   assert.equal(DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, 1024 * 1024 * 1024);
+  assert.equal(DAYTONA_TERMINAL_SESSION_TTL_MINUTES, 12 * 60);
 });
 
 test("PTY bridge normalizes Kitty Enter sequences before writing to the shell PTY", () => {
   const source = terminalBridgeSource("/workspace", "/workspace/.experts-terminal-bridge");
   assert.ok(source.includes("57414(?:;[0-9:]+)?u"));
   assert.ok(source.includes("13(?:;[0-9:]+)?u"));
+  assert.ok(source.includes("String.fromCharCode(10)"));
   assert.match(source, /activeShell\.stdin\.write\(value\)/);
 });
 
@@ -45,15 +47,27 @@ test("PTY bridge coalesces rapid resize events and acknowledges applied PTY dime
 
 
 
-test("OpenCode config preserves custom keybinds and enables all Enter submit variants", () => {
-  const config = mergeOpenCodeV1Permissions(JSON.stringify({
-    keybind: { input_submit: "ctrl+enter", messages_half_page_up: "ctrl+u" },
-    permission: "ask",
+test("OpenCode V1 writes Enter bindings to the documented global tui.json schema", () => {
+  const config = mergeOpenCodeV1TuiConfig(JSON.stringify({
+    keybinds: { input_submit: "ctrl+enter", messages_half_page_up: "ctrl+u" },
   }));
-  assert.deepEqual(config?.keybind, {
+  assert.deepEqual(config?.keybinds, {
     input_submit: "ctrl+enter,return,enter,kpenter",
+    input_newline: "shift+return,ctrl+return,alt+return,ctrl+j",
     messages_half_page_up: "ctrl+u",
   });
+  assert.equal(config?.$schema, "https://opencode.ai/tui.json");
+});
+
+test("OpenCode V2 writes Enter bindings to the global cli.json schema", () => {
+  const config = mergeOpenCodeV2CliConfig(JSON.stringify({
+    keybinds: { "input.submit": "ctrl+enter", "input.newline": "ctrl+j" },
+  }));
+  assert.deepEqual(config?.keybinds, {
+    "input.submit": "ctrl+enter,return,enter,kpenter",
+    "input.newline": "ctrl+j",
+  });
+  assert.equal(config?.$schema, "https://opencode.ai/v2/cli.json");
 });
 
 test("generated PTY bridge is valid JavaScript", () => {
