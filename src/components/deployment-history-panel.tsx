@@ -71,7 +71,8 @@ export function DeploymentHistoryPanel({ projectId }: { projectId: string }) {
         Deploy history
       </summary>
       <div className="absolute right-0 top-full z-[100] mt-2 max-h-[420px] w-[min(420px,90vw)] overflow-y-auto rounded-xl border border-[#1E293B] bg-[#070B14] p-3 shadow-2xl">
-        <div className="mb-2 flex items-center justify-between"><p className="text-xs font-semibold text-white">Deployment releases</p><span className="text-[10px] text-[#94A3B8]">{history.data?.length ?? 0} releases</span></div>
+        <div className="mb-2 flex items-center justify-between"><p className="text-xs font-semibold text-white">ExpertsTeam-hosted releases</p><span className="text-[10px] text-[#94A3B8]">{history.data?.length ?? 0} releases</span></div>
+        <p className="mb-3 text-[10px] leading-4 text-[#64748B]">Rollback here applies to ExpertsTeam-hosted releases. Vercel, Netlify and GitHub Pages deployments remain managed by their provider integrations.</p>
         <div className="mb-3 grid grid-cols-2 gap-2">
           <div className="rounded-lg bg-[#0D1322] p-2"><p className="text-[10px] text-[#94A3B8]">Views · 30 days</p><p className="text-lg font-semibold text-white tabular-nums">{(analytics.data ?? []).reduce((sum, day) => sum + Number(day.views), 0).toLocaleString()}</p></div>
           <div className="rounded-lg bg-[#0D1322] p-2"><p className="text-[10px] text-[#94A3B8]">Load errors · 30 days</p><p className="text-lg font-semibold text-white tabular-nums">{(analytics.data ?? []).reduce((sum, day) => sum + Number(day.errors), 0).toLocaleString()}</p></div>
