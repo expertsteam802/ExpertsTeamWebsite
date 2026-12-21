@@ -7,6 +7,7 @@ import { scanProjectSupabaseSecurity } from "@/lib/supabase-project-link.functio
 
 type DependencyScanResult = {
   status: "complete" | "unsupported";
+  lockfileType: "npm" | "pnpm" | "yarn" | "bun" | null;
   message: string;
   packagesScanned: number;
   totalPackages: number;
@@ -125,13 +126,13 @@ export function ProjectSecurityPanel({ projectId, files }: { projectId: string; 
       )}
       <div className="mt-4 rounded-lg border border-[#1E293B] bg-[#0D1322] p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div><h4 className="text-[11px] font-semibold text-[#E2E8F0]">Dependency vulnerability scan</h4><p className="mt-1 text-[10px] text-[#94A3B8]">Checks exact npm lockfile versions against OSV.dev when requested.</p></div>
+          <div><h4 className="text-[11px] font-semibold text-[#E2E8F0]">Dependency vulnerability scan</h4><p className="mt-1 text-[10px] text-[#94A3B8]">Checks exact npm, pnpm, Yarn and Bun lockfile versions against OSV.dev when requested.</p></div>
           <button type="button" disabled={dependencyScanning} onClick={() => void scanDependencies()} className="rounded-md border border-[#334155] bg-[#111827] px-3 py-2 text-[10px] font-semibold text-[#E2E8F0] hover:border-blue-400/40 disabled:opacity-50">{dependencyScanning ? "Scanning…" : dependencyScan ? "Scan again" : "Scan dependencies"}</button>
         </div>
         {dependencyError && <p role="alert" className="mt-2 text-[10px] leading-4 text-rose-300">{dependencyError}</p>}
         {dependencyScan && <>
           <p className="mt-2 text-[10px] leading-4 text-[#94A3B8]">{dependencyScan.message}</p>
-          {dependencyScan.status === "complete" && <p className="mt-1 text-[10px] text-[#94A3B8]">{dependencyScan.findings.length} advisory result(s) · {dependencyScan.packagesScanned}/{dependencyScan.totalPackages} locked packages · checked {new Date(dependencyScan.checkedAt).toLocaleString()}</p>}
+          {dependencyScan.status === "complete" && <p className="mt-1 text-[10px] text-[#94A3B8]">{dependencyScan.lockfileType?.toUpperCase()} lockfile · {dependencyScan.findings.length} advisory result(s) · {dependencyScan.packagesScanned}/{dependencyScan.totalPackages} locked packages · checked {new Date(dependencyScan.checkedAt).toLocaleString()}</p>}
           {dependencyScan.status === "complete" && dependencyScan.findings.length === 0 && <p className="mt-2 text-[10px] font-medium text-emerald-300">No known OSV advisories found for the scanned npm package versions.</p>}
           {dependencyScan.findings.slice(0, 12).map((item, index) => <article key={item.id + item.packageName + item.installedVersion + index} className="mt-2 rounded-md border border-[#334155] bg-[#070B14] p-2">
             <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-[10px] font-semibold text-[#E2E8F0]">{item.packageName}@{item.installedVersion}</p><span className={item.severity === "critical" || item.severity === "high" ? "text-[9px] font-semibold uppercase text-rose-300" : "text-[9px] font-semibold uppercase text-amber-300"}>{item.severity}</span></div>
