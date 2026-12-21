@@ -276,7 +276,8 @@ async function callOpenApis(request: GatewayRequest): Promise<GatewayResponse> {
         } catch { /* Ignore a final incomplete SSE frame. */ }
       }
     }
-  } catch (error) {    await reader.cancel().catch(() => undefined);
+  } catch (error) {
+    await reader.cancel().catch(() => undefined);
     throw error;
   } finally {
     reader.releaseLock();
@@ -804,6 +805,7 @@ async function runTimeTool(timezoneOrCity: string): Promise<string> {
   }
   return "Current date and time in " + zone + ": " + formatted + ". Time source: server clock.";
 }
+
 async function runCurrencyTool(amount: number, from: string, to: string): Promise<string> {
   const base = from.toUpperCase();
   const target = to.toUpperCase();
@@ -934,7 +936,8 @@ export async function* streamExpertAiWithWebSearch(
       const query = (plan.query || contextualFallbackQuery).trim().slice(0, 300);
       if (!query) throw new Error("I couldn't determine what to search for.");
       console.info("[Expert Intelligence web search] Executing server-side research plan:", query);
-      const searchEvidence = await runExpertAiWebSearch(query);\n      toolResult = await reviewSearchEvidenceWithKilo(query, searchEvidence, signal);
+      const searchEvidence = await runExpertAiWebSearch(query);
+      toolResult = await reviewSearchEvidenceWithKilo(query, searchEvidence, signal);
     }
   } catch (error) {
     if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
