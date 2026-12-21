@@ -371,31 +371,6 @@ async function runExpertAiWebSearch(query: string, signal?: AbortSignal): Promis
   }, null, 2);
 }
 
-async function runExpertAiWebSearch(query: string): Promise<string> {
-  const failures: string[] = [];
-  const providers = [
-    { name: "Community SearXNG", run: runSearxngSearch },
-    { name: "Google News RSS", run: runGoogleNewsRssSearch },
-    { name: "Wikipedia", run: runWikipediaSearch },
-    { name: "DuckDuckGo Instant Answer", run: runDuckDuckGoInstantSearch },
-  ];
-  for (const provider of providers) {
-    try {
-      const raw = await provider.run(query);
-      const payload = JSON.parse(raw) as { results?: FreeSearchResult[]; [key: string]: unknown };
-      const relevant = (payload.results ?? []).filter((result) => isRelevantSearchResult(query, result));
-      if (!relevant.length) throw new Error("No results matched the requested topic; unrelated results were rejected.");
-      payload.results = relevant;
-      console.info("[Expert Intelligence web search] Kept", relevant.length, "relevant results from", provider.name);
-      return JSON.stringify(payload, null, 2);
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      failures.push(provider.name + ": " + reason);
-      console.warn("[Expert Intelligence web search] " + provider.name + " failed relevance/availability checks; trying the next free source:", reason);
-    }
-  }
-  throw new Error("All free search sources failed. " + failures.join(" | "));
-}
 /**
  * Performs live search in the server before calling the existing Kilo chat stream.
  * This does not depend on the dynamically selected free model supporting tool calls.
@@ -652,7 +627,7 @@ export async function* streamExpertAiWithWebSearch(
               "Never guess missing location, amount or currency; choose answer if a clarification is required.",
               "Connected platform actions may be used only when the user asks to inspect or change a connected account/resource. Use only exact connection IDs and actions in this permission list; never invent permissions: " + JSON.stringify(platformAccess?.tools ?? []),
               "If searching, write a complete standalone query that includes the active subject and the specific information requested. Never search an isolated fragment.",
-              "Return ONLY JSON: {\"action\":\"search|calculate|weather|currency|plugin_action|answer\",\"query\":\"...\",\"expression\":\"...\",\"location\":\"...\",\"amount\":123,\"from\":\"USD\",\"to\":\"EUR\",\"timezone\":\"Asia/Tokyo\"}. Include only relevant fields.",
+              "Return ONLY JSON: {\"action\":\"search|calculate|weather|currency|plugin_action|answer\",\"query\":\"...\",\"expression\":\"...\",\"location\":\"...\",\"amount\":123,\"from\":\"USD\",\"to\":\"EUR\",\"timezone\":\"Asia/Tokyo\",\"connectionId\":\"...\",\"pluginAction\":\"...\",\"payload\":{}}. Include only relevant fields.",
               "Do not answer the user and do not include markdown fences or commentary.",
             ].join(" "),
           }],
