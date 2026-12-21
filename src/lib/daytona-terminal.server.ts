@@ -38,7 +38,8 @@ type DaytonaSandbox = {
   setPublic?: (isPublic: boolean) => Promise<void>;
   refreshActivity?: () => Promise<void>;
   getWorkDir?: () => Promise<string>;
-  getPreviewLink: (port: number) => Promise<{ url: string }>;
+  getPreviewLink: (port: number) => Promise<{ url: string; token?: string }>;
+  getSignedPreviewUrl?: (port: number, expiresInSeconds?: number) => Promise<{ url: string; token?: string }>;
   fs: {
     downloadFile: (filePath: string) => Promise<Buffer>;
     uploadFile: (file: Buffer, filePath: string) => Promise<void>;
@@ -143,8 +144,8 @@ export async function getDaytonaProjectPortForwardUrl(sandboxName: string, port:
   if (["stopped", "archived"].includes(String(sandbox.state ?? "").toLowerCase())) {
     await sandbox.start(120);
   }
-  const preview = await sandbox.getPreviewLink(port);
-  const url = new URL(preview.url);
+  const preview = await getSignedDaytonaPreviewUrl(sandbox, port);
+  const url = new URL(preview);
   if (url.protocol !== "https:" || !url.hostname) {
     throw new Error("Daytona returned an invalid port-forwarding URL.");
   }
@@ -157,6 +158,18 @@ function isDaytonaNotFound(error: unknown): boolean {
   const status = value.status ?? value.statusCode;
   const message = error instanceof Error ? error.message : String(error);
   return Number(status) === 404 || /\b404\b|sandbox.{0,80}(not found|does not exist)|not found/i.test(message);
+}
+
+async function getSignedDaytonaPreviewUrl(sandbox: DaytonaSandbox, port: number, expiresInSeconds = 3600): Promise<string> {
+  if (typeof sandbox.getSignedPreviewUrl !== "function") {
+    throw new Error("This Daytona SDK version does not support private signed preview URLs. Update the Daytona SDK before exposing sandbox ports.");
+  }
+  const signed = await sandbox.getSignedPreviewUrl(port, expiresInSeconds);
+  const url = new URL(signed.url);
+  if (url.protocol !== "https:" || !url.hostname) {
+    throw new Error("Daytona returned an invalid signed preview URL.");
+  }
+  return url.toString();
 }
 
 async function getExistingSandboxByName(api: DaytonaApi, name: string): Promise<DaytonaSandbox | undefined> {
@@ -202,7 +215,7 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
       sandbox = await api.create({
         name,
         language: "typescript",
-        public: true,
+        public: false,
         // Member sessions are explicitly ephemeral: no resumable workspace or snapshots.
         ephemeral: !persistentTerminal,
         ...(persistentTerminal && targetOverride ? { target: targetOverride } : {}),
@@ -265,7 +278,7 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
     if (typeof sandbox.setAutostopInterval === "function") await sandbox.setAutostopInterval(autoStopInterval);
     if (typeof sandbox.setAutoDeleteInterval === "function") await sandbox.setAutoDeleteInterval(autoDeleteInterval);
     if (terminalWorkspace && typeof sandbox.setTtl === "function") await sandbox.setTtl(DAYTONA_TERMINAL_SESSION_TTL_MINUTES);
-    if (typeof sandbox.setPublic === "function") await sandbox.setPublic(true);
+    if (typeof sandbox.setPublic === "function") await sandbox.setPublic(false);
     if (typeof sandbox.refreshActivity === "function") await sandbox.refreshActivity();
     return sandbox;
   } catch (error) {
@@ -837,8 +850,7 @@ export async function startDaytonaProjectPreview(
       await command(sandbox, buildCommand, workdir, projectEnvironment, 600);
     }
     stage = options.preferProduction ? "starting the production server" : "starting the development server";
-    const link = await sandbox.getPreviewLink(port);
-    const previewUrl = link.url;
+    const previewUrl = await getSignedDaytonaPreviewUrl(sandbox, port);
     const host = new URL(previewUrl).hostname;
     if (isVite) {
       const configNames = ["vite.config.ts", "vite.config.js", "vite.config.mts", "vite.config.mjs", "vite.config.cts", "vite.config.cjs"];
@@ -1421,8 +1433,8 @@ export async function startDaytonaProjectTerminal(
       PATH: install.pathValue,
     }, 15);
 
-    const preview = await sandbox.getPreviewLink(TERMINAL_PORT);
-    const url = new URL(preview.url);
+    const previewUrl = await getSignedDaytonaPreviewUrl(sandbox, TERMINAL_PORT, 3600);
+    const url = new URL(previewUrl);
     url.protocol = "wss:";
     url.pathname = "/terminal";
     url.search = "";
@@ -1697,8 +1709,8 @@ export async function refreshDaytonaProjectTerminal(name: string) {
   // A reattach must obtain a fresh preview URL: Daytona port-forward URLs can
   // become stale even when the sandbox itself has successfully restarted.
   if (typeof sandbox.refreshActivity === "function") await sandbox.refreshActivity();
-  const preview = await sandbox.getPreviewLink(TERMINAL_PORT);
-  const url = new URL(preview.url);
+  const previewUrl = await getSignedDaytonaPreviewUrl(sandbox, TERMINAL_PORT, 3600);
+  const url = new URL(previewUrl);
   url.protocol = "wss:";
   url.pathname = "/terminal";
   url.search = "";
