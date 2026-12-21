@@ -27,7 +27,7 @@ test("TanStack Start starter uses its framework router and document shell, never
   assert.match(files["src/routes/__root.tsx"] ?? "", /HeadContent/);
   assert.match(files["src/routes/__root.tsx"] ?? "", /Scripts/);
   assert.match(files["src/routes/index.tsx"] ?? "", /createFileRoute/);
-  const manifest = JSON.parse(files["package.json"]) as { scripts: Record<string, string> };
+  const manifest = JSON.parse(files["package.json"] ?? "{}") as { scripts: Record<string, string> };
   assert.equal(manifest.scripts.dev, "vite dev --host 0.0.0.0");
   assert.equal(manifest.scripts.start, "node .output/server/index.mjs");
 });
