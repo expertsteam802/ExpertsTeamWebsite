@@ -289,7 +289,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
 
     const { data: linked, error: linkReadError } = await supabaseAdmin
       .from("project_vercel_links")
-      .select("connection_id,vercel_project_id,vercel_project_name,team_id")
+      .select("connection_id,vercel_project_id,vercel_project_name,team_id,production_url,last_deployed_at")
       .eq("project_id", data.projectId)
       .eq("user_id", context.userId)
       .maybeSingle();
