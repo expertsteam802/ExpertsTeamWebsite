@@ -338,19 +338,20 @@ async function runExpertAiWebSearch(query: string, signal?: AbortSignal): Promis
   const anchorPattern = /<a\b[^>]*class="[^"]*\bresult__a\b[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
   let match: RegExpExecArray | null;
   while ((match = anchorPattern.exec(body)) && results.length < 10) {
-    let resultUrl = decodeSearchHtml(match[1]);
+    let resultUrl = decodeSearchHtml(match[1] ?? "");
     const redirectMatch = resultUrl.match(/[?&]uddg=([^&]+)/);
-    if (redirectMatch) {
-      try { resultUrl = decodeURIComponent(redirectMatch[1]); } catch { /* keep original URL */ }
+    const redirectValue = redirectMatch?.[1];
+    if (redirectValue) {
+      try { resultUrl = decodeURIComponent(redirectValue); } catch { /* keep original URL */ }
     }
     if (!/^https?:\/\//i.test(resultUrl)) continue;
     const nearby = body.slice(anchorPattern.lastIndex, anchorPattern.lastIndex + 2400);
     const snippetMatch = nearby.match(/class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/(?:a|div)>/i);
     const clean = (value: string) => decodeSearchHtml(value.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim());
     results.push({
-      title: clean(match[2]).slice(0, 500) || resultUrl,
+      title: clean(match[2] ?? "").slice(0, 500) || resultUrl,
       url: resultUrl,
-      highlights: snippetMatch ? [clean(snippetMatch[1]).slice(0, 2500)] : [],
+      highlights: snippetMatch?.[1] ? [clean(snippetMatch[1]).slice(0, 2500)] : [],
     });
   }
 
