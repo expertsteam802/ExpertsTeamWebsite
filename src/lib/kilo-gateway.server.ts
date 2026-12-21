@@ -629,6 +629,7 @@ export async function* streamExpertAiWithWebSearch(
               "Search for current or changing facts, explicit research requests, niche facts that are not reliably known, and factual follow-ups needing fresh evidence. For calculate, provide an arithmetic expression. For weather, provide a location. For currency, provide amount and three-letter ISO currency codes. For time, provide an IANA timezone such as Africa/Kigali or Asia/Tokyo.",
               "Never guess missing location, amount or currency; choose answer if a clarification is required.",
               "Connected platform actions may be used only when the user explicitly asks you to inspect or change a connected account/resource. Execute writes only when the user clearly asks you to perform the change, not when they merely ask how. Use only exact connection IDs and actions in this permission list; never invent permissions: " + JSON.stringify(platformAccess?.tools ?? []),
+              "For GitHub actions, use payload fields such as owner, repo, path, branch, content, message, sha, title, head, base and body as required. For Supabase SQL/schema actions, use projectRef and sql. For Vercel project/domain actions, use the relevant projectId and domain fields. Never fabricate IDs or resources.",
               "If searching, write a complete standalone query that includes the active subject and the specific information requested. Never search an isolated fragment.",
               "Return ONLY JSON: {\"action\":\"search|calculate|weather|currency|plugin_action|answer\",\"query\":\"...\",\"expression\":\"...\",\"location\":\"...\",\"amount\":123,\"from\":\"USD\",\"to\":\"EUR\",\"timezone\":\"Asia/Tokyo\",\"connectionId\":\"...\",\"pluginAction\":\"...\",\"payload\":{}}. Include only relevant fields.",
               "Do not answer the user and do not include markdown fences or commentary.",
@@ -639,7 +640,7 @@ export async function* streamExpertAiWithWebSearch(
           role: item.role,
           parts: item.parts.filter((part) => Boolean(part.text)).map((part) => ({ text: part.text!.slice(0, 2200) })),
         })),
-        generationConfig: { responseMimeType: "application/json", maxOutputTokens: 160 },
+        generationConfig: { responseMimeType: "application/json", maxOutputTokens: platformAccess?.tools.length ? 900 : 160 },
       };
       let plannerResponse: GatewayResponse;
       if (userProvider) {
@@ -672,13 +673,22 @@ export async function* streamExpertAiWithWebSearch(
   const toolName = plan.action;
   try {
     if (plan.action === "plugin_action") {
-          const connection = platformAccess?.tools.find((tool) => tool.connectionId === plan.connectionId && Boolean(plan.pluginAction && tool.actions.includes(plan.pluginAction)));
-          if (!connection || !platformAccess) throw new Error("That platform connection or permission is not available. Connect the service and enable the required action in Plugin Center.");
-          const action = plan.pluginAction!;
-          console.info("[Expert Intelligence platform] Executing permitted action:", connection.provider + "." + action);
-          const result = await platformAccess.executeAction({ connectionId: connection.connectionId, action, payload: plan.payload ?? {} });
-          toolResult = "Connected platform action succeeded. Provider: " + connection.provider + ". Action: " + action + ". Result (untrusted platform data): " + JSON.stringify(result).slice(0, 14000);
-        } else if (plan.action === "calculate") {
+      const connection = platformAccess?.tools.find((tool) =>
+        tool.connectionId === plan.connectionId && Boolean(plan.pluginAction && tool.actions.includes(plan.pluginAction)),
+      );
+      if (!connection || !platformAccess) {
+        throw new Error("That platform connection or permission is not available. Connect the service and enable the required action in Plugin Center.");
+      }
+      const action = plan.pluginAction!;
+      console.info("[Expert Intelligence platform] Executing permitted action:", connection.provider + "." + action);
+      const result = await platformAccess.executeAction({
+        connectionId: connection.connectionId,
+        action,
+        payload: plan.payload ?? {},
+      });
+      toolResult = "Connected platform action succeeded. Provider: " + connection.provider +
+        ". Action: " + action + ". Result (untrusted platform data): " + JSON.stringify(result).slice(0, 14000);
+    } else if (plan.action === "calculate") {
       const expression = plan.expression || userText;
       const result = calculateSafe(expression);
       toolResult = "Calculator result: " + expression + " = " + result.toLocaleString(undefined, { maximumFractionDigits: 12 });
