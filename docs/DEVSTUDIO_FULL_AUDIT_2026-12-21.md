@@ -215,10 +215,11 @@ The following work was added after the initial audit snapshot:
 
 - Added an offline per-project source scan and Deploy-panel security view. It checks environment files, package-manager credential files, private-key markers, likely hard-coded credentials, dynamic code execution, HTML injection sinks, wildcard CORS and floating dependency declarations. Credential values are never included in findings.
 - Added a server-side critical-secret gate to native ExpertsTeam publishing and the Vercel, Netlify and GitHub Pages deployment functions. The UI scan is informational; the server-side checks are the enforcement boundary for provider deploys.
+- Added an on-demand OSV.dev vulnerability scan for exact npm package-lock versions (up to 500 unique packages per run), with severity, advisory IDs, summaries and fixed versions shown in the Deploy security panel. This is currently npm-lockfile-only and does not block publish by itself.
 - Added a streaming multipart byte limit to the platform-media upload endpoint. The declared content length remains an early rejection path; the streaming limiter also caps chunked requests before multipart parsing can buffer an unbounded body.
 - Hardened GitHub Pages deployment generation: it no longer injects `vite: "latest"` into customer manifests, and lockfile-based installs no longer fall back to unlocked installs when frozen installs fail.
-- Added regression tests for project security findings and streaming upload limits.
+- Added regression tests for source-security findings, npm lockfile/OSV response mapping and streaming upload limits.
 
 **Verification:** CI run [50913759448](https://github.com/expertsteam802/ExpertsTeamWebsite/actions/runs/50913759448) passed tests, lint, production build, TypeScript and all npm/Bun audit gates. The production npm audit remained at zero vulnerabilities; the four moderate full-tree npm findings through the deprecated Drizzle Kit `@esbuild-kit` chain remain documented above. CodeQL for this exact commit is still being checked.
 
-**Scope boundary:** this is not yet a complete customer Security Center. The scan is local/offline and deliberately does not claim OSV/npm advisory coverage, Supabase RLS verification, browser-driven testing, or penetration-test assurance.
+**Scope boundary:** this is not yet a complete customer Security Center. OSV coverage currently supports npm package-lock.json only; pnpm, Yarn and Bun lockfiles are not parsed yet. Supabase RLS verification, browser-driven testing, persisted findings, remediation proposals and penetration-test assurance are still absent.
