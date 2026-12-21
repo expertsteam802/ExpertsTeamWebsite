@@ -162,7 +162,7 @@ function LiveApp() {
           />
           )}
           <a
-            href="https://expertsteam.giize.com/ai"
+            href="https://expertsteam.giize.com/devstudio"
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Built with ExpertsTeam — build your own app"
