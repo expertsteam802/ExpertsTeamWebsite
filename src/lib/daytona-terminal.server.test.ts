@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Script } from "node:vm";
 import { spawnSync } from "node:child_process";
-import { DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, DAYTONA_FREE_TERMINAL_RESOURCES, DAYTONA_TERMINAL_SESSION_TTL_MINUTES, terminalBridgeSource, mergeOpenCodeV1Permissions, mergeOpenCodeV1TuiConfig, mergeOpenCodeV2CliConfig, opencodeInstallAllowScriptsFlag, opencodeNpmInstallFlags, cliPrompt, cliLaunchCommand, kiloCliPermissions, buildExpertsCliInstructions } from "./daytona-terminal.server";
+import { DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, DAYTONA_FREE_TERMINAL_RESOURCES, DAYTONA_TERMINAL_SESSION_TTL_MINUTES, terminalBridgeSource, daytonaTerminalSandboxName, isDaytonaProjectTerminalSandboxName, mergeOpenCodeV1Permissions, mergeOpenCodeV1TuiConfig, mergeOpenCodeV2CliConfig, opencodeInstallAllowScriptsFlag, opencodeNpmInstallFlags, cliPrompt, cliLaunchCommand, kiloCliPermissions, buildExpertsCliInstructions } from "./daytona-terminal.server";
 
 test("Daytona terminal uses its documented free default and a hard session TTL", () => {
   assert.deepEqual(DAYTONA_FREE_TERMINAL_RESOURCES, { cpu: 1, memory: 1 });
@@ -140,4 +140,13 @@ test("managed CLI instructions identify TanStack Start instead of its underlying
   });
   assert.match(instructions, /Detected framework\/dependencies: TanStack Start/);
   assert.doesNotMatch(instructions, /Detected framework\/dependencies: .*vite/i);
+});
+
+test("project cleanup matches only this user's project sandboxes, including session suffixes", () => {
+  const base = daytonaTerminalSandboxName("user-1", "project-1", "daytona1");
+  assert.equal(isDaytonaProjectTerminalSandboxName("user-1", "project-1", "daytona1", base), true);
+  assert.equal(isDaytonaProjectTerminalSandboxName("user-1", "project-1", "daytona1", base + "-s1234abcd"), true);
+  assert.equal(isDaytonaProjectTerminalSandboxName("user-2", "project-1", "daytona1", base), false);
+  assert.equal(isDaytonaProjectTerminalSandboxName("user-1", "project-2", "daytona1", base), false);
+  assert.equal(isDaytonaProjectTerminalSandboxName("user-1", "project-1", "daytona2", base), false);
 });
