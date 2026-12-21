@@ -148,11 +148,11 @@ Project secrets remain available to the app's preview/runtime path where the app
 
 1. **Project-secret key lifecycle:** `project-secrets.server.ts` falls back to the Supabase service-role key when `PROJECT_SECRET_ENCRYPTION_KEY` is absent. This couples encrypted-secret decryptability to service-role key rotation. Introduce a dedicated key with a versioned, staged re-encryption/rotation plan before making it mandatory.
 2. **Install-script secret exposure:** preview installs now receive only explicitly scoped package-registry credentials, and registry config files are removed before app build/runtime code starts. Package lifecycle scripts can still see those registry tokens during installation; users should use short-lived, read-only registry credentials.
-3. **Upload resource limits:** the media endpoint now rejects requests whose declared `Content-Length` exceeds the upload cap before parsing multipart data. A streaming byte cap for requests without a trustworthy length and per-user rate/size controls remain.
+3. **Upload resource limits:** the media endpoint rejects oversized declared bodies and now counts streamed multipart bytes when `Content-Length` is missing or untrusted. Per-user rate/size quotas and abuse monitoring remain.
 4. **CI format gate:** the current Prettier step writes files in the runner instead of checking formatting. Replace it with a true check after establishing a clean formatted baseline.
 5. **Platform code scanning:** scheduled CodeQL analysis is now enabled for JavaScript/TypeScript, and Dependabot checks npm and GitHub Actions weekly. Major version updates are held for manual review; patch/minor updates are grouped. The current grouped Dependabot update PR is not auto-merged.
 6. **End-to-end coverage:** add browser-driven tests for new project creation, framework detection, TanStack Start startup, edit/save/reload, CLI attach/detach, creator access to another user's project, GitHub sync, deploy, and publish/rollback.
-7. **Per-project security:** scan customer project dependencies, hardcoded secrets, unsafe routes/actions and Supabase RLS policies. Store findings with severity, file/line evidence and remediation status; rescan after edits and before publishing.
+7. **Per-project security:** the first source-security panel and server-side critical-secret publish gate are implemented for native publishing, Vercel, Netlify and GitHub Pages. Remaining work: dependency advisory lookups, route/auth and Supabase RLS analysis, persisted findings/remediation status, and reviewed fix proposals.
 8. **Preview verification:** capture server logs, browser console errors, failed network requests and a screenshot; feed concrete failures into a bounded repair loop.
 9. **Deploy verification:** run a post-deploy smoke test against the actual public URL and expose rollback to the last known-good release.
 10. **Collaboration and background work:** add task history, resumable queued jobs, cancellation, progress events and explicit multi-user access rules before claiming multiplayer support.
@@ -167,7 +167,7 @@ Project secrets remain available to the app's preview/runtime path where the app
 - Resolve all TypeScript errors and dependency advisories.
 - Add regression tests for every security fix.
 
-### Phase 1 — Customer-project security center
+### Phase 1 — Customer-project security center (in progress; source scan and critical publish gate implemented)
 - Dependency inventory and OSV/npm vulnerability checks.
 - Secret and credential scanning.
 - Static code checks for common authorization, injection and XSS mistakes.
@@ -207,3 +207,18 @@ This review inspected repository source, migrations, routes, workflows, package 
 - Confirm every deployment provider or generated customer project works in production.
 
 A feature should be marked **verified** only after a reproducible test or live integration check passes. Static code presence alone is not proof of working behavior.
+
+
+## Implementation continuation — 2026-12-22
+
+The following work was added after the initial audit snapshot:
+
+- Added an offline per-project source scan and Deploy-panel security view. It checks environment files, package-manager credential files, private-key markers, likely hard-coded credentials, dynamic code execution, HTML injection sinks, wildcard CORS and floating dependency declarations. Credential values are never included in findings.
+- Added a server-side critical-secret gate to native ExpertsTeam publishing and the Vercel, Netlify and GitHub Pages deployment functions. The UI scan is informational; the server-side checks are the enforcement boundary for provider deploys.
+- Added a streaming multipart byte limit to the platform-media upload endpoint. The declared content length remains an early rejection path; the streaming limiter also caps chunked requests before multipart parsing can buffer an unbounded body.
+- Hardened GitHub Pages deployment generation: it no longer injects `vite: "latest"` into customer manifests, and lockfile-based installs no longer fall back to unlocked installs when frozen installs fail.
+- Added regression tests for project security findings and streaming upload limits.
+
+**Verification:** CI run [50913759448](https://github.com/expertsteam802/ExpertsTeamWebsite/actions/runs/50913759448) passed tests, lint, production build, TypeScript and all npm/Bun audit gates. The production npm audit remained at zero vulnerabilities; the four moderate full-tree npm findings through the deprecated Drizzle Kit `@esbuild-kit` chain remain documented above. CodeQL for this exact commit is still being checked.
+
+**Scope boundary:** this is not yet a complete customer Security Center. The scan is local/offline and deliberately does not claim OSV/npm advisory coverage, Supabase RLS verification, browser-driven testing, or penetration-test assurance.
