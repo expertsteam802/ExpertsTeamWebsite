@@ -3,7 +3,7 @@ import { isSensitiveProjectPath } from "./agent-project-paths";
 import test from "node:test";
 import { Script } from "node:vm";
 import { spawnSync } from "node:child_process";
-import { DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, DAYTONA_FREE_TERMINAL_RESOURCES, DAYTONA_TERMINAL_SESSION_TTL_MINUTES, terminalBridgeSource, terminalBridgeEnvironment, daytonaTerminalSandboxName, isDaytonaProjectTerminalSandboxName, mergeOpenCodeV1Permissions, mergeOpenCodeV1TuiConfig, mergeOpenCodeV2CliConfig, opencodeInstallAllowScriptsFlag, opencodeNpmInstallFlags, cliPrompt, cliLaunchCommand, kiloCliPermissions, buildExpertsCliInstructions } from "./daytona-terminal.server";
+import { DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, DAYTONA_FREE_TERMINAL_RESOURCES, DAYTONA_TERMINAL_SESSION_TTL_MINUTES, terminalBridgeSource, terminalBridgeEnvironment, packageInstallEnvironment, daytonaTerminalSandboxName, isDaytonaProjectTerminalSandboxName, mergeOpenCodeV1Permissions, mergeOpenCodeV1TuiConfig, mergeOpenCodeV2CliConfig, opencodeInstallAllowScriptsFlag, opencodeNpmInstallFlags, cliPrompt, cliLaunchCommand, kiloCliPermissions, buildExpertsCliInstructions } from "./daytona-terminal.server";
 
 test("credential files are excluded from coding-agent workspaces but safe env examples remain", () => {
   for (const filePath of [".env", ".env.local", "apps/web/.env.production", ".npmrc", ".netrc", "credentials.json", "service-account-key.json", "certs/private.pem", "keys/app.key"]) {
@@ -18,6 +18,24 @@ test("Daytona terminal uses its documented free default and a hard session TTL",
   assert.deepEqual(DAYTONA_FREE_TERMINAL_RESOURCES, { cpu: 1, memory: 1 });
   assert.equal(DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, 1024 * 1024 * 1024);
   assert.equal(DAYTONA_TERMINAL_SESSION_TTL_MINUTES, 12 * 60);
+});
+
+test("package installation receives only explicitly scoped registry credentials", () => {
+  assert.deepEqual(
+    packageInstallEnvironment({
+      NPM_TOKEN: "registry-token",
+      NODE_AUTH_TOKEN: "node-registry-token",
+      NPM_CONFIG_REGISTRY: "https://registry.npmjs.org",
+      DATABASE_URL: "private-database-url",
+      SUPABASE_SERVICE_ROLE_KEY: "service-role-secret",
+      STRIPE_SECRET_KEY: "payment-secret",
+    }),
+    {
+      NPM_TOKEN: "registry-token",
+      NODE_AUTH_TOKEN: "node-registry-token",
+      NPM_CONFIG_REGISTRY: "https://registry.npmjs.org",
+    },
+  );
 });
 
 test("terminal CLI environment never inherits project runtime secrets", () => {
