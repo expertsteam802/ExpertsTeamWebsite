@@ -345,6 +345,28 @@ export function packageInstallEnvironment(environment: Record<string, string>): 
   );
 }
 
+const PACKAGE_MANAGER_CREDENTIAL_FILES = new Set([
+  ".npmrc", ".netrc", ".pypirc", ".yarnrc", ".yarnrc.yml", ".pnpmrc",
+]);
+
+export async function removePackageManagerCredentialFiles(
+  sandbox: DaytonaSandbox,
+  sourceFiles: AgentProjectFiles,
+  workdir: string,
+): Promise<void> {
+  const paths = Object.keys(sourceFiles).filter((filePath) =>
+    PACKAGE_MANAGER_CREDENTIAL_FILES.has(filePath.split("/").at(-1)?.toLowerCase() ?? ""),
+  );
+  if (!paths.length) return;
+  await command(
+    sandbox,
+    "rm -f -- " + paths.map((filePath) => shellQuote(path.join(workdir, filePath))).join(" "),
+    workdir,
+    undefined,
+    15,
+  );
+}
+
 async function installDaytonaDependencies(
   sandbox: DaytonaSandbox,
   sourceFiles: AgentProjectFiles,
@@ -868,6 +890,7 @@ export async function startDaytonaProjectPreview(
     const nodeModules = await command(sandbox, "test -d node_modules && echo yes || echo no", workdir, undefined, 10);
     if (nodeModules.trim() !== "yes" || changed.some(([filePath]) => filePath === "package.json" || /lock/.test(filePath))) {
       await installDaytonaDependencies(sandbox, sourceFiles, workdir, packageInstallEnvironment(projectEnvironment));
+      await removePackageManagerCredentialFiles(sandbox, sourceFiles, workdir);
     }
     if (options.preferProduction && scripts.build) {
       stage = "building the Node.js production server";
@@ -1053,6 +1076,7 @@ export async function publishDaytonaProject(
     if (buildScript) {
       stage = "installing production dependencies";
       await installDaytonaDependencies(sandbox, sourceFiles, workdir);
+      await removePackageManagerCredentialFiles(sandbox, sourceFiles, workdir);
       stage = "building the production app";
       const baseArgs = /vite/i.test(buildScript) ? " --base ./" : "";
       const buildCommand = sourceFiles["pnpm-lock.yaml"] ? "pnpm run build" + (baseArgs ? " --" + baseArgs : "")
