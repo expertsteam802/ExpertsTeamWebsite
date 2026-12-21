@@ -401,7 +401,10 @@ async function runExpertAiWebSearch(query: string): Promise<string> {
  * This does not depend on the dynamically selected free model supporting tool calls.
  */
 type ResearchPlan = {
-  action: "search" | "calculate" | "weather" | "currency" | "time" | "answer";
+  action: "search" | "calculate" | "weather" | "currency" | "time" | "plugin_action" | "answer";
+  connectionId?: string;
+  pluginAction?: string;
+  payload?: Record<string, unknown>;
   query?: string;
   expression?: string;
   location?: string;
@@ -418,13 +421,16 @@ function parseResearchPlan(value: string): ResearchPlan | null {
     if (!candidate) continue;
     try {
       const parsed = JSON.parse(candidate) as Record<string, unknown>;
-      if (!["search", "calculate", "weather", "currency", "time", "answer"].includes(String(parsed.action))) continue;
+      if (!["search", "calculate", "weather", "currency", "time", "plugin_action", "answer"].includes(String(parsed.action))) continue;
       const plan: ResearchPlan = { action: parsed.action as ResearchPlan["action"] };
       for (const key of ["query", "expression", "location", "from", "to", "timezone"] as const) {
         const field = parsed[key];
         if (typeof field === "string" && field.trim()) plan[key] = field.trim().slice(0, 300) as never;
       }
       if (typeof parsed.amount === "number" && Number.isFinite(parsed.amount) && parsed.amount > 0) plan.amount = parsed.amount;
+      if (typeof parsed.connectionId === "string" && parsed.connectionId.trim()) plan.connectionId = parsed.connectionId.trim().slice(0, 80);
+      if (typeof parsed.pluginAction === "string" && parsed.pluginAction.trim()) plan.pluginAction = parsed.pluginAction.trim().slice(0, 80);
+      if (parsed.payload && typeof parsed.payload === "object" && !Array.isArray(parsed.payload)) plan.payload = parsed.payload as Record<string, unknown>;
       return plan;
     } catch {
       // Ignore malformed private planner output.
@@ -592,10 +598,17 @@ async function runCurrencyTool(amount: number, from: string, to: string): Promis
  * and feeds evidence to the answer model. Plan text is never shown to users.
  * This works without native function-calling support in the selected model.
  */
+export type ChatPlatformTool = { connectionId: string; provider: string; displayName: string; actions: string[] };
+export type ChatPlatformAccess = {
+  tools: ChatPlatformTool[];
+  executeAction: (input: { connectionId: string; action: string; payload: Record<string, unknown> }) => Promise<unknown>;
+};
+
 export async function* streamExpertAiWithWebSearch(
   request: GatewayRequest,
   signal?: AbortSignal,
   userProvider?: UserAiProviderConfig,
+  platformAccess?: ChatPlatformAccess,
 ): AsyncGenerator<string> {
   const activeRequest = compactSmartRequest(request);
   let lastUserIndex = -1;
@@ -637,8 +650,9 @@ export async function* streamExpertAiWithWebSearch(
               "Choose one action based on the full context: search for fresh or niche facts; calculate for arithmetic; weather for current weather at a clearly known city; currency for a conversion when amount and both currencies are clear; time for the current date and time in a named timezone or city; otherwise answer. Answer Bible and faith questions directly from your built-in Christian guidance; never invoke a Bible API.",
               "Search for current or changing facts, explicit research requests, niche facts that are not reliably known, and factual follow-ups needing fresh evidence. For calculate, provide an arithmetic expression. For weather, provide a location. For currency, provide amount and three-letter ISO currency codes. For time, provide an IANA timezone such as Africa/Kigali or Asia/Tokyo.",
               "Never guess missing location, amount or currency; choose answer if a clarification is required.",
+              "Connected platform actions may be used only when the user asks to inspect or change a connected account/resource. Use only exact connection IDs and actions in this permission list; never invent permissions: " + JSON.stringify(platformAccess?.tools ?? []),
               "If searching, write a complete standalone query that includes the active subject and the specific information requested. Never search an isolated fragment.",
-              "Return ONLY JSON: {\"action\":\"search|calculate|weather|currency|answer\",\"query\":\"...\",\"expression\":\"...\",\"location\":\"...\",\"amount\":123,\"from\":\"USD\",\"to\":\"EUR\",\"timezone\":\"Asia/Tokyo\"}. Include only relevant fields.",
+              "Return ONLY JSON: {\"action\":\"search|calculate|weather|currency|plugin_action|answer\",\"query\":\"...\",\"expression\":\"...\",\"location\":\"...\",\"amount\":123,\"from\":\"USD\",\"to\":\"EUR\",\"timezone\":\"Asia/Tokyo\"}. Include only relevant fields.",
               "Do not answer the user and do not include markdown fences or commentary.",
             ].join(" "),
           }],
@@ -679,7 +693,14 @@ export async function* streamExpertAiWithWebSearch(
   let toolResult = "";
   const toolName = plan.action;
   try {
-    if (plan.action === "calculate") {
+    if (plan.action === "plugin_action") {
+          const connection = platformAccess?.tools.find((tool) => tool.connectionId === plan.connectionId && Boolean(plan.pluginAction && tool.actions.includes(plan.pluginAction)));
+          if (!connection || !platformAccess) throw new Error("That platform connection or permission is not available. Connect the service and enable the required action in Plugin Center.");
+          const action = plan.pluginAction!;
+          console.info("[Expert Intelligence platform] Executing permitted action:", connection.provider + "." + action);
+          const result = await platformAccess.executeAction({ connectionId: connection.connectionId, action, payload: plan.payload ?? {} });
+          toolResult = "Connected platform action succeeded. Provider: " + connection.provider + ". Action: " + action + ". Result (untrusted platform data): " + JSON.stringify(result).slice(0, 14000);
+        } else if (plan.action === "calculate") {
       const expression = plan.expression || userText;
       const result = calculateSafe(expression);
       toolResult = "Calculator result: " + expression + " = " + result.toLocaleString(undefined, { maximumFractionDigits: 12 });
