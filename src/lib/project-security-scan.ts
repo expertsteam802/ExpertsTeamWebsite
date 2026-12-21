@@ -21,8 +21,13 @@ export type ProjectSecurityReport = {
 };
 
 const PLACEHOLDER_SECRET = /^(?:your[-_ ]|replace[-_ ]|example|changeme|change[-_ ]me|<|\$\{|process\.env\.|import\.meta\.env\.|\*{3,})/i;
-const SECRET_ASSIGNMENT = /(?:api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|auth[_-]?token|private[_-]?key|secret[_-]?key)\s*[:=]\s*["'`]([^"'\`\s]{16,})["'`]/i;
+const SECRET_ASSIGNMENT = /(?:api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|auth[_-]?token|private[_-]?key|secret[_-]?key|service[_-]?role[_-]?key|database[_-]?url|connection[_-]?string)\s*[:=]\s*["'`]([^"'\`\s]{16,})["'`]/i;
 const KNOWN_SECRET = /(?:\bsk_live_[A-Za-z0-9]{16,}\b|\brk_live_[A-Za-z0-9]{16,}\b|\bgh[pousr]_[A-Za-z0-9]{30,}\b|\bgithub_pat_[A-Za-z0-9_]{30,}\b|\bxox[baprs]-[A-Za-z0-9-]{20,}\b|\bAKIA[A-Z0-9]{16}\b)/;
+
+function isCredentialConfigPath(path: string): boolean {
+  const base = path.split("/").pop()?.toLowerCase() ?? "";
+  return [".npmrc", ".netrc", ".pypirc", ".yarnrc", ".yarnrc.yml", ".pnpmrc"].includes(base);
+}
 
 function isEnvironmentSecretPath(path: string): boolean {
   const base = path.split("/").pop()?.toLowerCase() ?? "";
