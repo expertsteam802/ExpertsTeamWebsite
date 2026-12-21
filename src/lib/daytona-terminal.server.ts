@@ -959,9 +959,8 @@ function publishableFile(filePath: string) {
   const parts = filePath.replace(/\\\\/g, "/").split("/");
   const filename = parts.at(-1) ?? "";
   return !parts.some((part) => ["node_modules", ".git", ".vercel"].includes(part)) &&
-    !/^\.env(?:\.|$)/i.test(filename) &&
-    !/^(?:id_rsa|id_ed25519|credentials?|secrets?)(?:\.|$)/i.test(filename) &&
-    !/\.(?:pem|key|p12|pfx)$/i.test(filename);
+    !isSensitiveProjectPath(filePath) &&
+    !/^\.env(?:\.|$)/i.test(filename);
 }
 function publishMime(filePath: string) {
   const ext = filePath.split(".").pop()?.toLowerCase();
