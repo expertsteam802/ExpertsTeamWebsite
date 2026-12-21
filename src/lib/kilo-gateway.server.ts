@@ -288,8 +288,7 @@ async function callOpenApis(request: GatewayRequest): Promise<GatewayResponse> {
 
 
 
-const KILO_WEBSEARCH_URL = "https://api.kilo.ai/api/exa/search";
-const KILO_WEBSEARCH_MAX_RESPONSE_BYTES = 256 * 1024;
+const WEBSEARCH_MAX_RESPONSE_BYTES = 1024 * 1024;
 
 type KiloWebSearchResult = {
   title?: string;
@@ -299,65 +298,68 @@ type KiloWebSearchResult = {
   highlights?: string[];
 };
 
-async function runExpertAiWebSearch(query: string, signal?: AbortSignal): Promise<string> {
-  const apiKey = process.env.KILO_API_KEY || process.env.KILO_GATEWAY_API_KEY;
-  if (!apiKey) {
-    throw new Error("Kilo-native web search needs the existing Kilo account API key. Set KILO_API_KEY in the deployment environment; no separate Exa key is needed.");
-  }
+function decodeSearchHtml(value: string): string {
+  return value
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&#(\\d+);/g, (_, code: string) => String.fromCharCode(Number(code)))
+    .replace(/&#x([\\da-f]+);/gi, (_, code: string) => String.fromCharCode(parseInt(code, 16)));
+}
 
+async function runExpertAiWebSearch(query: string, signal?: AbortSignal): Promise<string> {
+  // Kilo's anonymous gateway access covers eligible free inference models, but
+  // its authenticated Exa proxy is not available to an anonymous deployment.
+  // Use DuckDuckGo's public HTML search endpoint so free-gateway deployments
+  // retain live web research without requiring a paid key or a second secret.
   const startedAt = Date.now();
-  const response = await fetch(KILO_WEBSEARCH_URL, {
-    method: "POST",
+  const url = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query.slice(0, 500));
+  const response = await fetch(url, {
+    method: "GET",
     headers: {
-      Authorization: "Bearer " + apiKey,
-      "Content-Type": "application/json",
-      Accept: "application/json",
+      Accept: "text/html,application/xhtml+xml",
+      "User-Agent": "Mozilla/5.0 (compatible; ExpertsTeamResearch/1.0)",
     },
-    body: JSON.stringify({
-      query: query.slice(0, 500),
-      type: "auto",
-      numResults: 10,
-      contents: { highlights: true },
-    }),
     signal: signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(25000)])
-      : AbortSignal.timeout(25000),
+      ? AbortSignal.any([signal, AbortSignal.timeout(20000)])
+      : AbortSignal.timeout(20000),
   });
   const body = await response.text();
   if (!response.ok) {
-    throw new Error("Kilo-native web search failed (HTTP " + response.status + "): " + body.slice(0, 700));
+    throw new Error("Public web search failed (HTTP " + response.status + ").");
   }
-  if (body.length > KILO_WEBSEARCH_MAX_RESPONSE_BYTES) {
-    throw new Error("Kilo-native web search response exceeded the safe size limit.");
-  }
-
-  const payload = JSON.parse(body) as { results?: unknown };
-  if (!Array.isArray(payload.results)) {
-    throw new Error("Kilo-native web search returned an unexpected response.");
-  }
-  const results = payload.results
-    .filter((item): item is KiloWebSearchResult =>
-      Boolean(item && typeof item === "object" && typeof (item as KiloWebSearchResult).url === "string"),
-    )
-    .slice(0, 10)
-    .map((item) => ({
-      title: typeof item.title === "string" ? item.title.slice(0, 500) : item.url,
-      url: item.url,
-      publishedDate: typeof item.publishedDate === "string" ? item.publishedDate : undefined,
-      author: typeof item.author === "string" ? item.author.slice(0, 160) : undefined,
-      highlights: Array.isArray(item.highlights)
-        ? item.highlights.filter((highlight): highlight is string => typeof highlight === "string").slice(0, 5).map((highlight) => highlight.slice(0, 2500))
-        : [],
-    }));
-  if (!results.length) {
-    return JSON.stringify({ searchedAt: new Date().toISOString(), query, searchTool: "Kilo websearch", results: [] });
+  if (body.length > WEBSEARCH_MAX_RESPONSE_BYTES) {
+    throw new Error("Public web search response exceeded the safe size limit.");
   }
 
-  console.info("[Expert Intelligence] Kilo-account websearch completed in", Date.now() - startedAt, "ms for:", query.slice(0, 180));
+  const results: KiloWebSearchResult[] = [];
+  const blocks = body.match(/<div[^>]+class="[^"]*result[^"]*"[^>]*>[\\s\\S]*?<\\/div>\\s*<\\/div>/gi) || [];
+  for (const block of blocks) {
+    if (results.length >= 10) break;
+    const link = block.match(/<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>([\\s\\S]*?)<\\/a>/i);
+    if (!link) continue;
+    let resultUrl = decodeSearchHtml(link[1]);
+    const redirectMatch = resultUrl.match(/[?&]uddg=([^&]+)/);
+    if (redirectMatch) {
+      try { resultUrl = decodeURIComponent(redirectMatch[1]); } catch { /* keep original URL */ }
+    }
+    if (!/^https?:\\/\\//i.test(resultUrl)) continue;
+    const snippetMatch = block.match(/<a[^>]+class="[^"]*result__snippet[^"]*"[^>]*>([\\s\\S]*?)<\\/a>|<div[^>]+class="[^"]*result__snippet[^"]*"[^>]*>([\\s\\S]*?)<\\/div>/i);
+    const clean = (value: string) => decodeSearchHtml(value.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim());
+    results.push({
+      title: clean(link[2]).slice(0, 500) || resultUrl,
+      url: resultUrl,
+      highlights: snippetMatch ? [clean(snippetMatch[1] || snippetMatch[2]).slice(0, 2500)] : [],
+    });
+  }
+
+  console.info("[Expert Intelligence] Public web search completed in", Date.now() - startedAt, "ms for:", query.slice(0, 180));
   return JSON.stringify({
     searchedAt: new Date().toISOString(),
     query,
-    searchTool: "Kilo websearch (Kilo-authenticated Exa proxy)",
+    searchTool: "DuckDuckGo public web search",
     results,
   }, null, 2);
 }
