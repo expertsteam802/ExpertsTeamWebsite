@@ -32,6 +32,9 @@ jobs:
           bun-version: latest
       - name: Refresh npm lockfile from package manifest
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Apply compatible dependency security fixes
+        continue-on-error: true
+        run: npm audit fix --package-lock-only --ignore-scripts --no-fund
       - name: Refresh Bun lockfile from package manifest
         run: bun install --lockfile-only --ignore-scripts
       - name: Install dependencies
