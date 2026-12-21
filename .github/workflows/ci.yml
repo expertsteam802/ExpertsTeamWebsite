@@ -24,8 +24,14 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
       - name: Refresh npm lockfile from package manifest
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Refresh Bun lockfile from package manifest
+        run: bun install --lockfile-only
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
       - name: Upload verified npm lockfile
@@ -33,19 +39,21 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: refreshed-package-lock
-          path: package-lock.json
+          path: |
+            package-lock.json
+            bun.lock
           if-no-files-found: error
       - name: Commit refreshed npm lockfile
         if: github.ref == 'refs/heads/main'
         run: |
-          if git diff --quiet -- package-lock.json; then
-            echo "npm lockfile is already synchronized."
+          if git diff --quiet -- package-lock.json bun.lock; then
+            echo "Dependency lockfiles are already synchronized."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
-          git commit -m "chore: synchronize npm dependency lockfile"
+          git add package-lock.json bun.lock
+          git commit -m "chore: synchronize npm and Bun dependency lockfiles"
           git push origin HEAD:main
       - name: Format source files
         run: npx prettier --write "src/**/*.{ts,tsx,js,jsx,json,css}" "public/**/*.js" "supabase/functions/**/*.ts" "package.json" "docs/**/*.md" ".github/workflows/*.yml"
