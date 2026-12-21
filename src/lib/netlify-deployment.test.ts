@@ -30,3 +30,11 @@ test("rejects insecure or credential-bearing Netlify URLs", () => {
   assert.equal(resolveNetlifySiteUrl({ url: "http://my-app.netlify.app" }, {}), "");
   assert.equal(resolveNetlifySiteUrl({ ssl_url: "https://user:pass@my-app.netlify.app" }, {}), "");
 });
+
+test("reports failed Netlify deploy state instead of treating it as a successful publish", async () => {
+  const { getNetlifyDeployFailureMessage } = await import("./netlify-deployment");
+  assert.match(getNetlifyDeployFailureMessage({ state: "error", error_message: "Build command failed" }) ?? "", /Build command failed/);
+  assert.match(getNetlifyDeployFailureMessage({ state: "failed" }) ?? "", /deploy logs/);
+  assert.equal(getNetlifyDeployFailureMessage({ state: "ready" }), null);
+  assert.equal(getNetlifyDeployFailureMessage({ state: "building" }), null);
+});
