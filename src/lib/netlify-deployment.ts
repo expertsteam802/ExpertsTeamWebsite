@@ -37,7 +37,8 @@ export function getNetlifyDeployFailureMessage(deploy: {
   error_message?: string | null;
 }): string | null {
   const state = (deploy.state ?? "").toLowerCase();
-  if (state !== "error" && state !== "failed") return null;
+  if (!["error", "failed", "canceled", "cancelled"].includes(state)) return null;
+  if (state === "canceled" || state === "cancelled") return "Netlify deployment was canceled.";
   const detail = typeof deploy.error_message === "string" ? deploy.error_message.trim().slice(0, 600) : "";
   return detail ? "Netlify deployment failed: " + detail : "Netlify deployment failed. Open the deploy logs in Netlify for details.";
 }
