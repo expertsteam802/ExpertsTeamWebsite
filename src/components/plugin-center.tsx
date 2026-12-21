@@ -67,12 +67,15 @@ function PermissionEditor({ connection, actions, savedActions, onSave, saving }:
     <div className="mt-4 rounded-xl border border-border/70 bg-muted/20 p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-sm font-semibold">Agent permissions</p>
-          <p className="text-xs text-muted-foreground">Only selected actions are allowed for this connection.</p>
+          <p className="text-sm font-semibold">Expert Intelligence permissions</p>
+          <p className="text-xs text-muted-foreground">These permissions are shared by Expert Intelligence chat and DevStudio Agent. Only selected actions are available for this connection.</p>
         </div>
-        <Button size="sm" disabled={saving || (selected.length === savedActions.length && selected.every((x) => savedActions.includes(x)))} onClick={() => onSave(selected)}>
-          {saving ? "Saving…" : "Save permissions"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" disabled={saving || selected.length === actions.length} onClick={() => setSelected(actions)}>Grant all actions</Button>
+          <Button size="sm" disabled={saving || (selected.length === savedActions.length && selected.every((x) => savedActions.includes(x)))} onClick={() => onSave(selected)}>
+            {saving ? "Saving…" : "Save permissions"}
+          </Button>
+        </div>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
         {actions.map((action) => (
