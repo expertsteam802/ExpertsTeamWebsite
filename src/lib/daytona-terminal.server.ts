@@ -31,8 +31,9 @@ type DaytonaSandbox = {
   resize?: (resources: { cpu?: number; memory?: number; disk?: number }, timeout?: number) => Promise<void>;
   stop: () => Promise<void>;
   delete: (timeout?: number, force?: boolean) => Promise<void>;
-  setAutoStopInterval?: (interval: number) => Promise<void>;
+  setAutostopInterval?: (interval: number) => Promise<void>;
   setAutoDeleteInterval?: (interval: number) => Promise<void>;
+  setTtl?: (ttlMinutes: number) => Promise<void>;
   setPublic?: (isPublic: boolean) => Promise<void>;
   refreshActivity?: () => Promise<void>;
   getWorkDir?: () => Promise<string>;
@@ -168,7 +169,9 @@ async function getExistingSandboxForAccount(accountId: DaytonaAccountId, name: s
 
 async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES, persistentTerminal = false, targetOverride?: string, terminalWorkspace = false): Promise<DaytonaSandbox> {
   // Every terminal session expires after its configured idle window; stopped sandboxes are then deleted immediately.
-  const autoStopInterval = idleTimeoutMinutes;
+  const autoStopInterval = terminalWorkspace
+    ? (idleTimeoutMinutes > 0 ? idleTimeoutMinutes : WORKSPACE_IDLE_MINUTES)
+    : idleTimeoutMinutes;
   // Session sandboxes are disposable: delete immediately after Daytona stops them.
   const autoDeleteInterval = 0;
   // Use Daytona's documented free default: 1 vCPU, 1 GiB RAM, 3 GiB disk.
@@ -246,8 +249,9 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
       throw new Error("Could not verify the Daytona terminal memory limit; refusing to launch the coding CLI in an unverified sandbox.");
     }
 
-    if (typeof sandbox.setAutoStopInterval === "function") await sandbox.setAutoStopInterval(autoStopInterval);
+    if (typeof sandbox.setAutostopInterval === "function") await sandbox.setAutostopInterval(autoStopInterval);
     if (typeof sandbox.setAutoDeleteInterval === "function") await sandbox.setAutoDeleteInterval(autoDeleteInterval);
+    if (terminalWorkspace && typeof sandbox.setTtl === "function") await sandbox.setTtl(DAYTONA_TERMINAL_SESSION_TTL_MINUTES);
     if (typeof sandbox.setPublic === "function") await sandbox.setPublic(true);
     if (typeof sandbox.refreshActivity === "function") await sandbox.refreshActivity();
     return sandbox;
@@ -1179,7 +1183,6 @@ export async function startDaytonaProjectTerminal(
   projectEnvironment: Record<string, string> = {},
   accountId: DaytonaAccountId = "daytona1",
   idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES,
-  restoreExistingSession = false,
 ) {
   if (Object.keys(sourceFiles).length === 0) {
     throw new Error("Cannot start the CLI with an empty workspace. Reload the saved project files and reconnect.");
@@ -1189,18 +1192,18 @@ export async function startDaytonaProjectTerminal(
 
   let { api } = client(accountId);
   const configuredTarget = daytonaTarget(accountId);
-  let stage = restoreExistingSession ? "restoring or creating your Daytona workspace" : "creating a fresh Daytona workspace";
+  let stage = "creating a fresh Daytona workspace";
   let sandboxForCleanup: DaytonaSandbox | undefined;
   try {
     let sandbox: DaytonaSandbox;
     try {
-      sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, restoreExistingSession, configuredTarget, true);
+      sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, false, configuredTarget, true);
       sandboxForCleanup = sandbox;
     } catch (regionError) {
       if (!configuredTarget || !isDaytonaRegionError(regionError)) throw regionError;
       console.warn("[Agent Studio] Configured Daytona target is unavailable; retrying with the organization default region.");
       api = client(accountId, false).api;
-      sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, restoreExistingSession, undefined, true);
+      sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, false, undefined, true);
       sandboxForCleanup = sandbox;
     }
     const workdir = await workspacePath(sandbox);
