@@ -6,23 +6,25 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink, Globe, Monitor, RefreshCw, Tablet, Smartphone, MousePointer2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { BrowserPreviewDiagnostic } from "@/lib/preview-diagnostics";
 
 type PreviewPort = { port: number; url: string; ready: boolean };
 type Viewport = "desktop" | "tablet" | "mobile";
 type Props = {
   previewUrl: string; previewHtml?: string; previewPorts: PreviewPort[]; selectedPreviewPort: number | null;
-  runtimeOutput: string; busy: boolean; canRun: boolean; booting: boolean;
+  runtimeOutput: string; previewDiagnostics: BrowserPreviewDiagnostic[]; onClearPreviewDiagnostics: () => void; busy: boolean; canRun: boolean; booting: boolean;
   onStart: () => void; onSelectPort: (port: number) => void;
   onElementSelected: (details: string) => void;
   visualEdit: boolean;
   onToggleVisualEdit: (enabled: boolean) => void;
 };
-export function BoltPreviewPanel({ previewUrl, previewHtml = "", previewPorts, selectedPreviewPort, runtimeOutput, busy, canRun, booting, visualEdit, onToggleVisualEdit, onStart, onSelectPort, onElementSelected }: Props) {
+export function BoltPreviewPanel({ previewUrl, previewHtml = "", previewPorts, selectedPreviewPort, runtimeOutput, previewDiagnostics, onClearPreviewDiagnostics, busy, canRun, booting, visualEdit, onToggleVisualEdit, onStart, onSelectPort, onElementSelected }: Props) {
   const [address,setAddress]=useState(previewUrl);
   const [frameUrl,setFrameUrl]=useState(previewUrl);
   const [reloadKey,setReloadKey]=useState(0);
   const [viewport,setViewport]=useState<Viewport>("desktop");
   const [frameLoaded,setFrameLoaded]=useState(false);
+  const [showProblems,setShowProblems]=useState(false);
 
   const frameRef=useRef<HTMLIFrameElement>(null);
   const baseUrl=useMemo(()=>{try{return new URL(previewUrl).origin;}catch{return "";}},[previewUrl]);
@@ -73,10 +75,12 @@ export function BoltPreviewPanel({ previewUrl, previewHtml = "", previewPorts, s
         {([{id:"desktop" as const,icon:Monitor,label:"Desktop"},{id:"tablet" as const,icon:Tablet,label:"Tablet"},{id:"mobile" as const,icon:Smartphone,label:"Mobile"}]).map(item=>{const Icon=item.icon;return <button key={item.id} type="button" title={item.label} aria-label={item.label} onClick={()=>setViewport(item.id)} className={`flex h-7 items-center gap-1 rounded px-2 text-[10px] ${viewport===item.id?"bg-[#2563EB]/25 text-[#93C5FD]":"text-[#94A3B8] hover:text-white"}`}><Icon size={13}/><span className="hidden xl:inline">{item.label}</span></button>;})}
       </div>
       <button type="button" aria-pressed={visualEdit} onClick={()=>onToggleVisualEdit(!visualEdit)} disabled={!frameUrl&&!previewHtml} className={`flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[10px] font-medium ${visualEdit?"border-[#2563EB]/60 bg-[#2563EB]/20 text-[#93C5FD]":"border-[#1E293B] text-[#CBD5E1] hover:bg-white/[0.06]"}`}><MousePointer2 size={13}/>Visual Edit <span className={`h-2 w-2 rounded-full ${visualEdit?"bg-[#10B981]":"bg-[#64748B]"}`}/></button>
+      <button type="button" aria-expanded={showProblems} onClick={()=>setShowProblems(value=>!value)} className={`flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[10px] font-medium ${previewDiagnostics.length?"border-rose-500/40 bg-rose-500/10 text-rose-200":"border-[#1E293B] text-[#CBD5E1] hover:bg-white/[0.06]"}`}><span>Problems</span><span className="rounded bg-black/20 px-1.5 py-0.5 tabular-nums">{previewDiagnostics.length}</span></button>
       {(previewUrl||previewHtml)&&<span aria-live="polite" className={`ml-1 hidden items-center gap-1.5 text-[10px] sm:inline-flex ${frameLoaded?"text-[#6EE7B7]":"text-[#94A3B8]"}`}><span className={`h-1.5 w-1.5 rounded-full ${frameLoaded?"bg-[#10B981]":"bg-[#64748B]"}`}/>{frameLoaded?"Live":"Loading"}</span>}
       {previewUrl&&!previewHtml&&<a href={frameUrl||previewUrl} target="_blank" rel="noreferrer" title="Open preview in new tab" className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-[#CBD5E1] hover:bg-white/[0.07]"><ExternalLink size={14}/></a>}
     </div>
-    <div className="flex min-h-0 min-w-0 w-full flex-1 justify-center overflow-auto bg-[#070B14] p-0">
+    <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden bg-[#070B14]">
+      <div className="flex min-h-0 min-w-0 w-full flex-1 justify-center overflow-auto bg-[#070B14] p-0">
       {(frameUrl||previewHtml)?<div className={`relative h-full min-h-[320px] min-w-0 max-w-full shrink-0 bg-white shadow-2xl transition-[width] duration-200 ${widths[viewport]}`}>
         <iframe ref={frameRef} key={(previewHtml ? "static:" + previewHtml.length : frameUrl)+":"+reloadKey} title="Project preview" src={previewHtml ? undefined : frameUrl} srcDoc={previewHtml || undefined} onLoad={()=>{setFrameLoaded(true);frameRef.current?.contentWindow?.postMessage({type:"experts:visual-edit",enabled:visualEdit},"*");}} className="absolute inset-0 h-full min-h-[320px] w-full border-0 bg-white" sandbox={frameSandbox} allow="clipboard-read; clipboard-write; fullscreen"/>
         {visualEdit&&<div className="pointer-events-none absolute left-3 top-3 rounded-lg border border-[#2563EB]/50 bg-[#0D1322]/95 px-3 py-2 text-[11px] text-[#BFDBFE] shadow-lg">Visual Edit enabled · click an element in your app</div>}
@@ -89,6 +93,23 @@ export function BoltPreviewPanel({ previewUrl, previewHtml = "", previewPorts, s
           {!booting&&!busy&&<Button type="button" onClick={onStart} disabled={!canRun} className="mt-5 h-8 gap-2 rounded-md bg-[#2563EB] px-4 text-[11px] text-white shadow-lg shadow-blue-500/25 hover:bg-[#3B82F6]"><span>▶</span> Start preview</Button>}
         </div>
       </div>}
+      {showProblems&&<section aria-label="Preview problems" className="max-h-52 shrink-0 overflow-y-auto border-t border-[#1E293B] bg-[#090F1B]">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-[#1E293B] bg-[#0D1322] px-3 py-2">
+          <div className="text-[10px] font-semibold text-[#E2E8F0]">Browser diagnostics · {previewDiagnostics.length}</div>
+          <div className="flex items-center gap-3">
+            <button type="button" disabled={!previewDiagnostics.length} onClick={onClearPreviewDiagnostics} className="text-[10px] text-[#94A3B8] underline disabled:opacity-40">Clear</button>
+            <button type="button" onClick={()=>setShowProblems(false)} className="text-[10px] text-[#94A3B8] underline">Hide</button>
+          </div>
+        </div>
+        {previewDiagnostics.length===0?<p className="px-3 py-4 text-[10px] text-[#94A3B8]">No preview errors have been captured for this project.</p>:<div className="space-y-2 p-3">
+          {previewDiagnostics.slice().reverse().map((item)=><article key={item.id} className="rounded-md border border-rose-500/20 bg-rose-500/[0.04] p-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[10px] font-semibold text-rose-200">{item.kind==="console-error"?"Console error":item.kind==="unhandled-rejection"?"Unhandled promise rejection":"Uncaught exception"}</span><span className="font-mono text-[9px] text-[#94A3B8]">{item.pathname}{item.port ? " · port " + item.port : ""}</span></div>
+            <p className="mt-1 whitespace-pre-wrap break-words text-[10px] leading-4 text-[#E2E8F0]">{item.message}</p>
+            {item.stack&&<details className="mt-1"><summary className="cursor-pointer text-[9px] text-[#93C5FD]">Stack trace</summary><pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-all text-[9px] leading-4 text-[#94A3B8]">{item.stack}</pre></details>}
+          </article>)}
+        </div>}
+      </section>}
+    </div>
     </div>
   </section>;
 }
