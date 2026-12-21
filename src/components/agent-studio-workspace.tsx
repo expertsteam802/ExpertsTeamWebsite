@@ -307,6 +307,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [runtimeReady, setRuntimeReady] = useState(false);
   const [terminalConnected, setTerminalConnected] = useState(false);
   const [terminalError, setTerminalError] = useState(false);
+  const [agentLaunchRequested, setAgentLaunchRequested] = useState(false);
   const [daytonaSandboxName, setDaytonaSandboxName] = useState<string | null>(null);
   const hydratedRef = useRef("");
   const persistedFilesRef = useRef<ProjectFiles | null>(null);
@@ -348,6 +349,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setFilesReady(false);
     setSaveStatus("loading");
     setHydratedFilesKey("");
+    setAgentLaunchRequested(false);
+    setTerminalConnected(false);
+    setTerminalError(false);
     hydratedRef.current = "";
     persistedFilesRef.current = null;
   }, [projectId]);
@@ -1342,7 +1346,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   // Keep one terminal emulator mounted and automatically reattach its socket
   // when Chrome suspends a background tab or the network briefly drops.
   useEffect(() => {
-    if (!chatTerminalHost.current || !filesReady || !projectLoaded) return;
+    if (!agentLaunchRequested || !chatTerminalHost.current || !filesReady || !projectLoaded) return;
     const terminal = new Terminal({ cursorBlink: true, convertEol: false, fontSize: 13, lineHeight: 1.2, fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", scrollback: 12000, scrollSensitivity: 6, fastScrollSensitivity: 20, allowTransparency: false, theme: { background: "#070B14", foreground: "#E2E8F0", cursor: "#60A5FA", cursorAccent: "#070B14", selectionBackground: "#2563EB66", black: "#0B1220", red: "#F87171", green: "#4ADE80", yellow: "#FBBF24", blue: "#60A5FA", magenta: "#C084FC", cyan: "#22D3EE", white: "#E2E8F0", brightBlack: "#64748B", brightRed: "#FCA5A5", brightGreen: "#86EFAC", brightYellow: "#FDE68A", brightBlue: "#93C5FD", brightMagenta: "#D8B4FE", brightCyan: "#67E8F9", brightWhite: "#F8FAFC" } });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
@@ -1429,7 +1433,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     chatTerminalRef.current = terminal;
     terminal.reset();
     terminal.clear();
-    terminal.writeln("\x1b[90mPreparing a clean CLI session…\x1b[0m");
+    terminal.writeln("\x1b[90mPreparing a temporary Agent session…\x1b[0m");
 
     const scheduleDaytonaReconnect = () => {
       const activeSession = session;
@@ -1711,7 +1715,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       setTerminalConnected(false);
       terminal.dispose();
     };
-  }, [projectId, profile?.username, filesReady, projectLoaded]);
+  }, [projectId, profile?.username, filesReady, projectLoaded, agentLaunchRequested]);
 
   // The right-side Terminal tab is a separate, free WebContainer shell.
   useEffect(() => {
@@ -1826,14 +1830,14 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         }} onPublish={() => void publishProject()} publishing={publishing} publishedUrl={publishedUrl} onFocusChat={() => { setMobilePane("chat"); chatTerminalHost.current?.scrollIntoView({ block: "nearest" }); }} modal={workspaceModal} onModalChange={setWorkspaceModal}/>
         <aside ref={chatTerminalPanel} style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[44vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0D1322] max-lg:!w-full lg:min-w-[340px] lg:flex`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
-            <span className="flex items-center gap-2 text-[11px] font-semibold text-[#E2E8F0]"><MessageSquare size={13} className="text-[#60A5FA]"/> Expert Intelligence Chat</span>
-            <span className={`rounded-full border px-2 py-1 text-[9px] ${terminalConnected ? "border-[#10B981]/25 bg-[#10B981]/10 text-[#6EE7B7]" : terminalError ? "border-rose-500/25 bg-rose-500/10 text-rose-300" : "border-[#1E293B] bg-[#070B14] text-[#94A3B8]"}`}>{terminalConnected ? "Connected" : terminalError ? "Unavailable" : "Launching agent"}</span>
+            <span className="flex items-center gap-2 text-[11px] font-semibold text-[#E2E8F0]"><MessageSquare size={13} className="text-[#60A5FA]"/> Agent</span>
+            <span className={`rounded-full border px-2 py-1 text-[9px] ${terminalConnected ? "border-[#10B981]/25 bg-[#10B981]/10 text-[#6EE7B7]" : terminalError ? "border-rose-500/25 bg-rose-500/10 text-rose-300" : "border-[#1E293B] bg-[#070B14] text-[#94A3B8]"}`}>{terminalConnected ? "Connected" : terminalError ? "Unavailable" : agentLaunchRequested ? "Starting" : "Not launched"}</span>
           </div>
           <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 text-[10px] text-[#94A3B8]">
-            <span>Administrator-selected agent</span>
+            <span>Daytona coding runtime · temporary session</span>
             {daytonaSandboxName && <button type="button" onClick={() => void syncDaytonaFiles()} disabled={busy} className="rounded border border-white/10 px-2 py-1 text-[10px] text-[#CBD5E1] hover:border-blue-400/40 disabled:opacity-50">Sync files</button>}
           </div>
-          <div ref={chatTerminalHost} className="expert-terminal-host min-h-0 flex-1 overflow-hidden p-0 [&_.xterm]:p-2"/>
+          {!agentLaunchRequested ? <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center"><div className="grid h-12 w-12 place-items-center rounded-xl border border-[#2563EB]/30 bg-[#2563EB]/10 text-[#60A5FA]"><TerminalSquare size={22}/></div><div><p className="text-sm font-semibold text-[#E2E8F0]">Agent is not running</p><p className="mt-1 max-w-[280px] text-xs leading-5 text-[#94A3B8]">Launch the coding agent only when you need it. A temporary free Daytona sandbox will be created for this session.</p></div><button type="button" disabled={!filesReady} onClick={() => { setTerminalError(false); setAgentLaunchRequested(true); }} className="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B82F6] disabled:opacity-50">{filesReady ? "Launch Agent" : "Loading project…"}</button><p className="max-w-[290px] text-[10px] leading-4 text-[#64748B]">Free platform runtime: no saved CLI session or snapshots. Sandbox is disposable; your project files remain saved in DevStudio.</p></div> : <div ref={chatTerminalHost} className="expert-terminal-host min-h-0 flex-1 overflow-hidden p-0 [&_.xterm]:p-2"/>
         </aside>
         <div role="separator" aria-orientation="vertical" aria-label="Resize chat and workbench panels" className="hidden w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6] lg:block" onPointerDown={(event) => { const panel = chatTerminalPanel.current; const liveWidth = panel?.getBoundingClientRect().width ?? chatPanelWidth; if (panel) { panel.style.width = liveWidth + "px"; setChatPanelWidth(liveWidth); } chatResizeAnimationRef.current?.cancel(); chatResizeAnimationRef.current = null; setIsResizingPanels(true); chatResizeStart.current = { x: event.clientX, width: liveWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!chatResizeStart.current) return; const maxWidth = Math.min(440, Math.floor(window.innerWidth * 0.44)); setChatPanelWidth(Math.max(340, Math.min(maxWidth, chatResizeStart.current.width + event.clientX - chatResizeStart.current.x))); }} onPointerUp={() => { chatResizeStart.current = null; try { window.localStorage.setItem("experts-studio-chat-width-manual:" + projectId, String(chatPanelWidth)); } catch { /* storage may be unavailable */ } setIsResizingPanels(false); }} onPointerCancel={() => { chatResizeStart.current = null; setIsResizingPanels(false); }} />
         <section className={`${mobilePane === "workbench" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col bg-[#070B14] lg:flex`}>
