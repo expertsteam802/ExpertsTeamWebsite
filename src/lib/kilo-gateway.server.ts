@@ -345,7 +345,7 @@ async function runExpertAiWebSearch(query: string, signal?: AbortSignal): Promis
     }
     if (!/^https?:\/\//i.test(resultUrl)) continue;
     const nearby = body.slice(anchorPattern.lastIndex, anchorPattern.lastIndex + 2400);
-    const snippetMatch = nearby.match(/class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/);
+    const snippetMatch = nearby.match(/class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/(?:a|div)>/i);
     const clean = (value: string) => decodeSearchHtml(value.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim());
     results.push({
       title: clean(match[2]).slice(0, 500) || resultUrl,
