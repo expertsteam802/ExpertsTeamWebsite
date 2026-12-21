@@ -56,6 +56,9 @@ test("terminal CLI environment never inherits project runtime secrets", () => {
     TERMINAL_CWD: "/workspace",
     TERMINAL_PORT: "4175",
     TERMINAL_CLI_RELAUNCH_ENABLED: "1",
+    KILO_ENABLE_EXA: "1",
+    KILO_WEBSEARCH_PROVIDER: "kilo-exa",
+    KILO_EXPERIMENTAL_SCOUT: "1",
     PATH: "/home/user/.npm-global/bin",
   });
   assert.equal("DATABASE_URL" in environment, false);
