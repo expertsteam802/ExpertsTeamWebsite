@@ -3,7 +3,7 @@ import { isSensitiveProjectPath } from "./agent-project-paths";
 import test from "node:test";
 import { Script } from "node:vm";
 import { spawnSync } from "node:child_process";
-import { DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, DAYTONA_FREE_TERMINAL_RESOURCES, DAYTONA_TERMINAL_SESSION_TTL_MINUTES, terminalBridgeSource, terminalBridgeEnvironment, packageInstallEnvironment, daytonaTerminalSandboxName, isDaytonaProjectTerminalSandboxName, mergeOpenCodeV1Permissions, mergeOpenCodeV1TuiConfig, mergeOpenCodeV2CliConfig, opencodeInstallAllowScriptsFlag, opencodeNpmInstallFlags, cliPrompt, cliLaunchCommand, kiloCliPermissions, buildExpertsCliInstructions } from "./daytona-terminal.server";
+import { DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, DAYTONA_FREE_TERMINAL_RESOURCES, DAYTONA_TERMINAL_SESSION_TTL_MINUTES, terminalBridgeSource, terminalBridgeEnvironment, packageInstallEnvironment, packageManagerCredentialPaths, daytonaTerminalSandboxName, isDaytonaProjectTerminalSandboxName, mergeOpenCodeV1Permissions, mergeOpenCodeV1TuiConfig, mergeOpenCodeV2CliConfig, opencodeInstallAllowScriptsFlag, opencodeNpmInstallFlags, cliPrompt, cliLaunchCommand, kiloCliPermissions, buildExpertsCliInstructions } from "./daytona-terminal.server";
 
 test("credential files are excluded from coding-agent workspaces but safe env examples remain", () => {
   for (const filePath of [".env", ".env.local", "apps/web/.env.production", ".npmrc", ".netrc", "credentials.json", "service-account-key.json", "certs/private.pem", "keys/app.key"]) {
@@ -18,6 +18,19 @@ test("Daytona terminal uses its documented free default and a hard session TTL",
   assert.deepEqual(DAYTONA_FREE_TERMINAL_RESOURCES, { cpu: 1, memory: 1 });
   assert.equal(DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, 1024 * 1024 * 1024);
   assert.equal(DAYTONA_TERMINAL_SESSION_TTL_MINUTES, 12 * 60);
+});
+
+test("package-manager credential files are removed before app code runs", () => {
+  assert.deepEqual(
+    packageManagerCredentialPaths({
+      ".npmrc": "//registry.npmjs.org/:_authToken=secret",
+      "apps/web/.yarnrc.yml": "npmAuthToken: secret",
+      ".netrc": "machine registry",
+      ".env": "DATABASE_URL=private",
+      "src/App.tsx": "export default function App() {}",
+    }),
+    [".npmrc", "apps/web/.yarnrc.yml", ".netrc"],
+  );
 });
 
 test("package installation receives only explicitly scoped registry credentials", () => {
