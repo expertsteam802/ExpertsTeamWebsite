@@ -207,7 +207,7 @@ export const deployProjectToNetlify=createServerFn({method:"POST"})
       if(!upload.ok) throw new Error("Netlify could not upload "+entry.path+" (HTTP "+upload.status+"): "+(await upload.text()).slice(0,500));
     }
     let latest=deploy;
-    for(let attempt=0;attempt<12&&!["ready","error","failed"].includes(String(latest.state));attempt++){
+    for(let attempt=0;attempt<12&&!["ready","error","failed","canceled","cancelled"].includes(String(latest.state));attempt++){
       await new Promise(resolve=>setTimeout(resolve,2000));
       latest=await netlifyRequest<{id:string;state?:string;deploy_url?:string;ssl_url?:string;error_message?:string}>("https://api.netlify.com/api/v1/deploys/"+encodeURIComponent(deploy.id),token);
     }
