@@ -2,6 +2,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { downloadPlatformDriveFile } from "@/lib/platform-storage.server";
+import { publishedContentSecurityPolicy } from "@/lib/published-content-security";
 
 const MIME: Record<string, string> = {
   html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8",
@@ -60,8 +61,6 @@ export const Route = createFileRoute("/api/published-app/$userId/$projectId/$rel
         }
         const extension = decoded.split(".").pop()?.toLowerCase() || "";
         const isHtml = extension === "html" || extension === "htm";
-        const isXhtml = data.mime_type === "application/xhtml+xml";
-        const isSvg = extension === "svg" || data.mime_type === "image/svg+xml";
         const contentType = isHtml ? "text/html; charset=utf-8" : MIME[extension] || data.mime_type || "application/octet-stream";
         let body: BodyInit = new Blob([Uint8Array.from(bytes).buffer]);
         if (isHtml) {
@@ -87,16 +86,11 @@ export const Route = createFileRoute("/api/published-app/$userId/$projectId/$rel
           "X-Content-Type-Options": "nosniff",
           "Content-Disposition": "inline",
         });
-        if (isHtml || isXhtml || isSvg) {
-          // Published HTML/SVG is user-controlled. Even when someone opens the
-          // asset endpoint directly (outside the /apps iframe), it must not
-          // execute with the ExpertsTeam origin or access platform storage.
-          headers.set(
-            "Content-Security-Policy",
-            isHtml
-              ? "sandbox allow-scripts allow-forms allow-popups allow-downloads; frame-ancestors *"
-              : "sandbox; frame-ancestors *",
-          );
+        const documentPolicy = publishedContentSecurityPolicy(extension, data.mime_type);
+        if (documentPolicy) {
+          // Published active documents are user-controlled and must never run
+          // with the ExpertsTeam origin or access platform storage.
+          headers.set("Content-Security-Policy", documentPolicy);
         }
         if (!isHtml) headers.set("Content-Length", String(bytes.byteLength));
         return new Response(body, { headers });
