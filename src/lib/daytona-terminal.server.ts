@@ -349,14 +349,18 @@ const PACKAGE_MANAGER_CREDENTIAL_FILES = new Set([
   ".npmrc", ".netrc", ".pypirc", ".yarnrc", ".yarnrc.yml", ".pnpmrc",
 ]);
 
+export function packageManagerCredentialPaths(sourceFiles: AgentProjectFiles): string[] {
+  return Object.keys(sourceFiles).filter((filePath) =>
+    PACKAGE_MANAGER_CREDENTIAL_FILES.has(filePath.split("/").at(-1)?.toLowerCase() ?? ""),
+  );
+}
+
 export async function removePackageManagerCredentialFiles(
   sandbox: DaytonaSandbox,
   sourceFiles: AgentProjectFiles,
   workdir: string,
 ): Promise<void> {
-  const paths = Object.keys(sourceFiles).filter((filePath) =>
-    PACKAGE_MANAGER_CREDENTIAL_FILES.has(filePath.split("/").at(-1)?.toLowerCase() ?? ""),
-  );
+  const paths = packageManagerCredentialPaths(sourceFiles);
   if (!paths.length) return;
   await command(
     sandbox,
