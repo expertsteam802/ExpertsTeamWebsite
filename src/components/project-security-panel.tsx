@@ -1,10 +1,46 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import { AlertTriangle, CheckCircle2, ShieldCheck } from "lucide-react";
 import { scanProjectSecurity } from "@/lib/project-security-scan";
+import { scanProjectDependencyAdvisories } from "@/lib/agent.functions";
 
-export function ProjectSecurityPanel({ files }: { files: Record<string, string> }) {
+type DependencyScanResult = {
+  status: "complete" | "unsupported";
+  message: string;
+  packagesScanned: number;
+  totalPackages: number;
+  truncated: boolean;
+  findings: Array<{
+    id: string;
+    packageName: string;
+    installedVersion: string;
+    severity: "critical" | "high" | "medium" | "low" | "unknown";
+    summary: string;
+    fixedVersions: string[];
+  }>;
+  checkedAt: string;
+};
+
+export function ProjectSecurityPanel({ projectId, files }: { projectId: string; files: Record<string, string> }) {
   const report = useMemo(() => scanProjectSecurity(files), [files]);
   const { critical, high, medium } = report.counts;
+  const runDependencyScan = useServerFn(scanProjectDependencyAdvisories);
+  const [dependencyScan, setDependencyScan] = useState<DependencyScanResult | null>(null);
+  const [dependencyScanning, setDependencyScanning] = useState(false);
+  const [dependencyError, setDependencyError] = useState("");
+  const scanDependencies = async () => {
+    if (dependencyScanning) return;
+    setDependencyScanning(true);
+    setDependencyError("");
+    try {
+      const result = await runDependencyScan({ data: { projectId } });
+      setDependencyScan(result as DependencyScanResult);
+    } catch (error) {
+      setDependencyError(error instanceof Error ? error.message : "Dependency advisory scan failed.");
+    } finally {
+      setDependencyScanning(false);
+    }
+  };
 
   return (
     <section className="rounded-xl border border-[#1E293B] bg-[#070B14] p-4" aria-labelledby="project-security-title">
@@ -46,7 +82,25 @@ export function ProjectSecurityPanel({ files }: { files: Record<string, string> 
           {report.findings.length > 20 && <p className="text-[10px] text-[#94A3B8]">Showing 20 of {report.findings.length} findings.</p>}
         </div>
       )}
-      <p className="mt-3 text-[9px] leading-4 text-[#64748B]">This is a fast source guardrail, not a dependency advisory service, penetration test, or guarantee of application security.</p>
+      <div className="mt-4 rounded-lg border border-[#1E293B] bg-[#0D1322] p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div><h4 className="text-[11px] font-semibold text-[#E2E8F0]">Dependency vulnerability scan</h4><p className="mt-1 text-[10px] text-[#94A3B8]">Checks exact npm lockfile versions against OSV.dev when requested.</p></div>
+          <button type="button" disabled={dependencyScanning} onClick={() => void scanDependencies()} className="rounded-md border border-[#334155] bg-[#111827] px-3 py-2 text-[10px] font-semibold text-[#E2E8F0] hover:border-blue-400/40 disabled:opacity-50">{dependencyScanning ? "Scanning…" : dependencyScan ? "Scan again" : "Scan dependencies"}</button>
+        </div>
+        {dependencyError && <p role="alert" className="mt-2 text-[10px] leading-4 text-rose-300">{dependencyError}</p>}
+        {dependencyScan && <>
+          <p className="mt-2 text-[10px] leading-4 text-[#94A3B8]">{dependencyScan.message}</p>
+          {dependencyScan.status === "complete" && <p className="mt-1 text-[10px] text-[#94A3B8]">{dependencyScan.findings.length} advisory result(s) · {dependencyScan.packagesScanned}/{dependencyScan.totalPackages} locked packages · checked {new Date(dependencyScan.checkedAt).toLocaleString()}</p>}
+          {dependencyScan.status === "complete" && dependencyScan.findings.length === 0 && <p className="mt-2 text-[10px] font-medium text-emerald-300">No known OSV advisories found for the scanned npm package versions.</p>}
+          {dependencyScan.findings.slice(0, 12).map((item, index) => <article key={item.id + item.packageName + item.installedVersion + index} className="mt-2 rounded-md border border-[#334155] bg-[#070B14] p-2">
+            <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-[10px] font-semibold text-[#E2E8F0]">{item.packageName}@{item.installedVersion}</p><span className={item.severity === "critical" || item.severity === "high" ? "text-[9px] font-semibold uppercase text-rose-300" : "text-[9px] font-semibold uppercase text-amber-300"}>{item.severity}</span></div>
+            <p className="mt-1 text-[10px] leading-4 text-[#CBD5E1]">{item.id} · {item.summary}</p>
+            {item.fixedVersions.length > 0 && <p className="mt-1 text-[9px] text-emerald-300">Fixed in: {item.fixedVersions.join(", ")}</p>}
+          </article>)}
+          {dependencyScan.findings.length > 12 && <p className="mt-2 text-[10px] text-[#94A3B8]">Showing 12 of {dependencyScan.findings.length} advisories.</p>}
+        </>}
+      </div>
+      <p className="mt-3 text-[9px] leading-4 text-[#64748B]">Source checks run offline. OSV dependency lookups run only when requested. Neither scan is a penetration test or a guarantee of application security.</p>
     </section>
   );
 }
