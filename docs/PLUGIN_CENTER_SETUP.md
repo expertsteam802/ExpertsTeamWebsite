@@ -109,3 +109,59 @@ When a project owner enables **Auto-sync AI build changes** in the Studio GitHub
 - Remote changes are applied only when the local file revision still matches the last successful sync. If Studio has newer edits, automatic pull is skipped and marked as a conflict instead of overwriting local work.
 - Disabling auto-sync removes the remote GitHub webhook and deletes its encrypted signing secret.
 - Automatic webhook sync imports eligible text source files and binary assets, within bounded per-project file and storage limits. Internal runtime files and secret-bearing paths are excluded.
+
+
+## Netlify source builds in DevStudio
+
+DevStudio supports two distinct Netlify paths:
+
+- **Git-connected source builds (recommended):** link a GitHub repository and push the latest saved workspace revision. DevStudio configures the Netlify Git repository, build command, base directory, and publish directory. Netlify installs dependencies and runs the build on its own build infrastructure.
+- **Manual static deploy:** the file-digest API publishes an already-built static output directory. It does not run package scripts or host server-rendered applications. Draft mode creates a preview deploy without replacing production.
+
+### Netlify OAuth app setup
+
+1. Sign in to [Netlify](https://app.netlify.com/).
+2. Open [User settings → Applications → OAuth applications](https://app.netlify.com/user/applications#oauth).
+3. Create an OAuth application named **ExpertsTeam**.
+4. Set its callback URL to exactly:
+   `https://expertsteam.giize.com/api/plugins/netlify/callback`
+5. Copy the generated **Client ID** and **Client Secret**.
+6. In the Vercel project hosting ExpertsTeam, open **Settings → Environment Variables** and add:
+   - `NETLIFY_OAUTH_CLIENT_ID` = OAuth Client ID
+   - `NETLIFY_OAUTH_CLIENT_SECRET` = OAuth Client Secret
+7. Add both to Production (and Preview if needed), save, and redeploy ExpertsTeam.
+8. Open **Connections → Netlify → Connect Netlify** in ExpertsTeam and authorize your account.
+
+Never put either credential in a `VITE_` variable, browser code, a project `.env` file, or GitHub. The OAuth secret belongs only in the ExpertsTeam server environment. Users do not need a separate Netlify API token when using OAuth.
+
+### GitHub authorization for Netlify builds
+
+Netlify's Git provider authorization is separate from ExpertsTeam's GitHub connection.
+
+1. In your Netlify account, connect GitHub and install/authorize the Netlify GitHub App for the account or organization that owns the project repository.
+2. Grant that app access to the exact repository linked in DevStudio. Private organization repositories may be subject to Netlify plan and repository-access restrictions.
+3. In DevStudio, connect GitHub, link the repository, and push the latest saved project files.
+4. Open **Deploy → Netlify deployment**, review the build command and publish directory, and select **Configure source builds**.
+
+DevStudio refuses to configure a Git build when the saved project revision is newer than the last successful GitHub sync. Push first to avoid building a stale repository snapshot.
+
+### Framework settings
+
+- **Next.js:** default build command `npm run build`; Netlify's maintained Next.js adapter handles supported SSR, route handlers, server actions, and image optimization.
+- **TanStack Start:** add `@netlify/vite-plugin-tanstack-start` to devDependencies and add `netlify()` beside `tanstackStart()` in the existing Vite plugin array. Default build command: `npm run build`; publish directory: `dist/client`. DevStudio checks for this adapter and will not silently publish a generic `index.html`.
+- **React + Vite / Vue 3 Vite:** default build command `npm run build`; publish directory `dist`. This is for static SPA output.
+- **Other frameworks:** use the framework's Netlify-supported adapter and set its real build command and publish directory. Do not treat server-rendered output as a static site.
+
+### Environment variables, previews, and history
+
+After a Netlify site is linked/configured, use the **Netlify environment variables** section in the Deploy panel. Values are sent server-to-server to Netlify, stored as secrets by default, and never read back into the browser. A new build/deploy is required for changed variables to take effect.
+
+Connect the repository through Netlify's GitHub App to enable native branch builds and pull-request Deploy Previews. Previews do not replace production. DevStudio displays recent deploy state, branch/context, preview URL, and a link to Netlify's build details/logs.
+
+### Netlify API references
+
+- [Netlify API setup and authentication](https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/)
+- [Environment variable API](https://open-api.netlify.com/#tag/environmentVariables)
+- [Build settings](https://docs.netlify.com/build/configure-builds/overview/)
+- [TanStack Start on Netlify](https://docs.netlify.com/build/frameworks/framework-setup-guides/tanstack-start/)
+- [Next.js on Netlify](https://docs.netlify.com/build/frameworks/framework-setup-guides/nextjs/overview/)
