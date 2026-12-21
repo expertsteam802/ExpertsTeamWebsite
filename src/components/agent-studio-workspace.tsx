@@ -1703,8 +1703,13 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     void startAgentTerminal({
       data: { projectId, username: profile?.username || "ExpertsTeam" },
     }).then(async (startedSession) => {
-      if (disposed) return;
-      session = startedSession;
+      if (disposed) {
+        // The user may leave while Daytona is still provisioning. Delete the
+        // sandbox as soon as the server returns its session identity.
+        void stopAgentTerminalServer({ data: { projectId, sandboxName: startedSession.sandboxName } })
+          .catch((error) => console.warn("[Agent Studio] Late terminal startup cleanup failed:", error));
+        return;
+      }
       session = startedSession;
       setDaytonaSandboxName(startedSession.sandboxName);
       connectSocket();
