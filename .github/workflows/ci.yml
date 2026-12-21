@@ -58,6 +58,7 @@ jobs:
       - name: Type-check TypeScript
         run: npx tsc --noEmit
       - name: Audit production dependencies
+        if: always()
         run: npm audit --omit=dev --audit-level=high
       - name: Print TypeScript error context
         if: failure()
