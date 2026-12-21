@@ -12,13 +12,13 @@ type PreviewPort = { port: number; url: string; ready: boolean };
 type Viewport = "desktop" | "tablet" | "mobile";
 type Props = {
   previewUrl: string; previewHtml?: string; previewPorts: PreviewPort[]; selectedPreviewPort: number | null;
-  runtimeOutput: string; previewDiagnostics: BrowserPreviewDiagnostic[]; onClearPreviewDiagnostics: () => void; busy: boolean; canRun: boolean; booting: boolean;
+  runtimeOutput: string; previewDiagnostics: BrowserPreviewDiagnostic[]; onClearPreviewDiagnostics: () => void; canSendToAgent: boolean; onSendToAgent: (diagnostic: BrowserPreviewDiagnostic) => void; busy: boolean; canRun: boolean; booting: boolean;
   onStart: () => void; onSelectPort: (port: number) => void;
   onElementSelected: (details: string) => void;
   visualEdit: boolean;
   onToggleVisualEdit: (enabled: boolean) => void;
 };
-export function BoltPreviewPanel({ previewUrl, previewHtml = "", previewPorts, selectedPreviewPort, runtimeOutput, previewDiagnostics, onClearPreviewDiagnostics, busy, canRun, booting, visualEdit, onToggleVisualEdit, onStart, onSelectPort, onElementSelected }: Props) {
+export function BoltPreviewPanel({ previewUrl, previewHtml = "", previewPorts, selectedPreviewPort, runtimeOutput, previewDiagnostics, onClearPreviewDiagnostics, canSendToAgent, onSendToAgent, busy, canRun, booting, visualEdit, onToggleVisualEdit, onStart, onSelectPort, onElementSelected }: Props) {
   const [address,setAddress]=useState(previewUrl);
   const [frameUrl,setFrameUrl]=useState(previewUrl);
   const [reloadKey,setReloadKey]=useState(0);
@@ -106,6 +106,7 @@ export function BoltPreviewPanel({ previewUrl, previewHtml = "", previewPorts, s
             <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[10px] font-semibold text-rose-200">{item.kind==="console-error"?"Console error":item.kind==="unhandled-rejection"?"Unhandled promise rejection":"Uncaught exception"}</span><span className="font-mono text-[9px] text-[#94A3B8]">{item.pathname}{item.port ? " · port " + item.port : ""}</span></div>
             <p className="mt-1 whitespace-pre-wrap break-words text-[10px] leading-4 text-[#E2E8F0]">{item.message}</p>
             {item.stack&&<details className="mt-1"><summary className="cursor-pointer text-[9px] text-[#93C5FD]">Stack trace</summary><pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-all text-[9px] leading-4 text-[#94A3B8]">{item.stack}</pre></details>}
+            <div className="mt-2 flex justify-end"><button type="button" disabled={!canSendToAgent} onClick={()=>onSendToAgent(item)} className="rounded-md border border-[#2563EB]/40 bg-[#2563EB]/10 px-2.5 py-1.5 text-[9px] font-semibold text-[#93C5FD] hover:bg-[#2563EB]/20 disabled:opacity-40">{canSendToAgent?"Send to Agent":"Launch Agent to fix"}</button></div>
           </article>)}
         </div>}
       </section>}
