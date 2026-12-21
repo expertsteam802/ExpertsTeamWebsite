@@ -16,8 +16,9 @@ const WORKSPACE_IDLE_MINUTES = 30;
 export const DAYTONA_TERMINAL_SESSION_TTL_MINUTES = 12 * 60;
 export const DAYTONA_FREE_TERMINAL_RESOURCES = { cpu: 1, memory: 1 } as const;
 export const DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES = 1024 * 1024 * 1024;
-// A live CLI session must not be stopped or deleted by Daytona while its owner is away.
-// Zero disables auto-stop. In the v0 SDK, -1 disables auto-delete; zero can delete immediately after stop.
+// CLI sandboxes are disposable: active terminal use refreshes Daytona activity,
+// idle sessions auto-stop, and a 12-hour wall-clock TTL is the final cleanup guard.
+// In the v0 SDK, auto-stop 0 disables idle stop and auto-delete 0 deletes immediately after stop.
 
 type CliName = "kilo" | "opencode" | "aider";
 type CommandResponse = { result?: string; artifacts?: { stdout?: string }; exitCode?: number };
