@@ -12,7 +12,7 @@ import { beginGitHubPluginOAuth, beginSupabasePluginOAuth } from "@/lib/plugin-o
 import { createPrivateGitHubRepositoryForProject, listConnectedGitHubRepositories, syncAgentProjectGitHub } from "@/lib/github-import.functions";
 import { deleteProjectEnvironmentVariable, listProjectEnvironmentKeys, saveProjectEnvironmentVariable } from "@/lib/project-secrets.functions";
 import { addProjectCustomDomain, removeProjectCustomDomain, verifyProjectCustomDomain } from "@/lib/deployment.functions";
-import { deployProjectToVercel, getVercelProjectAccessSettings, listVercelProjectDeployments } from "@/lib/vercel-deploy.functions";
+import { deployProjectToVercel, getVercelProjectAccessSettings, listVercelProjectDeployments, rollbackVercelDeployment } from "@/lib/vercel-deploy.functions";
 import { configureNetlifySourceBuild, deleteNetlifyEnvironmentVariable, deployProjectToGitHubPages, deployProjectToNetlify, listNetlifyDeployments, listNetlifyEnvironmentVariables, saveNetlifyEnvironmentVariable } from "@/lib/hosting-deploy.functions";
 import { attachOwnSupabaseProject, listOwnSupabaseProjects } from "@/lib/supabase-project-link.functions";
 
@@ -32,6 +32,7 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
   const [selectedBranch, setSelectedBranch] = useState("");
   const [busy, setBusy] = useState(false);
   const [vercelUrl, setVercelUrl] = useState("");
+  const [rollbackVercelDeploymentId, setRollbackVercelDeploymentId] = useState<string | null>(null);
   const [netlifyUrl, setNetlifyUrl] = useState("");
   const [netlifyDeployPreviewUrl, setNetlifyDeployPreviewUrl] = useState("");
   const [netlifyDashboardUrl, setNetlifyDashboardUrl] = useState("");
@@ -58,6 +59,7 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
   const deployVercel = useServerFn(deployProjectToVercel);
   const getVercelAccess = useServerFn(getVercelProjectAccessSettings);
   const listVercelDeployments = useServerFn(listVercelProjectDeployments);
+  const rollbackVercel = useServerFn(rollbackVercelDeployment);
   const deployNetlify = useServerFn(deployProjectToNetlify);
   const configureNetlifyBuild = useServerFn(configureNetlifySourceBuild);
   const listNetlifyEnv = useServerFn(listNetlifyEnvironmentVariables);
@@ -66,6 +68,23 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
   const deleteNetlifyEnv = useServerFn(deleteNetlifyEnvironmentVariable);
   const deployGitHubPages = useServerFn(deployProjectToGitHubPages);
   const listSupabaseProjects = useServerFn(listOwnSupabaseProjects);
+  const rollbackVercelRelease = async (deploymentId: string) => {
+    if (!window.confirm("Roll production back to this successful Vercel release? Production domains will point to the selected deployment.")) return;
+    setRollbackVercelDeploymentId(deploymentId);
+    try {
+      const result = await rollbackVercel({ data: { projectId, deploymentId } });
+      toast.success(result.message);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["agent-vercel-deployments", projectId] }),
+        queryClient.invalidateQueries({ queryKey: ["agent-vercel-access", projectId] }),
+      ]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Vercel rollback failed.");
+    } finally {
+      setRollbackVercelDeploymentId(null);
+    }
+  };
+
   const attachSupabaseProject = useServerFn(attachOwnSupabaseProject);
   const [selectedSupabaseRef, setSelectedSupabaseRef] = useState("");
 
@@ -337,6 +356,7 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
                       {deployment.branch&&<p className="mt-1 text-[10px] text-[#94A3B8]">Branch: {deployment.branch}{deployment.commit?" · "+deployment.commit:""}</p>}
                       <div className="mt-2 space-y-1">
                         {[deployment.url,...deployment.aliases].filter((url,index,all)=>all.indexOf(url)===index).map(url=><div key={url} className="flex min-w-0 items-center gap-2"><a href={url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 break-all text-[10px] text-[#60A5FA] hover:underline">{url}</a><button type="button" title="Copy deployment link" onClick={()=>{void navigator.clipboard.writeText(url).then(()=>toast.success("Deployment link copied.")).catch(()=>toast.error("Could not copy URL."));}} className="shrink-0 rounded p-1 text-[#94A3B8] hover:bg-white/5 hover:text-white"><Copy size={11}/></button></div>)}
+                        {deployment.target === "production" && deployment.readyState === "READY" && !deployment.aliases.includes(vercelDeployments.data?.mainUrl ?? "") && <button type="button" disabled={rollbackVercelDeploymentId !== null} onClick={() => void rollbackVercelRelease(deployment.id)} className="mt-2 rounded-md border border-amber-500/30 bg-amber-500/[0.07] px-2.5 py-1.5 text-[10px] font-semibold text-amber-200 hover:bg-amber-500/15 disabled:opacity-50">{rollbackVercelDeploymentId === deployment.id ? "Rolling back…" : "Rollback production to this release"}</button>}
                       </div>
                     </article>) : <p className="rounded-lg border border-dashed border-[#334155] p-3 text-[11px] text-[#94A3B8]">No Vercel deployments found for this project yet.</p>}
                   </div>
