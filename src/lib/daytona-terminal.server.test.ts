@@ -146,6 +146,7 @@ test("project cleanup matches only this user's project sandboxes, including sess
   const base = daytonaTerminalSandboxName("user-1", "project-1", "daytona1");
   assert.equal(isDaytonaProjectTerminalSandboxName("user-1", "project-1", "daytona1", base), true);
   assert.equal(isDaytonaProjectTerminalSandboxName("user-1", "project-1", "daytona1", base + "-s1234abcd"), true);
+  assert.equal(isDaytonaProjectTerminalSandboxName("user-1", "project-1", "daytona1", base + "-snotvalid"), false);
   assert.equal(isDaytonaProjectTerminalSandboxName("user-2", "project-1", "daytona1", base), false);
   assert.equal(isDaytonaProjectTerminalSandboxName("user-1", "project-2", "daytona1", base), false);
   assert.equal(isDaytonaProjectTerminalSandboxName("user-1", "project-1", "daytona2", base), false);
