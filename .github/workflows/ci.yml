@@ -24,8 +24,17 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Refresh npm lockfile from package manifest
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
+      - name: Upload verified npm lockfile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: refreshed-package-lock
+          path: package-lock.json
+          if-no-files-found: error
       - name: Format source files
         run: npx prettier --write "src/**/*.{ts,tsx,js,jsx,json,css}" "public/**/*.js" "supabase/functions/**/*.ts" "package.json" "docs/**/*.md" ".github/workflows/*.yml"
       - name: Run tests
