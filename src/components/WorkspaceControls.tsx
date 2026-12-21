@@ -77,6 +77,7 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["agent-vercel-deployments", projectId] }),
         queryClient.invalidateQueries({ queryKey: ["agent-vercel-access", projectId] }),
+        queryClient.invalidateQueries({ queryKey: ["project-vercel-link", projectId] }),
       ]);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Vercel rollback failed.");
