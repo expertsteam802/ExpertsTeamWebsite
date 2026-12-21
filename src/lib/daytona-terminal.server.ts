@@ -424,6 +424,9 @@ export function terminalBridgeEnvironment(token: string, workdir: string, pathVa
     TERMINAL_CWD: workdir,
     TERMINAL_PORT: String(TERMINAL_PORT),
     TERMINAL_CLI_RELAUNCH_ENABLED: "1",
+    KILO_ENABLE_EXA: "1",
+    KILO_WEBSEARCH_PROVIDER: "kilo-exa",
+    KILO_EXPERIMENTAL_SCOUT: "1",
     PATH: pathValue,
   };
 }
@@ -1232,7 +1235,8 @@ export function buildExpertsCliInstructions(sourceFiles: AgentProjectFiles): str
     "- Preview: supported front-end apps use the embedded browser-based WebContainer preview. Do not direct the customer to internal localhost ports.",
     "- Terminal: this CLI runs in a separate Daytona-backed project workspace. Terminal connection does not imply preview readiness.",
     "- Persistence: ExpertsTeam synchronizes project source files. Confirm sync/readback before claiming a change is saved. Customer application data needs a customer-authorized backend.",
-    "- Web research: online search and page fetching are enabled. Use web search for current documentation, technical issues, APIs, and facts; fetch and read relevant source pages before implementing.",
+    "- Web research: use Kilo-native websearch and webfetch for current documentation, technical issues, APIs, and facts when Kilo account access is available. No separate Exa or Parallel API key is provided. If native search is unavailable, use free public sources and state the limitation; never invent citations.
+    "- Public repository research: Kilo repository overview/clone tools are enabled for public source repositories. Inspect public competitor and dependency source when useful; private repositories require an explicitly authorized GitHub connection.",
     "- ExpertsTeam site access: you may browse and read public pages on https://expertsteam.giize.com, including public Community pages, posts, discussions, guides, and project showcases. Search the site and follow public links when relevant to the customer's task.",
     "- Community/site boundary: public pages are readable; private messages, private accounts, moderation/admin controls, and other users' non-public data require an explicitly connected and authorized integration. Never claim access you do not have.",
     "- Integrations: Supabase, GitHub, Vercel and Netlify are not assumed connected. Inspect project files and connection state; never invent credentials or connection status.",
@@ -1467,7 +1471,7 @@ export async function startDaytonaProjectTerminal(
     // Upgrade once to the persistent-session bridge, then preserve the live process on page revisits.
     const bridgeVersionFile = path.join(workdir, ".experts-terminal-bridge-version");
     const bridgeVersion = await readText(sandbox, bridgeVersionFile);
-    if (bridgeVersion?.trim() !== "persistent-cli-session-v10") {
+    if (bridgeVersion?.trim() !== "persistent-cli-session-v11") {
       await command(sandbox, "pkill -f '[n]ode server.cjs' 2>/dev/null || true", bridgeDir, undefined, 10);
     }
     const healthScript = "node -e " + shellQuote('fetch("http://127.0.0.1:4175/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))');
