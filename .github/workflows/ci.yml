@@ -19,6 +19,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -31,7 +33,7 @@ jobs:
       - name: Refresh npm lockfile from package manifest
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Refresh Bun lockfile from package manifest
-        run: bun install --lockfile-only
+        run: bun install --lockfile-only --ignore-scripts
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
       - name: Upload verified npm lockfile
@@ -45,6 +47,8 @@ jobs:
           if-no-files-found: error
       - name: Commit refreshed npm lockfile
         if: github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if git diff --quiet -- package-lock.json bun.lock; then
             echo "Dependency lockfiles are already synchronized."
@@ -54,7 +58,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add package-lock.json bun.lock
           git commit -m "chore: synchronize npm and Bun dependency lockfiles"
-          git push origin HEAD:main
+          auth_header=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth_header" push origin HEAD:main
       - name: Format source files
         run: npx prettier --write "src/**/*.{ts,tsx,js,jsx,json,css}" "public/**/*.js" "supabase/functions/**/*.ts" "package.json" "docs/**/*.md" ".github/workflows/*.yml"
       - name: Run tests
