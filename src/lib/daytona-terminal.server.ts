@@ -118,7 +118,9 @@ export function isDaytonaProjectTerminalSandboxName(
   sandboxName: string,
 ) {
   const baseName = daytonaTerminalSandboxName(userId, projectId, accountId);
-  return sandboxName === baseName || sandboxName.startsWith(baseName + "-s");
+  if (sandboxName === baseName) return true;
+  const suffix = sandboxName.startsWith(baseName + "-s") ? sandboxName.slice(baseName.length + 2) : "";
+  return /^[a-f0-9]{8}$/i.test(suffix);
 }
 
 export function assertDaytonaTerminalSandboxName(userId: string, name: string, projectId?: string) {
@@ -1519,13 +1521,23 @@ export async function deleteDaytonaProjectTerminals(
   projectId: string,
   accountId: DaytonaAccountId,
 ) {
-  const { api } = client(accountId);
-  const matches: DaytonaSandbox[] = [];
-  for await (const sandbox of api.list()) {
-    const sandboxName = String(sandbox.name ?? "");
-    if (isDaytonaProjectTerminalSandboxName(userId, projectId, accountId, sandboxName)) {
-      matches.push(sandbox);
+  const listMatchingSandboxes = async (api: DaytonaApi) => {
+    const matches: DaytonaSandbox[] = [];
+    for await (const sandbox of api.list()) {
+      const sandboxName = String(sandbox.name ?? "");
+      if (isDaytonaProjectTerminalSandboxName(userId, projectId, accountId, sandboxName)) {
+        matches.push(sandbox);
+      }
     }
+    return matches;
+  };
+  let matches: DaytonaSandbox[];
+  try {
+    matches = await listMatchingSandboxes(client(accountId).api);
+  } catch (error) {
+    if (!daytonaTarget(accountId) || !isDaytonaRegionError(error)) throw error;
+    console.warn("[Agent Studio] Configured Daytona target unavailable during cleanup; retrying the organization default region.");
+    matches = await listMatchingSandboxes(client(accountId, false).api);
   }
   const deleted: string[] = [];
   const failures: Array<{ name: string; error: string }> = [];
