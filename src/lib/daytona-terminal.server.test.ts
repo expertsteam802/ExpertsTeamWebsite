@@ -161,7 +161,9 @@ test("managed CLI instructions explicitly authorize public ExpertsTeam and Commu
   const instructions = buildExpertsCliInstructions({ "package.json": "{}" });
   assert.match(instructions, /https:\/\/expertsteam\.giize\.com/);
   assert.match(instructions, /public Community pages/);
-  assert.match(instructions, /online search and page fetching are enabled/);
+  assert.match(instructions, /Kilo-native websearch and webfetch/);
+  assert.match(instructions, /Public repository research/);
+  assert.match(instructions, /free public sources/);
 });
 
 test("CLI prompt records running versus idle state and exposes a one-shot relaunch", () => {
