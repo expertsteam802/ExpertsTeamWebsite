@@ -308,6 +308,30 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const runtimeActiveRef = useRef(false);
   const [runtimeOutput, setRuntimeOutput] = useState("");
   const [previewDiagnostics, setPreviewDiagnostics] = useState<BrowserPreviewDiagnostic[]>([]);
+
+  const sendPreviewDiagnosticToAgent = useCallback((diagnostic: BrowserPreviewDiagnostic) => {
+    const session = terminalSessionRef.current;
+    if (!terminalConnected || !session) {
+      setMobilePane("chat");
+      toast.error("Launch the Agent terminal before sending a preview issue.");
+      return;
+    }
+    const prompt = [
+      "Please diagnose and fix this browser preview issue in the active project.",
+      "Do not change unrelated files. Reproduce the failure using the project's actual framework runtime.",
+      "Never assume index.html is the app entry point. If this is TanStack Start, preserve its router and server runtime.",
+      "Issue type: " + diagnostic.kind,
+      "Route: " + diagnostic.pathname,
+      "Port: " + (diagnostic.port ?? "unknown"),
+      "Error: " + diagnostic.message,
+      diagnostic.stack ? "Stack: " + diagnostic.stack.slice(0, 1800) : "",
+      "After fixing, run relevant tests/build checks and verify the preview again.",
+    ].filter(Boolean).join(" ");
+    session.write(prompt);
+    setMobilePane("chat");
+    toast.info("Preview issue inserted into the Agent terminal. Review it and press Enter to submit.");
+  }, [terminalConnected]);
+
   const [runtimeReady, setRuntimeReady] = useState(false);
   const [terminalConnected, setTerminalConnected] = useState(false);
   const [terminalError, setTerminalError] = useState(false);
@@ -1934,6 +1958,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             runtimeOutput={runtimeOutput}
             previewDiagnostics={previewDiagnostics}
             onClearPreviewDiagnostics={() => { clearBrowserPreviewDiagnostics(projectId); setPreviewDiagnostics([]); }}
+            canSendToAgent={terminalConnected}
+            onSendToAgent={sendPreviewDiagnosticToAgent}
             busy={busy}
             booting={previewBooting}
             canRun={filesReady}
