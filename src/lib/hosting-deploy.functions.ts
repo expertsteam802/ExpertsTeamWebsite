@@ -157,7 +157,7 @@ async function netlifyRequest<T>(
 
 export const deployProjectToNetlify=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
-  .validator((input:unknown)=>z.object({projectId:z.string().uuid()}).parse(input))
+  .validator((input:unknown)=>z.object({projectId:z.string().uuid(),draft:z.boolean().optional()}).parse(input))
   .handler(async({data,context})=>{
     const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
     const {project,files,binaryAssets}=await loadSavedProjectFiles(context.supabase,ownerUserId,data.projectId,ownerUserId!==context.userId);
@@ -194,7 +194,7 @@ export const deployProjectToNetlify=createServerFn({method:"POST"})
     const digests=Object.fromEntries(deployEntries.map(entry=>["/"+entry.path,createSha1(entry.bytes)]));
     const deploy=await netlifyRequest<{id:string;required?:string[];state?:string;deploy_url?:string;ssl_url?:string}>(
       "https://api.netlify.com/api/v1/sites/"+encodeURIComponent(site.id)+"/deploys",token,
-      {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({files:digests,title:"ExpertsTeam Studio · "+project.name})});
+      {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({files:digests,title:"ExpertsTeam Studio · "+project.name,draft:data.draft===true})});
     const required=new Set(deploy.required??[]);
     for(const entry of deployEntries){
       const sha=createSha1(entry.bytes);
