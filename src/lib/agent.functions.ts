@@ -7,6 +7,7 @@ import { baseProjectSlug } from "@/lib/agent-project-slug";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 import { executePluginAction } from "@/lib/plugin-center.functions";
 import { assertProjectOwnership, getUserRoles } from "@/lib/agent-project-access.server";
+import { parseNpmLockfile, mapOsvAdvisories } from "@/lib/project-dependency-advisories";
 
 export const claimFreeAiCredits = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -1821,4 +1822,61 @@ export const testUserAiProvider = createServerFn({ method: "POST" })
     const message = response.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("").trim();
     if (!message) throw new Error("The provider returned no test response.");
     return { ok: true, message };
+  });
+
+
+export const scanProjectDependencyAdvisories = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    const files = await loadProjectSourceFiles(context.supabase, data.projectId, ownerUserId);
+    const lockfile = files["package-lock.json"];
+    if (!lockfile) {
+      return {
+        status: "unsupported" as const,
+        message: files["pnpm-lock.yaml"] || files["yarn.lock"] || files["bun.lock"]
+          ? "This project uses a non-npm lockfile. OSV scanning currently requires package-lock.json."
+          : "No package-lock.json was found. Generate and commit an npm lockfile to scan exact installed versions.",
+        packagesScanned: 0,
+        totalPackages: 0,
+        truncated: false,
+        findings: [],
+        checkedAt: new Date().toISOString(),
+      };
+    }
+    if (lockfile.length > 15_000_000) throw new Error("package-lock.json is too large for an advisory scan.");
+    const packages = parseNpmLockfile(lockfile);
+    const selected = packages.slice(0, 500);
+    const findings = [];
+    for (let offset = 0; offset < selected.length; offset += 100) {
+      const batch = selected.slice(offset, offset + 100);
+      const response = await fetch("https://api.osv.dev/v1/querybatch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          queries: batch.map((item) => ({
+            package: { name: item.name, ecosystem: "npm" },
+            version: item.version,
+          })),
+        }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!response.ok) {
+        throw new Error("OSV dependency advisory service returned HTTP " + response.status + ". Retry the scan later.");
+      }
+      const payload: unknown = await response.json();
+      findings.push(...mapOsvAdvisories(batch, payload));
+    }
+    return {
+      status: "complete" as const,
+      message: selected.length < packages.length
+        ? "The first 500 unique locked packages were checked. Reduce dependencies to scan the full lockfile."
+        : "Locked npm packages checked against OSV.dev.",
+      packagesScanned: selected.length,
+      totalPackages: packages.length,
+      truncated: selected.length < packages.length,
+      findings,
+      checkedAt: new Date().toISOString(),
+    };
   });
