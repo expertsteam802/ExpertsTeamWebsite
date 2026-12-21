@@ -73,7 +73,7 @@ async function callKilo(request: GatewayRequest, signal?: AbortSignal): Promise<
   for (let attempt = 0; attempt < 3; attempt += 1) {
     response = await fetch(KILO_GATEWAY_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(process.env.KILO_API_KEY || process.env.KILO_GATEWAY_API_KEY ? { Authorization: "Bearer " + (process.env.KILO_API_KEY || process.env.KILO_GATEWAY_API_KEY) } : {}) },
       body: JSON.stringify(payload),
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000),
     });
@@ -288,86 +288,76 @@ async function callOpenApis(request: GatewayRequest): Promise<GatewayResponse> {
 
 
 
-const KILO_EXA_MCP_URL = "https://mcp.exa.ai/mcp";
+const KILO_WEBSEARCH_URL = "https://api.kilo.ai/api/exa/search";
 const KILO_WEBSEARCH_MAX_RESPONSE_BYTES = 256 * 1024;
 
-function parseKiloWebSearchMcpResponse(body: string): string {
-  const candidates = [body, ...body.split(/\r?\n/).flatMap((line) => {
-    const trimmed = line.trim();
-    return trimmed.startsWith("data:") ? [trimmed.slice(5).trim()] : [];
-  })];
-  for (const candidate of candidates) {
-    if (!candidate || candidate === "[DONE]") continue;
-    try {
-      const payload = JSON.parse(candidate) as {
-        result?: { content?: { type?: string; text?: string }[] };
-        error?: { message?: string };
-      };
-      if (payload.error?.message) throw new Error("Kilo web search: " + payload.error.message);
-      const text = payload.result?.content?.find((item) => item.type === "text" && item.text)?.text;
-      if (text?.trim()) return text.trim();
-    } catch (error) {
-      if (error instanceof Error && error.message.startsWith("Kilo web search:")) throw error;
-    }
-  }
-  throw new Error("Kilo web search returned no readable results.");
-}
+type KiloWebSearchResult = {
+  title?: string;
+  url: string;
+  publishedDate?: string;
+  author?: string;
+  highlights?: string[];
+};
 
 async function runExpertAiWebSearch(query: string, signal?: AbortSignal): Promise<string> {
+  const apiKey = process.env.KILO_API_KEY || process.env.KILO_GATEWAY_API_KEY;
+  if (!apiKey) {
+    throw new Error("Kilo-native web search needs the existing Kilo account API key. Set KILO_API_KEY in the deployment environment; no separate Exa key is needed.");
+  }
+
   const startedAt = Date.now();
-  const response = await fetch(KILO_EXA_MCP_URL, {
+  const response = await fetch(KILO_WEBSEARCH_URL, {
     method: "POST",
     headers: {
+      Authorization: "Bearer " + apiKey,
       "Content-Type": "application/json",
-      Accept: "application/json, text/event-stream",
+      Accept: "application/json",
     },
     body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: {
-        name: "web_search_exa",
-        arguments: {
-          query: query.slice(0, 500),
-          type: "auto",
-          numResults: 8,
-          livecrawl: "fallback",
-          contextMaxCharacters: 14000,
-        },
-      },
+      query: query.slice(0, 500),
+      type: "auto",
+      numResults: 10,
+      contents: { highlights: true },
     }),
     signal: signal
       ? AbortSignal.any([signal, AbortSignal.timeout(25000)])
       : AbortSignal.timeout(25000),
   });
+  const body = await response.text();
   if (!response.ok) {
-    const detail = (await response.text()).slice(0, 1000);
-    throw new Error("Kilo web search is unavailable (HTTP " + response.status + "). " + detail);
+    throw new Error("Kilo-native web search failed (HTTP " + response.status + "): " + body.slice(0, 700));
   }
-  if (!response.body) throw new Error("Kilo web search returned no response body.");
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let body = "";
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      body += decoder.decode(value, { stream: true });
-      if (body.length > KILO_WEBSEARCH_MAX_RESPONSE_BYTES) {
-        await reader.cancel().catch(() => undefined);
-        throw new Error("Kilo web search response exceeded the safe size limit.");
-      }
-    }
-    body += decoder.decode();
-  } finally {
-    reader.releaseLock();
+  if (body.length > KILO_WEBSEARCH_MAX_RESPONSE_BYTES) {
+    throw new Error("Kilo-native web search response exceeded the safe size limit.");
   }
-  const results = parseKiloWebSearchMcpResponse(body);
-  console.info("[Expert Intelligence] Kilo-native websearch completed in", Date.now() - startedAt, "ms for:", query.slice(0, 180));
+
+  const payload = JSON.parse(body) as { results?: unknown };
+  if (!Array.isArray(payload.results)) {
+    throw new Error("Kilo-native web search returned an unexpected response.");
+  }
+  const results = payload.results
+    .filter((item): item is KiloWebSearchResult =>
+      Boolean(item && typeof item === "object" && typeof (item as KiloWebSearchResult).url === "string"),
+    )
+    .slice(0, 10)
+    .map((item) => ({
+      title: typeof item.title === "string" ? item.title.slice(0, 500) : item.url,
+      url: item.url,
+      publishedDate: typeof item.publishedDate === "string" ? item.publishedDate : undefined,
+      author: typeof item.author === "string" ? item.author.slice(0, 160) : undefined,
+      highlights: Array.isArray(item.highlights)
+        ? item.highlights.filter((highlight): highlight is string => typeof highlight === "string").slice(0, 5).map((highlight) => highlight.slice(0, 2500))
+        : [],
+    }));
+  if (!results.length) {
+    return JSON.stringify({ searchedAt: new Date().toISOString(), query, searchTool: "Kilo websearch", results: [] });
+  }
+
+  console.info("[Expert Intelligence] Kilo-account websearch completed in", Date.now() - startedAt, "ms for:", query.slice(0, 180));
   return JSON.stringify({
     searchedAt: new Date().toISOString(),
     query,
-    searchTool: "Kilo Code websearch",
+    searchTool: "Kilo websearch (Kilo-authenticated Exa proxy)",
     results,
   }, null, 2);
 }
@@ -381,6 +371,7 @@ type ResearchPlan = {
   connectionId?: string;
   pluginAction?: string;
   payload?: Record<string, unknown>;
+  approved?: boolean;
   query?: string;
   expression?: string;
   location?: string;
@@ -580,7 +571,7 @@ async function runCurrencyTool(amount: number, from: string, to: string): Promis
 export type ChatPlatformTool = { connectionId: string; provider: string; displayName: string; actions: string[] };
 export type ChatPlatformAccess = {
   tools: ChatPlatformTool[];
-  executeAction: (input: { connectionId: string; action: string; payload: Record<string, unknown> }) => Promise<unknown>;
+  executeAction: (input: { connectionId: string; action: string; payload: Record<string, unknown>; approved?: boolean }) => Promise<unknown>;
 };
 
 export async function* streamExpertAiWithWebSearch(
@@ -616,9 +607,18 @@ export async function* streamExpertAiWithWebSearch(
     return;
   }
   const directSearch = explicitResearchRequest(userText);
+  const factualResearch = isFactualResearchQuestion(userText);
+  const previousAssistantMessage = activeRequest.contents.slice(0, lastUserIndex).reverse().find((item) => item.role === "model");
+  const previousAssistantAskedForApproval = Boolean(previousAssistantMessage && /requires (?:explicit )?(?:user )?approval|explicitly approve|confirm this action/i.test(previousAssistantMessage.parts.map((part) => part.text ?? "").join("\n")));
+  const latestUserExplicitlyApproves = previousAssistantAskedForApproval &&
+    !/\b(don't|do not|not|never|cancel|stop)\b/i.test(userText) &&
+    /\b(yes|i approve|approved|proceed|go ahead|confirm|confirmed|do it)\b/i.test(userText);
   let plan: ResearchPlan = { action: "answer" };
 
-  if (!shouldSkipResearchPlanner(userText)) {
+  // Skip a model-planning round trip when factual research intent is already clear.
+  if (directSearch || factualResearch) {
+    plan = { action: "search", query: userText };
+  } else if (!shouldSkipResearchPlanner(userText) || latestUserExplicitlyApproves) {
     try {
       const plannerRequest: GatewayRequest = {
         systemInstruction: {
@@ -631,6 +631,7 @@ export async function* streamExpertAiWithWebSearch(
               "Never guess missing location, amount or currency; choose answer if a clarification is required.",
               "Connected platform actions may be used only when the user explicitly asks you to inspect or change a connected account/resource. Execute writes only when the user clearly asks you to perform the change, not when they merely ask how. Use only exact connection IDs and actions in this permission list; never invent permissions: " + JSON.stringify(platformAccess?.tools ?? []),
               "For GitHub actions, use payload fields such as owner, repo, path, branch, content, message, sha, title, head, base and body as required. For Supabase SQL/schema actions, use projectRef and sql. For Vercel project/domain actions, use the relevant projectId and domain fields. Never fabricate IDs or resources.",
+              "If the latest user message explicitly confirms a specific action that the immediately previous assistant message said requires approval, repeat that exact action and target. The server, not you, decides whether approval is valid; never self-authorize an action.",
               "If searching, write a complete standalone query that includes the active subject and the specific information requested. Never search an isolated fragment.",
               "Return ONLY JSON: {\"action\":\"search|calculate|weather|currency|plugin_action|answer\",\"query\":\"...\",\"expression\":\"...\",\"location\":\"...\",\"amount\":123,\"from\":\"USD\",\"to\":\"EUR\",\"timezone\":\"Asia/Tokyo\",\"connectionId\":\"...\",\"pluginAction\":\"...\",\"payload\":{}}. Include only relevant fields.",
               "Do not answer the user and do not include markdown fences or commentary.",
@@ -659,6 +660,7 @@ export async function* streamExpertAiWithWebSearch(
       const parsedPlan = parseResearchPlan(plannerText);
       if (parsedPlan) plan = parsedPlan;
       else console.warn("[Expert Intelligence research planner] Invalid plan response; using conservative fallback.");
+      if (latestUserExplicitlyApproves && plan.action === "plugin_action") plan.approved = true;
       console.info("[Expert Intelligence research planner] Selected", plan.action, "in", Date.now() - plannerStartedAt, "ms.");
     } catch (error) {
       if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
@@ -666,7 +668,7 @@ export async function* streamExpertAiWithWebSearch(
     }
   }
 
-  if (directSearch && plan.action === "answer") plan = { action: "search" };
+  if ((directSearch || factualResearch) && plan.action === "answer") plan = { action: "search", query: userText };
   if (plan.action === "answer") {
     yield* streamExpertAiText(activeRequest, signal, userProvider);
     return;
@@ -688,6 +690,7 @@ export async function* streamExpertAiWithWebSearch(
         connectionId: connection.connectionId,
         action,
         payload: plan.payload ?? {},
+        approved: plan.approved === true,
       });
       toolResult = "Connected platform action succeeded. Provider: " + connection.provider +
         ". Action: " + action + ". Result (untrusted platform data): " + JSON.stringify(result).slice(0, 14000);
@@ -785,7 +788,7 @@ export async function* streamExpertAiText(
   }
   const response = await fetch(KILO_GATEWAY_URL, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream", ...(process.env.KILO_API_KEY || process.env.KILO_GATEWAY_API_KEY ? { Authorization: "Bearer " + (process.env.KILO_API_KEY || process.env.KILO_GATEWAY_API_KEY) } : {}) },
     body: JSON.stringify({
       model: DEFAULT_KILO_MODEL,
       messages: toMessages(activeRequest),
