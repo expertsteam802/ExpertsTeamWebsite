@@ -305,13 +305,14 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const chatTerminalRef = useRef<Terminal | null>(null);
   const browserTerminalRef = useRef<Terminal | null>(null);
   const terminalSessionRef = useRef<{ write: (value: string) => void; resize: (size: { cols: number; rows: number }) => void; close: () => void } | null>(null);
+  const chatTerminalInputRef = useRef<((value: string) => void) | null>(null);
   const runtimeActiveRef = useRef(false);
   const [runtimeOutput, setRuntimeOutput] = useState("");
   const [previewDiagnostics, setPreviewDiagnostics] = useState<BrowserPreviewDiagnostic[]>([]);
 
   const sendPreviewDiagnosticToAgent = useCallback((diagnostic: BrowserPreviewDiagnostic) => {
-    const session = terminalSessionRef.current;
-    if (!terminalConnected || !session) {
+    const writeToAgent = chatTerminalInputRef.current;
+    if (!terminalConnected || !writeToAgent) {
       setMobilePane("chat");
       toast.error("Launch the Agent terminal before sending a preview issue.");
       return;
@@ -327,7 +328,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       diagnostic.stack ? "Stack: " + diagnostic.stack.slice(0, 1800) : "",
       "After fixing, run relevant tests/build checks and verify the preview again.",
     ].filter(Boolean).join(" ");
-    session.write(prompt);
+    writeToAgent(prompt);
     setMobilePane("chat");
     toast.info("Preview issue inserted into the Agent terminal. Review it and press Enter to submit.");
   }, [terminalConnected]);
@@ -1607,6 +1608,22 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       try { staleSocket.close(4000, "Terminal heartbeat expired"); } catch { /* The stale socket may already be closing. */ }
       scheduleDaytonaReconnect();
     };
+    const writeAgentTerminalInput = (value: string) => {
+      if (disposed || !value) return;
+      if (socket?.readyState === WebSocket.OPEN && Date.now() - lastPongAt <= 45000) {
+        try { socket.send(value); }
+        catch {
+          pendingInput = (pendingInput + value).slice(-262144);
+          forceSocketReconnect();
+        }
+      } else {
+        pendingInput = (pendingInput + value).slice(-262144);
+        if (socket?.readyState === WebSocket.OPEN) forceSocketReconnect();
+        else if (!connecting && retryTimer === null) scheduleDaytonaReconnect();
+      }
+    };
+    chatTerminalInputRef.current = writeAgentTerminalInput;
+
 
     const startSocketHeartbeat = () => {
       if (heartbeatTimer !== null) window.clearInterval(heartbeatTimer);
@@ -1797,6 +1814,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     void document.fonts?.ready.then(() => { if (!disposed) fitTerminal(); });
     return () => {
       disposed = true;
+      if (chatTerminalInputRef.current === writeAgentTerminalInput) chatTerminalInputRef.current = null;
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pageshow", onVisible);
       if (retryTimer !== null) window.clearTimeout(retryTimer);
