@@ -11,3 +11,8 @@ test("normalizes Kitty keypad Enter and encoded Enter without changing other key
   assert.equal(normalizeTerminalInput("\u001b[13;1u"), "\r");
   assert.equal(normalizeTerminalInput("\u001b[97;1u"), "\u001b[97;1u");
 });
+
+test("normalizes LF and CRLF terminal submissions to a single carriage return", () => {
+  assert.equal(normalizeTerminalInput("echo ready\\n"), "echo ready\\r");
+  assert.equal(normalizeTerminalInput("echo ready\\r\\n"), "echo ready\\r");
+});
