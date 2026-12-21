@@ -80,15 +80,26 @@ export function normalizeKiloSearchPayload(
   return { searchedAt, query, searchTool: "Kilo websearch", results };
 }
 
+function decodeNumericEntity(value: string, radix: number): string {
+  const codePoint = Number.parseInt(value, radix);
+  if (!Number.isInteger(codePoint) || codePoint < 0 || codePoint > 0x10ffff ||
+    (codePoint >= 0xd800 && codePoint <= 0xdfff)) return " ";
+  return String.fromCodePoint(codePoint);
+}
+
 function decodeSearchHtml(value: string): string {
   return value
     .replace(/&amp;/gi, "&")
     .replace(/&quot;/gi, '"')
     .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&ndash;/gi, "–")
+    .replace(/&mdash;/gi, "—")
+    .replace(/&hellip;/gi, "…")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
-    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
-    .replace(/&#x([\da-f]+);/gi, (_, code: string) => String.fromCodePoint(parseInt(code, 16)));
+    .replace(/&#(\d+);/g, (_, code: string) => decodeNumericEntity(code, 10))
+    .replace(/&#x([\da-f]+);/gi, (_, code: string) => decodeNumericEntity(code, 16));
 }
 
 export function parseDuckDuckGoSearchHtml(
