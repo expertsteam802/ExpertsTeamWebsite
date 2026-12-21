@@ -8,7 +8,6 @@ import {
   type SmartPart,
 } from "@/lib/smart-processing.server";
 import { streamExpertAiWithWebSearch } from "@/lib/kilo-gateway.server";
-import { loadUserAiProvider } from "@/lib/agent.functions";
 import { executePluginAction } from "@/lib/plugin-center.functions";
 import { extractUploadedDocument } from "@/lib/document-extract.server";
 import { EXPERTAI_FAITH_GUIDANCE, EXPERTAI_RESPONSE_STYLE } from "@/lib/ai-prompt";
@@ -223,11 +222,8 @@ export const Route = createFileRoute("/api/ai/stream")({
           };
 
           const { prompt, history = [], attachments = [], messageId } = parsed.data;
-          // Personal credentials are retrieved server-side only. Guests and
-          // accounts without a connected provider continue using the existing Kilo default.
-          const userProvider = authenticatedUserId
-            ? await loadUserAiProvider(authenticatedUserId)
-            : undefined;
+          // Public Expert Intelligence chat uses the zero-cost Kilo free route.
+          // Customer BYOK credentials remain isolated to DevStudio Agent workflows.
           // Chat receives the signed-in user's account-level Plugin Center permissions.
           // The executor re-checks ownership, connection status, scopes and approval rules.
           let platformTools: Array<{ connectionId: string; provider: string; displayName: string; actions: string[] }> = [];
@@ -380,7 +376,7 @@ Be conversational and responsive to the user's tone without sacrificing clarity.
                   systemInstruction: { parts: [{ text: systemText }] },
                   contents: compactedContents,
                   generationConfig: { maxOutputTokens: 1536 },
-                }, upstreamAbortController.signal, userProvider, {
+                }, upstreamAbortController.signal, undefined, {
                   tools: platformTools,
                   executeAction: async (input) => executePluginAction({
                     data: { connectionId: input.connectionId, action: input.action, payload: input.payload, approved: input.approved === true },
