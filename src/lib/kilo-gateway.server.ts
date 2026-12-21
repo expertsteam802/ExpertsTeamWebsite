@@ -73,7 +73,7 @@ async function callKilo(request: GatewayRequest, signal?: AbortSignal): Promise<
   for (let attempt = 0; attempt < 3; attempt += 1) {
     response = await fetch(KILO_GATEWAY_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(process.env.KILO_API_KEY || process.env.KILO_GATEWAY_API_KEY ? { Authorization: "Bearer " + (process.env.KILO_API_KEY || process.env.KILO_GATEWAY_API_KEY) } : {}) },
       body: JSON.stringify(payload),
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000),
     });
@@ -618,7 +618,7 @@ export async function* streamExpertAiWithWebSearch(
   // Skip a model-planning round trip when factual research intent is already clear.
   if (directSearch || factualResearch) {
     plan = { action: "search", query: userText };
-  } else if (!shouldSkipResearchPlanner(userText)) {
+  } else if (!shouldSkipResearchPlanner(userText) || latestUserExplicitlyApproves) {
     try {
       const plannerRequest: GatewayRequest = {
         systemInstruction: {
