@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { uploadPlatformDriveFile } from "@/lib/platform-storage.server";
 import { createHash } from "node:crypto";
+import { parseFormDataWithLimit, RequestBodyTooLargeError } from "@/lib/request-body-limit";
 
 const MAX_BYTES = 200 * 1024 * 1024;
 const MIME_BY_CATEGORY: Record<string, string[]> = {
@@ -24,7 +25,15 @@ export const Route = createFileRoute("/api/platform-media/upload")({
     if (!bearer) return Response.json({ error: "Sign in to upload." }, { status: 401 });
     const { data: auth, error: authError } = await supabaseAdmin.auth.getUser(bearer);
     if (authError || !auth.user) return Response.json({ error: "Your session expired. Sign in again." }, { status: 401 });
-    const form = await request.formData();
+    let form: FormData;
+    try {
+      form = await parseFormDataWithLimit(request, MAX_BYTES + 1024 * 1024);
+    } catch (error) {
+      if (error instanceof RequestBodyTooLargeError) {
+        return Response.json({ error: "Upload requests must be 200MB or smaller, including multipart overhead." }, { status: 413 });
+      }
+      return Response.json({ error: "The upload form could not be parsed." }, { status: 400 });
+    }
     const file = form.get("file");
     const category = String(form.get("category") || "resource");
     const scope = String(form.get("scope") || "shared");
