@@ -1708,7 +1708,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (!Object.keys(startupFiles).length) {
         throw new Error("This project has no source files yet. Create or generate project files before launching the coding agent.");
       }
-      await saveProjectFiles(projectId, workspaceOwnerId, startupFiles, isCreator);
+      await saveProjectFiles(projectId, workspaceOwnerId, startupFiles);
       persistedFilesRef.current = startupFiles;
       setSaveStatus("saved");
       const startedSession = await startAgentTerminal({
