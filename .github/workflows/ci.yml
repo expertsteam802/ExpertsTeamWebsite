@@ -38,7 +38,7 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Upload verified npm lockfile
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: refreshed-package-lock
           path: |
