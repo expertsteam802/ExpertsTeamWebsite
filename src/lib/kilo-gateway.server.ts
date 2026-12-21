@@ -335,23 +335,22 @@ async function runExpertAiWebSearch(query: string, signal?: AbortSignal): Promis
   }
 
   const results: KiloWebSearchResult[] = [];
-  const blocks = body.match(/<div[^>]+class="[^"]*result[^"]*"[^>]*>[\\s\\S]*?<\\/div>\\s*<\\/div>/gi) || [];
-  for (const block of blocks) {
-    if (results.length >= 10) break;
-    const link = block.match(/<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>([\\s\\S]*?)<\\/a>/i);
-    if (!link) continue;
-    let resultUrl = decodeSearchHtml(link[1]);
+  const anchorPattern = /<a\\b[^>]*class="[^"]*\\bresult__a\\b[^"]*"[^>]*href="([^"]+)"[^>]*>([\\s\\S]*?)<\\/a>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = anchorPattern.exec(body)) && results.length < 10) {
+    let resultUrl = decodeSearchHtml(match[1]);
     const redirectMatch = resultUrl.match(/[?&]uddg=([^&]+)/);
     if (redirectMatch) {
       try { resultUrl = decodeURIComponent(redirectMatch[1]); } catch { /* keep original URL */ }
     }
     if (!/^https?:\\/\\//i.test(resultUrl)) continue;
-    const snippetMatch = block.match(/<a[^>]+class="[^"]*result__snippet[^"]*"[^>]*>([\\s\\S]*?)<\\/a>|<div[^>]+class="[^"]*result__snippet[^"]*"[^>]*>([\\s\\S]*?)<\\/div>/i);
+    const nearby = body.slice(anchorPattern.lastIndex, anchorPattern.lastIndex + 2400);
+    const snippetMatch = nearby.match(/class="[^"]*result__snippet[^"]*"[^>]*>([\\s\\S]*?)<\\/);
     const clean = (value: string) => decodeSearchHtml(value.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim());
     results.push({
-      title: clean(link[2]).slice(0, 500) || resultUrl,
+      title: clean(match[2]).slice(0, 500) || resultUrl,
       url: resultUrl,
-      highlights: snippetMatch ? [clean(snippetMatch[1] || snippetMatch[2]).slice(0, 2500)] : [],
+      highlights: snippetMatch ? [clean(snippetMatch[1]).slice(0, 2500)] : [],
     });
   }
 
