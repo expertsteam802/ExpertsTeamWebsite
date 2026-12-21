@@ -7,5 +7,7 @@ export function normalizeTerminalInput(value: string): string {
   const escape = String.fromCharCode(27);
   return value
     .replace(new RegExp(escape + "\\[57414(?:;[0-9:]+)?u", "g"), "\r")
-    .replace(new RegExp(escape + "\\[13(?:;[0-9:]+)?u", "g"), "\r");
+    .replace(new RegExp(escape + "\\[13(?:;[0-9:]+)?u", "g"), "\r")
+    .replace(/\r\n?/g, "\r")
+    .replace(/\n/g, "\r");
 }
