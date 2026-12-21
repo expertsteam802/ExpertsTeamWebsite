@@ -13,6 +13,7 @@ const BRIDGE_DIR = ".experts-terminal-bridge";
 const TOKEN_FILE = ".experts-terminal-token";
 const TERMINAL_PORT = 4175;
 const WORKSPACE_IDLE_MINUTES = 30;
+export const DAYTONA_TERMINAL_SESSION_TTL_MINUTES = 12 * 60;
 export const DAYTONA_FREE_TERMINAL_RESOURCES = { cpu: 1, memory: 1 } as const;
 export const DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES = 1024 * 1024 * 1024;
 // A live CLI session must not be stopped or deleted by Daytona while its owner is away.
@@ -32,6 +33,7 @@ type DaytonaSandbox = {
   delete: (timeout?: number, force?: boolean) => Promise<void>;
   setAutostopInterval?: (interval: number) => Promise<void>;
   setAutoDeleteInterval?: (interval: number) => Promise<void>;
+  setTtl?: (ttlMinutes: number) => Promise<void>;
   setPublic?: (isPublic: boolean) => Promise<void>;
   refreshActivity?: () => Promise<void>;
   getWorkDir?: () => Promise<string>;
@@ -167,7 +169,9 @@ async function getExistingSandboxForAccount(accountId: DaytonaAccountId, name: s
 
 async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES, persistentTerminal = false, targetOverride?: string, terminalWorkspace = false): Promise<DaytonaSandbox> {
   // Every terminal session expires after its configured idle window; stopped sandboxes are then deleted immediately.
-  const autoStopInterval = idleTimeoutMinutes;
+  const autoStopInterval = terminalWorkspace
+    ? (idleTimeoutMinutes > 0 ? idleTimeoutMinutes : WORKSPACE_IDLE_MINUTES)
+    : idleTimeoutMinutes;
   // Session sandboxes are disposable: delete immediately after Daytona stops them.
   const autoDeleteInterval = 0;
   // Use Daytona's documented free default: 1 vCPU, 1 GiB RAM, 3 GiB disk.
@@ -191,6 +195,7 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
         ...(persistentTerminal && targetOverride ? { target: targetOverride } : {}),
         autoStopInterval,
         autoDeleteInterval,
+        ...(terminalWorkspace ? { ttlMinutes: DAYTONA_TERMINAL_SESSION_TTL_MINUTES } : {}),
       });
     } catch (createError) {
       const createMessage = createError instanceof Error ? createError.message : String(createError);
@@ -225,29 +230,39 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
     await sandbox.start(120);
   }
 
-  // Verify the container's real cgroup limit rather than trusting SDK metadata.
-  // The free default is 1 GiB; reject sandboxes provisioned below that floor.
-  const memoryLimitOutput = await command(
-    sandbox,
-    "if [ -r /sys/fs/cgroup/memory.max ]; then cat /sys/fs/cgroup/memory.max; elif [ -r /sys/fs/cgroup/memory/memory.limit_in_bytes ]; then cat /sys/fs/cgroup/memory/memory.limit_in_bytes; else echo unknown; fi",
-    await workspacePath(sandbox),
-    undefined,
-    15,
-  );
-  const memoryLimitBytes = Number(memoryLimitOutput.trim());
-  const minimumMemoryBytes = DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES;
-  if (Number.isFinite(memoryLimitBytes) && memoryLimitBytes > 0 && memoryLimitBytes < minimumMemoryBytes) {
-    throw new Error("Daytona terminal memory is limited to " + (memoryLimitBytes / 1024 / 1024 / 1024).toFixed(2) + " GiB. The free Daytona sandbox profile provides 1 GiB RAM. Free unused organization capacity or reconnect after the sandbox is available.");
-  }
-  if (!Number.isFinite(memoryLimitBytes) && memoryLimitOutput.trim() !== "max") {
-    throw new Error("Could not verify the Daytona terminal memory limit; refusing to launch the coding CLI in an unverified sandbox.");
-  }
+  try {
+    // Verify the container's real cgroup limit rather than trusting SDK metadata.
+    // The free default is 1 GiB; reject sandboxes provisioned below that floor.
+    const memoryLimitOutput = await command(
+      sandbox,
+      "if [ -r /sys/fs/cgroup/memory.max ]; then cat /sys/fs/cgroup/memory.max; elif [ -r /sys/fs/cgroup/memory/memory.limit_in_bytes ]; then cat /sys/fs/cgroup/memory/memory.limit_in_bytes; else echo unknown; fi",
+      await workspacePath(sandbox),
+      undefined,
+      15,
+    );
+    const memoryLimitBytes = Number(memoryLimitOutput.trim());
+    const minimumMemoryBytes = DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES;
+    if (Number.isFinite(memoryLimitBytes) && memoryLimitBytes > 0 && memoryLimitBytes < minimumMemoryBytes) {
+      throw new Error("Daytona terminal memory is limited to " + (memoryLimitBytes / 1024 / 1024 / 1024).toFixed(2) + " GiB. The free Daytona sandbox profile provides 1 GiB RAM. Free unused organization capacity or reconnect after the sandbox is available.");
+    }
+    if (!Number.isFinite(memoryLimitBytes) && memoryLimitOutput.trim() !== "max") {
+      throw new Error("Could not verify the Daytona terminal memory limit; refusing to launch the coding CLI in an unverified sandbox.");
+    }
 
-  if (typeof sandbox.setAutostopInterval === "function") await sandbox.setAutostopInterval(autoStopInterval);
-  if (typeof sandbox.setAutoDeleteInterval === "function") await sandbox.setAutoDeleteInterval(autoDeleteInterval);
-  if (typeof sandbox.setPublic === "function") await sandbox.setPublic(true);
-  if (typeof sandbox.refreshActivity === "function") await sandbox.refreshActivity();
-  return sandbox;
+    if (typeof sandbox.setAutostopInterval === "function") await sandbox.setAutostopInterval(autoStopInterval);
+    if (typeof sandbox.setAutoDeleteInterval === "function") await sandbox.setAutoDeleteInterval(autoDeleteInterval);
+    if (terminalWorkspace && typeof sandbox.setTtl === "function") await sandbox.setTtl(DAYTONA_TERMINAL_SESSION_TTL_MINUTES);
+    if (typeof sandbox.setPublic === "function") await sandbox.setPublic(true);
+    if (typeof sandbox.refreshActivity === "function") await sandbox.refreshActivity();
+    return sandbox;
+  } catch (error) {
+    if (terminalWorkspace) {
+      await sandbox.delete(60, true).catch((cleanupError) =>
+        console.warn("[Agent Studio] Failed to delete a terminal sandbox after startup validation failed:", cleanupError)
+      );
+    }
+    throw error;
+  }
 }
 
 async function getOrCreateSandboxForAccount(
@@ -396,7 +411,7 @@ export function terminalBridgeSource(workdir: string, bridgeDir: string) {
     "  }",
     '  client.on("message", (buffer) => {',
     "    if (client !== activeClient || !activeShell) return;",
-    "    const value = buffer.toString().replace(new RegExp(String.fromCharCode(27) + \"\\\\[57414(?:;[0-9:]+)?u\", \"g\"), String.fromCharCode(13)).replace(new RegExp(String.fromCharCode(27) + \"\\\\[13(?:;[0-9:]+)?u\", \"g\"), String.fromCharCode(13));",
+    "    const value = buffer.toString().replace(new RegExp(String.fromCharCode(27) + \"\\\\[57414(?:;[0-9:]+)?u\", \"g\"), String.fromCharCode(13)).replace(new RegExp(String.fromCharCode(27) + \"\\\\[13(?:;[0-9:]+)?u\", \"g\"), String.fromCharCode(13)).replace(new RegExp(String.fromCharCode(13) + String.fromCharCode(10), \"g\"), String.fromCharCode(13)).replace(new RegExp(String.fromCharCode(10), \"g\"), String.fromCharCode(13));",
     '    if (value.charCodeAt(0) === 0) { try { const control = JSON.parse(value.slice(1)); if (control.type === "ping") client.send(String.fromCharCode(0) + JSON.stringify({ type: "pong", nonce: control.nonce ?? null })); else if (control.type === "ack") { pendingOutputBytes = Math.max(0, pendingOutputBytes - Math.max(0, Number(control.bytes) || 0)); if (outputPaused && pendingOutputBytes < 65536 && activeShell) { activeShell.stdout.resume(); activeShell.stderr.resume(); outputPaused = false; } } else if (control.type === "resize") { const cols = Math.max(2, Math.min(300, Number(control.cols) || 120)); const rows = Math.max(2, Math.min(100, Number(control.rows) || 40)); applyTerminalSize(cols, rows); } } catch {} return; }',
     "    if (activeShell.stdin.writable) activeShell.stdin.write(value);",
     "  });",
@@ -502,21 +517,57 @@ export function mergeOpenCodeV1Permissions(existing: string | null) {
 
   const migratedConfig = { ...parsed };
   delete migratedConfig.permissions;
-  const existingKeybind = parsed.keybind && typeof parsed.keybind === "object" && !Array.isArray(parsed.keybind)
-    ? parsed.keybind as Record<string, unknown>
-    : {};
-  const submitBindings = String(existingKeybind.input_submit ?? "return")
-    .split(",").map((binding) => binding.trim()).filter(Boolean);
-  for (const binding of ["return", "enter", "kpenter"]) {
-    if (!submitBindings.includes(binding)) submitBindings.push(binding);
-  }
+  delete migratedConfig.keybind;
 
   return {
     ...migratedConfig,
     "$schema": parsed["$schema"] || "https://opencode.ai/config.json",
     permission: "allow",
     agents,
-    keybind: { ...existingKeybind, input_submit: submitBindings.join(",") },
+  };
+}
+
+export function mergeOpenCodeV1TuiConfig(existing: string | null) {
+  const parsed = existing === null ? {} : parseJsoncObject(existing);
+  if (!parsed) return null;
+  const existingKeybinds = parsed.keybinds && typeof parsed.keybinds === "object" && !Array.isArray(parsed.keybinds)
+    ? parsed.keybinds as Record<string, unknown>
+    : {};
+  const submitBindings = String(existingKeybinds.input_submit ?? "return")
+    .split(",").map((binding) => binding.trim()).filter(Boolean);
+  for (const binding of ["return", "enter", "kpenter"]) {
+    if (!submitBindings.includes(binding)) submitBindings.push(binding);
+  }
+  return {
+    ...parsed,
+    "$schema": parsed["$schema"] || "https://opencode.ai/tui.json",
+    keybinds: {
+      ...existingKeybinds,
+      input_submit: submitBindings.join(","),
+      input_newline: existingKeybinds.input_newline ?? "shift+return,ctrl+return,alt+return,ctrl+j",
+    },
+  };
+}
+
+export function mergeOpenCodeV2CliConfig(existing: string | null) {
+  const parsed = existing === null ? {} : parseJsoncObject(existing);
+  if (!parsed) return null;
+  const existingKeybinds = parsed.keybinds && typeof parsed.keybinds === "object" && !Array.isArray(parsed.keybinds)
+    ? parsed.keybinds as Record<string, unknown>
+    : {};
+  const submitBindings = String(existingKeybinds["input.submit"] ?? "return")
+    .split(",").map((binding) => binding.trim()).filter(Boolean);
+  for (const binding of ["return", "enter", "kpenter"]) {
+    if (!submitBindings.includes(binding)) submitBindings.push(binding);
+  }
+  return {
+    ...parsed,
+    "$schema": parsed["$schema"] || "https://opencode.ai/v2/cli.json",
+    keybinds: {
+      ...existingKeybinds,
+      "input.submit": submitBindings.join(","),
+      "input.newline": existingKeybinds["input.newline"] ?? "shift+return,ctrl+return,alt+return,ctrl+j",
+    },
   };
 }
 
@@ -1132,7 +1183,6 @@ export async function startDaytonaProjectTerminal(
   projectEnvironment: Record<string, string> = {},
   accountId: DaytonaAccountId = "daytona1",
   idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES,
-  restoreExistingSession = true,
 ) {
   if (Object.keys(sourceFiles).length === 0) {
     throw new Error("Cannot start the CLI with an empty workspace. Reload the saved project files and reconnect.");
@@ -1142,16 +1192,19 @@ export async function startDaytonaProjectTerminal(
 
   let { api } = client(accountId);
   const configuredTarget = daytonaTarget(accountId);
-  let stage = restoreExistingSession ? "restoring or creating your Daytona workspace" : "creating a fresh Daytona workspace";
+  let stage = "creating a fresh Daytona workspace";
+  let sandboxForCleanup: DaytonaSandbox | undefined;
   try {
     let sandbox: DaytonaSandbox;
     try {
-      sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, restoreExistingSession, configuredTarget, true);
+      sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, false, configuredTarget, true);
+      sandboxForCleanup = sandbox;
     } catch (regionError) {
       if (!configuredTarget || !isDaytonaRegionError(regionError)) throw regionError;
       console.warn("[Agent Studio] Configured Daytona target is unavailable; retrying with the organization default region.");
       api = client(accountId, false).api;
-      sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, restoreExistingSession, undefined, true);
+      sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, false, undefined, true);
+      sandboxForCleanup = sandbox;
     }
     const workdir = await workspacePath(sandbox);
     stage = "preparing the project directory";
@@ -1259,6 +1312,29 @@ export async function startDaytonaProjectTerminal(
       openCodeConfigPath,
     );
 
+    // OpenCode terminal keybinds are separate from opencode.json.
+    // V1 reads global tui.json; V2 reads global cli.json. Write both formats.
+    const openCodeTuiConfigPath = path.join(openCodeConfigDir, "tui.json");
+    const existingOpenCodeTuiConfig = await readText(sandbox, openCodeTuiConfigPath);
+    const mergedOpenCodeTuiConfig = mergeOpenCodeV1TuiConfig(existingOpenCodeTuiConfig);
+    if (!mergedOpenCodeTuiConfig) {
+      throw new Error("The existing OpenCode tui.json is not valid JSON/JSONC. It was left untouched; repair that file before starting OpenCode.");
+    }
+    await sandbox.fs.uploadFile(
+      Buffer.from(JSON.stringify(mergedOpenCodeTuiConfig, null, 2) + "\n", "utf8"),
+      openCodeTuiConfigPath,
+    );
+    const openCodeCliConfigPath = path.join(openCodeConfigDir, "cli.json");
+    const existingOpenCodeCliConfig = await readText(sandbox, openCodeCliConfigPath);
+    const mergedOpenCodeCliConfig = mergeOpenCodeV2CliConfig(existingOpenCodeCliConfig);
+    if (!mergedOpenCodeCliConfig) {
+      throw new Error("The existing OpenCode cli.json is not valid JSON/JSONC. It was left untouched; repair that file before starting OpenCode.");
+    }
+    await sandbox.fs.uploadFile(
+      Buffer.from(JSON.stringify(mergedOpenCodeCliConfig, null, 2) + "\n", "utf8"),
+      openCodeCliConfigPath,
+    );
+
     // OpenCode also loads project-level configuration. Migrate it as well so a
     // stale V2 permissions array cannot override or invalidate the global V1 config.
     const projectOpenCodeConfigPath = path.join(workdir, "opencode.json");
@@ -1340,6 +1416,11 @@ export async function startDaytonaProjectTerminal(
     url.hash = "";
     return { sandboxName: name, url: url.toString(), token, toolkitStatus: "skipped" as const, cli, provider: "daytona" as const, accountId };
   } catch (error) {
+    if (sandboxForCleanup) {
+      await sandboxForCleanup.delete(60, true).catch((cleanupError) =>
+        console.warn("[Agent Studio] Failed to delete a Daytona terminal after startup failed:", cleanupError)
+      );
+    }
     const detail = error instanceof Error ? error.message : String(error);
     if (/401|unauthorized|invalid.*api.?key/i.test(detail)) {
       throw new Error("Daytona rejected DAYTONA_API_KEY. Check the key in the ExpertsTeam server environment.");
@@ -1400,18 +1481,25 @@ export async function writeDaytonaProjectFiles(
 export async function stopDaytonaProjectTerminal(name: string) {
   const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name);
   if (!sandbox) return { stopped: true, deleted: true, existed: false };
-  // Stop first so Daytona's auto-delete=0 policy removes the session sandbox.
-  if (String(sandbox.state ?? "").toLowerCase() !== "stopped") await sandbox.stop();
-  // Explicitly delete as a fallback in case the provider has not applied its
-  // immediate auto-delete policy yet. Project files are persisted separately.
-  await sandbox.delete(60, true);
+  // Delete directly: ephemeral sandboxes are disposable and delete() works
+  // from the running state. Calling stop() first can already destroy an
+  // ephemeral sandbox, making a subsequent delete race with a 404.
+  try {
+    await sandbox.delete(60, true);
+  } catch (error) {
+    if (!isDaytonaNotFound(error)) throw error;
+  }
   return { stopped: true, deleted: true, existed: true };
 }
 
 export async function deleteDaytonaProjectTerminal(name: string) {
   const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name);
   if (!sandbox) return { deleted: true, existed: false };
-  await sandbox.delete(60, true);
+  try {
+    await sandbox.delete(60, true);
+  } catch (error) {
+    if (!isDaytonaNotFound(error)) throw error;
+  }
   return { deleted: true, existed: true };
 }
 
