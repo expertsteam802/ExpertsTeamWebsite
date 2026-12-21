@@ -1495,7 +1495,11 @@ export async function stopDaytonaProjectTerminal(name: string) {
 export async function deleteDaytonaProjectTerminal(name: string) {
   const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name);
   if (!sandbox) return { deleted: true, existed: false };
-  await sandbox.delete(60, true);
+  try {
+    await sandbox.delete(60, true);
+  } catch (error) {
+    if (!isDaytonaNotFound(error)) throw error;
+  }
   return { deleted: true, existed: true };
 }
 
