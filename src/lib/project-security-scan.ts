@@ -145,3 +145,14 @@ export function scanProjectSecurity(files: Record<string, string>): ProjectSecur
     generatedAt: new Date().toISOString(),
   };
 }
+
+export function assertProjectSecurityPublishable(files: Record<string, string>): ProjectSecurityReport {
+  const report = scanProjectSecurity(files);
+  if (report.blocked) {
+    throw new Error(
+      "Security checks blocked deployment: " + report.counts.critical +
+      " critical issue(s). Remove environment files or hard-coded credentials from project source, then retry.",
+    );
+  }
+  return report;
+}
