@@ -13,6 +13,6 @@ test("normalizes Kitty keypad Enter and encoded Enter without changing other key
 });
 
 test("normalizes LF and CRLF terminal submissions to a single carriage return", () => {
-  assert.equal(normalizeTerminalInput("echo ready\\n"), "echo ready\\r");
-  assert.equal(normalizeTerminalInput("echo ready\\r\\n"), "echo ready\\r");
+  assert.equal(normalizeTerminalInput("echo ready\n"), "echo ready\r");
+  assert.equal(normalizeTerminalInput("echo ready\r\n"), "echo ready\r");
 });
