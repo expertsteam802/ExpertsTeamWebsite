@@ -3,7 +3,7 @@ import { assertProjectSecurityPublishable } from "@/lib/project-security-scan";
 import { createServerFn } from "@tanstack/react-start";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { resolveNetlifySiteUrl } from "@/lib/netlify-deployment";
+import { getNetlifyDeployFailureMessage, resolveNetlifySiteUrl } from "@/lib/netlify-deployment";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { pushToGithub } from "@/lib/agent.server";
@@ -209,8 +209,10 @@ export const deployProjectToNetlify=createServerFn({method:"POST"})
     let latest=deploy;
     for(let attempt=0;attempt<12&&!["ready","error"].includes(String(latest.state));attempt++){
       await new Promise(resolve=>setTimeout(resolve,2000));
-      latest=await netlifyRequest<{id:string;state?:string;deploy_url?:string;ssl_url?:string}>("https://api.netlify.com/api/v1/deploys/"+encodeURIComponent(deploy.id),token);
+      latest=await netlifyRequest<{id:string;state?:string;deploy_url?:string;ssl_url?:string;error_message?:string}>("https://api.netlify.com/api/v1/deploys/"+encodeURIComponent(deploy.id),token);
     }
+    const deployFailure = getNetlifyDeployFailureMessage(latest);
+    if (deployFailure) throw new Error(deployFailure);
     const siteUrl = resolveNetlifySiteUrl(site, latest);
     const {error:saveError}=await adminDb.from("project_netlify_links").upsert({
       project_id:data.projectId,user_id:context.userId,connection_id:connectionId,netlify_site_id:site.id,
