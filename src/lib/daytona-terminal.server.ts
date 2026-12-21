@@ -108,9 +108,19 @@ export function daytonaTerminalSandboxName(userId: string, projectId: string, ac
   const owner = createHash("sha256").update(userId).digest("hex").slice(0, 12);
   const project = createHash("sha256").update(projectId).digest("hex").slice(0, 12);
   const prefix = accountId === "daytona2" ? "experts-terminal-2-" : "experts-terminal-";
-  // Admins/developers reuse their named workspace; regular members get a fresh session.
+  // Every CLI launch gets a unique disposable session, regardless of user rank.
   return prefix + owner + "-" + project + "-p1" + (sessionId ? "-s" + sessionId.replace(/[^a-f0-9]/gi, "").slice(0, 8) : "");
 }
+export function isDaytonaProjectTerminalSandboxName(
+  userId: string,
+  projectId: string,
+  accountId: DaytonaAccountId,
+  sandboxName: string,
+) {
+  const baseName = daytonaTerminalSandboxName(userId, projectId, accountId);
+  return sandboxName === baseName || sandboxName.startsWith(baseName + "-s");
+}
+
 export function assertDaytonaTerminalSandboxName(userId: string, name: string, projectId?: string) {
   const owner = createHash("sha256").update(userId).digest("hex").slice(0, 12);
   const project = projectId ? createHash("sha256").update(projectId).digest("hex").slice(0, 12) : "";
@@ -1502,6 +1512,34 @@ export async function deleteDaytonaProjectTerminal(name: string) {
     if (!isDaytonaNotFound(error)) throw error;
   }
   return { deleted: true, existed: true };
+}
+
+export async function deleteDaytonaProjectTerminals(
+  userId: string,
+  projectId: string,
+  accountId: DaytonaAccountId,
+) {
+  const { api } = client(accountId);
+  const matches: DaytonaSandbox[] = [];
+  for await (const sandbox of api.list()) {
+    const sandboxName = String(sandbox.name ?? "");
+    if (isDaytonaProjectTerminalSandboxName(userId, projectId, accountId, sandboxName)) {
+      matches.push(sandbox);
+    }
+  }
+  const deleted: string[] = [];
+  const failures: Array<{ name: string; error: string }> = [];
+  for (const sandbox of matches) {
+    const name = String(sandbox.name ?? "");
+    try {
+      await sandbox.delete(60, true);
+      deleted.push(name);
+    } catch (error) {
+      if (isDaytonaNotFound(error)) deleted.push(name);
+      else failures.push({ name, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return { deleted, failures };
 }
 
 export async function readDaytonaProjectFiles(name: string, maxFileBytes = 0) {
