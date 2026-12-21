@@ -445,7 +445,7 @@ function explicitResearchRequest(userText: string): boolean {
 function contextualResearchFollowUp(contents: GatewayRequest["contents"], lastUserIndex: number, userText: string): string | null {
   const value = userText.trim();
   if (!value || value.length > 110) return null;
-  const asksForChangingFact = /\\b(?:releas\\w*|relese|laun\\w*|date|price|cost|platforms?|available|availability|when|where|latest|current|today|trailer|preorder|edition|version|status|schedule)\\b/i.test(value);
+  const asksForChangingFact = /\b(?:releas\w*|relese|laun\w*|date|price|cost|platforms?|available|availability|when|where|latest|current|today|trailer|preorder|edition|version|status|schedule)\b/i.test(value);
   if (!asksForChangingFact) return null;
   const previousUser = contents.slice(0, lastUserIndex).reverse().find((item) => {
     if (item.role !== "user") return false;
