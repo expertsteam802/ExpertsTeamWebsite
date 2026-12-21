@@ -100,7 +100,7 @@ export function analyzeSupabaseRlsSnapshot(payload: unknown): SupabaseSecurityRe
     for (const policy of policies) {
       const publicRole = policy.roles.some((role) => role === "public" || role === "anon");
       const broadRead = ["SELECT", "ALL", "*"].includes(policy.command) && isAlwaysTrue(policy.usingExpression);
-      const broadWrite = ["INSERT", "UPDATE", "ALL", "*"].includes(policy.command) && isAlwaysTrue(policy.checkExpression || policy.usingExpression);
+      const broadWrite = ["INSERT", "UPDATE", "DELETE", "ALL", "*"].includes(policy.command) && isAlwaysTrue(policy.checkExpression || policy.usingExpression);
       if (!broadRead && !broadWrite) continue;
       findings.push({
         id: "broad-policy:" + tableKey + ":" + policy.name,
