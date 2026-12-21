@@ -622,15 +622,27 @@ function shouldSkipResearchPlanner(userText: string): boolean {
   if (!value) return true;
   if (/^(hi|hello|hey|yo|sup|bro|broo|brother|dude|man|mate|lol|haha|hehe|thanks|thank you|good morning|good afternoon|good evening|how are you|what'?s up|ok|okay|yes|yeah|yep|no|nope|continue|next|done)[.!?\s]*$/i.test(value)) return true;
 
-  // Keep the extra planning round-trip for tasks that actually need live
-  // information or a deterministic utility. Ordinary knowledge questions,
-  // explanations, follow-ups and creative requests go straight to chat.
+  // Keep small talk, creative writing and deterministic arithmetic out of the
+  // research planner. Factual questions about current events, release dates,
+  // public people and unfamiliar subjects must reach the planner even when
+  // the user does not literally say "search".
   const needsUtility = /\b(weather|forecast|temperature|time in|current time|local time|timezone|convert\s+\d|exchange rate|currency conversion|\d+(?:\.\d+)?\s*(?:usd|eur|gbp|rwf|jpy|cad|aud)\s+(?:to|in)\s+[a-z]{3}|calculate|compute|work out|what is\s+\d[\d.,()\s]*[+*/%^-])/i.test(value);
-  return !explicitResearchRequest(value) && !needsUtility;
+  if (needsUtility) return false;
+  if (isFactualResearchQuestion(value)) return false;
+  return !explicitResearchRequest(value);
+}
+
+function isFactualResearchQuestion(userText: string): boolean {
+  const value = userText.trim();
+  if (/\b(?:who|what|when|where|which|how many|how much)\b.{0,100}\b(?:release[sd]?|released|launch(?:ed)?|announced|published|founded|created|invented|born|died|CEO|founder|owner|public figure|biography|bio|background|career|latest|current|today|now)\b/i.test(value)) return true;
+  if (/\b(?:public figure|full biography|complete biography|biography|bio|background information|public profile|career history)\b/i.test(value)) return true;
+  if (/\b(?:who is|who was|who are|tell me about)\b/i.test(value) && !/\bwho (?:created|made|built) you\b/i.test(value)) return true;
+  if (/\bwhen did\b.{1,100}\b(?:release|come out|launch|premiere)\b/i.test(value)) return true;
+  return false;
 }
 
 function explicitResearchRequest(userText: string): boolean {
-  return /\b(search|look up|browse|find online|on the internet|web search|live search|latest|current|currently|today|tonight|this week|this month|recent|breaking|price now|version now|release date|when is .{1,80} coming out|right now|as of now)\b/i.test(userText);
+  return /\b(search|look up|browse|find online|on the internet|web search|live search|latest|current|currently|today|tonight|this week|this month|recent|breaking|price now|version now|release date|when did .{1,100} release|when was .{1,100} released|when is .{1,80} coming out|public figure|full biography|complete biography|biography|public profile|background information|right now|as of now)\b/i.test(userText);
 }
 
 function calculateSafe(expression: string): number {
