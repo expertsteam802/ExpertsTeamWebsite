@@ -305,8 +305,8 @@ function decodeSearchHtml(value: string): string {
     .replace(/&#39;|&apos;/gi, "'")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
-    .replace(/&#(\\d+);/g, (_, code: string) => String.fromCharCode(Number(code)))
-    .replace(/&#x([\\da-f]+);/gi, (_, code: string) => String.fromCharCode(parseInt(code, 16)));
+    .replace(/&#(\d+);/g, (_, code: string) => String.fromCharCode(Number(code)))
+    .replace(/&#x([\da-f]+);/gi, (_, code: string) => String.fromCharCode(parseInt(code, 16)));
 }
 
 async function runExpertAiWebSearch(query: string, signal?: AbortSignal): Promise<string> {
@@ -335,7 +335,7 @@ async function runExpertAiWebSearch(query: string, signal?: AbortSignal): Promis
   }
 
   const results: KiloWebSearchResult[] = [];
-  const anchorPattern = /<a\\b[^>]*class="[^"]*\\bresult__a\\b[^"]*"[^>]*href="([^"]+)"[^>]*>([\\s\\S]*?)<\\/a>/gi;
+  const anchorPattern = /<a\b[^>]*class="[^"]*\bresult__a\b[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
   let match: RegExpExecArray | null;
   while ((match = anchorPattern.exec(body)) && results.length < 10) {
     let resultUrl = decodeSearchHtml(match[1]);
@@ -343,10 +343,10 @@ async function runExpertAiWebSearch(query: string, signal?: AbortSignal): Promis
     if (redirectMatch) {
       try { resultUrl = decodeURIComponent(redirectMatch[1]); } catch { /* keep original URL */ }
     }
-    if (!/^https?:\\/\\//i.test(resultUrl)) continue;
+    if (!/^https?:\/\//i.test(resultUrl)) continue;
     const nearby = body.slice(anchorPattern.lastIndex, anchorPattern.lastIndex + 2400);
-    const snippetMatch = nearby.match(/class="[^"]*result__snippet[^"]*"[^>]*>([\\s\\S]*?)<\\/);
-    const clean = (value: string) => decodeSearchHtml(value.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim());
+    const snippetMatch = nearby.match(/class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/);
+    const clean = (value: string) => decodeSearchHtml(value.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim());
     results.push({
       title: clean(match[2]).slice(0, 500) || resultUrl,
       url: resultUrl,
