@@ -424,6 +424,16 @@ function shouldSkipResearchPlanner(userText: string): boolean {
   return !explicitResearchRequest(value);
 }
 
+function isFactualCorrection(userText: string): boolean {
+  const value = userText.trim();
+  // Corrections often arrive as statements rather than questions. Treat
+  // dated release/launch claims as research intent, including common typos.
+  const hasCorrectionTone = /\b(?:actually|bro|no|nah|that's wrong|you're wrong|i told you|it was|it's)\b/i.test(value);
+  const hasReleaseClaim = /\b(?:releas\w*|relese|laun(?:ch|c)\w*|came out|available|launch date)\b/i.test(value);
+  const hasDate = /\b(?:19th|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}|\b20\d{2}\b|\b\d{3}\b)/i.test(value);
+  return hasReleaseClaim && hasDate && (hasCorrectionTone || value.length < 180);
+}
+
 function isFactualResearchQuestion(userText: string): boolean {
   const value = userText.trim();
   if (/\b(?:who|what|when|where|which|how many|how much)\b.{0,100}\b(?:release[sd]?|released|launch(?:ed)?|announced|published|founded|created|invented|born|died|CEO|founder|owner|public figure|biography|bio|background|career|latest|current|today|now)\b/i.test(value)) return true;
@@ -628,8 +638,9 @@ export async function* streamExpertAiWithWebSearch(
     return;
   }
   const contextualQuery = contextualResearchFollowUp(activeRequest.contents, lastUserIndex, userText);
-  const directSearch = explicitResearchRequest(userText) || Boolean(contextualQuery);
-  const factualResearch = isFactualResearchQuestion(userText) || Boolean(contextualQuery);
+  const factualCorrection = isFactualCorrection(userText);
+  const directSearch = explicitResearchRequest(userText) || Boolean(contextualQuery) || factualCorrection;
+  const factualResearch = isFactualResearchQuestion(userText) || Boolean(contextualQuery) || factualCorrection;
   const previousAssistantMessage = activeRequest.contents.slice(0, lastUserIndex).reverse().find((item) => item.role === "model");
   const previousAssistantAskedForApproval = Boolean(previousAssistantMessage && /requires (?:explicit )?(?:user )?approval|explicitly approve|confirm this action/i.test(previousAssistantMessage.parts.map((part) => part.text ?? "").join("\n")));
   const latestUserExplicitlyApproves = previousAssistantAskedForApproval &&
@@ -639,7 +650,10 @@ export async function* streamExpertAiWithWebSearch(
 
   // Skip a model-planning round trip when factual research intent is already clear.
   if (directSearch || factualResearch) {
-    plan = { action: "search", query: contextualQuery || userText };
+    const researchQuery = contextualQuery || (factualCorrection
+      ? "Verify this user-provided release or launch date claim against current official sources: " + userText + " Current date: " + new Date().toISOString().slice(0, 10)
+      : userText + " Current official information as of " + new Date().toISOString().slice(0, 10));
+    plan = { action: "search", query: researchQuery.slice(0, 500) };
   } else if (!shouldSkipResearchPlanner(userText) || latestUserExplicitlyApproves) {
     try {
       const plannerRequest: GatewayRequest = {
@@ -752,7 +766,7 @@ export async function* streamExpertAiWithWebSearch(
       systemInstruction: {
         parts: [
           ...activeRequest.systemInstruction.parts,
-          { text: "The requested tool could not complete: " + reason + " Explain the limitation honestly and ask for missing information if needed. Do not invent a tool result." },
+          { text: "The requested tool could not complete: " + reason + " Explain clearly that live verification failed. Do not claim you searched successfully, do not state an unverified date as fact, and do not simply agree with the user's factual claim. If the user supplied a date/year that may contain a typo, say it is unverified and ask a concise clarification rather than treating it as confirmed." },
         ],
       },
     };
