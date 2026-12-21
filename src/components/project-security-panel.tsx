@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { AlertTriangle, CheckCircle2, ShieldCheck } from "lucide-react";
 import { scanProjectSecurity } from "@/lib/project-security-scan";
 import { scanProjectDependencyAdvisories } from "@/lib/agent.functions";
+import { scanProjectSupabaseSecurity } from "@/lib/supabase-project-link.functions";
 
 type DependencyScanResult = {
   status: "complete" | "unsupported";
@@ -21,13 +22,38 @@ type DependencyScanResult = {
   checkedAt: string;
 };
 
+
+type SupabaseScanResult = {
+  status: "complete" | "partial" | "not_connected";
+  message: string;
+  projectName: string;
+  projectRef: string;
+  tablesScanned: number;
+  findings: Array<{
+    id: string;
+    severity: "critical" | "high" | "medium" | "low";
+    category: "rls" | "policy" | "advisor";
+    title: string;
+    detail: string;
+    recommendation: string;
+    table?: string;
+  }>;
+  counts: { critical: number; high: number; medium: number; low: number };
+  errors?: string[];
+  checkedAt: string;
+};
+
 export function ProjectSecurityPanel({ projectId, files }: { projectId: string; files: Record<string, string> }) {
   const report = useMemo(() => scanProjectSecurity(files), [files]);
   const { critical, high, medium } = report.counts;
   const runDependencyScan = useServerFn(scanProjectDependencyAdvisories);
+  const runSupabaseScan = useServerFn(scanProjectSupabaseSecurity);
   const [dependencyScan, setDependencyScan] = useState<DependencyScanResult | null>(null);
   const [dependencyScanning, setDependencyScanning] = useState(false);
   const [dependencyError, setDependencyError] = useState("");
+  const [supabaseScan, setSupabaseScan] = useState<SupabaseScanResult | null>(null);
+  const [supabaseScanning, setSupabaseScanning] = useState(false);
+  const [supabaseError, setSupabaseError] = useState("");
   const scanDependencies = async () => {
     if (dependencyScanning) return;
     setDependencyScanning(true);
@@ -100,7 +126,27 @@ export function ProjectSecurityPanel({ projectId, files }: { projectId: string; 
           {dependencyScan.findings.length > 12 && <p className="mt-2 text-[10px] text-[#94A3B8]">Showing 12 of {dependencyScan.findings.length} advisories.</p>}
         </>}
       </div>
-      <p className="mt-3 text-[9px] leading-4 text-[#64748B]">Source checks run offline. OSV dependency lookups run only when requested. Neither scan is a penetration test or a guarantee of application security.</p>
+      <div className="mt-4 rounded-lg border border-[#1E293B] bg-[#0D1322] p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div><h4 className="text-[11px] font-semibold text-[#E2E8F0]">Live Supabase security scan</h4><p className="mt-1 text-[10px] text-[#94A3B8]">Read-only Security Advisor and public-schema RLS checks for the connected database.</p></div>
+          <button type="button" disabled={supabaseScanning} onClick={() => void scanSupabase()} className="rounded-md border border-[#334155] bg-[#111827] px-3 py-2 text-[10px] font-semibold text-[#E2E8F0] hover:border-blue-400/40 disabled:opacity-50">{supabaseScanning ? "Scanning…" : supabaseScan ? "Scan again" : "Scan Supabase"}</button>
+        </div>
+        {supabaseError && <p role="alert" className="mt-2 text-[10px] leading-4 text-rose-300">{supabaseError}</p>}
+        {supabaseScan && <>
+          <p className="mt-2 text-[10px] leading-4 text-[#94A3B8]">{supabaseScan.message}</p>
+          {supabaseScan.status !== "not_connected" && <p className="mt-1 text-[10px] text-[#94A3B8]">{supabaseScan.projectName || supabaseScan.projectRef} · {supabaseScan.tablesScanned} public tables checked · {supabaseScan.findings.length} finding(s) · {new Date(supabaseScan.checkedAt).toLocaleString()}</p>}
+          {supabaseScan.errors?.map((error, index) => <p key={index} className="mt-1 text-[10px] text-amber-300">{error}</p>)}
+          {supabaseScan.findings.length === 0 && supabaseScan.status !== "not_connected" && <p className="mt-2 text-[10px] font-medium text-emerald-300">No findings were returned by the checks that completed.</p>}
+          {supabaseScan.findings.slice(0, 12).map((item) => <article key={item.id} className="mt-2 rounded-md border border-[#334155] bg-[#070B14] p-2">
+            <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-[10px] font-semibold text-[#E2E8F0]">{item.title}</p><span className={item.severity === "critical" || item.severity === "high" ? "text-[9px] font-semibold uppercase text-rose-300" : item.severity === "medium" ? "text-[9px] font-semibold uppercase text-amber-300" : "text-[9px] font-semibold uppercase text-[#94A3B8]"}>{item.severity}</span></div>
+            {item.table && <p className="mt-1 font-mono text-[9px] text-[#93C5FD]">{item.table}</p>}
+            <p className="mt-1 text-[10px] leading-4 text-[#94A3B8]">{item.detail}</p>
+            <p className="mt-1 text-[10px] leading-4 text-[#CBD5E1]">Fix: {item.recommendation}</p>
+          </article>)}
+          {supabaseScan.findings.length > 12 && <p className="mt-2 text-[10px] text-[#94A3B8]">Showing 12 of {supabaseScan.findings.length} findings.</p>}
+        </>}
+      </div>
+      <p className="mt-3 text-[9px] leading-4 text-[#64748B]">Source checks run offline. OSV and Supabase scans run only when requested. Supabase checks use the project's connected Management account and read-only database queries. These checks are not a penetration test or a guarantee of application security.</p>
     </section>
   );
 }
