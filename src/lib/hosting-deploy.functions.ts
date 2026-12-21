@@ -556,11 +556,11 @@ async function getLinkedNetlifySite(db: any, userId: string, projectId: string) 
     .eq("project_id", projectId).eq("user_id", userId).maybeSingle();
   if (error || !link?.netlify_site_id) throw new Error("Configure a Netlify site for this project first.");
   const { token } = await getProviderToken(db, userId, "netlify");
-  const site = await netlifyRequest<{ id: string; account_id?: string; name?: string }>(
+  const site = await netlifyRequest<{ id: string; account_id?: string; name?: string; published_deploy?: { id?: string } | null }>(
     "https://api.netlify.com/api/v1/sites/" + encodeURIComponent(link.netlify_site_id), token,
   );
   if (!site.account_id) throw new Error("Netlify did not return the owning account ID for this site.");
-  return { token, siteId: link.netlify_site_id as string, accountId: site.account_id, siteName: site.name || link.netlify_site_name || "Netlify site" };
+  return { token, siteId: link.netlify_site_id as string, accountId: site.account_id, siteName: site.name || link.netlify_site_name || "Netlify site", publishedDeployId: site.published_deploy?.id ?? null };
 }
 
 export const listNetlifyEnvironmentVariables = createServerFn({ method: "POST" })
@@ -658,5 +658,61 @@ export const listNetlifyDeployments = createServerFn({ method: "POST" })
       createdAt: row.created_at || null,
       errorMessage: row.error_message || null,
       title: row.title || "",
+      isCurrent: row.id === linked.publishedDeployId,
     }));
+  });
+
+export const rollbackNetlifyDeployment = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({
+    projectId: z.string().uuid(),
+    deployId: z.string().trim().min(1).max(256),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    await resolveProjectOwner(context.supabase, context.userId, data.projectId);
+    const linked = await getLinkedNetlifySite(context.supabase, context.userId, data.projectId);
+    if (linked.publishedDeployId === data.deployId) {
+      throw new Error("That Netlify deployment is already the published production release.");
+    }
+    const target = await netlifyRequest<{
+      id: string; state?: string; context?: string; draft?: boolean;
+    }>(
+      "https://api.netlify.com/api/v1/sites/" + encodeURIComponent(linked.siteId) + "/deploys/" + encodeURIComponent(data.deployId),
+      linked.token,
+    );
+    const targetContext = target.context || (target.draft ? "deploy-preview" : "production");
+    if (target.id !== data.deployId || target.state?.toLowerCase() !== "ready" || targetContext !== "production") {
+      throw new Error("Only a successful production Netlify deploy can be restored.");
+    }
+
+    const restored = await netlifyRequest<{
+      id?: string; state?: string; deploy_url?: string; deploy_ssl_url?: string; error_message?: string;
+    }>(
+      "https://api.netlify.com/api/v1/sites/" + encodeURIComponent(linked.siteId) + "/deploys/" + encodeURIComponent(data.deployId) + "/restore",
+      linked.token,
+      { method: "POST" },
+    );
+    const failure = getNetlifyDeployFailureMessage({ state: restored.state, error_message: restored.error_message });
+    if (failure) throw new Error(failure);
+    const site = await netlifyRequest<{ ssl_url?: string | null; url?: string | null }>(
+      "https://api.netlify.com/api/v1/sites/" + encodeURIComponent(linked.siteId),
+      linked.token,
+    );
+    const siteUrl = resolveNetlifySiteUrl(site, {
+      ssl_url: restored.deploy_ssl_url,
+      deploy_url: restored.deploy_url,
+    });
+    if (!siteUrl) throw new Error("Netlify restored the deploy, but did not return a secure HTTPS site URL.");
+    const { error: linkError } = await supabaseAdmin
+      .from("project_netlify_links")
+      .update({ site_url: siteUrl, updated_at: new Date().toISOString() })
+      .eq("project_id", data.projectId)
+      .eq("user_id", context.userId);
+    if (linkError) throw new Error("Netlify restored the deployment, but the project link could not be refreshed.");
+    return {
+      status: "requested" as const,
+      url: siteUrl,
+      deployUrl: restored.deploy_ssl_url || restored.deploy_url || null,
+      message: "Netlify restored the selected production release.",
+    };
   });
