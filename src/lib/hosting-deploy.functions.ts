@@ -422,3 +422,114 @@ export const deployProjectToGitHubPages=createServerFn({method:"POST"})
 function createSha1(bytes:Buffer):string{
   return createHash("sha1").update(bytes).digest("hex");
 }
+
+
+/**
+ * Configure Netlify continuous deployment from the project's linked GitHub
+ * repository. Netlify performs the install/build on its own build machines;
+ * this endpoint never attempts to execute customer source code on the app server.
+ */
+export const configureNetlifySourceBuild = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({
+    projectId: z.string().uuid(),
+    buildCommand: z.string().trim().min(1).max(300).optional(),
+    publishDirectory: z.string().trim().min(1).max(200).optional(),
+    baseDirectory: z.string().trim().max(200).optional(),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
+    const { project, files } = await loadSavedProjectFiles(context.supabase, ownerUserId, data.projectId, ownerUserId !== context.userId);
+    const { data: projectRevision, error: revisionError } = await context.supabase.from("agent_projects")
+      .select("file_revision").eq("id", data.projectId).eq("user_id", ownerUserId).single();
+    if (revisionError) throw new Error("Could not verify the saved project revision.");
+    const { data: githubLink, error: githubError } = await context.supabase.from("project_repos")
+      .select("repo_owner,repo_name,default_branch,active_branch,last_synced_file_revision")
+      .eq("project_id", data.projectId).eq("user_id", ownerUserId).maybeSingle();
+    if (githubError || !githubLink) {
+      throw new Error("Connect and link a GitHub repository first. Netlify builds source from Git; it does not compile the saved DevStudio workspace directly.");
+    }
+    if (githubLink.last_synced_file_revision !== projectRevision.file_revision) {
+      throw new Error("Your GitHub repository is behind the saved DevStudio workspace. Open GitHub in this project, push the latest files, then configure the Netlify build.");
+    }
+
+    const manifestSource = files["package.json"];
+    let manifest: { scripts?: Record<string, unknown>; dependencies?: Record<string, unknown>; devDependencies?: Record<string, unknown> } = {};
+    if (manifestSource) {
+      try { manifest = JSON.parse(manifestSource) as typeof manifest; }
+      catch { throw new Error("package.json contains invalid JSON."); }
+    }
+    const deps = new Set([...Object.keys(manifest.dependencies ?? {}), ...Object.keys(manifest.devDependencies ?? {})]);
+    const framework = String(project.framework ?? "").toLowerCase();
+    const isTanStack = framework.includes("tanstack") || deps.has("@tanstack/react-start") || deps.has("@tanstack/solid-start");
+    const isNext = framework.includes("next") || deps.has("next");
+    const isVite = deps.has("vite") || Object.keys(files).some(file => /^vite\.config\.[cm]?[jt]sx?$/.test(file));
+    if (isTanStack) {
+      const viteConfig = Object.entries(files).find(([file]) => /^vite\.config\.[cm]?[jt]sx?$/.test(file))?.[1] ?? "";
+      if (!deps.has("@netlify/vite-plugin-tanstack-start") || !/netlify\s*\(/.test(viteConfig)) {
+        throw new Error("TanStack Start needs the official Netlify adapter before source deployment. Add @netlify/vite-plugin-tanstack-start to devDependencies and add netlify() beside tanstackStart() in vite.config.ts, then save and push again. Netlify requires dist/client as the publish directory.");
+      }
+    }
+    if (!isTanStack && !isNext && !isVite) {
+      throw new Error("This project does not match a verified Netlify source-build target yet. Configure its framework adapter first; do not deploy server-rendered output as a static folder.");
+    }
+    const buildCommand = data.buildCommand || (isTanStack ? "npm run build" : isNext ? "npm run build" : "npm run build");
+    const publishDirectory = data.publishDirectory || (isTanStack ? "dist/client" : isNext ? ".next" : "dist");
+    const baseDirectory = data.baseDirectory || ".";
+    if (baseDirectory !== "." && (!/^[A-Za-z0-9._/-]+$/.test(baseDirectory) || baseDirectory.split("/").includes(".."))) {
+      throw new Error("Base directory must be a safe relative project directory.");
+    }
+    if (!/^[A-Za-z0-9._/-]+$/.test(publishDirectory) || publishDirectory.startsWith("/") || publishDirectory.split("/").includes("..")) {
+      throw new Error("Publish directory must be a safe relative project directory.");
+    }
+    const { token, connectionId } = await getProviderToken(context.supabase, context.userId, "netlify");
+    const adminDb = supabaseAdmin as any;
+    const { data: existingLink, error: linkError } = await adminDb.from("project_netlify_links")
+      .select("netlify_site_id,netlify_site_name,site_url")
+      .eq("project_id", data.projectId).eq("user_id", context.userId).maybeSingle();
+    if (linkError) throw new Error("Could not load the linked Netlify site.");
+    const siteName = String(project.name || "expertsteam-app").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 55) || "expertsteam-app";
+    const branch = githubLink.active_branch || githubLink.default_branch || "main";
+    const repo = {
+      provider: "github",
+      repo: githubLink.repo_owner + "/" + githubLink.repo_name,
+      branch,
+      repo_branch: branch,
+      cmd: buildCommand,
+      dir: publishDirectory,
+      private: true,
+    };
+    let site: { id: string; name?: string; url?: string; ssl_url?: string };
+    if (existingLink?.netlify_site_id) {
+      site = await netlifyRequest<{ id: string; name?: string; url?: string; ssl_url?: string }>(
+        "https://api.netlify.com/api/v1/sites/" + encodeURIComponent(existingLink.netlify_site_id),
+        token,
+        { method: "PATCH", body: JSON.stringify({ repo, build_settings: { base: baseDirectory, cmd: buildCommand, dir: publishDirectory } }) },
+      );
+    } else {
+      site = await netlifyRequest<{ id: string; name?: string; url?: string; ssl_url?: string }>(
+        "https://api.netlify.com/api/v1/sites",
+        token,
+        { method: "POST", body: JSON.stringify({ name: siteName, repo, build_settings: { base: baseDirectory, cmd: buildCommand, dir: publishDirectory } }) },
+      );
+    }
+    if (!site.id) throw new Error("Netlify did not return a site ID after configuring the Git build.");
+    const siteUrl = site.ssl_url || site.url || existingLink?.site_url || "";
+    const { error: saveError } = await adminDb.from("project_netlify_links").upsert({
+      project_id: data.projectId, user_id: context.userId, connection_id: connectionId,
+      netlify_site_id: site.id, netlify_site_name: site.name || siteName,
+      site_url: siteUrl, updated_at: new Date().toISOString(),
+    }, { onConflict: "project_id" });
+    if (saveError) throw new Error("Netlify was configured, but the site link could not be saved: " + saveError.message);
+    return {
+      siteId: site.id,
+      siteName: site.name || siteName,
+      url: siteUrl,
+      branch,
+      buildCommand,
+      publishDirectory,
+      baseDirectory,
+      state: "configured" as const,
+      dashboardUrl: "https://app.netlify.com/sites/" + encodeURIComponent(site.name || siteName) + "/overview",
+    };
+  });
