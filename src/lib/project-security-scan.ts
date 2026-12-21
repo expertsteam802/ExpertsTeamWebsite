@@ -80,6 +80,18 @@ export function scanProjectSecurity(files: Record<string, string>): ProjectSecur
       continue;
     }
 
+    if (isCredentialConfigPath(path) && /(?:_auth(?:token)?|password|token)\s*[=:]/i.test(content)) {
+      findings.push(finding("critical", "secrets", path, 1, "Package-manager credentials included in source",
+        "A package-manager configuration file contains an authentication value and must not be published or synchronized to an untrusted runtime.",
+        "Revoke and rotate the credential if exposed. Keep registry credentials in short-lived server-side install settings and remove the credential file."));
+      continue;
+    }
+    if (/-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----/.test(content)) {
+      findings.push(finding("critical", "secrets", path, 1, "Private key included in project source",
+        "A PEM/OpenSSH private-key marker was found. The key value is never included in this report.",
+        "Revoke or rotate the key, remove it from source history where possible, and store it in a dedicated secret manager."));
+      continue;
+    }
     if (!isLikelyText(path, content) || content.length > 5_000_000) continue;
     scannedFiles += 1;
     scannedBytes += new TextEncoder().encode(content).byteLength;
