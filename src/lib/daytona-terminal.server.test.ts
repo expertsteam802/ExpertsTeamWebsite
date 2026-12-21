@@ -2,12 +2,25 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Script } from "node:vm";
 import { spawnSync } from "node:child_process";
-import { DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, DAYTONA_FREE_TERMINAL_RESOURCES, DAYTONA_TERMINAL_SESSION_TTL_MINUTES, terminalBridgeSource, daytonaTerminalSandboxName, isDaytonaProjectTerminalSandboxName, mergeOpenCodeV1Permissions, mergeOpenCodeV1TuiConfig, mergeOpenCodeV2CliConfig, opencodeInstallAllowScriptsFlag, opencodeNpmInstallFlags, cliPrompt, cliLaunchCommand, kiloCliPermissions, buildExpertsCliInstructions } from "./daytona-terminal.server";
+import { DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, DAYTONA_FREE_TERMINAL_RESOURCES, DAYTONA_TERMINAL_SESSION_TTL_MINUTES, terminalBridgeSource, terminalBridgeEnvironment, daytonaTerminalSandboxName, isDaytonaProjectTerminalSandboxName, mergeOpenCodeV1Permissions, mergeOpenCodeV1TuiConfig, mergeOpenCodeV2CliConfig, opencodeInstallAllowScriptsFlag, opencodeNpmInstallFlags, cliPrompt, cliLaunchCommand, kiloCliPermissions, buildExpertsCliInstructions } from "./daytona-terminal.server";
 
 test("Daytona terminal uses its documented free default and a hard session TTL", () => {
   assert.deepEqual(DAYTONA_FREE_TERMINAL_RESOURCES, { cpu: 1, memory: 1 });
   assert.equal(DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, 1024 * 1024 * 1024);
   assert.equal(DAYTONA_TERMINAL_SESSION_TTL_MINUTES, 12 * 60);
+});
+
+test("terminal CLI environment never inherits project runtime secrets", () => {
+  const environment = terminalBridgeEnvironment("terminal-token", "/workspace", "/home/user/.npm-global/bin");
+  assert.deepEqual(environment, {
+    TERMINAL_TOKEN: "terminal-token",
+    TERMINAL_CWD: "/workspace",
+    TERMINAL_PORT: "4175",
+    TERMINAL_CLI_RELAUNCH_ENABLED: "1",
+    PATH: "/home/user/.npm-global/bin",
+  });
+  assert.equal("DATABASE_URL" in environment, false);
+  assert.equal("SUPABASE_SERVICE_ROLE_KEY" in environment, false);
 });
 
 test("PTY bridge normalizes Kitty Enter sequences before writing to the shell PTY", () => {
