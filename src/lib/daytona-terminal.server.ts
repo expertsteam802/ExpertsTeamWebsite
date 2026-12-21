@@ -4,7 +4,7 @@ import { Daytona } from "@daytona/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { VISUAL_SELECT_BRIDGE } from "@/lib/sandbox";
-import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
+import { isInternalRuntimeProjectPath, isSensitiveProjectPath } from "@/lib/agent-project-paths";
 
 export type AgentProjectFiles = Record<string, string>;
 
@@ -1221,11 +1221,18 @@ export async function startDaytonaProjectTerminal(
   accountId: DaytonaAccountId = "daytona1",
   idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES,
 ) {
-  if (Object.keys(sourceFiles).length === 0) {
+  const cliFiles = Object.fromEntries(
+    Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveProjectPath(filePath)),
+  );
+  binaryAssets = binaryAssets.filter((asset) => !isSensitiveProjectPath(asset.filePath));
+  if (Object.keys(cliFiles).length === 0) {
     throw new Error("Cannot start the CLI with an empty workspace. Reload the saved project files and reconnect.");
   }
 
-  sourceFiles = { ...sourceFiles, "AGENTS.md": buildExpertsCliInstructions(sourceFiles) };
+  // Project .env files, registry credentials, private keys and service-account
+  // files stay in the owner's private project storage; never upload them into
+  // the agent-readable sandbox or include them in its prompt context.
+  sourceFiles = { ...cliFiles, "AGENTS.md": buildExpertsCliInstructions(cliFiles) };
 
   let { api } = client(accountId);
   const configuredTarget = daytonaTarget(accountId);
@@ -1251,6 +1258,16 @@ export async function startDaytonaProjectTerminal(
     const previous = await readText(sandbox, path.join(workdir, META_FILE));
     let previousManifest: Record<string, string> = {};
     try { previousManifest = previous ? JSON.parse(previous) as Record<string, string> : {}; } catch { previousManifest = {}; }
+    const previouslySyncedSensitivePaths = Object.keys(previousManifest).filter(isSensitiveProjectPath);
+    if (previouslySyncedSensitivePaths.length) {
+      await command(
+        sandbox,
+        "rm -f -- " + previouslySyncedSensitivePaths.map((filePath) => shellQuote(path.join(workdir, filePath))).join(" "),
+        workdir,
+        undefined,
+        30,
+      );
+    }
 
     const textManifest = Object.fromEntries(
       Object.entries(sourceFiles).map(([filePath, content]) => [
