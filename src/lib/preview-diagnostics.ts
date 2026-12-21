@@ -34,7 +34,7 @@ export function normalizeWebContainerPreviewMessage(
   if (!kind) return null;
 
   const args = Array.isArray(message.args) ? message.args : [];
-  const text = safeText(message.message, 1800) || args.map((value) => safeText(value, 500)).filter(Boolean).join(" · ");
+  const text = safeText(message.message, 1800) || args.map((value) => safeText(value, 1800)).filter(Boolean).join(" · ");
   const pathname = [
     safeText(message.pathname, 300),
     safeText(message.search, 300),
