@@ -310,6 +310,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [runtimeOutput, setRuntimeOutput] = useState("");
   const [previewDiagnostics, setPreviewDiagnostics] = useState<BrowserPreviewDiagnostic[]>([]);
 
+
+  const [runtimeReady, setRuntimeReady] = useState(false);
+  const [terminalConnected, setTerminalConnected] = useState(false);
+  const [terminalError, setTerminalError] = useState(false);
+
   const sendPreviewDiagnosticToAgent = useCallback((diagnostic: BrowserPreviewDiagnostic) => {
     const writeToAgent = chatTerminalInputRef.current;
     if (!terminalConnected || !writeToAgent) {
@@ -333,9 +338,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     toast.info("Preview issue inserted into the Agent terminal. Review it and press Enter to submit.");
   }, [terminalConnected]);
 
-  const [runtimeReady, setRuntimeReady] = useState(false);
-  const [terminalConnected, setTerminalConnected] = useState(false);
-  const [terminalError, setTerminalError] = useState(false);
   const [agentLaunchRequested, setAgentLaunchRequested] = useState(false);
   const [daytonaSandboxName, setDaytonaSandboxName] = useState<string | null>(null);
   const hydratedRef = useRef("");
