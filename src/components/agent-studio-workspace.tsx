@@ -1764,7 +1764,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       setTerminalConnected(false);
       terminal.dispose();
     };
-  }, [projectId, profile?.username, filesReady, projectLoaded, agentLaunchRequested, stopAgentTerminalServer]);
+  }, [projectId, profile?.username, filesReady, projectLoaded, agentLaunchRequested, stopAgentTerminalServer, workspaceOwnerId, isCreator]);
 
   // The right-side Terminal tab is a separate, free WebContainer shell.
   useEffect(() => {
