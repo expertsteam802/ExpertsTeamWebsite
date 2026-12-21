@@ -337,7 +337,6 @@ const PACKAGE_INSTALL_ENVIRONMENT_KEYS = new Set([
   "GITHUB_PACKAGES_TOKEN",
   "GH_PACKAGES_TOKEN",
   "CODEARTIFACT_AUTH_TOKEN",
-  "NPM_CONFIG_REGISTRY",
 ]);
 
 export function packageInstallEnvironment(environment: Record<string, string>): Record<string, string> {
