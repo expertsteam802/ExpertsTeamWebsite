@@ -68,6 +68,21 @@ export function ProjectSecurityPanel({ projectId, files }: { projectId: string; 
     }
   };
 
+
+  const scanSupabase = async () => {
+    if (supabaseScanning) return;
+    setSupabaseScanning(true);
+    setSupabaseError("");
+    try {
+      const result = await runSupabaseScan({ data: { projectId } });
+      setSupabaseScan(result as SupabaseScanResult);
+    } catch (error) {
+      setSupabaseError(error instanceof Error ? error.message : "Supabase security scan failed.");
+    } finally {
+      setSupabaseScanning(false);
+    }
+  };
+
   return (
     <section className="rounded-xl border border-[#1E293B] bg-[#070B14] p-4" aria-labelledby="project-security-title">
       <div className="flex items-start justify-between gap-3">
