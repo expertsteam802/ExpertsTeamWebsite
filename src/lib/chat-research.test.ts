@@ -53,3 +53,10 @@ test("research evidence serialization preserves exact URLs for inline citations"
   assert.match(serialized, /https:\/\/example\.com\/a/);
   assert.match(serialized, /Kilo websearch/);
 });
+
+test("DuckDuckGo entity decoding handles named entities and invalid numeric code points", () => {
+  const html = '<a class="result__a" href="https://example.com/entity">A&nbsp;B &#128512; &#99999999; &#xD800;</a><div class="result__snippet">First&nbsp;second &mdash; third</div>';
+  const result = parseDuckDuckGoSearchHtml(html, "entity");
+  assert.match(result.results[0]?.title ?? "", /A B 😀/);
+  assert.match(result.results[0]?.highlights[0] ?? "", /First second — third/);
+});
