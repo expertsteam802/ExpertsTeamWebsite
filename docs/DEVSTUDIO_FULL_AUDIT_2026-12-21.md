@@ -127,13 +127,14 @@ Project secrets remain available to the app's preview/runtime path where the app
 **Finding:** the initial production dependency audit reported 20 vulnerabilities (2 critical, 11 high, 7 moderate). The dependency manifests and npm lockfile were out of sync; `npm ci` failed because the lockfile did not contain dependencies present in `package.json`.
 
 **Changes:**
-- Raised the Vite minimum to the patched 8.2 line.
-- Upgraded `@daytona/sdk` from 0.232.0 to 0.234.3, outside the reported affected range.
+- Raised the Vite dependency to the patched 8.4.x line and upgraded `@daytona/sdk` to 0.234.3.
 - Removed the unused Firebase dependency after searching application imports.
-- Added CI lockfile regeneration, frozen installation with `npm ci`, artifact retention and a bot commit for the refreshed npm lockfile.
-- The dependency audit now runs even if TypeScript checking fails, so one failed gate does not hide the other report.
+- Upgraded Zod to 4.6.7 and pinned patched `js-yaml`, `yaml`, and `source-map-js` versions.
+- Refreshed vulnerable transitive releases including `cross-spawn`, `brace-expansion`, and `launch-editor`.
+- Added npm and Bun lockfile regeneration, `npm ci`, artifact retention and a narrowly scoped bot commit step. Both lockfiles are synchronized.
+- Added npm and Bun production/full-tree audit gates; they still run when TypeScript checking fails.
 
-**Verification still required:** the latest full CI run must complete the TypeScript and dependency-audit steps. The Bun lockfile also needs synchronization.
+**Verification:** CI run [50909490033](https://github.com/expertsteam802/ExpertsTeamWebsite/actions/runs/50909490033) passed dependency installation, tests, lint, production build, TypeScript, and all four npm/Bun audit gates. The production npm audit reported zero vulnerabilities. The full npm audit still reports four moderate findings through Drizzle Kit's deprecated `@esbuild-kit/esm-loader → @esbuild-kit/core-utils → esbuild@0.18.20` development-tool chain. Bun and npm audit gates report no high-severity findings. I did not force an out-of-range Drizzle/esbuild override because that needs a separate Drizzle CLI compatibility test.
 
 ### P1 — TypeScript verification
 
@@ -141,14 +142,15 @@ Project secrets remain available to the app's preview/runtime path where the app
 
 **Change:** optional location, timezone, amount and currency values are now copied into local variables and explicitly validated before tool execution.
 
-**Verification still required:** confirm the updated type-check passes in CI.
+**Verification:** the TypeScript check passed in CI run [50909490033](https://github.com/expertsteam802/ExpertsTeamWebsite/actions/runs/50909490033).
 
 ## Additional risks to close
 
 1. **Project-secret key lifecycle:** `project-secrets.server.ts` falls back to the Supabase service-role key when `PROJECT_SECRET_ENCRYPTION_KEY` is absent. This couples encrypted-secret decryptability to service-role key rotation. Introduce a dedicated key with a versioned, staged re-encryption/rotation plan before making it mandatory.
-2. **Install-script secret exposure:** preview dependency installation should not receive the app's full runtime environment. If private package registries are needed, pass only explicitly scoped registry credentials, not every application secret.
-3. **Upload resource limits:** multipart upload handlers should reject oversized requests before fully parsing/buffering the body and should have per-user rate/size controls.
+2. **Install-script secret exposure:** preview installs now receive only explicitly scoped package-registry credentials, and registry config files are removed before app build/runtime code starts. Package lifecycle scripts can still see those registry tokens during installation; users should use short-lived, read-only registry credentials.
+3. **Upload resource limits:** the media endpoint now rejects requests whose declared `Content-Length` exceeds the upload cap before parsing multipart data. A streaming byte cap for requests without a trustworthy length and per-user rate/size controls remain.
 4. **CI format gate:** the current Prettier step writes files in the runner instead of checking formatting. Replace it with a true check after establishing a clean formatted baseline.
+5. **Platform code scanning:** scheduled CodeQL analysis is now enabled for JavaScript/TypeScript, and Dependabot checks npm and GitHub Actions weekly. Major version updates are held for manual review; patch/minor updates are grouped. The current grouped Dependabot update PR is not auto-merged.
 5. **End-to-end coverage:** add browser-driven tests for new project creation, framework detection, TanStack Start startup, edit/save/reload, CLI attach/detach, creator access to another user's project, GitHub sync, deploy, and publish/rollback.
 6. **Per-project security:** scan customer project dependencies, hardcoded secrets, unsafe routes/actions and Supabase RLS policies. Store findings with severity, file/line evidence and remediation status; rescan after edits and before publishing.
 7. **Preview verification:** capture server logs, browser console errors, failed network requests and a screenshot; feed concrete failures into a bounded repair loop.
