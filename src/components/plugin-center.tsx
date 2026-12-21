@@ -71,7 +71,7 @@ function PermissionEditor({ connection, actions, savedActions, onSave, saving }:
           <p className="text-xs text-muted-foreground">These permissions are shared by Expert Intelligence chat and DevStudio Agent. Only selected actions are available for this connection.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="outline" disabled={saving || selected.length === actions.length} onClick={() => setSelected(actions)}>Grant all actions</Button>
+          <Button size="sm" variant="outline" disabled={saving || (actions.length === savedActions.length && actions.every((action) => savedActions.includes(action)))} onClick={() => { setSelected(actions); onSave(actions); }}>Grant all actions</Button>
           <Button size="sm" disabled={saving || (selected.length === savedActions.length && selected.every((x) => savedActions.includes(x)))} onClick={() => onSave(selected)}>
             {saving ? "Saving…" : "Save permissions"}
           </Button>
