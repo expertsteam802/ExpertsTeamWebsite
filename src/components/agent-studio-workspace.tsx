@@ -1,4 +1,5 @@
 /* eslint-disable no-control-regex, @typescript-eslint/no-explicit-any */
+import { scanProjectSecurity } from "@/lib/project-security-scan";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -791,6 +792,13 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       // The synthetic Vite manifest used only for static preview must never be
       // mistaken for a real runnable project during publishing.
       const publishFiles = { ...files };
+      const securityReport = scanProjectSecurity(publishFiles);
+      if (securityReport.blocked) {
+        throw new Error(
+          "Security check blocked publishing: " + securityReport.counts.critical +
+          " critical issue(s). Open Deploy → Project security checks, remove environment files or hard-coded credentials, then retry.",
+        );
+      }
       if (publishFiles["index.html"] && isGeneratedVitePreviewManifest(publishFiles["package.json"])) {
         delete publishFiles["package.json"];
       }
