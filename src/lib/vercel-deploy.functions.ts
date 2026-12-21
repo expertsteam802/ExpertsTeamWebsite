@@ -781,3 +781,54 @@ export const getVercelProjectAccessSettings = createServerFn({ method: "GET" })
         : "public";
     return { connected: true as const, mode };
   });
+
+export const rollbackVercelDeployment = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({
+    projectId: z.string().uuid(),
+    deploymentId: z.string().trim().min(1).max(256),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    await resolveDeploymentProjectOwner(context.supabase, context.userId, data.projectId);
+    const access = await loadVercelProjectAccessContext(context.supabase, context.userId, data.projectId);
+    if (!access) throw new Error("Connect a Vercel project before rolling back a deployment.");
+
+    const deployment = await vercelRequestForConnection<{
+      id?: string;
+      projectId?: string;
+      url?: string;
+      target?: string | null;
+      readyState?: string;
+    }>(
+      "https://api.vercel.com/v13/deployments/" + encodeURIComponent(data.deploymentId) + access.teamQuery,
+      access.token,
+      {},
+      "validate production rollback target",
+      context.userId,
+      access.connection.id,
+    );
+    if (deployment.projectId !== access.link.vercel_project_id) {
+      throw new Error("That deployment does not belong to this Vercel project.");
+    }
+    if (deployment.target !== "production" || deployment.readyState !== "READY") {
+      throw new Error("Only a successful production deployment can be rolled back to. Preview deployments must be promoted through a separate production build.");
+    }
+
+    await vercelRequestForConnection<unknown>(
+      "https://api.vercel.com/v10/projects/" + encodeURIComponent(access.link.vercel_project_id!) +
+        "/promote/" + encodeURIComponent(data.deploymentId) + access.teamQuery,
+      access.token,
+      { method: "POST" },
+      "roll back production deployment",
+      context.userId,
+      access.connection.id,
+    );
+
+    return {
+      status: "requested" as const,
+      deploymentUrl: deployment.url
+        ? (deployment.url.startsWith("http") ? deployment.url : "https://" + deployment.url)
+        : null,
+      message: "Vercel accepted the rollback request. Production domains are being reassigned to the selected release.",
+    };
+  });
