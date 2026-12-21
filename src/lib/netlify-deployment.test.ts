@@ -34,6 +34,8 @@ test("rejects insecure or credential-bearing Netlify URLs", () => {
 test("reports failed Netlify deploy state instead of treating it as a successful publish", async () => {
   assert.match(getNetlifyDeployFailureMessage({ state: "error", error_message: "Build command failed" }) ?? "", /Build command failed/);
   assert.match(getNetlifyDeployFailureMessage({ state: "failed" }) ?? "", /deploy logs/);
+  assert.match(getNetlifyDeployFailureMessage({ state: "canceled" }) ?? "", /was canceled/);
+  assert.match(getNetlifyDeployFailureMessage({ state: "cancelled" }) ?? "", /was canceled/);
   assert.equal(getNetlifyDeployFailureMessage({ state: "ready" }), null);
   assert.equal(getNetlifyDeployFailureMessage({ state: "building" }), null);
 });
