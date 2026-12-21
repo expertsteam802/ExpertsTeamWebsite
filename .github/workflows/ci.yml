@@ -34,6 +34,8 @@ jobs:
         run: npm run lint
       - name: Build production app
         run: npm run build
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
       - name: Type-check TypeScript
         run: npx tsc --noEmit
       - name: Print TypeScript error context
