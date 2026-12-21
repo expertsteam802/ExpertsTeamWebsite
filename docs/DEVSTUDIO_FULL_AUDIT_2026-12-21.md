@@ -83,7 +83,7 @@ Replit Agent's complete implementation is not available as a public source repos
 | Database/backend | Supabase connection and database tooling | Partial: external Supabase connection is present; first-party per-project database provisioning and isolated dev/prod environments are not verified |
 | Secrets | Encrypted project environment values and public-key allowlist for browser builds | Present; key rotation and sandbox exposure require continued hardening |
 | Domains/analytics | Deployment domain flows and project traffic/build analytics schema | Partial; not equivalent to a complete built-in domain and hosting control plane |
-| Security center | Platform CI dependency audit | Gap: no complete per-customer-project security center or publish-time scan pipeline found |
+| Security center | Offline source checks, critical-secret publish gate, on-demand OSV npm lockfile scan | Partial: pnpm/Yarn/Bun advisory support, RLS/auth analysis, persisted findings and remediation workflow remain |
 | Browser testing | Preview and terminal are present | Gap: no integrated Playwright/browser-agent test-and-repair loop found |
 | Collaboration | Creator/admin access and role-aware project ownership | Partial: real-time multiplayer collaboration and shared team workspaces not verified |
 | Mobile | Expo-related paths exist in runtime exclusions | Gap: no complete Expo/mobile build, simulator and publishing workflow verified |
@@ -168,7 +168,7 @@ Project secrets remain available to the app's preview/runtime path where the app
 - Add regression tests for every security fix.
 
 ### Phase 1 — Customer-project security center (in progress; source scan and critical publish gate implemented)
-- Dependency inventory and OSV/npm vulnerability checks.
+- Dependency inventory and OSV/npm vulnerability checks (npm package-lock supported; other lockfiles pending).
 - Secret and credential scanning.
 - Static code checks for common authorization, injection and XSS mistakes.
 - Supabase schema/RLS checks where the project has a connected Supabase account.
@@ -220,6 +220,6 @@ The following work was added after the initial audit snapshot:
 - Hardened GitHub Pages deployment generation: it no longer injects `vite: "latest"` into customer manifests, and lockfile-based installs no longer fall back to unlocked installs when frozen installs fail.
 - Added regression tests for source-security findings, npm lockfile/OSV response mapping and streaming upload limits.
 
-**Verification:** CI run [50913759448](https://github.com/expertsteam802/ExpertsTeamWebsite/actions/runs/50913759448) passed tests, lint, production build, TypeScript and all npm/Bun audit gates. The production npm audit remained at zero vulnerabilities; the four moderate full-tree npm findings through the deprecated Drizzle Kit `@esbuild-kit` chain remain documented above. CodeQL for this exact commit is still being checked.
+**Verification:** CI run [50914851139](https://github.com/expertsteam802/ExpertsTeamWebsite/actions/runs/50914851139) passed tests, lint, production build, TypeScript and all npm/Bun audit gates. The production npm audit remained at zero vulnerabilities; the four moderate full-tree npm findings through the deprecated Drizzle Kit `@esbuild-kit` chain remain documented above. CodeQL analysis is running for the current source revision.
 
 **Scope boundary:** this is not yet a complete customer Security Center. OSV coverage currently supports npm package-lock.json only; pnpm, Yarn and Bun lockfiles are not parsed yet. Supabase RLS verification, browser-driven testing, persisted findings, remediation proposals and penetration-test assurance are still absent.
