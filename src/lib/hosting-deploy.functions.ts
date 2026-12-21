@@ -490,6 +490,13 @@ export const configureNetlifySourceBuild = createServerFn({ method: "POST" })
     if (linkError) throw new Error("Could not load the linked Netlify site.");
     const siteName = String(project.name || "expertsteam-app").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 55) || "expertsteam-app";
     const branch = githubLink.active_branch || githubLink.default_branch || "main";
+    const { token: githubToken } = await getProviderToken(context.supabase, context.userId, "github");
+    const githubRepoResponse = await fetch("https://api.github.com/repos/" + encodeURIComponent(githubLink.repo_owner) + "/" + encodeURIComponent(githubLink.repo_name), {
+      headers: { Authorization: "Bearer " + githubToken, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!githubRepoResponse.ok) throw new Error("Could not verify the linked GitHub repository for Netlify (HTTP " + githubRepoResponse.status + "). Reconnect GitHub and check repository access.");
+    const githubRepoInfo = await githubRepoResponse.json() as { private?: boolean };
     const repo = {
       provider: "github",
       repo: githubLink.repo_owner + "/" + githubLink.repo_name,
@@ -497,7 +504,7 @@ export const configureNetlifySourceBuild = createServerFn({ method: "POST" })
       repo_branch: branch,
       cmd: buildCommand,
       dir: publishDirectory,
-      private: true,
+      private: githubRepoInfo.private === true,
     };
     let site: { id: string; name?: string; url?: string; ssl_url?: string };
     if (existingLink?.netlify_site_id) {
@@ -616,4 +623,32 @@ export const deleteNetlifyEnvironmentVariable = createServerFn({ method: "POST" 
       { method: "DELETE" },
     );
     return { deleted: true, key: data.key };
+  });
+
+
+export const listNetlifyDeployments = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    await resolveProjectOwner(context.supabase, context.userId, data.projectId);
+    const linked = await getLinkedNetlifySite(context.supabase, context.userId, data.projectId);
+    const rows = await netlifyRequest<Array<{
+      id: string; state?: string; context?: string; branch?: string; deploy_url?: string;
+      deploy_ssl_url?: string; admin_url?: string; created_at?: string; error_message?: string;
+      title?: string; draft?: boolean;
+    }>>(
+      "https://api.netlify.com/api/v1/sites/" + encodeURIComponent(linked.siteId) + "/deploys?per_page=10",
+      linked.token,
+    );
+    return (Array.isArray(rows) ? rows : []).map(row => ({
+      id: row.id,
+      state: row.state || "unknown",
+      context: row.context || (row.draft ? "deploy-preview" : "production"),
+      branch: row.branch || "",
+      url: row.deploy_ssl_url || row.deploy_url || "",
+      dashboardUrl: row.admin_url || "https://app.netlify.com/sites/" + encodeURIComponent(linked.siteName) + "/deploys/" + encodeURIComponent(row.id),
+      createdAt: row.created_at || null,
+      errorMessage: row.error_message || null,
+      title: row.title || "",
+    }));
   });
