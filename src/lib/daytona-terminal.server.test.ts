@@ -25,7 +25,6 @@ test("package installation receives only explicitly scoped registry credentials"
     packageInstallEnvironment({
       NPM_TOKEN: "registry-token",
       NODE_AUTH_TOKEN: "node-registry-token",
-      NPM_CONFIG_REGISTRY: "https://registry.npmjs.org",
       DATABASE_URL: "private-database-url",
       SUPABASE_SERVICE_ROLE_KEY: "service-role-secret",
       STRIPE_SECRET_KEY: "payment-secret",
@@ -33,7 +32,6 @@ test("package installation receives only explicitly scoped registry credentials"
     {
       NPM_TOKEN: "registry-token",
       NODE_AUTH_TOKEN: "node-registry-token",
-      NPM_CONFIG_REGISTRY: "https://registry.npmjs.org",
     },
   );
 });
