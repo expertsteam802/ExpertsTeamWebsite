@@ -10,7 +10,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { loadProjectBinaryAssets, loadProjectFiles, saveProjectFiles } from "@/lib/project-files";
 import { uploadViaDriveChunks } from "@/lib/upload";
-import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles, refreshAgentTerminal } from "@/lib/agent.functions";
+import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles, refreshAgentTerminal, stopAgentTerminal } from "@/lib/agent.functions";
 import { getBrowserRuntime, resetBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, beginBrowserProjectPublish, watchBrowserProject, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
 import CodeMirror from "@uiw/react-codemirror";
 import { oneDark } from "@codemirror/theme-one-dark";
@@ -268,6 +268,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const { user, loading: authLoading, profile, isCreator } = useAuth();
   const queryClient = useQueryClient();
   const deployNodeProject = useServerFn(deployNodeProjectToDaytona);
+  const stopAgentTerminalServer = useServerFn(stopAgentTerminal);
   const [files, setFiles] = useState<ProjectFiles>({});
   const [binaryAssets, setBinaryAssets] = useState<Record<string, Uint8Array>>({});
   const [activePath, setActivePath] = useState("");
@@ -1710,12 +1711,16 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       observer.disconnect();
       if (fitFrame) window.cancelAnimationFrame(fitFrame);
       socket?.close();
+      if (session?.sandboxName) {
+        void stopAgentTerminalServer({ data: { projectId, sandboxName: session.sandboxName } })
+          .catch((error) => console.warn("[Agent Studio] Temporary Daytona sandbox cleanup failed:", error));
+      }
       terminalSessionRef.current = null;
       chatTerminalRef.current = null;
       setTerminalConnected(false);
       terminal.dispose();
     };
-  }, [projectId, profile?.username, filesReady, projectLoaded, agentLaunchRequested]);
+  }, [projectId, profile?.username, filesReady, projectLoaded, agentLaunchRequested, stopAgentTerminalServer]);
 
   // The right-side Terminal tab is a separate, free WebContainer shell.
   useEffect(() => {
