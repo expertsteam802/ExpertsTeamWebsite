@@ -152,8 +152,8 @@ Project secrets remain available to the app's preview/runtime path where the app
 4. **CI format gate:** the current Prettier step writes files in the runner instead of checking formatting. Replace it with a true check after establishing a clean formatted baseline.
 5. **Platform code scanning:** scheduled CodeQL analysis is now enabled for JavaScript/TypeScript, and Dependabot checks npm and GitHub Actions weekly. Major version updates are held for manual review; patch/minor updates are grouped. The current grouped Dependabot update PR is not auto-merged.
 6. **End-to-end coverage:** add browser-driven tests for new project creation, framework detection, TanStack Start startup, edit/save/reload, CLI attach/detach, creator access to another user's project, GitHub sync, deploy, and publish/rollback.
-7. **Per-project security:** the first source-security panel and server-side critical-secret publish gate are implemented for native publishing, Vercel, Netlify and GitHub Pages. Remaining work: dependency advisory lookups, route/auth and Supabase RLS analysis, persisted findings/remediation status, and reviewed fix proposals.
-8. **Preview verification:** capture server logs, browser console errors, failed network requests and a screenshot; feed concrete failures into a bounded repair loop.
+7. **Per-project security:** source checks, server-side critical-secret publish gates, npm OSV advisory scans, and live read-only Supabase Security Advisor/RLS checks are implemented. Remaining work: pnpm/Yarn/Bun advisory support, route/auth analysis, persisted findings/remediation status, and reviewed fix proposals.
+8. **Preview verification:** browser `console.error`, uncaught exceptions and unhandled promise rejections are now captured in a Preview Problems panel. Remaining work: failed network request capture, screenshots, automated browser journeys and a bounded repair loop.
 9. **Deploy verification:** run a post-deploy smoke test against the actual public URL and expose rollback to the last known-good release.
 10. **Collaboration and background work:** add task history, resumable queued jobs, cancellation, progress events and explicit multi-user access rules before claiming multiplayer support.
 11. **Mobile and multi-artifact workflows:** treat Expo/mobile builds and design/document/video artifacts as separate product tracks rather than advertising them as complete.
@@ -168,16 +168,17 @@ Project secrets remain available to the app's preview/runtime path where the app
 - Add regression tests for every security fix.
 
 ### Phase 1 — Customer-project security center (in progress; source scan and critical publish gate implemented)
-- Dependency inventory and OSV/npm vulnerability checks (npm package-lock supported; other lockfiles pending).
+- Dependency inventory and OSV.dev checks for npm `package-lock.json` (up to 500 unique packages per scan); pnpm, Yarn and Bun lockfiles remain pending.
 - Secret and credential scanning.
 - Static code checks for common authorization, injection and XSS mistakes.
-- Supabase schema/RLS checks where the project has a connected Supabase account.
+- Live read-only Supabase Security Advisor and public-schema RLS/policy checks when a project has a linked Management account (database read scope required).
 - Findings dashboard and pre-publish critical-finding gate.
 - One-click remediation proposals with diff review and retesting.
 
 ### Phase 2 — Agent verification loop
 - Start the correct framework runtime.
-- Inspect browser console, server output and network failures.
+- Capture browser console errors, uncaught exceptions and unhandled rejections in the Problems panel.
+- Add failed network request capture and inspect server output alongside browser errors.
 - Execute project-defined tests and production builds.
 - Add browser automation for critical journeys.
 - Apply bounded fixes, rerun checks and show a truthful verification report.
@@ -218,8 +219,11 @@ The following work was added after the initial audit snapshot:
 - Added an on-demand OSV.dev vulnerability scan for exact npm package-lock versions (up to 500 unique packages per run), with severity, advisory IDs, summaries and fixed versions shown in the Deploy security panel. This is currently npm-lockfile-only and does not block publish by itself.
 - Added a streaming multipart byte limit to the platform-media upload endpoint. The declared content length remains an early rejection path; the streaming limiter also caps chunked requests before multipart parsing can buffer an unbounded body.
 - Hardened GitHub Pages deployment generation: it no longer injects `vite: "latest"` into customer manifests, and lockfile-based installs no longer fall back to unlocked installs when frozen installs fail.
-- Added regression tests for source-security findings, npm lockfile/OSV response mapping and streaming upload limits.
+- Added regression tests for source-security findings, npm lockfile/OSV response mapping, Supabase RLS/advisor findings, streaming upload limits, chat research evidence normalization and WebContainer preview diagnostics.
+- Updated `/chat` to use the Kilo free route instead of connected paid BYOK providers. It tries Kilo-native web search when the Kilo credential is configured, falls back to free public search when unavailable, and instructs Kilo to review evidence quality and cite only supplied source URLs.
+- Enabled WebContainer preview error forwarding for console errors as well as uncaught exceptions and unhandled promise rejections; added a per-project Problems panel with bounded stack traces.
+- Added a live Supabase security scan using the linked Management OAuth account, the Security Advisor SQL lints endpoint, and the read-only database query endpoint. It reports disabled RLS and unconditional public/authenticated policies without modifying the database.
 
-**Verification:** CI run [50915593249](https://github.com/expertsteam802/ExpertsTeamWebsite/actions/runs/50915593249) passed tests, lint, production build, TypeScript and all npm/Bun audit gates. The production npm audit remained at zero vulnerabilities; the four moderate full-tree npm findings through the deprecated Drizzle Kit `@esbuild-kit` chain remain documented above. CodeQL completed successfully for the current source revision: [run 50915593525](https://github.com/expertsteam802/ExpertsTeamWebsite/actions/runs/50915593525).
+**Verification:** CI run [50918531582](https://github.com/expertsteam802/ExpertsTeamWebsite/actions/runs/50918531582) passed tests, lint, production build, TypeScript and all npm/Bun audit gates. The production npm audit remained at zero vulnerabilities; the four moderate full-tree npm findings through the deprecated Drizzle Kit `@esbuild-kit` chain remain documented above. CodeQL completed successfully for the current source revision: [run 50915593525](https://github.com/expertsteam802/ExpertsTeamWebsite/actions/runs/50915593525).
 
-**Scope boundary:** this is not yet a complete customer Security Center. OSV coverage currently supports npm package-lock.json only; pnpm, Yarn and Bun lockfiles are not parsed yet. Supabase RLS verification, browser-driven testing, persisted findings, remediation proposals and penetration-test assurance are still absent.
+**Scope boundary:** this is not yet a complete customer Security Center. OSV coverage currently supports npm package-lock.json only; pnpm, Yarn and Bun lockfiles are not parsed yet. Supabase scanning is live and read-only but depends on Management API database-read permission and has not been run against every customer project. Browser error capture is implemented, but automated browser journeys, network-failure capture, persisted findings, remediation proposals and penetration-test assurance are still absent.
