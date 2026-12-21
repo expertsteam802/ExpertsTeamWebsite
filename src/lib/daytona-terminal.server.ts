@@ -374,6 +374,18 @@ async function uploadFiles(sandbox: DaytonaSandbox, files: Array<{ destination: 
   }
 }
 
+export function terminalBridgeEnvironment(token: string, workdir: string, pathValue: string): Record<string, string> {
+  // The coding CLI must never inherit project runtime secrets. Those values
+  // belong only to the app preview/build process, not the interactive shell.
+  return {
+    TERMINAL_TOKEN: token,
+    TERMINAL_CWD: workdir,
+    TERMINAL_PORT: String(TERMINAL_PORT),
+    TERMINAL_CLI_RELAUNCH_ENABLED: "1",
+    PATH: pathValue,
+  };
+}
+
 export function terminalBridgeSource(workdir: string, bridgeDir: string) {
   const ttyFile = path.join(workdir, ".experts-terminal-tty");
   const cliStateFile = path.join(workdir, ".experts-terminal-cli-state");
@@ -1205,7 +1217,7 @@ export async function startDaytonaProjectTerminal(
   username = "ExpertsTeam",
   cli: CliName = "kilo",
   binaryAssets: AgentProjectBinaryAsset[] = [],
-  projectEnvironment: Record<string, string> = {},
+  _projectEnvironment: Record<string, string> = {},
   accountId: DaytonaAccountId = "daytona1",
   idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES,
 ) {
@@ -1393,7 +1405,7 @@ export async function startDaytonaProjectTerminal(
     // Upgrade once to the persistent-session bridge, then preserve the live process on page revisits.
     const bridgeVersionFile = path.join(workdir, ".experts-terminal-bridge-version");
     const bridgeVersion = await readText(sandbox, bridgeVersionFile);
-    if (bridgeVersion?.trim() !== "persistent-cli-session-v9") {
+    if (bridgeVersion?.trim() !== "persistent-cli-session-v10") {
       await command(sandbox, "pkill -f '[n]ode server.cjs' 2>/dev/null || true", bridgeDir, undefined, 10);
     }
     const healthScript = "node -e " + shellQuote('fetch("http://127.0.0.1:4175/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))');
@@ -1404,14 +1416,7 @@ export async function startDaytonaProjectTerminal(
         sandbox,
         "nohup node server.cjs > server.log 2>&1 < /dev/null &",
         bridgeDir,
-        {
-          ...projectEnvironment,
-          TERMINAL_TOKEN: token,
-          TERMINAL_CWD: workdir,
-          TERMINAL_PORT: String(TERMINAL_PORT),
-          TERMINAL_CLI_RELAUNCH_ENABLED: "1",
-          PATH: install.pathValue,
-        },
+        terminalBridgeEnvironment(token, workdir, install.pathValue),
         15,
       );
     }
@@ -1420,7 +1425,7 @@ export async function startDaytonaProjectTerminal(
       try { await command(sandbox, healthScript, bridgeDir, undefined, 10); healthy = true; break; }
       catch { healthy = false; await new Promise((resolve) => setTimeout(resolve, 400)); }
     }
-    if (healthy) await sandbox.fs.uploadFile(Buffer.from("persistent-cli-session-v9", "utf8"), bridgeVersionFile);
+    if (healthy) await sandbox.fs.uploadFile(Buffer.from("persistent-cli-session-v10", "utf8"), bridgeVersionFile);
     if (!healthy) {
       const logs = await command(sandbox, "tail -n 80 server.log 2>/dev/null || true", bridgeDir, undefined, 10).catch(() => "");
       throw new Error("The terminal bridge did not start. " + logs.slice(-2500));
