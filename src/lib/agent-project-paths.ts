@@ -15,6 +15,13 @@ const INTERNAL_RUNTIME_DIRECTORIES = new Set([
   ".experts-terminal-bridge",
 ]);
 
+const SENSITIVE_PROJECT_SEGMENT = /^(?:\.env(?:$|\.(?!.*(?:example|sample|template)$).*)|\.npmrc|\.netrc|\.pypirc|id_rsa(?:\.pub)?|id_ed25519(?:\.pub)?|credentials?(?:\..*)?|secrets?(?:\..*)?|service-account(?:-key)?\.json|firebase-adminsdk[^/]*\.json|.*\.(?:pem|key|p12|pfx|jks|keystore))$/i;
+
+/** Paths that may contain credentials and must never be exposed to the coding agent. */
+export function isSensitiveProjectPath(filePath: string): boolean {
+  return filePath.replace(/\\/g, "/").split("/").some((segment) => SENSITIVE_PROJECT_SEGMENT.test(segment));
+}
+
 /**
  * Runtime state, caches, credentials, and generated tool databases are not
  * project source or user assets. Never persist, restore, or sync these paths.
