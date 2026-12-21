@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { resolveNetlifySiteUrl } from "./netlify-deployment";
+import { getNetlifyDeployFailureMessage, resolveNetlifySiteUrl } from "./netlify-deployment";
 
 test("prefers the stable Netlify site URL over a unique deploy preview URL", () => {
   assert.equal(
@@ -32,7 +32,6 @@ test("rejects insecure or credential-bearing Netlify URLs", () => {
 });
 
 test("reports failed Netlify deploy state instead of treating it as a successful publish", async () => {
-  const { getNetlifyDeployFailureMessage } = await import("./netlify-deployment");
   assert.match(getNetlifyDeployFailureMessage({ state: "error", error_message: "Build command failed" }) ?? "", /Build command failed/);
   assert.match(getNetlifyDeployFailureMessage({ state: "failed" }) ?? "", /deploy logs/);
   assert.equal(getNetlifyDeployFailureMessage({ state: "ready" }), null);
