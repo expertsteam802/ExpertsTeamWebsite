@@ -452,7 +452,11 @@ export function AgentProjectDashboard() {
       }
       const terminalCleanup = await deleteProjectTerminals({ data: { projectId: project.id } });
       if (terminalCleanup.failures.length) {
-        console.warn("[Agent Studio] Some Daytona CLI sandboxes could not be deleted:", terminalCleanup.failures);
+        const details = terminalCleanup.failures
+          .map((failure) => failure.accountId + " · " + failure.name + " · " + failure.error)
+          .join("; ")
+          .slice(0, 600);
+        throw new Error("Could not delete every temporary Daytona sandbox. The project was not deleted; retry when Daytona is available. " + details);
       }
       const { data: linkedDomains, error: linkedDomainsError } = await supabase.from("agent_project_domains")
         .select("id").eq("project_id", project.id).eq("user_id", user.id);
