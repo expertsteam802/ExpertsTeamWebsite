@@ -398,7 +398,6 @@ function parseResearchPlan(value: string): ResearchPlan | null {
       if (typeof parsed.connectionId === "string" && parsed.connectionId.trim()) plan.connectionId = parsed.connectionId.trim().slice(0, 80);
       if (typeof parsed.pluginAction === "string" && parsed.pluginAction.trim()) plan.pluginAction = parsed.pluginAction.trim().slice(0, 80);
       if (parsed.payload && typeof parsed.payload === "object" && !Array.isArray(parsed.payload)) plan.payload = parsed.payload as Record<string, unknown>;
-      if (parsed.approved === true) plan.approved = true;
       return plan;
     } catch {
       // Ignore malformed private planner output.
@@ -609,8 +608,11 @@ export async function* streamExpertAiWithWebSearch(
   }
   const directSearch = explicitResearchRequest(userText);
   const factualResearch = isFactualResearchQuestion(userText);
-  const previousAssistantAskedForApproval = activeRequest.contents.slice(0, lastUserIndex).some((item) => item.role === "model" && /requires (?:explicit )?(?:user )?approval|explicitly approve|confirm this action/i.test(item.parts.map((part) => part.text ?? "").join("\n")));
-  const latestUserExplicitlyApproves = previousAssistantAskedForApproval && /\b(i approve|approved|yes,? proceed|go ahead|confirm|confirmed|do it)\b/i.test(userText);
+  const previousAssistantMessage = activeRequest.contents.slice(0, lastUserIndex).reverse().find((item) => item.role === "model");
+  const previousAssistantAskedForApproval = Boolean(previousAssistantMessage && /requires (?:explicit )?(?:user )?approval|explicitly approve|confirm this action/i.test(previousAssistantMessage.parts.map((part) => part.text ?? "").join("\n")));
+  const latestUserExplicitlyApproves = previousAssistantAskedForApproval &&
+    !/\b(don't|do not|not|never|cancel|stop)\b/i.test(userText) &&
+    /\b(yes|i approve|approved|proceed|go ahead|confirm|confirmed|do it)\b/i.test(userText);
   let plan: ResearchPlan = { action: "answer" };
 
   // Skip a model-planning round trip when factual research intent is already clear.
@@ -629,7 +631,7 @@ export async function* streamExpertAiWithWebSearch(
               "Never guess missing location, amount or currency; choose answer if a clarification is required.",
               "Connected platform actions may be used only when the user explicitly asks you to inspect or change a connected account/resource. Execute writes only when the user clearly asks you to perform the change, not when they merely ask how. Use only exact connection IDs and actions in this permission list; never invent permissions: " + JSON.stringify(platformAccess?.tools ?? []),
               "For GitHub actions, use payload fields such as owner, repo, path, branch, content, message, sha, title, head, base and body as required. For Supabase SQL/schema actions, use projectRef and sql. For Vercel project/domain actions, use the relevant projectId and domain fields. Never fabricate IDs or resources.",
-              "If the latest user message explicitly confirms a specific action that the previous assistant message said requires approval, repeat that exact action and target. Mark approved true only for that explicit confirmation.",
+              "If the latest user message explicitly confirms a specific action that the immediately previous assistant message said requires approval, repeat that exact action and target. The server, not you, decides whether approval is valid; never self-authorize an action.",
               "If searching, write a complete standalone query that includes the active subject and the specific information requested. Never search an isolated fragment.",
               "Return ONLY JSON: {\"action\":\"search|calculate|weather|currency|plugin_action|answer\",\"query\":\"...\",\"expression\":\"...\",\"location\":\"...\",\"amount\":123,\"from\":\"USD\",\"to\":\"EUR\",\"timezone\":\"Asia/Tokyo\",\"connectionId\":\"...\",\"pluginAction\":\"...\",\"payload\":{}}. Include only relevant fields.",
               "Do not answer the user and do not include markdown fences or commentary.",
