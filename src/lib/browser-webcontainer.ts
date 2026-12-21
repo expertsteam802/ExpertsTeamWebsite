@@ -142,6 +142,10 @@ export function subscribeBrowserPreviewDiagnostics(
   return () => runtimeState.previewDiagnosticListeners.delete(listener);
 }
 
+export function clearBrowserPreviewDiagnostics(projectId: string): void {
+  runtimeState.previewDiagnostics = runtimeState.previewDiagnostics.filter((diagnostic) => diagnostic.projectId !== projectId);
+}
+
 export function resetBrowserRuntime() {
   runtimeState.cancelPreviewStart?.(new Error("The browser runtime was reset. Start Preview again."));
   runtimeState.cancelPreviewStart = null;
