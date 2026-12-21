@@ -533,3 +533,87 @@ export const configureNetlifySourceBuild = createServerFn({ method: "POST" })
       dashboardUrl: "https://app.netlify.com/sites/" + encodeURIComponent(site.name || siteName) + "/overview",
     };
   });
+
+
+async function getLinkedNetlifySite(db: any, userId: string, projectId: string) {
+  const { data: link, error } = await (supabaseAdmin as any).from("project_netlify_links")
+    .select("netlify_site_id,netlify_site_name,site_url")
+    .eq("project_id", projectId).eq("user_id", userId).maybeSingle();
+  if (error || !link?.netlify_site_id) throw new Error("Configure a Netlify site for this project first.");
+  const { token } = await getProviderToken(db, userId, "netlify");
+  const site = await netlifyRequest<{ id: string; account_id?: string; name?: string }>(
+    "https://api.netlify.com/api/v1/sites/" + encodeURIComponent(link.netlify_site_id), token,
+  );
+  if (!site.account_id) throw new Error("Netlify did not return the owning account ID for this site.");
+  return { token, siteId: link.netlify_site_id as string, accountId: site.account_id, siteName: site.name || link.netlify_site_name || "Netlify site" };
+}
+
+export const listNetlifyEnvironmentVariables = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    await resolveProjectOwner(context.supabase, context.userId, data.projectId);
+    const linked = await getLinkedNetlifySite(context.supabase, context.userId, data.projectId);
+    const rows = await netlifyRequest<Array<{ key: string; scopes?: string[]; is_secret?: boolean; values?: Array<{ context?: string; context_parameter?: string }> }>>(
+      "https://api.netlify.com/api/v1/sites/" + encodeURIComponent(linked.siteId) + "/env", linked.token,
+    );
+    return (Array.isArray(rows) ? rows : []).map(row => ({
+      key: row.key,
+      scopes: row.scopes ?? [],
+      isSecret: row.is_secret === true,
+      contexts: (row.values ?? []).map(value => value.context + (value.context_parameter ? ":" + value.context_parameter : "")),
+    }));
+  });
+
+export const saveNetlifyEnvironmentVariable = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({
+    projectId: z.string().uuid(),
+    key: z.string().trim().regex(/^[A-Za-z_][A-Za-z0-9_]{0,99}$/),
+    value: z.string().min(1).max(10000),
+    isSecret: z.boolean().optional(),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    await resolveProjectOwner(context.supabase, context.userId, data.projectId);
+    const linked = await getLinkedNetlifySite(context.supabase, context.userId, data.projectId);
+    const list = await netlifyRequest<Array<{ key: string }>>(
+      "https://api.netlify.com/api/v1/sites/" + encodeURIComponent(linked.siteId) + "/env", linked.token,
+    );
+    const exists = Array.isArray(list) && list.some(item => item.key === data.key);
+    const endpoint = "https://api.netlify.com/api/v1/accounts/" + encodeURIComponent(linked.accountId) +
+      "/env" + (exists ? "/" + encodeURIComponent(data.key) : "") + "?site_id=" + encodeURIComponent(linked.siteId);
+    if (exists) {
+      await netlifyRequest(endpoint, linked.token, {
+        method: "PATCH",
+        body: JSON.stringify({ value: data.value, context: "all" }),
+      });
+    } else {
+      await netlifyRequest(endpoint, linked.token, {
+        method: "POST",
+        body: JSON.stringify([{
+          key: data.key,
+          values: [{ value: data.value, context: "all" }],
+          is_secret: data.isSecret !== false,
+        }]),
+      });
+    }
+    return { key: data.key, updated: exists, isSecret: data.isSecret !== false };
+  });
+
+export const deleteNetlifyEnvironmentVariable = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({
+    projectId: z.string().uuid(),
+    key: z.string().trim().regex(/^[A-Za-z_][A-Za-z0-9_]{0,99}$/),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    await resolveProjectOwner(context.supabase, context.userId, data.projectId);
+    const linked = await getLinkedNetlifySite(context.supabase, context.userId, data.projectId);
+    await netlifyRequest(
+      "https://api.netlify.com/api/v1/accounts/" + encodeURIComponent(linked.accountId) +
+      "/env/" + encodeURIComponent(data.key) + "?site_id=" + encodeURIComponent(linked.siteId),
+      linked.token,
+      { method: "DELETE" },
+    );
+    return { deleted: true, key: data.key };
+  });
