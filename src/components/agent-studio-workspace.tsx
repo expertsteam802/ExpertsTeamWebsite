@@ -1356,6 +1356,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let socket: WebSocket | null = null;
     let retryTimer: number | null = null;
     let heartbeatTimer: number | null = null;
+    let activityRefreshTimer: number | null = null;
+    let lastTerminalActivityAt = Date.now();
     let lastPongAt = 0;
     let retryDelay = 1000;
     let reconnectAttempts = 0;
@@ -1367,6 +1369,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let pendingInput = "";
     let resizeSequence = 0;
     let handleDaytonaRefreshError: ((error: unknown, failedSession: AgentTerminalSession) => Promise<void>) | null = null;
+    const markTerminalActivity = () => { lastTerminalActivityAt = Date.now(); };
+    window.addEventListener("expersteam-terminal-activity", markTerminalActivity);
     // Keep every PTY output frame on xterm's byte-stream path. Never decode
     // each WebSocket frame independently: UTF-8 and terminal control sequences
     // may be split across frames and must be parsed incrementally by xterm.
@@ -1560,7 +1564,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
     const startSocketHeartbeat = () => {
       if (heartbeatTimer !== null) window.clearInterval(heartbeatTimer);
+      if (activityRefreshTimer !== null) window.clearInterval(activityRefreshTimer);
       lastPongAt = Date.now();
+      lastTerminalActivityAt = Date.now();
       heartbeatTimer = window.setInterval(() => {
         const activeSocket = socket;
         if (disposed || activeSocket?.readyState !== WebSocket.OPEN) return;
@@ -1574,6 +1580,26 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           forceSocketReconnect();
         }
       }, 20000);
+      // Daytona preview/WebSocket traffic does not reset its idle timer.
+      // Refresh activity through the authenticated server SDK only while the
+      // terminal has produced input or output recently; idle sessions can stop.
+      activityRefreshTimer = window.setInterval(() => {
+        const activeSession = session;
+        if (
+          disposed ||
+          activeSession?.provider !== "daytona" ||
+          Date.now() - lastTerminalActivityAt > 5 * 60 * 1000
+        ) return;
+        void refreshAgentTerminal({ data: { projectId, sandboxName: activeSession.sandboxName } })
+          .then((refreshed) => {
+            if (!disposed && session === activeSession) activeSession.url = refreshed.url;
+          })
+          .catch((error) => {
+            if (disposed || session !== activeSession) return;
+            console.warn("[Agent Studio] Daytona activity refresh failed:", error);
+            void handleDaytonaRefreshError?.(error, activeSession);
+          });
+      }, 5 * 60 * 1000);
     };
 
     handleDaytonaRefreshError = async (error, failedSession) => {
@@ -1677,8 +1703,13 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     void startAgentTerminal({
       data: { projectId, username: profile?.username || "ExpertsTeam" },
     }).then(async (startedSession) => {
-      if (disposed) return;
-      session = startedSession;
+      if (disposed) {
+        // The user may leave while Daytona is still provisioning. Delete the
+        // sandbox as soon as the server returns its session identity.
+        void stopAgentTerminalServer({ data: { projectId, sandboxName: startedSession.sandboxName } })
+          .catch((error) => console.warn("[Agent Studio] Late terminal startup cleanup failed:", error));
+        return;
+      }
       session = startedSession;
       setDaytonaSandboxName(startedSession.sandboxName);
       connectSocket();
@@ -1708,6 +1739,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       window.removeEventListener("pageshow", onVisible);
       if (retryTimer !== null) window.clearTimeout(retryTimer);
       if (heartbeatTimer !== null) window.clearInterval(heartbeatTimer);
+      if (activityRefreshTimer !== null) window.clearInterval(activityRefreshTimer);
+      window.removeEventListener("expersteam-terminal-activity", markTerminalActivity);
       observer.disconnect();
       if (fitFrame) window.cancelAnimationFrame(fitFrame);
       socket?.close();
