@@ -1723,22 +1723,27 @@ export const deleteAgentProjectTerminals = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
-    const { daytonaTerminalSandboxName, deleteDaytonaProjectTerminal } = await import("./daytona-terminal.server");
+    const { deleteDaytonaProjectTerminals } = await import("./daytona-terminal.server");
     const accounts = ([
       ["daytona1", process.env.DAYTONA_API_KEY],
       ["daytona2", process.env.DAYTONA_API_KEY_2],
     ] as const).filter(([, key]) => Boolean(key?.trim()));
     const results = await Promise.all(accounts.map(async ([accountId]) => {
       try {
-        await deleteDaytonaProjectTerminal(daytonaTerminalSandboxName(context.userId, data.projectId, accountId));
-        return { accountId, deleted: true as const };
+        const cleanup = await deleteDaytonaProjectTerminals(context.userId, data.projectId, accountId);
+        return { accountId, deleted: cleanup.deleted.length, failures: cleanup.failures };
       } catch (error) {
-        return { accountId, deleted: false as const, error: error instanceof Error ? error.message : String(error) };
+        return {
+          accountId,
+          deleted: 0,
+          failures: [{ name: "project sandbox listing", error: error instanceof Error ? error.message : String(error) }],
+        };
       }
     }));
     return {
-      deleted: results.filter((result) => result.deleted).map((result) => result.accountId),
-      failures: results.filter((result) => !result.deleted),
+      deleted: results.filter((result) => result.failures.length === 0).map((result) => result.accountId),
+      deletedCount: results.reduce((total, result) => total + result.deleted, 0),
+      failures: results.flatMap((result) => result.failures.map((failure) => ({ ...failure, accountId: result.accountId }))),
       skippedAccounts: (["daytona1", "daytona2"] as const).filter((accountId) => !accounts.some(([configured]) => configured === accountId)),
     };
   });
