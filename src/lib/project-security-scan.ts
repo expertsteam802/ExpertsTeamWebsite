@@ -113,8 +113,8 @@ export function scanProjectSecurity(files: Record<string, string>): ProjectSecur
           "Prefer textContent or framework escaping. If rich HTML is required, sanitize it with a maintained allowlist sanitizer.",
         ));
       }
-      if (/access-control-allow-origin\s*["']?\s*[:,]\s*["']\*["']/i.test(line)
-        || /Access-Control-Allow-Origin["']?\s*:\s*["']\*["']/i.test(line)) {
+      if (/(?:access-control-allow-origin)["']?\s*[:,]\s*["']\*["']/i.test(line)
+        || /(?:Access-Control-Allow-Origin)["']?\s*,\s*["']\*["']/i.test(line)) {
         findings.push(finding(
           "medium", "configuration", path, index + 1, "Wildcard CORS policy",
           "A wildcard origin allows any website to make cross-origin requests to this endpoint. It is unsafe when credentials or private data are involved.",
@@ -124,7 +124,7 @@ export function scanProjectSecurity(files: Record<string, string>): ProjectSecur
     }
 
     if (/(?:^|\/)(?:package\.json|package-lock\.json|bun\.lock|pnpm-lock\.yaml|yarn\.lock)$/.test(path)) {
-      if (/(?:["'](?:\*|latest|https?:\/\/|git\+))/i.test(content)) {
+      if (/:\s*["'](?:\*|latest|https?:\/\/|git\+)/i.test(content)) {
         findings.push(finding(
           "medium", "dependencies", path, 1, "Unpinned dependency source",
           "A dependency may use a wildcard, latest tag, or remote Git URL instead of a reproducible registry version.",
