@@ -34,7 +34,8 @@ jobs:
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Apply compatible dependency security fixes
         continue-on-error: true
-        run: npm audit fix --package-lock-only --ignore-scripts --no-fund
+        timeout-minutes: 2
+        run: npm audit fix --package-lock-only --ignore-scripts --no-fund --fetch-timeout=60000 --fetch-retries=1
       - name: Refresh Bun lockfile from package manifest
         run: bun install --lockfile-only --ignore-scripts
       - name: Install dependencies
