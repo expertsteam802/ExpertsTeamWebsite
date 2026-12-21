@@ -426,6 +426,9 @@ function shouldSkipResearchPlanner(userText: string): boolean {
   const needsUtility = /\b(weather|forecast|temperature|time in|current time|local time|timezone|convert\s+\d|exchange rate|currency conversion|\d+(?:\.\d+)?\s*(?:usd|eur|gbp|rwf|jpy|cad|aud)\s+(?:to|in)\s+[a-z]{3}|calculate|compute|work out|what is\s+\d[\d.,()\s]*[+*/%^-])/i.test(value);
   if (needsUtility) return false;
   if (isFactualResearchQuestion(value)) return false;
+  const platformOperation = /\b(check|show|list|read|inspect|find|create|open|update|change|delete|remove|deploy|publish|query|run)\b/i.test(value) &&
+    /\b(github|repository|repo|branch|pull request|issue|vercel|deployment|supabase|database|schema|table|sql|domain)\b/i.test(value);
+  if (platformOperation) return false;
   return !explicitResearchRequest(value);
 }
 
@@ -625,7 +628,7 @@ export async function* streamExpertAiWithWebSearch(
               "Choose one action based on the full context: search for fresh or niche facts; calculate for arithmetic; weather for current weather at a clearly known city; currency for a conversion when amount and both currencies are clear; time for the current date and time in a named timezone or city; otherwise answer. Answer Bible and faith questions directly from your built-in Christian guidance; never invoke a Bible API.",
               "Search for current or changing facts, explicit research requests, niche facts that are not reliably known, and factual follow-ups needing fresh evidence. For calculate, provide an arithmetic expression. For weather, provide a location. For currency, provide amount and three-letter ISO currency codes. For time, provide an IANA timezone such as Africa/Kigali or Asia/Tokyo.",
               "Never guess missing location, amount or currency; choose answer if a clarification is required.",
-              "Connected platform actions may be used only when the user asks to inspect or change a connected account/resource. Use only exact connection IDs and actions in this permission list; never invent permissions: " + JSON.stringify(platformAccess?.tools ?? []),
+              "Connected platform actions may be used only when the user explicitly asks you to inspect or change a connected account/resource. Execute writes only when the user clearly asks you to perform the change, not when they merely ask how. Use only exact connection IDs and actions in this permission list; never invent permissions: " + JSON.stringify(platformAccess?.tools ?? []),
               "If searching, write a complete standalone query that includes the active subject and the specific information requested. Never search an isolated fragment.",
               "Return ONLY JSON: {\"action\":\"search|calculate|weather|currency|plugin_action|answer\",\"query\":\"...\",\"expression\":\"...\",\"location\":\"...\",\"amount\":123,\"from\":\"USD\",\"to\":\"EUR\",\"timezone\":\"Asia/Tokyo\",\"connectionId\":\"...\",\"pluginAction\":\"...\",\"payload\":{}}. Include only relevant fields.",
               "Do not answer the user and do not include markdown fences or commentary.",
