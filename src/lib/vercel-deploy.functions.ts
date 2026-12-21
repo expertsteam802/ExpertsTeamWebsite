@@ -606,6 +606,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
       readyState = latestDeployment.readyState ?? readyState;
     }
 
+    const deployedAt = new Date().toISOString();
     const { error: saveDeploymentError } = await supabaseAdmin
       .from("project_vercel_links")
       .upsert({
@@ -615,10 +616,12 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
         vercel_project_id: vercelProjectId,
         vercel_project_name: projectName,
         team_id: teamId,
-        production_url: liveUrl,
+        // Never replace the last known-good production URL with a failed or
+        // still-building deployment URL.
+        production_url: readyState === "READY" ? liveUrl : linked?.production_url ?? null,
         last_deployment_id: deployment.id,
-        last_deployed_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
+        last_deployed_at: readyState === "READY" ? deployedAt : linked?.last_deployed_at ?? null,
+        updated_at: deployedAt,
       }, { onConflict: "project_id" });
     if (saveDeploymentError) {
       throw new Error("Vercel deployment was created, but ExpertsTeam could not save its deployment link.");
