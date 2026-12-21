@@ -112,7 +112,7 @@ export function UptimeAlertsPanel({ projectId }: { projectId: string }) {
         <p className="text-xs font-semibold text-[#CBD5E1]">Uptime monitoring</p>
       </div>
       <p className="mb-3 text-[10px] leading-4 text-[#94A3B8]">
-        The published production URL is checked every 5 minutes. Alerts appear after the configured consecutive-failure threshold.
+        Native ExpertsTeam-hosted URLs on expertsteam.giize.com are checked every 5 minutes. External Vercel, Netlify and GitHub Pages deployments are not included in this monitor.
       </p>
       <div className="mb-3 grid grid-cols-2 gap-2">
         <label className="space-y-1 text-[10px] text-[#94A3B8]">
