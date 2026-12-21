@@ -314,6 +314,7 @@ function parseKiloWebSearchMcpResponse(body: string): string {
 }
 
 async function runExpertAiWebSearch(query: string, signal?: AbortSignal): Promise<string> {
+  const startedAt = Date.now();
   const response = await fetch(KILO_EXA_MCP_URL, {
     method: "POST",
     headers: {
@@ -362,7 +363,7 @@ async function runExpertAiWebSearch(query: string, signal?: AbortSignal): Promis
     reader.releaseLock();
   }
   const results = parseKiloWebSearchMcpResponse(body);
-  console.info("[Expert Intelligence] Kilo-native websearch returned evidence for:", query.slice(0, 180));
+  console.info("[Expert Intelligence] Kilo-native websearch completed in", Date.now() - startedAt, "ms for:", query.slice(0, 180));
   return JSON.stringify({
     searchedAt: new Date().toISOString(),
     query,
@@ -642,6 +643,7 @@ export async function* streamExpertAiWithWebSearch(
         })),
         generationConfig: { responseMimeType: "application/json", maxOutputTokens: platformAccess?.tools.length ? 900 : 160 },
       };
+      const plannerStartedAt = Date.now();
       let plannerResponse: GatewayResponse;
       if (userProvider) {
         try {
@@ -657,6 +659,7 @@ export async function* streamExpertAiWithWebSearch(
       const parsedPlan = parseResearchPlan(plannerText);
       if (parsedPlan) plan = parsedPlan;
       else console.warn("[Expert Intelligence research planner] Invalid plan response; using conservative fallback.");
+      console.info("[Expert Intelligence research planner] Selected", plan.action, "in", Date.now() - plannerStartedAt, "ms.");
     } catch (error) {
       if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
       console.warn("[Expert Intelligence research planner] Planner unavailable; using explicit-intent fallback:", error);
