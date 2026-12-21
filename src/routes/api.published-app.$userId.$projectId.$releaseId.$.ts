@@ -60,7 +60,8 @@ export const Route = createFileRoute("/api/published-app/$userId/$projectId/$rel
         }
         const extension = decoded.split(".").pop()?.toLowerCase() || "";
         const isHtml = extension === "html" || extension === "htm";
-        const isSvg = extension === "svg";
+        const isXhtml = data.mime_type === "application/xhtml+xml";
+        const isSvg = extension === "svg" || data.mime_type === "image/svg+xml";
         const contentType = isHtml ? "text/html; charset=utf-8" : MIME[extension] || data.mime_type || "application/octet-stream";
         let body: BodyInit = new Blob([Uint8Array.from(bytes).buffer]);
         if (isHtml) {
@@ -86,7 +87,7 @@ export const Route = createFileRoute("/api/published-app/$userId/$projectId/$rel
           "X-Content-Type-Options": "nosniff",
           "Content-Disposition": "inline",
         });
-        if (isHtml || isSvg) {
+        if (isHtml || isXhtml || isSvg) {
           // Published HTML/SVG is user-controlled. Even when someone opens the
           // asset endpoint directly (outside the /apps iframe), it must not
           // execute with the ExpertsTeam origin or access platform storage.
