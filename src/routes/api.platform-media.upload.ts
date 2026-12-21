@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { uploadPlatformDriveFile } from "@/lib/platform-storage.server";
 import { createHash } from "node:crypto";
 import { parseFormDataWithLimit, RequestBodyTooLargeError } from "@/lib/request-body-limit";
+import { scanProjectSecurity } from "@/lib/project-security-scan";
 
 const MAX_BYTES = 200 * 1024 * 1024;
 const MIME_BY_CATEGORY: Record<string, string[]> = {
@@ -69,6 +70,14 @@ export const Route = createFileRoute("/api/platform-media/upload")({
       const parts = cleanPath.split("/");
       if (!cleanPath || cleanPath.startsWith("/") || parts.some((part) => !part || part === "." || part === ".." || part.includes("\\"))) {
         return Response.json({ error: "Invalid published file path." }, { status: 400 });
+      }
+      const securityReport = scanProjectSecurity({
+        [cleanPath]: new TextDecoder().decode(bytes),
+      });
+      if (securityReport.blocked) {
+        return Response.json({
+          error: "Publishing blocked by project security checks. Remove environment files, package credentials or hard-coded secrets before publishing.",
+        }, { status: 422 });
       }
       const objectPath = "Published_Apps/" + projectOwnerId + "/" + projectId + "/" + releaseId + "/" + cleanPath;
       const sha256 = createHash("sha256").update(bytes).digest("hex");
