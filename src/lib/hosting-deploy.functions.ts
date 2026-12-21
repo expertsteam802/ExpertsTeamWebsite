@@ -219,8 +219,7 @@ export const deployProjectToNetlify=createServerFn({method:"POST"})
       netlify_site_name:site.name,site_url:siteUrl,updated_at:new Date().toISOString()
     },{onConflict:"project_id"});
     if(saveError) throw new Error("Netlify deployment was created, but the site link could not be saved: "+saveError.message);
-    if (deployFailure) throw new Error(deployFailure);
-    return {url:siteUrl,deployUrl:latest.deploy_url||null,siteId:site.id,state:latest.state||"building",siteName:site.name};
+    return {url:siteUrl,deployUrl:latest.deploy_url||null,siteId:site.id,state:latest.state||"building",siteName:site.name,errorMessage:deployFailure};
   });
 
 
