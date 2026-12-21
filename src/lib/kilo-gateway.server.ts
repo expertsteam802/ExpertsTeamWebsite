@@ -635,14 +635,14 @@ function shouldSkipResearchPlanner(userText: string): boolean {
 function isFactualResearchQuestion(userText: string): boolean {
   const value = userText.trim();
   if (/\b(?:who|what|when|where|which|how many|how much)\b.{0,100}\b(?:release[sd]?|released|launch(?:ed)?|announced|published|founded|created|invented|born|died|CEO|founder|owner|public figure|biography|bio|background|career|latest|current|today|now)\b/i.test(value)) return true;
-  if (/\b(?:public figure|full biography|complete biography|biography|bio|\bpublic.{0,30}(?:figure|fidgure|profile|bio)|full biography|complete biography|biography|public profile|background information|public profile|career history)\b/i.test(value)) return true;
+  if (/\b(?:public figure|full biography|complete biography|biography|bio|public.{0,30}(?:figure|fidgure|profile|bio)|background information|career history)\b/i.test(value)) return true;
   if (/\b(?:who is|who was|who are|tell me about)\b/i.test(value) && !/\bwho (?:created|made|built) you\b/i.test(value)) return true;
   if (/\bwhen did\b.{1,100}\b(?:release|come out|launch|premiere)\b/i.test(value)) return true;
   return false;
 }
 
 function explicitResearchRequest(userText: string): boolean {
-  return /\b(search|look up|browse|find online|on the internet|web search|live search|latest|current|currently|today|tonight|this week|this month|recent|breaking|price now|version now|release date|when did .{1,100} release|when was .{1,100} released|when is .{1,80} coming out|public figure|full biography|complete biography|biography|public profile|\bpublic.{0,30}(?:figure|fidgure|profile|bio)|full biography|complete biography|biography|public profile|background information|\bpublic.{0,30}(?:figure|fidgure|profile|bio)|full biography|complete biography|biography|public profile|background information|right now|as of now)\b/i.test(userText);
+  return /\b(search|look up|browse|find online|on the internet|web search|live search|latest|current|currently|today|tonight|this week|this month|recent|breaking|price now|version now|release date|when did .{1,100} release|when was .{1,100} released|when is .{1,80} coming out|public.{0,30}(?:figure|fidgure|profile|bio)|full biography|complete biography|biography|public profile|background information|right now|as of now)\b/i.test(userText);
 }
 
 function calculateSafe(expression: string): number {
