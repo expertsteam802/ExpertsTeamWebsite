@@ -9,6 +9,7 @@ import {
 } from "@/lib/smart-processing.server";
 import { streamExpertAiWithWebSearch } from "@/lib/kilo-gateway.server";
 import { loadUserAiProvider } from "@/lib/agent.functions";
+import { executePluginAction } from "@/lib/plugin-center.functions";
 import { extractUploadedDocument } from "@/lib/document-extract.server";
 import { EXPERTAI_FAITH_GUIDANCE, EXPERTAI_RESPONSE_STYLE } from "@/lib/ai-prompt";
 
@@ -227,6 +228,40 @@ export const Route = createFileRoute("/api/ai/stream")({
           const userProvider = authenticatedUserId
             ? await loadUserAiProvider(authenticatedUserId)
             : undefined;
+          // Chat receives the signed-in user's account-level Plugin Center permissions.
+          // The executor re-checks ownership, connection status, scopes and approval rules.
+          let platformTools: Array<{ connectionId: string; provider: string; displayName: string; actions: string[] }> = [];
+          if (authenticatedUserId) {
+            const [connectionsResult, permissionsResult] = await Promise.all([
+              supabase.from("user_plugin_connections")
+                .select("id,provider,display_name,status")
+                .eq("user_id", authenticatedUserId)
+                .eq("status", "connected"),
+              supabase.from("user_plugin_permissions")
+                .select("connection_id,actions,project_id")
+                .eq("user_id", authenticatedUserId)
+                .is("project_id", null),
+            ]);
+            if (connectionsResult.error || permissionsResult.error) {
+              console.warn("[Expert Intelligence platform] Could not load connected permissions:", connectionsResult.error?.message ?? permissionsResult.error?.message);
+            } else {
+              const permissionByConnection = new Map<string, string[]>();
+              for (const permission of permissionsResult.data ?? []) {
+                const actions = Array.isArray(permission.actions)
+                  ? permission.actions.filter((action: unknown): action is string => typeof action === "string")
+                  : [];
+                permissionByConnection.set(permission.connection_id, actions);
+              }
+              platformTools = (connectionsResult.data ?? [])
+                .map((connection) => ({
+                  connectionId: connection.id,
+                  provider: connection.provider,
+                  displayName: connection.display_name,
+                  actions: permissionByConnection.get(connection.id) ?? [],
+                }))
+                .filter((connection) => connection.actions.length > 0);
+            }
+          }
           const perAttachmentTextBudget = Math.max(
             1200,
             Math.floor(48000 / Math.max(1, attachments.length)),
@@ -342,7 +377,12 @@ Be conversational and responsive to the user's tone without sacrificing clarity.
                   systemInstruction: { parts: [{ text: systemText }] },
                   contents: compactedContents,
                   generationConfig: { maxOutputTokens: 1536 },
-                }, upstreamAbortController.signal, userProvider)) {
+                }, upstreamAbortController.signal, userProvider, {
+                  tools: platformTools,
+                  executeAction: async (input) => executePluginAction({
+                    data: { connectionId: input.connectionId, action: input.action, payload: input.payload, approved: false },
+                  }),
+                })) {
                   if (upstreamAbortController.signal.aborted) return;
                   const event = { candidates: [{ content: { parts: [{ text }] } }] };
                   responseController.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\n\n"));
