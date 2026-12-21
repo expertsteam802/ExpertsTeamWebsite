@@ -1700,9 +1700,20 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("pageshow", onVisible);
 
-    void startAgentTerminal({
-      data: { projectId, username: profile?.username || "ExpertsTeam" },
-    }).then(async (startedSession) => {
+    void (async () => {
+      // Flush the exact editor snapshot before the server creates a terminal.
+      // Autosave is debounced, so launching immediately after project hydration
+      // can otherwise race the first save and make the server see an empty tree.
+      const startupFiles = latestFilesRef.current;
+      if (!Object.keys(startupFiles).length) {
+        throw new Error("This project has no source files yet. Create or generate project files before launching the coding agent.");
+      }
+      await saveProjectFiles(projectId, workspaceOwnerId, startupFiles, isCreator);
+      persistedFilesRef.current = startupFiles;
+      setSaveStatus("saved");
+      const startedSession = await startAgentTerminal({
+        data: { projectId, username: profile?.username || "ExpertsTeam" },
+      });
       if (disposed) {
         // The user may leave while Daytona is still provisioning. Delete the
         // sandbox as soon as the server returns its session identity.
@@ -1713,7 +1724,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       session = startedSession;
       setDaytonaSandboxName(startedSession.sandboxName);
       connectSocket();
-    }).catch((error) => {
+    })().catch((error) => {
       connecting = false;
       setTerminalConnected(false);
       setTerminalError(true);
