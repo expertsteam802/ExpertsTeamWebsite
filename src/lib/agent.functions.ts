@@ -1383,13 +1383,6 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
       throw new Error(detail);
     }
 
-    const { loadProjectEnvironment, loadProjectPublicEnvironment } = await import("./project-secrets.server");
-    const secretsClient = context.supabase as unknown as Parameters<typeof loadProjectEnvironment>[0];
-    const [privateEnvironment, publicEnvironment] = await Promise.all([
-      loadProjectEnvironment(secretsClient, ownerUserId, data.projectId),
-      loadProjectPublicEnvironment(secretsClient, ownerUserId, data.projectId),
-    ]);
-    const projectEnvironment = { ...publicEnvironment, ...privateEnvironment };
     const { daytonaTerminalSandboxName, deleteDaytonaProjectTerminal, startDaytonaProjectTerminal } = await import("./daytona-terminal.server");
     const failures: string[] = [];
     for (const accountId of configuredAccounts as ("daytona1" | "daytona2")[]) {
@@ -1411,7 +1404,7 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
           data.username ?? "ExpertsTeam",
           cli as "kilo" | "opencode" | "aider",
           binaryAssets,
-          projectEnvironment,
+          undefined,
           accountId,
           idleTimeoutMinutes,
         );
