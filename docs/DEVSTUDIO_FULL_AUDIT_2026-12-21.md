@@ -1,0 +1,207 @@
+# DevStudio platform audit and implementation roadmap
+
+**Audit date:** 2026-12-21  
+**Repository:** `expertsteam802/ExpertsTeamWebsite`  
+**Branch:** `main`  
+**Product:** ExpertsTeam DevStudio
+
+## Executive assessment
+
+DevStudio already has a substantial coding-workspace foundation: a multi-round agent, planning/chat/build modes, Kilo Gateway, Daytona CLI sessions, browser WebContainer previews, framework detection, code editing, project-file persistence, GitHub sync/import, Supabase connections, deployment integrations, encrypted project environment variables, project checkpoints, and creator-level workspace access.
+
+The main weakness is not a lack of a code editor. It is the gap between those individual capabilities and a verified, secure, end-to-end build-and-ship system. The next quality bar is: **plan → edit → run → inspect the real browser → test critical flows → scan security → repair → review diff → publish → smoke-test → monitor → rollback**.
+
+This audit combines repository inspection, GitHub Actions results, and public competitor documentation. It is not a penetration test, a live production database audit, or proof that every integration works against live customer accounts.
+
+## Competitor benchmark
+
+### Bolt.new
+
+Bolt's public support documentation describes a wider product than its original open-source demo. Its current product combines:
+- Browser-based WebContainers and a choice of agents.
+- GitHub, Figma, Google Stitch, Expo, Stripe and MCP integrations.
+- Bolt Cloud databases, authentication, server functions, file storage, secrets, hosting, custom domains and analytics.
+- Project sharing and multiplayer collaboration.
+- A security agent and generation-time security guardrails.
+
+Public references:
+- https://support.bolt.new/get-started/intro-bolt
+- https://bolt.new/platform/security
+- https://bolt.new/get-started
+
+The public `stackblitz/bolt.new` repository is useful for learning the WebContainer workbench, but it is not the full hosted Bolt Cloud product. The community `stackblitz-labs/bolt.diy` fork is a separate reference, not Bolt's complete production backend.
+
+### Lovable
+
+Lovable's current documentation describes:
+- Git synchronization and a full-stack app workflow.
+- TanStack Start for newer projects, with older React/Vite projects continuing to work.
+- Automatic checks for database/RLS security, public MCP tools and vulnerable dependencies.
+- Advanced code/security review, project security maps and workspace-level security reporting.
+- A publishing gate that surfaces security findings before release.
+
+Lovable's OJ project is especially relevant to DevStudio's preview architecture. Lovable describes OJ as a Rust-native developer server that supports existing Vite configuration and plugins, TanStack Start, hot reload, and batching rapid agent file edits. It is a preview engine, not the entire Lovable application.
+
+Public references:
+- https://docs.lovable.dev/features/security
+- https://docs.lovable.dev/features/publish
+- https://docs.lovable.dev/introduction/faq
+- https://lovable.dev/blog/faster-previews-oj
+- https://lovable.dev/blog/building-apps-using-tanstack-start
+
+### Replit
+
+Replit's public Agent documentation describes:
+- Browser-based app testing and automatic repair.
+- Checkpoints and rollback during Agent work.
+- Multi-artifact projects (web apps, mobile apps, slides, videos and visualizations).
+- Design Canvas, visual editing, connectors and background tasks.
+- A Security Center with dependency scans, code/security scans and Auto-Protect patch preparation.
+- Separate development and production database environments.
+- Deployment options, custom domains and published-app analytics.
+
+Public references:
+- https://docs.replit.com/features/agent/overview
+- https://docs.replit.com/features/security/project-security-center
+- https://docs.replit.com/features/editor/preview
+- https://docs.replit.com/features/data-and-storage/development-and-production
+- https://docs.replit.com/features/publishing/custom-domains
+
+Replit Agent's complete implementation is not available as a public source repository; its public documentation is the appropriate comparison source.
+
+## DevStudio capability inventory
+
+| Area | Repository evidence | Assessment |
+|---|---|---|
+| Agent workflow | Planner, chat and build modes; multi-round architect/implementer/reviewer loop; plugin actions; runtime repair helper | Present; end-to-end verification still needs strengthening |
+| CLI | Daytona-backed Kilo/OpenCode/Aider sessions, WebSocket PTY bridge, session TTL and cleanup | Present; sandbox and secret boundaries needed hardening |
+| Browser runtime | WebContainer preview and Daytona server preview; framework-aware startup including TanStack Start | Present; must keep framework-specific regression coverage |
+| Editor | Code editor, file tree, preview, terminal and project file synchronization | Present; needs full browser journey tests |
+| Project persistence | Supabase/Drive storage, binary assets, ownership-aware storage resolution, checkpoints | Present; owner/viewer cases need regression coverage |
+| GitHub | Import, repository sync and push | Present; conflict/recovery UX needs validation |
+| Deployments | Vercel, Netlify and GitHub Pages integrations | Present; server-rendered versus static targets need explicit compatibility checks |
+| Database/backend | Supabase connection and database tooling | Partial: external Supabase connection is present; first-party per-project database provisioning and isolated dev/prod environments are not verified |
+| Secrets | Encrypted project environment values and public-key allowlist for browser builds | Present; key rotation and sandbox exposure require continued hardening |
+| Domains/analytics | Deployment domain flows and project traffic/build analytics schema | Partial; not equivalent to a complete built-in domain and hosting control plane |
+| Security center | Platform CI dependency audit | Gap: no complete per-customer-project security center or publish-time scan pipeline found |
+| Browser testing | Preview and terminal are present | Gap: no integrated Playwright/browser-agent test-and-repair loop found |
+| Collaboration | Creator/admin access and role-aware project ownership | Partial: real-time multiplayer collaboration and shared team workspaces not verified |
+| Mobile | Expo-related paths exist in runtime exclusions | Gap: no complete Expo/mobile build, simulator and publishing workflow verified |
+| Multi-artifact/design canvas | No complete equivalent found in the inspected workspace | Gap |
+| Observability | Traffic analytics/build logs exist in schema | Partial: production app health, logs, alerts and rollback workflows need validation |
+
+## Findings and changes already applied
+
+### P0 — Sandbox preview exposure
+
+**Finding:** Daytona sandboxes were created as public and the code explicitly set them public. The terminal bridge had its own WebSocket token, but that did not protect every other exposed port.
+
+**Change:** Daytona sandboxes now default to private, and app/terminal preview URLs use port-specific signed preview URLs with an expiry. The implementation fails closed if the SDK cannot produce a signed URL.
+
+**Verification still required:** run the updated CI and validate a real preview and terminal session against the configured Daytona account.
+
+### P0 — Project secrets exposed to the coding CLI
+
+**Finding:** the terminal launch path loaded project environment values and spread them into the persistent terminal bridge process environment. The shell and coding CLI inherited that environment. Sensitive files such as `.env`, `.npmrc`, private keys and service-account files were also not centrally classified for CLI transfer.
+
+**Changes:**
+- The CLI bridge now receives only its terminal token, working directory, port, relaunch flag and PATH.
+- The terminal launch action no longer loads project secrets just to start a coding session.
+- Sensitive project path detection is centralized.
+- Sensitive files and binary assets are filtered before upload to the CLI sandbox.
+- Previously synchronized sensitive files are removed from the sandbox manifest paths.
+- A regression test verifies the terminal environment does not include project secret keys.
+
+Project secrets remain available to the app's preview/runtime path where the app needs them; they are not handed to the interactive coding CLI.
+
+### P0 — Published HTML/SVG origin isolation
+
+**Finding:** the published asset proxy served customer HTML on the main ExpertsTeam origin. The normal `/apps/:slug` route already used a sandboxed iframe, but a visitor could open the asset URL directly. HTML and SVG are active document formats and must not execute with the platform's normal origin privileges.
+
+**Change:** direct published HTML responses now carry a restrictive CSP sandbox; SVG responses receive a stricter sandbox without script permission. The app iframe remains sandboxed. Published badges and the sitemap now point to `/devstudio`.
+
+**Verification still required:** test direct navigation, iframe rendering, links, downloads, SVG rendering and common app flows after deployment.
+
+### P0 — Dependency vulnerabilities and lockfile drift
+
+**Finding:** the initial production dependency audit reported 20 vulnerabilities (2 critical, 11 high, 7 moderate). The dependency manifests and npm lockfile were out of sync; `npm ci` failed because the lockfile did not contain dependencies present in `package.json`.
+
+**Changes:**
+- Raised the Vite minimum to the patched 8.2 line.
+- Upgraded `@daytona/sdk` from 0.232.0 to 0.234.3, outside the reported affected range.
+- Removed the unused Firebase dependency after searching application imports.
+- Added CI lockfile regeneration, frozen installation with `npm ci`, artifact retention and a bot commit for the refreshed npm lockfile.
+- The dependency audit now runs even if TypeScript checking fails, so one failed gate does not hide the other report.
+
+**Verification still required:** the latest full CI run must complete the TypeScript and dependency-audit steps. The Bun lockfile also needs synchronization.
+
+### P1 — TypeScript verification
+
+**Finding:** CI had four strict TypeScript errors in the Kilo Gateway research-tool argument handling.
+
+**Change:** optional location, timezone, amount and currency values are now copied into local variables and explicitly validated before tool execution.
+
+**Verification still required:** confirm the updated type-check passes in CI.
+
+## Additional risks to close
+
+1. **Project-secret key lifecycle:** `project-secrets.server.ts` falls back to the Supabase service-role key when `PROJECT_SECRET_ENCRYPTION_KEY` is absent. This couples encrypted-secret decryptability to service-role key rotation. Introduce a dedicated key with a versioned, staged re-encryption/rotation plan before making it mandatory.
+2. **Install-script secret exposure:** preview dependency installation should not receive the app's full runtime environment. If private package registries are needed, pass only explicitly scoped registry credentials, not every application secret.
+3. **Upload resource limits:** multipart upload handlers should reject oversized requests before fully parsing/buffering the body and should have per-user rate/size controls.
+4. **CI format gate:** the current Prettier step writes files in the runner instead of checking formatting. Replace it with a true check after establishing a clean formatted baseline.
+5. **End-to-end coverage:** add browser-driven tests for new project creation, framework detection, TanStack Start startup, edit/save/reload, CLI attach/detach, creator access to another user's project, GitHub sync, deploy, and publish/rollback.
+6. **Per-project security:** scan customer project dependencies, hardcoded secrets, unsafe routes/actions and Supabase RLS policies. Store findings with severity, file/line evidence and remediation status; rescan after edits and before publishing.
+7. **Preview verification:** capture server logs, browser console errors, failed network requests and a screenshot; feed concrete failures into a bounded repair loop.
+8. **Deploy verification:** run a post-deploy smoke test against the actual public URL and expose rollback to the last known-good release.
+9. **Collaboration and background work:** add task history, resumable queued jobs, cancellation, progress events and explicit multi-user access rules before claiming multiplayer support.
+10. **Mobile and multi-artifact workflows:** treat Expo/mobile builds and design/document/video artifacts as separate product tracks rather than advertising them as complete.
+
+## Prioritized implementation sequence
+
+### Phase 0 — Release safety (in progress)
+- Finish sandbox privacy and secret isolation.
+- Finish published-content origin isolation.
+- Synchronize npm and Bun lockfiles.
+- Resolve all TypeScript errors and dependency advisories.
+- Add regression tests for every security fix.
+
+### Phase 1 — Customer-project security center
+- Dependency inventory and OSV/npm vulnerability checks.
+- Secret and credential scanning.
+- Static code checks for common authorization, injection and XSS mistakes.
+- Supabase schema/RLS checks where the project has a connected Supabase account.
+- Findings dashboard and pre-publish critical-finding gate.
+- One-click remediation proposals with diff review and retesting.
+
+### Phase 2 — Agent verification loop
+- Start the correct framework runtime.
+- Inspect browser console, server output and network failures.
+- Execute project-defined tests and production builds.
+- Add browser automation for critical journeys.
+- Apply bounded fixes, rerun checks and show a truthful verification report.
+- Preserve checkpoints and require review for destructive or deployment actions.
+
+### Phase 3 — Production platform
+- Separate development and production environment values.
+- Add per-project logs, health checks, usage and deploy history.
+- Smoke-test published releases and provide rollback.
+- Improve domain setup and provider compatibility.
+
+### Phase 4 — Competitive expansion
+- Shared workspaces and controlled collaboration.
+- Background task queue and multi-agent orchestration.
+- Expo/mobile simulator and publishing workflow.
+- Design canvas and multi-artifact project outputs.
+- First-party backend/database provisioning where operationally feasible.
+
+## Audit boundaries
+
+This review inspected repository source, migrations, routes, workflows, package manifests, lockfiles, tests and public competitor documentation. It did not:
+- Log into production as a customer or creator.
+- Run a live Daytona sandbox against the user's API account.
+- Execute a penetration test against production.
+- Verify every Supabase RLS policy against a live database.
+- Validate real Vercel, Netlify, GitHub, Google Drive or Supabase credentials.
+- Confirm every deployment provider or generated customer project works in production.
+
+A feature should be marked **verified** only after a reproducible test or live integration check passes. Static code presence alone is not proof of working behavior.
