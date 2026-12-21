@@ -736,14 +736,21 @@ export async function* streamExpertAiWithWebSearch(
       const result = calculateSafe(expression);
       toolResult = "Calculator result: " + expression + " = " + result.toLocaleString(undefined, { maximumFractionDigits: 12 });
     } else if (plan.action === "weather") {
-      if (!plan.location) throw new Error("Please specify a city or location for the weather.");
-      toolResult = await runWeatherTool(plan.location);
+      const location = plan.location;
+      if (typeof location !== "string" || !location.trim()) throw new Error("Please specify a city or location for the weather.");
+      toolResult = await runWeatherTool(location);
     } else if (plan.action === "currency") {
-      if (!plan.amount || !plan.from || !plan.to) throw new Error("Please provide the amount and both currencies, for example 100 USD to RWF.");
-      toolResult = await runCurrencyTool(plan.amount, plan.from, plan.to);
+      const amount = plan.amount;
+      const from = plan.from;
+      const to = plan.to;
+      if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0 || typeof from !== "string" || !from.trim() || typeof to !== "string" || !to.trim()) {
+        throw new Error("Please provide the amount and both currencies, for example 100 USD to RWF.");
+      }
+      toolResult = await runCurrencyTool(amount, from, to);
     } else if (plan.action === "time") {
-      if (!plan.timezone) throw new Error("Please tell me which city or timezone you want the current time for.");
-      toolResult = await runTimeTool(plan.timezone);
+      const timezone = plan.timezone;
+      if (typeof timezone !== "string" || !timezone.trim()) throw new Error("Please tell me which city or timezone you want the current time for.");
+      toolResult = await runTimeTool(timezone);
     } else {
       const previousTopic = activeRequest.contents.slice(0, lastUserIndex)
         .filter((item) => item.role === "user")
