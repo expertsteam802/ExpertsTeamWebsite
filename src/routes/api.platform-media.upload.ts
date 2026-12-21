@@ -16,6 +16,10 @@ const MIME_BY_CATEGORY: Record<string, string[]> = {
 
 export const Route = createFileRoute("/api/platform-media/upload")({
   server: { handlers: { POST: async ({ request }) => {
+    const contentLength = Number(request.headers.get("content-length") ?? 0);
+    if (Number.isFinite(contentLength) && contentLength > MAX_BYTES + 1024 * 1024) {
+      return Response.json({ error: "Files must be 200MB or smaller." }, { status: 413 });
+    }
     const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
     if (!bearer) return Response.json({ error: "Sign in to upload." }, { status: 401 });
     const { data: auth, error: authError } = await supabaseAdmin.auth.getUser(bearer);
