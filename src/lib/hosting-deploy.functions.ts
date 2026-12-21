@@ -207,18 +207,19 @@ export const deployProjectToNetlify=createServerFn({method:"POST"})
       if(!upload.ok) throw new Error("Netlify could not upload "+entry.path+" (HTTP "+upload.status+"): "+(await upload.text()).slice(0,500));
     }
     let latest=deploy;
-    for(let attempt=0;attempt<12&&!["ready","error"].includes(String(latest.state));attempt++){
+    for(let attempt=0;attempt<12&&!["ready","error","failed"].includes(String(latest.state));attempt++){
       await new Promise(resolve=>setTimeout(resolve,2000));
       latest=await netlifyRequest<{id:string;state?:string;deploy_url?:string;ssl_url?:string;error_message?:string}>("https://api.netlify.com/api/v1/deploys/"+encodeURIComponent(deploy.id),token);
     }
     const deployFailure = getNetlifyDeployFailureMessage(latest);
-    if (deployFailure) throw new Error(deployFailure);
     const siteUrl = resolveNetlifySiteUrl(site, latest);
+    if (!siteUrl) throw new Error("Netlify did not return a secure HTTPS site URL.");
     const {error:saveError}=await adminDb.from("project_netlify_links").upsert({
       project_id:data.projectId,user_id:context.userId,connection_id:connectionId,netlify_site_id:site.id,
       netlify_site_name:site.name,site_url:siteUrl,updated_at:new Date().toISOString()
     },{onConflict:"project_id"});
     if(saveError) throw new Error("Netlify deployment was created, but the site link could not be saved: "+saveError.message);
+    if (deployFailure) throw new Error(deployFailure);
     return {url:siteUrl,deployUrl:latest.deploy_url||null,siteId:site.id,state:latest.state||"building",siteName:site.name};
   });
 
