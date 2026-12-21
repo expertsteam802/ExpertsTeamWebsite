@@ -151,12 +151,12 @@ Project secrets remain available to the app's preview/runtime path where the app
 3. **Upload resource limits:** the media endpoint now rejects requests whose declared `Content-Length` exceeds the upload cap before parsing multipart data. A streaming byte cap for requests without a trustworthy length and per-user rate/size controls remain.
 4. **CI format gate:** the current Prettier step writes files in the runner instead of checking formatting. Replace it with a true check after establishing a clean formatted baseline.
 5. **Platform code scanning:** scheduled CodeQL analysis is now enabled for JavaScript/TypeScript, and Dependabot checks npm and GitHub Actions weekly. Major version updates are held for manual review; patch/minor updates are grouped. The current grouped Dependabot update PR is not auto-merged.
-5. **End-to-end coverage:** add browser-driven tests for new project creation, framework detection, TanStack Start startup, edit/save/reload, CLI attach/detach, creator access to another user's project, GitHub sync, deploy, and publish/rollback.
-6. **Per-project security:** scan customer project dependencies, hardcoded secrets, unsafe routes/actions and Supabase RLS policies. Store findings with severity, file/line evidence and remediation status; rescan after edits and before publishing.
-7. **Preview verification:** capture server logs, browser console errors, failed network requests and a screenshot; feed concrete failures into a bounded repair loop.
-8. **Deploy verification:** run a post-deploy smoke test against the actual public URL and expose rollback to the last known-good release.
-9. **Collaboration and background work:** add task history, resumable queued jobs, cancellation, progress events and explicit multi-user access rules before claiming multiplayer support.
-10. **Mobile and multi-artifact workflows:** treat Expo/mobile builds and design/document/video artifacts as separate product tracks rather than advertising them as complete.
+6. **End-to-end coverage:** add browser-driven tests for new project creation, framework detection, TanStack Start startup, edit/save/reload, CLI attach/detach, creator access to another user's project, GitHub sync, deploy, and publish/rollback.
+7. **Per-project security:** scan customer project dependencies, hardcoded secrets, unsafe routes/actions and Supabase RLS policies. Store findings with severity, file/line evidence and remediation status; rescan after edits and before publishing.
+8. **Preview verification:** capture server logs, browser console errors, failed network requests and a screenshot; feed concrete failures into a bounded repair loop.
+9. **Deploy verification:** run a post-deploy smoke test against the actual public URL and expose rollback to the last known-good release.
+10. **Collaboration and background work:** add task history, resumable queued jobs, cancellation, progress events and explicit multi-user access rules before claiming multiplayer support.
+11. **Mobile and multi-artifact workflows:** treat Expo/mobile builds and design/document/video artifacts as separate product tracks rather than advertising them as complete.
 
 ## Prioritized implementation sequence
 
