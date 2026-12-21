@@ -329,6 +329,23 @@ async function command(
   return output;
 }
 
+const PACKAGE_INSTALL_ENVIRONMENT_KEYS = new Set([
+  "NPM_TOKEN",
+  "NODE_AUTH_TOKEN",
+  "YARN_NPM_AUTH_TOKEN",
+  "PNPM_NPM_AUTH_TOKEN",
+  "GITHUB_PACKAGES_TOKEN",
+  "GH_PACKAGES_TOKEN",
+  "CODEARTIFACT_AUTH_TOKEN",
+  "NPM_CONFIG_REGISTRY",
+]);
+
+export function packageInstallEnvironment(environment: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(environment).filter(([key]) => PACKAGE_INSTALL_ENVIRONMENT_KEYS.has(key)),
+  );
+}
+
 async function installDaytonaDependencies(
   sandbox: DaytonaSandbox,
   sourceFiles: AgentProjectFiles,
@@ -851,7 +868,7 @@ export async function startDaytonaProjectPreview(
     stage = "installing project dependencies";
     const nodeModules = await command(sandbox, "test -d node_modules && echo yes || echo no", workdir, undefined, 10);
     if (nodeModules.trim() !== "yes" || changed.some(([filePath]) => filePath === "package.json" || /lock/.test(filePath))) {
-      await installDaytonaDependencies(sandbox, sourceFiles, workdir, projectEnvironment);
+      await installDaytonaDependencies(sandbox, sourceFiles, workdir, packageInstallEnvironment(projectEnvironment));
     }
     if (options.preferProduction && scripts.build) {
       stage = "building the Node.js production server";
