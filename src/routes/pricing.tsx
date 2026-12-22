@@ -15,7 +15,7 @@ export const Route = createFileRoute("/pricing")({
       { property: "og:title", content: "Dev Studio Plans | ExpertsTeam" },
       { property: "og:description", content: "Free, Starter and Pro plans for building and shipping software with ExpertsTeam." },
     ],
-    links: [{ rel: "canonical", href: "https://expertsteam.giize.com/pricing" }],
+    links: [{ rel: "canonical", href: "https://expertsteam.us.ci/pricing" }],
   }),
   component: PricingPage,
 });
