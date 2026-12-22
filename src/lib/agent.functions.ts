@@ -1113,7 +1113,7 @@ export const pushProjectToGithub = createServerFn({ method: "POST" })
       const { pushToGithub } = await import("./agent.server");
       const pushed = await pushToGithub({
         token, repo: data.repo, files, binaryAssets, ...(requestedBranch ? { branch: requestedBranch } : {}), expectedBaseSha,
-        message: data.message || "feat: update project from ExpertsTeam", makePrivate: data.makePrivate,
+        message: data.message || "feat: update project from DevStudio", makePrivate: data.makePrivate, storageOnly: true,
       });
       const [owner, repository] = data.repo.split("/");
       if (!owner || !repository) throw new Error("The GitHub repository name is invalid.");
