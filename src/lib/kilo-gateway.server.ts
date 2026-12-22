@@ -378,6 +378,20 @@ async function runFreePublicWebSearch(query: string, signal?: AbortSignal): Prom
   } catch (error) {
     if (signal?.aborted) throw error;
     errors.push("DuckDuckGo: " + (error instanceof Error ? error.message : String(error)));
+  }
+  // Wikimedia's public search API is a stable, keyless knowledge fallback.
+  try {
+    const url = "https://en.wikipedia.org/w/rest.php/v1/search/page?q=" + encodeURIComponent(query.slice(0, 300)) + "&limit=10";
+    const payload = await fetchSearchJson(url, signal, { "Api-User-Agent": "ExpertsTeamDevStudio/1.0 (web research)" });
+    const pages = (payload as { pages?: Array<{ title?: string; key?: string; description?: string; excerpt?: string }> }).pages ?? [];
+    return normalizePublicSearchResults(pages.map((page) => ({
+      title: page.title ?? page.key ?? "",
+      url: "https://en.wikipedia.org/wiki/" + encodeURIComponent((page.key ?? page.title ?? "").replace(/ /g, "_")),
+      description: [page.description, page.excerpt].filter(Boolean).join(" — "),
+    })), query, "Wikipedia");
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    errors.push("Wikipedia: " + (error instanceof Error ? error.message : String(error)));
     throw new Error("All free web search providers failed. " + errors.join(" | "));
   }
 }
