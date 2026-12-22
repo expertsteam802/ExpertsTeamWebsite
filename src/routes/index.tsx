@@ -84,7 +84,7 @@ const CAPABILITIES = [
     number: "04",
     title: "Build with DevStudio.",
     body: "Get AI help when you need to plan, code, test or improve a project.",
-    tag: "EXPERT INTELLIGENCE STUDIO",
+    tag: "DEVSTUDIO",
   },
 ];
 
@@ -183,7 +183,7 @@ function Index() {
 
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-border/60 pt-5 text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-2">
-                <Cpu className="h-4 w-4 text-primary" /> AI-assisted creation
+                <Cpu className="h-4 w-4 text-primary" /> Developer tools
               </span>
               <span className="inline-flex items-center gap-2">
                 <Braces className="h-4 w-4 text-primary" /> Real editable code
@@ -209,7 +209,7 @@ function Index() {
                 <Users className="h-4 w-4" />
               </span>
               <span>
-                <span className="block text-xs font-semibold">More than an AI studio</span>
+                <span className="block text-xs font-semibold">More than a coding studio</span>
                 <span className="block text-[10px] text-muted-foreground">
                   Learn · Connect · Create · Share
                 </span>
