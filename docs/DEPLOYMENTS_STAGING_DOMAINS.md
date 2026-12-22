@@ -4,12 +4,12 @@
 
 The production publisher supports first-party project subdomains when the hosting provider is configured for wildcard routing.
 
-1. Add `PUBLIC_APP_DOMAIN=expertsteam.us.ci` as a server environment variable.
+1. Add `PUBLIC_APP_DOMAIN` set to the hostname from `APP_URL` (without scheme or path) as a server environment variable.
 2. Configure the hosting project to accept `*.expertsteam.us.ci` and provision a wildcard TLS certificate.
 3. Add the wildcard DNS record recommended by the hosting provider (usually a CNAME to the site's assigned hostname). Do not guess the target; copy it from the hosting dashboard.
-4. Confirm `https://test-project.expertsteam.us.ci` reaches the ExpertsTeam site before publishing real projects.
+4. Confirm `https://test-project.<your-domain>` reaches the ExpertsTeam site before publishing real projects.
 
-When `PUBLIC_APP_DOMAIN` is absent, production continues to use the safe path URL `https://expertsteam.us.ci/apps/{slug}`. The server rewrites valid first-party subdomains to the existing published-app route, preserving the browser's subdomain URL.
+When `PUBLIC_APP_DOMAIN` is absent, production continues to use the safe path URL ``${APP_URL}/apps/{slug}``. The server rewrites valid first-party subdomains to the existing published-app route, preserving the browser's subdomain URL.
 
 ## Staging and rollback
 
@@ -21,7 +21,7 @@ When `PUBLIC_APP_DOMAIN` is absent, production continues to use the safe path UR
 
 ## Required server variables
 
-- `APP_URL`: canonical ExpertsTeam app origin, e.g. `https://expertsteam.us.ci`.
+- `APP_URL`: canonical ExpertsTeam app origin; see `docs/CENTRAL_DOMAIN_CONFIGURATION.md`.
 - `PUBLIC_APP_DOMAIN`: optional hostname only (no scheme or path) for wildcard project subdomains.
 - `NETLIFY_AUTH_TOKEN`, `NETLIFY_SITE_ID`, and `NETLIFY_SITE_HOSTNAME`: required for the custom-domain workflow. `NETLIFY_SITE_HOSTNAME` is the site's assigned `.netlify.app` hostname.
 - `NETLIFY_LOAD_BALANCER_IPS`: optional comma-separated A-record targets; defaults to `75.2.60.5` for standard Netlify external DNS.
