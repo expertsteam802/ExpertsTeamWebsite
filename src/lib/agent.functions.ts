@@ -3,6 +3,14 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
+function getAgentErrorMessage(error: unknown): string {
+  if (error instanceof Error) return getAgentErrorMessage(error);
+  if (error && typeof error === "object" && "message" in error && typeof getAgentErrorMessage(error) === "string") {
+    return getAgentErrorMessage(error);
+  }
+  return String(error);
+}
+
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { baseProjectSlug } from "@/lib/agent-project-slug";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
@@ -16,7 +24,7 @@ export const claimFreeAiCredits = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({}).parse(input))
   .handler(async ({ context }) => {
     const { data, error } = await context.supabase.rpc("claim_free_ai_credits");
-    if (error) throw new Error(error.message || "Could not reset your free AI credits.");
+    if (error) throw new Error(getAgentErrorMessage(error) || "Could not reset your free AI credits.");
     return { credits: Number(data ?? 0) };
   });
 
@@ -113,7 +121,7 @@ export async function loadUserAiProvider(userId: string) {
     if (error) {
       console.warn(
         "[ExpertAI] Could not load optional user provider; keeping ExpertsTeam default:",
-        error.message,
+        getAgentErrorMessage(error),
       );
       return undefined;
     }
@@ -590,7 +598,7 @@ export const importGitHubProject = createServerFn({ method: "POST" })
     const flush = async () => {
       if (!batch.length) return;
       const { error } = await context.supabase.from("agent_project_file_staging").insert(batch);
-      if (error) throw new Error("Could not stage imported source files: " + error.message);
+      if (error) throw new Error("Could not stage imported source files: " + getAgentErrorMessage(error));
       batch = [];
       batchBytes = 0;
     };
@@ -877,7 +885,7 @@ export const linkProjectGithubRepository = createServerFn({ method: "POST" })
       auto_sync_enabled: false,
       updated_at: new Date().toISOString(),
     }, { onConflict: "project_id" }).select("*").single();
-    if (error) throw new Error("GitHub repository was verified, but its project link could not be saved: " + error.message);
+    if (error) throw new Error("GitHub repository was verified, but its project link could not be saved: " + getAgentErrorMessage(error));
     return saved;
   });
 
@@ -1008,7 +1016,7 @@ export const setProjectGithubAutoSync = createServerFn({ method: "POST" })
           await githubApiRequest(token, "/repos/" + encodeURIComponent(link.repo_owner) + "/" +
             encodeURIComponent(link.repo_name) + "/hooks/" + existingHook.webhook_id, { method: "DELETE" });
         } catch (error) {
-          if (!(error instanceof Error) || !/GitHub 404:/.test(error.message)) throw error;
+          if (!(error instanceof Error) || !/GitHub 404:/.test(getAgentErrorMessage(error))) throw error;
         }
         const { error: deleteError } = await supabaseAdmin.from("project_github_webhooks")
           .delete().eq("project_id", data.projectId);
@@ -1133,7 +1141,7 @@ export const pushProjectToGithub = createServerFn({ method: "POST" })
       if (linkError) throw new Error("GitHub push succeeded, but sync metadata could not be saved. Refresh repository status before pushing again.");
       return { ok: true as const, ...pushed };
     } catch (error) {
-      return { ok: false as const, error: error instanceof Error ? error.message : "Push failed" };
+      return { ok: false as const, error: error instanceof Error ? getAgentErrorMessage(error) : "Push failed" };
     }
   });
 
@@ -1267,7 +1275,7 @@ async function loadProjectSourceFiles(
         typeof entry[1] === "string" && !isInternalRuntimeProjectPath(entry[0]),
       ));
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = getAgentErrorMessage(error);
       if (!/Drive file not found/i.test(message)) {
         throw new Error("Google Drive is unavailable. Project files were not loaded from Supabase. " + message);
       }
@@ -1441,7 +1449,7 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
         );
         return { ...started, provider: "daytona" as const };
       } catch (error) {
-        failures.push(accountId + ": " + (error instanceof Error ? error.message : String(error)));
+        failures.push(accountId + ": " + (getAgentErrorMessage(error)));
       }
     }
     const failureDetail = failures.join(" | ");
@@ -1585,7 +1593,7 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
       }
       return { files: snapshot.files, binaryAssetCount: safeBinaryAssets.length };
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
+      const reason = getAgentErrorMessage(error);
       console.error("[Agent Studio] Daytona file sync failed during " + stage + ":", error);
       throw new Error("Daytona file sync failed while " + stage + ". " + reason);
     }
@@ -1695,7 +1703,7 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
         selectedAccount = accountId;
         break;
       } catch (error) {
-        failures.push(accountId + ": " + (error instanceof Error ? error.message : String(error)));
+        failures.push(accountId + ": " + (getAgentErrorMessage(error)));
         await deleteDaytonaProjectPreview(data.projectId, accountId).catch(() => undefined);
       }
     }
@@ -1848,7 +1856,7 @@ export const saveUserAiProvider = createServerFn({ method: "POST" })
       p_base_url: data.baseUrl ?? null,
       p_api_key: data.apiKey,
     });
-    if (error) throw new Error("Could not securely save your AI provider: " + error.message);
+    if (error) throw new Error("Could not securely save your AI provider: " + getAgentErrorMessage(error));
     return { connected: true, provider: data.provider, model: data.model };
   });
 
@@ -1858,7 +1866,7 @@ export const getUserAiProviderStatus = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const db = context.supabase as unknown as AiProviderRpcClient;
     const { data, error } = await db.rpc("get_user_ai_provider_status");
-    if (error) throw new Error("Could not load AI provider settings: " + error.message);
+    if (error) throw new Error("Could not load AI provider settings: " + getAgentErrorMessage(error));
     const row = Array.isArray(data) ? data[0] : data;
     if (!row || typeof row !== "object") return null;
     const record = row as Record<string, unknown>;
@@ -1876,7 +1884,7 @@ export const disconnectUserAiProvider = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const db = context.supabase as unknown as AiProviderRpcClient;
     const { data, error } = await db.rpc("delete_user_ai_provider_credential");
-    if (error) throw new Error("Could not disconnect AI provider: " + error.message);
+    if (error) throw new Error("Could not disconnect AI provider: " + getAgentErrorMessage(error));
     return { disconnected: Boolean(data) };
   });
 
