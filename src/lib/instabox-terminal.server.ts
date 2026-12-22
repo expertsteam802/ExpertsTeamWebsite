@@ -187,7 +187,7 @@ async function execMachine(token: string, machineId: string, cmd: string, env?: 
   }).join("");
   const body = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/exec", {
     method: "POST",
-    body: JSON.stringify({ cmd: envPrefix + cmd, cwd: WORKDIR, timeout }),
+    body: JSON.stringify({ cmd: envPrefix + cmd, cwd: WORKDIR, timeoutSeconds: timeout }),
   });
   const exitCode = Number(body.exitCode ?? body.exit_code ?? 0);
   const output = [body.stdout, body.stderr].filter((value): value is string => typeof value === "string" && value.length > 0).join("\n");
@@ -283,7 +283,11 @@ async function installCli(token: string, machineId: string, cli: "kilo" | "openc
   await execMachine(token, machineId, "export PATH=" + pathEnv + "; command -v " + cli + " >/dev/null 2>&1 && " + cli + " --version", undefined, 30);
 }
 
-async function waitForMachine(token: string, created: JsonRecord): Promise<string> {
+async function waitForMachine(
+  token: string,
+  created: JsonRecord,
+  onMachineId?: (machineId: string) => void,
+): Promise<string> {
   const machine = readObject(created.machine);
   const operation = readObject(created.operation);
   let machineId = String(created.machineId ?? created.machine_id ?? machine.id ?? operation.machineId ?? operation.machine_id ?? "");
@@ -291,6 +295,7 @@ async function waitForMachine(token: string, created: JsonRecord): Promise<strin
   if (!machineId && !operationId) {
     throw new Error("InstaBox create response did not include a machine ID or operation ID.");
   }
+  if (machineId) onMachineId?.(machineId);
 
   // Lifecycle API calls return 202 with an operation. A machine ID alone does
   // not mean its VM has booted; wait for the operation and then confirm state.
@@ -301,6 +306,7 @@ async function waitForMachine(token: string, created: JsonRecord): Promise<strin
       const op = readObject(result.operation ?? result);
       const operationResult = readObject(op.result);
       machineId = machineId || String(op.machineId ?? op.machine_id ?? operationResult.machineId ?? operationResult.machine_id ?? "");
+      if (machineId) onMachineId?.(machineId);
       operationStatus = String(op.status ?? "").toLowerCase();
       if (["failed", "error", "cancelled"].includes(operationStatus)) {
         const reason = String(op.error ?? op.message ?? operationResult.error ?? "No provider error details were returned.");
@@ -376,7 +382,9 @@ export async function startInstaBoxProjectTerminal(
       }),
     }, true);
     machineId = String(created.machineId ?? created.machine_id ?? readObject(created.machine).id ?? readObject(created.operation).machineId ?? readObject(created.operation).machine_id ?? "");
-    machineId = await waitForMachine(token, { ...created, machineId });
+    machineId = await waitForMachine(token, { ...created, machineId }, (resolvedMachineId) => {
+      machineId = resolvedMachineId;
+    });
     const workdir = WORKDIR;
     const cliFiles = Object.fromEntries(Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveProjectPath(filePath) && !isInternalRuntimeProjectPath(filePath)));
     if (!Object.keys(cliFiles).length) throw new Error("This project has no safe source files to open in the terminal.");
@@ -453,11 +461,47 @@ export async function startInstaBoxProjectTerminal(
       accountId: "instabox" as const,
     };
   } catch (error) {
+    const originalError = error instanceof Error ? error : new Error(String(error));
     if (machineId) {
+      // Collect provider-side evidence before deleting the failed machine.
+      // The logs endpoint works in every machine state and does not wake it.
+      try {
+        const diagnostics = await apiRequest(
+          token,
+          "/v1/machines/" + encodeURIComponent(machineId) + "/logs?tail=100",
+        );
+        const operations = Array.isArray(diagnostics.operations) ? diagnostics.operations : [];
+        const operationSummary = operations.slice(-12).map((item) => {
+          const operation = readObject(item);
+          return {
+            type: operation.type ?? operation.action ?? operation.kind,
+            status: operation.status,
+            error: operation.error ?? operation.message,
+          };
+        }).filter((item) => item.type || item.status || item.error);
+        const consoleLog = typeof diagnostics.console === "string" ? diagnostics.console : "";
+        console.error("[InstaBox] Startup failure diagnostics:", {
+          machineId,
+          originalError: originalError.message,
+          state: diagnostics.state,
+          consoleTail: consoleLog.slice(-12000),
+          operations: operationSummary,
+          consoleUnavailable: diagnostics.consoleUnavailable === true,
+        });
+      } catch (diagnosticError) {
+        console.error("[InstaBox] Could not retrieve startup failure diagnostics:", {
+          machineId,
+          originalError: originalError.message,
+          diagnosticError: diagnosticError instanceof Error ? diagnosticError.message : String(diagnosticError),
+        });
+      }
+
+      // Always attempt deletion after diagnostics; never let cleanup mask the
+      // original startup failure.
       await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId), { method: "DELETE" }, true, machineId).catch((cleanupError) =>
         console.error("[InstaBox] Failed to clean up a machine after startup failure:", cleanupError));
     }
-    throw error;
+    throw originalError;
   }
 }
 
