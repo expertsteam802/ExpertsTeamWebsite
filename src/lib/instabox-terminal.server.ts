@@ -17,7 +17,7 @@ const API = "https://api.instabox.sh";
 const WORKDIR = "/data/home";
 const BRIDGE_DIR = path.join(WORKDIR, ".experts-terminal-bridge");
 const PORT = 4175;
-const SESSION_TTL_SECONDS = 2 * 60 * 60;
+const SESSION_TTL_SECONDS = 8 * 60 * 60;
 type JsonRecord = Record<string, unknown>;
 
 function shellQuote(value: string) {
@@ -349,8 +349,16 @@ export async function deleteInstaBoxTerminalSession(userId: string, projectId: s
   if (!session) return { stopped: true, deleted: false };
   await db.from("instabox_terminal_sessions").update({ status: "deleting" })
     .eq("machine_id", machineId).eq("user_id", userId);
-  const token = await refreshInstaBoxAccessToken(userId);
-  await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId), { method: "DELETE" }, true, machineId);
+  try {
+    const token = await refreshInstaBoxAccessToken(userId);
+    await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId), { method: "DELETE" }, true, machineId);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!/404|not found|does not exist/i.test(message)) {
+      await db.from("instabox_terminal_sessions").update({ status: "error" }).eq("machine_id", machineId).eq("user_id", userId);
+      throw error;
+    }
+  }
   await db.from("instabox_terminal_sessions").update({ status: "deleted", deleted_at: new Date().toISOString() })
     .eq("machine_id", machineId).eq("user_id", userId);
   return { stopped: true, deleted: true };
@@ -359,11 +367,16 @@ export async function deleteInstaBoxTerminalSession(userId: string, projectId: s
 export async function refreshInstaBoxTerminalSession(userId: string, projectId: string, machineId: string) {
   const db = supabaseAdmin as any;
   const { data, error } = await db.from("instabox_terminal_sessions")
-    .update({ last_activity_at: new Date().toISOString(), expires_at: new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString() })
-    .eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId)
-    .eq("status", "running").select("machine_id").maybeSingle();
+    .select("machine_id").eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId)
+    .eq("status", "running").maybeSingle();
   if (error) throw new Error("Could not refresh InstaBox session activity: " + error.message);
   if (!data) throw new Error("This InstaBox terminal session has expired or is no longer available.");
+  const token = await refreshInstaBoxAccessToken(userId);
+  await execMachine(token, machineId, "true", undefined, 10);
+  const { error: updateError } = await db.from("instabox_terminal_sessions")
+    .update({ last_activity_at: new Date().toISOString(), expires_at: new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString() })
+    .eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId).eq("status", "running");
+  if (updateError) throw new Error("Could not refresh InstaBox session activity: " + updateError.message);
   return { ok: true };
 }
 
