@@ -52,12 +52,14 @@ test("ignores unknown messages and bounds diagnostic payloads", () => {
 test("redacts credentials, bearer tokens, JWTs and URL passwords from preview diagnostics", () => {
   const diagnostic = normalizeWebContainerPreviewMessage({
     type: "PREVIEW_CONSOLE_ERROR",
-    message: 'Request failed: Authorization: Bearer super-secret-bearer-token apiKey="sk_live_1234567890abcdefghijkl" password=hunter2 https://user:private-pass@example.com/api',
+    message: 'Request failed: Authorization: Bearer super-secret-bearer-token Basic c2VjcmV0LWJhc2ljLXRva2Vu apiKey="sk_live_1234567890abcdefghijkl" password=hunter2 AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE GOOGLE_KEY=AIzaSyDUMMYDUMMYDUMMYDUMMYDUMMYDUMMY12345 databaseUrl=postgres://dbuser:dbpassword@db.example.com:5432/app private_key=private-material https://user:private-pass@example.com/api',
     stack: "Error: token eyJabcdefgh.eyJabcdefgh.signaturevalue",
   }, "project-safe", 321);
   assert.ok(diagnostic);
-  assert.doesNotMatch(diagnostic.message, /super-secret-bearer-token|sk_live_|hunter2|private-pass/);
+  assert.doesNotMatch(diagnostic.message, /super-secret-bearer-token|c2VjcmV0LWJhc2ljLXRva2Vu|sk_live_|hunter2|AKIAIOSFODNN7EXAMPLE|AIzaSyDUMMY|dbpassword|private-material|private-pass/);
   assert.match(diagnostic.message, /REDACTED/);
+  assert.match(diagnostic.message, /REDACTED_AWS_KEY/);
+  assert.match(diagnostic.message, /REDACTED_GOOGLE_KEY/);
   assert.doesNotMatch(diagnostic.stack, /eyJabcdefgh|signaturevalue/);
   assert.match(diagnostic.stack, /REDACTED_JWT/);
 });
