@@ -28,7 +28,7 @@ import { BoltPreviewPanel } from "@/components/bolt-port/Preview";
 import { WorkspaceControls, type WorkspaceModal } from "@/components/WorkspaceControls";
 import { FitAddon } from "@xterm/addon-fit";
 import { baseProjectSlug } from "@/lib/agent-project-slug";
-import { normalizeTerminalInput } from "@/lib/terminal-input";
+import { getReconnectSafeTerminalInput, normalizeTerminalInput } from "@/lib/terminal-input";
 import "@xterm/xterm/css/xterm.css";
 
 type ProjectFiles = Record<string, string>;
@@ -1615,11 +1615,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (socket?.readyState === WebSocket.OPEN && Date.now() - lastPongAt <= 45000) {
         try { socket.send(value); }
         catch {
-          pendingInput = (pendingInput + value).slice(-262144);
+          pendingInput = (pendingInput + getReconnectSafeTerminalInput(value)).slice(-262144);
           forceSocketReconnect();
         }
       } else {
-        pendingInput = (pendingInput + value).slice(-262144);
+        pendingInput = (pendingInput + getReconnectSafeTerminalInput(value)).slice(-262144);
         if (socket?.readyState === WebSocket.OPEN) forceSocketReconnect();
         else if (!connecting && retryTimer === null) scheduleDaytonaReconnect();
       }
@@ -1722,11 +1722,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (socket?.readyState === WebSocket.OPEN && Date.now() - lastPongAt <= 45000) {
         try { socket.send(value); }
         catch {
-          pendingInput = (pendingInput + value).slice(-262144);
+          pendingInput = (pendingInput + getReconnectSafeTerminalInput(value)).slice(-262144);
           forceSocketReconnect();
         }
       } else {
-        pendingInput = (pendingInput + value).slice(-262144);
+        pendingInput = (pendingInput + getReconnectSafeTerminalInput(value)).slice(-262144);
         if (socket?.readyState === WebSocket.OPEN) forceSocketReconnect();
         else if (!connecting && retryTimer === null) scheduleDaytonaReconnect();
       }
