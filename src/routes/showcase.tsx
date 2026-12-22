@@ -39,10 +39,10 @@ export const Route = createFileRoute("/showcase")({
       { name: "description", content: "Discover apps, websites, games, tools and creative projects shared by the ExpertsTeam community." },
       { property: "og:title", content: "ExpertsTeam Project Showcase" },
       { property: "og:description", content: "Discover and share projects from across the community." },
-      { property: "og:url", content: "https://expertsteam.giize.com/showcase" },
-      { property: "og:image", content: "https://expertsteam.giize.com/experts-team-brand.svg?v=20261121-3" },
+      { property: "og:url", content: "https://expertsteam.us.ci/showcase" },
+      { property: "og:image", content: "https://expertsteam.us.ci/experts-team-brand.svg?v=20261121-3" },
     ],
-    links: [{ rel: "canonical", href: "https://expertsteam.giize.com/showcase" }],
+    links: [{ rel: "canonical", href: "https://expertsteam.us.ci/showcase" }],
   }),
   component: ShowcasePage,
 });
@@ -279,7 +279,7 @@ function ShowcasePage() {
             {(projects.data ?? []).map(project => (
               <Card key={project.id} className="group overflow-hidden p-0 transition-colors hover:border-primary/40">
                 <Link to="/apps/$slug" params={{slug:project.slug??""}} className="block">
-                  <ShowcaseThumbnail src={project.thumbnail_url} fallbackUrl={projectScreenshotUrl(project.deployment_url || `https://expertsteam.giize.com/apps/${encodeURIComponent(project.slug ?? "")}`)} alt={project.name + " live app preview"} />
+                  <ShowcaseThumbnail src={project.thumbnail_url} fallbackUrl={projectScreenshotUrl(project.deployment_url || `https://expertsteam.us.ci/apps/${encodeURIComponent(project.slug ?? "")}`)} alt={project.name + " live app preview"} />
                 </Link>
                 <div className="p-5">
                   <h2 className="font-display text-xl font-semibold">{project.name}</h2>
