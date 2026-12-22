@@ -13,7 +13,7 @@ import { createPrivateGitHubRepositoryForProject, listConnectedGitHubRepositorie
 import { deleteProjectEnvironmentVariable, listProjectEnvironmentKeys, saveProjectEnvironmentVariable } from "@/lib/project-secrets.functions";
 import { addProjectCustomDomain, removeProjectCustomDomain, verifyProjectCustomDomain } from "@/lib/deployment.functions";
 import { deployProjectToVercel, getVercelProjectAccessSettings, listVercelProjectDeployments, rollbackVercelDeployment } from "@/lib/vercel-deploy.functions";
-import { configureNetlifySourceBuild, deleteNetlifyEnvironmentVariable, deployProjectToGitHubPages, deployProjectToNetlify, listNetlifyDeployments, listNetlifyEnvironmentVariables, saveNetlifyEnvironmentVariable } from "@/lib/hosting-deploy.functions";
+import { configureNetlifySourceBuild, deleteNetlifyEnvironmentVariable, deployProjectToGitHubPages, deployProjectToNetlify, listNetlifyDeployments, listNetlifyEnvironmentVariables, rollbackNetlifyDeployment, saveNetlifyEnvironmentVariable } from "@/lib/hosting-deploy.functions";
 import { attachOwnSupabaseProject, listOwnSupabaseProjects } from "@/lib/supabase-project-link.functions";
 
 export type WorkspaceModal = "credits" | "db" | "github" | "deploy" | null;
