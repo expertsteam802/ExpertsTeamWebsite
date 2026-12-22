@@ -1,4 +1,4 @@
-import { appUrl, APP_URL } from "@/lib/app-url";
+import { APP_URL } from "@/lib/app-url";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
