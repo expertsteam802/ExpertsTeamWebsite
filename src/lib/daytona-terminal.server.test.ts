@@ -159,7 +159,7 @@ test("OpenCode CLI launch enables hosted Exa and Parallel web search providers",
 
 test("managed CLI instructions explicitly authorize public ExpertsTeam and Community research", () => {
   const instructions = buildExpertsCliInstructions({ "package.json": "{}" });
-  assert.match(instructions, /https:\/\/expertsteam\.giize\.com/);
+  assert.match(instructions, /https:\/\/expertsteam\.us\.ci/);
   assert.match(instructions, /public Community pages/);
   assert.match(instructions, /Kilo-native websearch and webfetch/);
   assert.match(instructions, /Public repository research/);
