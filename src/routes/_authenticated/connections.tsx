@@ -6,6 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { PageShell } from "@/components/layout/page-shell";
+import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -26,6 +27,7 @@ export const Route = createFileRoute("/_authenticated/connections")({
 
 function ConnectionsPage() {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   const connect = useServerFn(connectSupabaseProject);
   const disconnect = useServerFn(disconnectSupabaseProject);
   const [displayName, setDisplayName] = useState("");
@@ -35,7 +37,8 @@ function ConnectionsPage() {
   const [supabasePanelOpen, setSupabasePanelOpen] = useState(false);
 
   const connections = useQuery({
-    queryKey: ["cloud-connections"],
+    queryKey: ["cloud-connections", user?.id],
+    enabled: Boolean(user),
     queryFn: async () => {
       const { data, error } = await supabase
         .from("user_cloud_connections")
@@ -53,7 +56,7 @@ function ConnectionsPage() {
       setProjectUrl("");
       setPublishableKey("");
       setSecretKey("");
-      void queryClient.invalidateQueries({ queryKey: ["cloud-connections"] });
+      void queryClient.invalidateQueries({ queryKey: ["cloud-connections", user?.id] });
       window.location.assign("/devstudio?connections=1&cloud_connected=1");
     },
     onError: (error: Error) => toast.error(error.message),
