@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Code2, FolderCode, Plus, Search, Copy, ExternalLink, Sparkles, Zap, Github, MoreHorizontal, X, GitBranch, Lock, Globe, RefreshCw, Pencil, Trash2, Rocket, Eye, EyeOff } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
@@ -19,156 +19,12 @@ import { PluginCenterPanel } from "@/components/plugin-center";
 type AgentProject = { id:string; name:string; description:string; framework:string; updated_at:string; thumbnail_url:string|null; slug:string|null; deployment_url:string|null; published:boolean };
 
 function ExpertBackground() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx) return;
-    let width = 0, height = 0, frame = 0, raf = 0, lastFrameAt = 0;
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const particles = Array.from({ length: 76 }, (_, i) => ({
-      x: ((i * 7919) % 1000) / 1000,
-      y: ((i * 3571 + 173) % 1000) / 1000,
-      radius: 0.45 + ((i * 13) % 12) / 10,
-      phase: i * 1.71,
-      speed: 0.12 + ((i * 7) % 10) / 45,
-    }));
-    const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      width = window.innerWidth;
-      height = window.innerHeight;
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      canvas.style.width = width + "px";
-      canvas.style.height = height + "px";
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    const draw = (timestamp = performance.now()) => {
-      if (document.hidden) return;
-      // 30 FPS is visually smooth for this ambient background while cutting
-      // canvas work in half on low-power devices.
-      if (!reducedMotion && lastFrameAt && timestamp - lastFrameAt < 1000 / 30) {
-        raf = window.requestAnimationFrame(draw);
-        return;
-      }
-      const delta = lastFrameAt ? timestamp - lastFrameAt : 1000 / 60;
-      lastFrameAt = timestamp;
-      frame += reducedMotion ? 0.25 : delta / (1000 / 60);
-      const t = frame * 0.006;
-      ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = "#04070f";
-      ctx.fillRect(0, 0, width, height);
-
-      // Soft, layered aurora ribbons.
-      ctx.save();
-      ctx.globalCompositeOperation = "screen";
-      ctx.filter = "blur(30px)";
-      const aurora = (color: string, offset: number, lift: number) => {
-        const gradient = ctx.createLinearGradient(0, height * 0.04, width, height * 0.54);
-        gradient.addColorStop(0, "rgba(4, 7, 15, 0)");
-        gradient.addColorStop(0.32, color);
-        gradient.addColorStop(0.72, color);
-        gradient.addColorStop(1, "rgba(4, 7, 15, 0)");
-        ctx.beginPath();
-        ctx.moveTo(-width * 0.1, height * (0.25 + lift));
-        ctx.bezierCurveTo(width * 0.18, height * (0.02 + Math.sin(t + offset) * 0.08), width * 0.34, height * (0.45 + Math.cos(t * 0.8 + offset) * 0.08), width * 0.57, height * (0.2 + lift));
-        ctx.bezierCurveTo(width * 0.76, height * (0.02 + Math.sin(t * 0.7 + offset) * 0.1), width * 0.86, height * (0.36 + Math.cos(t + offset) * 0.08), width * 1.12, height * (0.12 + lift));
-        ctx.strokeStyle = gradient;
-        ctx.lineWidth = Math.max(54, width * 0.085);
-        ctx.lineCap = "round";
-        ctx.stroke();
-      };
-      aurora("rgba(59, 130, 246, 0.30)", 0.4, 0.02);
-      aurora("rgba(59, 130, 246, 0.34)", 2.7, 0.12);
-      ctx.restore();
-
-      // Floating light forms replace the distracting perspective grids.
-      // Slow, translucent orbital halos and soft light blooms add depth without UI-like lines.
-      ctx.save();
-      const blooms = [
-        { x: 0.12, y: 0.36, r: 0.23, color: "rgba(59, 130, 246, 0.10)", phase: 0.2 },
-        { x: 0.86, y: 0.28, r: 0.27, color: "rgba(59, 130, 246, 0.11)", phase: 2.1 },
-        { x: 0.68, y: 0.72, r: 0.18, color: "rgba(45, 212, 191, 0.07)", phase: 4.0 },
-        { x: 0.28, y: 0.78, r: 0.16, color: "rgba(96, 165, 250, 0.06)", phase: 5.2 },
-      ];
-      for (const bloom of blooms) {
-        const driftX = Math.sin(t * 0.22 + bloom.phase) * width * 0.025;
-        const driftY = Math.cos(t * 0.18 + bloom.phase) * height * 0.018;
-        const x = width * bloom.x + driftX;
-        const y = height * bloom.y + driftY;
-        const radius = Math.min(width, height) * bloom.r;
-        const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
-        glow.addColorStop(0, bloom.color);
-        glow.addColorStop(0.48, bloom.color.replace(/0\.\d+\)$/, "0.035)"));
-        glow.addColorStop(1, "rgba(4, 7, 15, 0)");
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(x, y, radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = "rgba(125, 211, 252, 0.055)";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.ellipse(x, y, radius * 0.72, radius * 0.19, Math.sin(t * 0.12 + bloom.phase) * 0.35, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.restore();
-
-      // Twinkling particles: independent points, with no connecting lines or grid.
-      const points = particles.map((p) => ({
-        x: p.x * width + Math.sin(t * p.speed + p.phase) * 10,
-        y: p.y * height + Math.cos(t * p.speed + p.phase) * 7,
-        alpha: 0.16 + (Math.sin(t * 1.8 + p.phase) + 1) * 0.22,
-        radius: p.radius,
-      }));
-      ctx.save();
-      for (let i = 0; i < points.length; i++) {
-        const point = points[i];
-        if (!point) continue;
-        ctx.beginPath();
-        ctx.arc(point.x, point.y, point.radius, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(186, 230, 253, ${point.alpha})`;
-        ctx.fill();
-      }
-      ctx.restore();
-
-      // Edge vignette preserves legibility in the central workspace.
-      const vignette = ctx.createRadialGradient(width * 0.5, height * 0.42, Math.min(width, height) * 0.12, width * 0.5, height * 0.5, Math.max(width, height) * 0.78);
-      vignette.addColorStop(0, "rgba(4, 7, 15, 0.02)");
-      vignette.addColorStop(0.58, "rgba(4, 7, 15, 0.18)");
-      vignette.addColorStop(1, "rgba(2, 4, 10, 0.88)");
-      ctx.fillStyle = vignette;
-      ctx.fillRect(0, 0, width, height);
-      if (!reducedMotion && !document.hidden) raf = window.requestAnimationFrame(draw);
-    };
-    const handleResize = () => {
-      resize();
-      if (reducedMotion) draw();
-    };
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        window.cancelAnimationFrame(raf);
-        raf = 0;
-      } else if (!reducedMotion && !raf) {
-        lastFrameAt = 0;
-        raf = window.requestAnimationFrame(draw);
-      } else if (reducedMotion) {
-        resize();
-        draw();
-      }
-    };
-    resize();
-    draw();
-    window.addEventListener("resize", handleResize);
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () => {
-      window.cancelAnimationFrame(raf);
-      window.removeEventListener("resize", handleResize);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    };
-  }, []);
-
-  return <canvas id="expert-bg-canvas" ref={canvasRef} aria-hidden="true" className="pointer-events-none fixed inset-0 z-0" />;
+  return (
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#0B0F17]">
+      <div className="absolute -right-40 -top-48 h-[34rem] w-[34rem] rounded-full bg-[#2563EB]/[0.08] blur-3xl" />
+      <div className="absolute -bottom-64 -left-40 h-[30rem] w-[30rem] rounded-full bg-[#1D4ED8]/[0.06] blur-3xl" />
+    </div>
+  );
 }
 
 const templates = [
@@ -564,11 +420,11 @@ export function AgentProjectDashboard() {
     }
   };
 
-  if(!user) return <main className="relative isolate min-h-screen overflow-hidden bg-[#04070f] px-5 text-slate-100"><ExpertBackground/><div className="relative z-10 flex min-h-screen items-center justify-center"><div className="max-w-sm text-center"><Code2 className="mx-auto mb-4 h-10 w-10 text-blue-400"/><h1 className="text-xl font-semibold">Sign in to DevStudio</h1><p className="mt-2 text-sm text-slate-400">Your projects are saved in your private workspace.</p><Link to="/auth"><Button className="mt-5">Sign in</Button></Link></div></div></main>;
+  if(!user) return <main className="relative isolate min-h-screen overflow-hidden bg-[#0B0F17] px-5 text-slate-100"><ExpertBackground/><div className="relative z-10 flex min-h-screen items-center justify-center"><div className="max-w-sm text-center"><Code2 className="mx-auto mb-4 h-10 w-10 text-blue-400"/><h1 className="text-xl font-semibold">Sign in to DevStudio</h1><p className="mt-2 text-sm text-slate-400">Your projects are saved in your private workspace.</p><Link to="/auth"><Button className="mt-5">Sign in</Button></Link></div></div></main>;
 
   return <main className="relative isolate min-h-screen overflow-hidden bg-[#04070f] text-slate-100"><ExpertBackground/>
     <header className="sticky top-0 z-20 flex h-[52px] items-center justify-between border-b border-[#1e293b]/80 bg-[#070b14]/75 backdrop-blur-xl px-4 sm:px-7">
-      <div className="flex items-center gap-3"><div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-400/10 text-blue-300"><Code2 size={18}/></div><span className="text-sm font-semibold tracking-wide">DevStudio</span><span className="hidden text-xs text-slate-500 sm:inline">·</span><Link to="/" className="hidden text-xs text-slate-400 hover:text-white sm:inline">← Back to ExpertsTeam</Link></div>
+      <div className="flex items-center gap-3"><div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#3B82F6]/10 text-[#93C5FD]"><Code2 size={18}/></div><span className="text-sm font-semibold tracking-wide">DevStudio</span><span className="hidden text-xs text-slate-500 sm:inline">·</span><Link to="/" className="hidden text-xs text-slate-400 hover:text-white sm:inline">← Back to ExpertsTeam</Link></div>
       <div className="flex items-center gap-2"><button type="button" onClick={()=>setConnectionsOpen(value=>!value)} className="inline-flex h-8 items-center gap-2 rounded-lg border border-[#1E293B] bg-[#111827] px-3 text-xs font-medium text-slate-300 transition hover:border-[#3B82F6]/50 hover:text-white"><Code2 size={13}/> Connections</button><Link to="/earn" className="rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1.5 text-xs font-semibold text-amber-200">⚡ Credits</Link><div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-700 text-xs font-bold">{(user.email??"U").slice(0,1).toUpperCase()}</div></div>
     </header>\n    {githubOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-labelledby="github-import-title">
       <div className="flex max-h-[min(760px,92vh)] w-full max-w-[680px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0b1220] shadow-2xl shadow-black/50">
@@ -590,7 +446,7 @@ export function AgentProjectDashboard() {
           {githubLoading ? <div className="flex items-center justify-center gap-2 py-16 text-sm text-slate-400"><RefreshCw size={16} className="animate-spin"/> Loading your GitHub repositories…</div>
           : githubError && !githubRepos.length ? <div className="py-12 text-center"><Github size={30} className="mx-auto mb-3 text-slate-600"/><p className="mx-auto max-w-md text-sm text-rose-300">{githubError}</p><Button type="button" onClick={()=>void openGitHubImport()} className="mt-4 gap-2 bg-white/10 text-white hover:bg-white/15"><RefreshCw size={14}/> Try again</Button><p className="mt-3 text-xs text-slate-500">If GitHub is not connected yet, open DevStudio Connections.</p><button type="button" onClick={()=>{setGithubOpen(false);setConnectionsOpen(true);}} className="mt-2 inline-block text-xs text-blue-300 hover:text-blue-200">Open DevStudio Connections</button></div>
           : filteredGitHubRepos.length ? <div className="space-y-2">{filteredGitHubRepos.map(repo=><div key={repo.id} className="flex items-center gap-3 rounded-xl border border-white/8 bg-white/[0.025] p-3 transition hover:border-emerald-400/25 hover:bg-white/[0.045]">
-            <img src={repo.owner.avatar_url} alt="" className="h-9 w-9 shrink-0 rounded-full border border-white/10"/><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-semibold text-slate-100">{repo.full_name}</p>{repo.private?<span className="inline-flex items-center gap-1 rounded-full bg-amber-400/10 px-2 py-0.5 text-[10px] text-amber-200"><Lock size={10}/> Private</span>:<span className="inline-flex items-center gap-1 rounded-full bg-sky-400/10 px-2 py-0.5 text-[10px] text-sky-200"><Globe size={10}/> Public</span>}</div><p className="mt-1 truncate text-xs text-slate-500">{repo.description || "No description"} · <span className="inline-flex items-center gap-1"><GitBranch size={10}/>{repo.default_branch}</span></p></div><Button type="button" size="sm" disabled={Boolean(githubImporting)} onClick={()=>void importGitHubRepo(repo)} className="shrink-0 bg-blue-500 text-xs font-semibold text-slate-950 hover:bg-emerald-400">{githubImporting===repo.full_name?"Importing…":"Import"}</Button>
+            <img src={repo.owner.avatar_url} alt="" className="h-9 w-9 shrink-0 rounded-full border border-white/10"/><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-semibold text-slate-100">{repo.full_name}</p>{repo.private?<span className="inline-flex items-center gap-1 rounded-full bg-amber-400/10 px-2 py-0.5 text-[10px] text-amber-200"><Lock size={10}/> Private</span>:<span className="inline-flex items-center gap-1 rounded-full bg-sky-400/10 px-2 py-0.5 text-[10px] text-sky-200"><Globe size={10}/> Public</span>}</div><p className="mt-1 truncate text-xs text-slate-500">{repo.description || "No description"} · <span className="inline-flex items-center gap-1"><GitBranch size={10}/>{repo.default_branch}</span></p></div><Button type="button" size="sm" disabled={Boolean(githubImporting)} onClick={()=>void importGitHubRepo(repo)} className="shrink-0 bg-blue-500 text-xs font-semibold text-slate-950 hover:bg-blue-400">{githubImporting===repo.full_name?"Importing…":"Import"}</Button>
           </div>)}</div> : <div className="py-14 text-center text-sm text-slate-500">{githubRepos.length ? "No repositories match your search." : "No repositories were returned for this GitHub account."}</div>}
           {githubError && githubRepos.length>0 && <p className="mt-3 rounded-lg border border-rose-400/20 bg-rose-400/5 p-3 text-xs text-rose-300">{githubError}</p>}
         </div>
@@ -637,13 +493,13 @@ export function AgentProjectDashboard() {
           <div><h2 className="text-lg font-semibold">Your Projects <span className="ml-1 text-sm font-normal text-slate-500">({projects.data?.length??0})</span></h2><p className="mt-1 text-xs text-slate-500">Your private workspaces, all in one place.</p></div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative"><Search size={14} className="absolute left-3 top-2.5 text-slate-500"/><Input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search projects" className="h-9 w-[180px] border-white/10 bg-[#111827] pl-8 text-xs"/></div>
-            {["all","nextjs","tanstack","vite","vue"].map(f=><button key={f} type="button" onClick={()=>setFilter(f)} className={`rounded-full px-3 py-2 text-[11px] capitalize ${filter===f?"bg-emerald-400/15 text-emerald-300":"text-slate-400 hover:bg-white/5"}`}>{f==="all"?"All":f==="nextjs"?"Next.js":f==="vite"?"Vite":f==="vue"?"Vue":"TanStack"}</button>)}
+            {["all","nextjs","tanstack","vite","vue"].map(f=><button key={f} type="button" onClick={()=>setFilter(f)} className={`rounded-full px-3 py-2 text-[11px] capitalize ${filter===f?"bg-[#3B82F6]/15 text-[#93C5FD]":"text-slate-400 hover:bg-white/5"}`}>{f==="all"?"All":f==="nextjs"?"Next.js":f==="vite"?"Vite":f==="vue"?"Vue":"TanStack"}</button>)}
             <Button onClick={()=>void startProject("",true)} disabled={busy} className="h-9 gap-1.5 bg-white/10 text-xs text-white hover:bg-white/15"><Plus size={14}/> Blank Project</Button>
           </div>
         </div>
-        {projects.isLoading?<div className="py-16 text-center text-sm text-slate-500">Loading projects…</div>:projects.isError?<div className="py-16 text-center text-sm text-rose-300">Could not load projects. Refresh and try again.</div>:visibleProjects.length?<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{visibleProjects.map(project=><article key={project.id} className={`group relative overflow-visible rounded-xl border border-white/10 bg-[#111827] transition hover:border-emerald-400/30 ${menuId===project.id?"z-30":""}`}>
-          <div className="relative z-10 h-36 rounded-t-xl bg-gradient-to-br from-slate-800 via-[#111827] to-blue-950/40">{project.thumbnail_url?<img src={project.thumbnail_url} alt="" loading="lazy" decoding="async" fetchPriority="low" className="h-full w-full object-cover"/>:<div className="flex h-full items-center justify-center"><div className="rounded-2xl border border-white/10 bg-black/20 p-5 text-emerald-300"><FolderCode size={34}/></div></div>}<span className="absolute left-3 top-3 rounded-md border border-white/10 bg-black/50 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-200">{project.framework||"Project"}</span><button type="button" onClick={()=>setMenuId(menuId===project.id?null:project.id)} className="absolute right-3 top-3 rounded-md bg-black/50 p-2 text-white hover:bg-black/70" aria-label="Project menu"><MoreHorizontal size={16}/></button>{menuId===project.id&&<div className="absolute right-3 top-12 z-30 min-w-44 rounded-lg border border-white/10 bg-[#0b0f17] p-1 shadow-xl"><Link to="/studio/$projectId" params={{projectId:project.id}} className="block rounded px-3 py-2 text-xs hover:bg-white/5">Open</Link><button type="button" onClick={()=>void copyProjectLink(project.id)} className="block w-full rounded px-3 py-2 text-left text-xs hover:bg-white/5">Copy link</button><button type="button" onClick={()=>void renameProject(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs hover:bg-white/5"><Pencil size={12}/> Rename</button><button type="button" disabled={busy} onClick={()=>void duplicateProject(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs hover:bg-white/5 disabled:opacity-50"><Copy size={12}/> Duplicate</button><button type="button" onClick={()=>void toggleShowcase(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs hover:bg-white/5">{project.published?<><EyeOff size={12}/> Remove from Showcase</>:<><Rocket size={12}/> Add to Showcase</>}</button><div className="my-1 border-t border-white/10"/><button type="button" disabled={busy} onClick={()=>void deleteProject(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs text-rose-300 hover:bg-rose-500/10 disabled:opacity-50"><Trash2 size={12}/> Delete project</button></div>}</div>
-          <div className="p-4"><h3 className="truncate text-sm font-semibold">{project.name}</h3><p className="mt-1 min-h-8 line-clamp-2 text-xs text-slate-500">{project.description||"No description yet"}</p><div className="mt-4 flex items-center justify-between border-t border-white/5 pt-3"><button type="button" onClick={()=>void copyProjectLink(project.id)} className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-white"><Copy size={13}/> {project.published && project.slug ? "Copy public app link" : "Copy workspace link"}</button><Link to="/studio/$projectId" params={{projectId:project.id}} className="flex items-center gap-1 text-xs font-semibold text-emerald-300 hover:text-emerald-200">Open <ExternalLink size={13}/></Link></div></div>
+        {projects.isLoading?<div className="py-16 text-center text-sm text-slate-500">Loading projects…</div>:projects.isError?<div className="py-16 text-center text-sm text-rose-300">Could not load projects. Refresh and try again.</div>:visibleProjects.length?<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{visibleProjects.map(project=><article key={project.id} className={`group relative overflow-visible rounded-xl border border-white/10 bg-[#111827] transition hover:border-[#3B82F6]/35 ${menuId===project.id?"z-30":""}`}>
+          <div className="relative z-10 h-36 rounded-t-xl bg-gradient-to-br from-slate-800 via-[#111827] to-blue-950/40">{project.thumbnail_url?<img src={project.thumbnail_url} alt="" loading="lazy" decoding="async" fetchPriority="low" className="h-full w-full object-cover"/>:<div className="flex h-full items-center justify-center"><div className="rounded-2xl border border-white/10 bg-black/20 p-5 text-[#93C5FD]"><FolderCode size={34}/></div></div>}<span className="absolute left-3 top-3 rounded-md border border-white/10 bg-black/50 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-200">{project.framework||"Project"}</span><button type="button" onClick={()=>setMenuId(menuId===project.id?null:project.id)} className="absolute right-3 top-3 rounded-md bg-black/50 p-2 text-white hover:bg-black/70" aria-label="Project menu"><MoreHorizontal size={16}/></button>{menuId===project.id&&<div className="absolute right-3 top-12 z-30 min-w-44 rounded-lg border border-white/10 bg-[#0b0f17] p-1 shadow-xl"><Link to="/studio/$projectId" params={{projectId:project.id}} className="block rounded px-3 py-2 text-xs hover:bg-white/5">Open</Link><button type="button" onClick={()=>void copyProjectLink(project.id)} className="block w-full rounded px-3 py-2 text-left text-xs hover:bg-white/5">Copy link</button><button type="button" onClick={()=>void renameProject(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs hover:bg-white/5"><Pencil size={12}/> Rename</button><button type="button" disabled={busy} onClick={()=>void duplicateProject(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs hover:bg-white/5 disabled:opacity-50"><Copy size={12}/> Duplicate</button><button type="button" onClick={()=>void toggleShowcase(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs hover:bg-white/5">{project.published?<><EyeOff size={12}/> Remove from Showcase</>:<><Rocket size={12}/> Add to Showcase</>}</button><div className="my-1 border-t border-white/10"/><button type="button" disabled={busy} onClick={()=>void deleteProject(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs text-rose-300 hover:bg-rose-500/10 disabled:opacity-50"><Trash2 size={12}/> Delete project</button></div>}</div>
+          <div className="p-4"><h3 className="truncate text-sm font-semibold">{project.name}</h3><p className="mt-1 min-h-8 line-clamp-2 text-xs text-slate-500">{project.description||"No description yet"}</p><div className="mt-4 flex items-center justify-between border-t border-white/5 pt-3"><button type="button" onClick={()=>void copyProjectLink(project.id)} className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-white"><Copy size={13}/> {project.published && project.slug ? "Copy public app link" : "Copy workspace link"}</button><Link to="/studio/$projectId" params={{projectId:project.id}} className="flex items-center gap-1 text-xs font-semibold text-[#93C5FD] hover:text-white">Open <ExternalLink size={13}/></Link></div></div>
         </article>)}</div>:<div className="rounded-2xl border border-dashed border-white/10 px-5 py-16 text-center"><FolderCode className="mx-auto mb-3 h-9 w-9 text-slate-600"/><h3 className="font-medium">No projects found</h3><p className="mt-2 text-sm text-slate-500">Enter a project name and description above, or create a blank project.</p></div>}
       </section>
     </section>
