@@ -19,6 +19,24 @@ const BRIDGE_DIR = path.join(WORKDIR, ".experts-terminal-bridge");
 const PORT = 4175;
 const SESSION_TTL_SECONDS = 8 * 60 * 60;
 type JsonRecord = Record<string, unknown>;
+type AdminResult = { data: unknown; error: { message: string } | null };
+type AdminQuery = PromiseLike<AdminResult> & {
+  select(columns: string): AdminQuery;
+  eq(column: string, value: unknown): AdminQuery;
+  in(column: string, values: unknown[]): AdminQuery;
+  order(column: string, options?: { ascending?: boolean }): AdminQuery;
+  limit(count: number): AdminQuery;
+  maybeSingle(): Promise<AdminResult>;
+  update(values: Record<string, unknown>): AdminQuery;
+  insert(values: Record<string, unknown>): Promise<AdminResult>;
+};
+type AdminClient = {
+  from(table: string): AdminQuery;
+  rpc(name: string, args: Record<string, unknown>): Promise<AdminResult>;
+};
+function adminClient(): AdminClient {
+  return supabaseAdmin as unknown as AdminClient;
+}
 
 function shellQuote(value: string) {
   return "'" + value.replace(/'/g, "'\\''") + "'";
@@ -35,22 +53,23 @@ function readObject(value: unknown): JsonRecord {
 }
 
 async function pluginConnection(userId: string) {
-  const db = supabaseAdmin as any;
+  const db = adminClient();
   const { data, error } = await db.from("user_plugin_connections")
     .select("id,provider_account_id,display_name,provider_username,scopes,status")
     .eq("user_id", userId).eq("provider", "instabox").eq("status", "connected")
     .order("updated_at", { ascending: false }).limit(1).maybeSingle();
   if (error) throw new Error("Could not verify your InstaBox connection: " + error.message);
   if (!data) return null;
-  const scopes = Array.isArray(data.scopes) ? data.scopes as string[] : [];
+  const connectionRow = readObject(data);
+  const scopes = Array.isArray(connectionRow.scopes) ? connectionRow.scopes as string[] : [];
   for (const scope of ["machines:read", "machines:write", "machines:delete"]) {
     if (!scopes.includes(scope)) throw new Error("Your InstaBox connection is missing the " + scope + " permission. Reconnect InstaBox and approve all terminal permissions.");
   }
-  return data as { id: string; provider_account_id: string; display_name: string; provider_username: string | null; scopes: string[]; status: string };
+  return connectionRow as unknown as { id: string; provider_account_id: string; display_name: string; provider_username: string | null; scopes: string[]; status: string };
 }
 
 async function readInstaBoxTokenPayload(userId: string): Promise<JsonRecord> {
-  const adminDb = supabaseAdmin as any;
+  const adminDb = adminClient();
   const { data, error } = await adminDb.rpc("get_user_plugin_oauth_secret", {
     p_user_id: userId, p_provider: "instabox",
   });
@@ -99,7 +118,7 @@ async function refreshInstaBoxAccessToken(userId: string): Promise<string> {
     const body = await response.json() as { access_token?: string; refresh_token?: string; expires_in?: number; token_type?: string; scope?: string; error?: string; error_description?: string };
     if (!response.ok || !body.access_token || !body.refresh_token) {
       if (body.error === "invalid_grant" || response.status === 401) {
-        const db = supabaseAdmin as any;
+        const db = adminClient();
         await db.from("user_plugin_connections").update({ status: "needs_reauth", updated_at: new Date().toISOString() })
           .eq("user_id", userId).eq("provider", "instabox");
         throw new Error("Your InstaBox authorization expired or was revoked. Reconnect InstaBox to continue.");
@@ -251,8 +270,11 @@ export async function startInstaBoxProjectTerminal(
   const { data: previousSessions, error: previousError } = await db.from("instabox_terminal_sessions")
     .select("project_id,machine_id").eq("user_id", userId).in("status", ["starting", "running", "error"]);
   if (previousError) throw new Error("Could not check previous InstaBox sessions: " + previousError.message);
-  for (const previous of previousSessions ?? []) {
-    await deleteInstaBoxTerminalSession(userId, previous.project_id, previous.machine_id);
+  for (const item of Array.isArray(previousSessions) ? previousSessions : []) {
+    const previous = readObject(item);
+    const previousProjectId = String(previous.project_id ?? "");
+    const previousMachineId = String(previous.machine_id ?? "");
+    if (previousProjectId && previousMachineId) await deleteInstaBoxTerminalSession(userId, previousProjectId, previousMachineId);
   }
   const machineName = ("et-" + createHash("sha256").update(userId + ":" + projectId + ":" + randomUUID()).digest("hex").slice(0, 24)).slice(0, 32);
   const userHash = createHash("sha256").update(userId).digest("hex").slice(0, 16);
@@ -385,7 +407,8 @@ export async function refreshInstaBoxTerminalSession(userId: string, projectId: 
     .update({ last_activity_at: new Date().toISOString(), expires_at: new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString() })
     .eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId).eq("status", "running");
   if (updateError) throw new Error("Could not refresh InstaBox session activity: " + updateError.message);
-  return { ok: true, url: data.terminal_url, token: data.terminal_token };
+  const session = readObject(data);
+  return { ok: true, url: String(session.terminal_url ?? ""), token: String(session.terminal_token ?? "") };
 }
 
 export async function writeInstaBoxTerminalFiles(userId: string, projectId: string, machineId: string, files: Record<string, string>, binaryAssets: AgentProjectBinaryAsset[] = [], deletePaths: string[] = []) {
