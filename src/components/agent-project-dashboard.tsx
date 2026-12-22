@@ -199,6 +199,7 @@ export function AgentProjectDashboard() {
   const [githubLoading,setGithubLoading] = useState(false);
   const [githubImporting,setGithubImporting] = useState<string|null>(null);
   const [githubSearch,setGithubSearch] = useState("");
+  const [githubPublicUrl,setGithubPublicUrl] = useState("");
   const [githubError,setGithubError] = useState("");
 
   const projects = useQuery({
@@ -322,6 +323,29 @@ export function AgentProjectDashboard() {
     } finally {
       setGithubImporting(null);
     }
+  };
+
+  const importGitHubByUrl = async () => {
+    if (!user || githubImporting) return;
+    const raw = githubPublicUrl.trim();
+    const match = raw.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?(?:\/tree\/([^/?#]+))?(?:[/?#].*)?$/i);
+    if (!match) { setGithubError("Enter a public GitHub repository URL, for example https://github.com/owner/repository."); return; }
+    const owner = match[1]!;
+    const repoName = match[2]!;
+    const branch = match[3] ? decodeURIComponent(match[3]) : undefined;
+    setGithubImporting(owner + "/" + repoName);
+    setGithubError("");
+    try {
+      const imported = await importConnectedGitHubRepository({ data: { owner, repo: repoName, ...(branch ? { branch } : {}) } });
+      await queryClient.invalidateQueries({ queryKey: ["agent-studio-projects", user.id] });
+      setGithubOpen(false);
+      toast.success("Imported " + imported.importedCount + " files from " + owner + "/" + repoName + ".");
+      void navigate({ to: "/studio/$projectId", params: { projectId: imported.projectId } });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not import this public repository.";
+      setGithubError(message);
+      toast.error(message);
+    } finally { setGithubImporting(null); }
   };
 
   const filteredGitHubRepos = githubRepos.filter((repo) =>
@@ -536,11 +560,17 @@ export function AgentProjectDashboard() {
     </header>\n    {githubOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-labelledby="github-import-title">
       <div className="flex max-h-[min(760px,92vh)] w-full max-w-[680px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0b1220] shadow-2xl shadow-black/50">
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
-          <div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/5 text-white"><Github size={21}/></div><div><h2 id="github-import-title" className="text-base font-semibold text-white">Import from GitHub</h2><p className="mt-0.5 text-xs text-slate-400">Choose a repository from your connected account</p></div></div>
+          <div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/5 text-white"><Github size={21}/></div><div><h2 id="github-import-title" className="text-base font-semibold text-white">Import from GitHub</h2><p className="mt-0.5 text-xs text-slate-400">Import your repositories or any public GitHub repository</p></div></div>
           <button type="button" onClick={()=>setGithubOpen(false)} aria-label="Close GitHub import" className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white"><X size={18}/></button>
         </div>
         <div className="border-b border-white/10 p-4">
-          {githubAccount && <div className="mb-3 flex items-center gap-3 rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-3"><img src={githubAccount.avatar_url} alt="" referrerPolicy="no-referrer" className="h-10 w-10 rounded-full border border-white/10"/><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-emerald-200">Connected GitHub account</p><a href={githubAccount.html_url} target="_blank" rel="noreferrer" className="text-sm font-medium text-white hover:underline">{githubAccount.name || githubAccount.login} · @{githubAccount.login}</a></div><span className="rounded-full bg-emerald-400/10 px-2 py-1 text-[10px] text-emerald-200">Authorized</span></div>}<div className="relative"><Search size={15} className="absolute left-3 top-3 text-slate-500"/><Input value={githubSearch} onChange={e=>setGithubSearch(e.target.value)} placeholder="Search your repositories…" className="h-10 border-white/10 bg-[#070c15] pl-9 text-sm text-white"/></div>
+          <div className="mb-3 flex gap-2">
+            <Input value={githubPublicUrl} onChange={e=>setGithubPublicUrl(e.target.value)} placeholder="https://github.com/owner/repository" className="h-10 border-white/10 bg-[#070c15] text-sm text-white"/>
+            <Button type="button" onClick={()=>void importGitHubByUrl()} disabled={Boolean(githubImporting)||!githubPublicUrl.trim()} className="h-10 shrink-0 bg-[#2563EB] text-white hover:bg-[#3B82F6]">{githubImporting ? "Importing…" : "Import URL"}</Button>
+          </div>
+          <p className="mb-3 text-[10px] text-slate-500">Public repositories can be imported without connecting the owner's GitHub account. Private repositories still require authorization.</p>
+          {githubAccount && <div className="mb-3 flex items-center gap-3 rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-3"><img src={githubAccount.avatar_url} alt="" referrerPolicy="no-referrer" className="h-10 w-10 rounded-full border border-white/10"/><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-emerald-200">Connected GitHub account</p><a href={githubAccount.html_url} target="_blank" rel="noreferrer" className="text-sm font-medium text-white hover:underline">{githubAccount.name || githubAccount.login} · @{githubAccount.login}</a></div><span className="rounded-full bg-emerald-400/10 px-2 py-1 text-[10px] text-emerald-200">Authorized</span></div>}
+          <div className="relative"><Search size={15} className="absolute left-3 top-3 text-slate-500"/><Input value={githubSearch} onChange={e=>setGithubSearch(e.target.value)} placeholder="Search your connected repositories…" className="h-10 border-white/10 bg-[#070c15] pl-9 text-sm text-white"/></div>
           <div className="mt-3 flex items-center gap-2 text-[11px] text-slate-500"><Lock size={12}/> Private repositories are included when your GitHub authorization allows access.</div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
