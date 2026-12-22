@@ -3,14 +3,6 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-function getAgentErrorMessage(error: unknown): string {
-  if (error instanceof Error) return getAgentErrorMessage(error);
-  if (error && typeof error === "object" && "message" in error && typeof getAgentErrorMessage(error) === "string") {
-    return getAgentErrorMessage(error);
-  }
-  return String(error);
-}
-
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { baseProjectSlug } from "@/lib/agent-project-slug";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
@@ -18,6 +10,15 @@ import { executePluginAction } from "@/lib/plugin-center.functions";
 import { assertProjectOwnership, getUserRoles } from "@/lib/agent-project-access.server";
 import { parseProjectDependencyLockfile, mapOsvAdvisories } from "@/lib/project-dependency-advisories";
 import { loadProjectFilesFromGitHub } from "@/lib/github-import.functions";
+function getAgentErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (error && typeof error === "object" && "message" in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === "string") return message;
+  }
+  return String(error);
+}
+
 
 export const claimFreeAiCredits = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
