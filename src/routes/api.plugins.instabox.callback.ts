@@ -26,7 +26,10 @@ export const Route = createFileRoute("/api/plugins/instabox/callback")({
       }
     } catch { /* Invalid state is rejected below. */ }
     if (issuer !== "https://api.instabox.sh") return popup(url, { success: false, error: "InstaBox issuer validation failed. Please reconnect." }, fallback);
-    if (providerError) {\n      try { verifyPluginOAuthState(state, "instabox"); } catch { return popup(url, { success: false, error: "InstaBox OAuth state validation failed." }, fallback); }\n      return popup(url, { success: false, error: errorDescription }, fallback + "?plugin_error=" + encodeURIComponent(errorDescription));\n    }
+    if (providerError) {
+      try { verifyPluginOAuthState(state, "instabox"); } catch { return popup(url, { success: false, error: "InstaBox OAuth state validation failed." }, fallback); }
+      return popup(url, { success: false, error: errorDescription }, fallback + "?plugin_error=" + encodeURIComponent(errorDescription));
+    }
     if (!code || !state) return popup(url, { success: false, error: "InstaBox did not return an authorization code and state." }, fallback);
     try {
       const signed = verifyPluginOAuthState(state, "instabox");
@@ -48,7 +51,7 @@ export const Route = createFileRoute("/api/plugins/instabox/callback")({
         p_display_name: "InstaBox workspace",
         p_provider_account_id: "oauth-workspace-grant",
         p_provider_username: "Connected workspace",
-        p_scopes: (token.scope || "").split(/\\s+/).filter(Boolean),
+        p_scopes: (token.scope || "").split(/\s+/).filter(Boolean),
         p_token_payload: { access_token: token.access_token, refresh_token: token.refresh_token, token_type: token.token_type || "Bearer", expires_at: Date.now() + Number(token.expires_in || 3600) * 1000, auth_method: "oauth_pkce" },
       });
       if (error) throw new Error("Could not securely save the InstaBox connection: " + error.message);
