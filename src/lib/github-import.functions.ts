@@ -37,10 +37,10 @@ async function resolveProjectOwner(supabase: SupabaseClient<Database>, viewerUse
   return project.user_id;
 }
 
-async function githubRequest<T>(path: string, token: string): Promise<T> {
+async function githubRequest<T>(path: string, token?: string): Promise<T> {
   const response = await fetch("https://api.github.com" + path, {
     headers: {
-      Authorization: "Bearer " + token,
+      ...(token ? { Authorization: "Bearer " + token } : {}),
       Accept: "application/vnd.github+json",
       "X-GitHub-Api-Version": "2022-11-28",
       "User-Agent": "ExpertsTeam-Agent-Studio",
@@ -119,22 +119,27 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
   .validator((input: unknown) => z.object({
     owner: z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9_.-]+$/),
     repo: z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9_.-]+$/),
-    branch: z.string().trim().min(1).max(255),
+    branch: z.string().trim().min(1).max(255).optional(),
   }).parse(input))
   .handler(async ({ data, context }) => {
-    const token = await getGitHubToken(context.userId);
+    // Public repositories can be imported without connecting the repository owner's account.
+    // A user's GitHub token is optional and only needed for private repositories.
+    const token = await getGitHubToken(context.userId).catch(() => "");
+    const repositoryPath = "/repos/" + encodeURIComponent(data.owner) + "/" + encodeURIComponent(data.repo);
+    const repository = await githubRequest<{ private: boolean; default_branch: string }>(repositoryPath, token || undefined);
+    if (repository.private && !token) throw new Error("This repository is private. Connect a GitHub account that has access to import it.");
+    const branch = data.branch || repository.default_branch;
+    if (!branch) throw new Error("GitHub did not return a default branch for this repository.");
     const branchRef = await githubRequest<{ object: { sha: string } }>(
-      "/repos/" + encodeURIComponent(data.owner) + "/" + encodeURIComponent(data.repo) +
-      "/git/ref/heads/" + encodeURIComponent(data.branch),
-      token,
+      repositoryPath + "/git/ref/heads/" + encodeURIComponent(branch),
+      token || undefined,
     );
     const tree = await githubRequest<{
       truncated?: boolean;
       tree: Array<{ path: string; type: string; sha: string; size?: number; mode?: string }>;
     }>(
-      "/repos/" + encodeURIComponent(data.owner) + "/" + encodeURIComponent(data.repo) +
-      "/git/trees/" + encodeURIComponent(data.branch) + "?recursive=1",
-      token,
+      repositoryPath + "/git/trees/" + encodeURIComponent(branch) + "?recursive=1",
+      token || undefined,
     );
     if (tree.truncated) throw new Error("This repository is too large to import in one pass. Import a smaller repository or a specific branch.");
     const sourceFiles = tree.tree.filter((item) =>
@@ -164,8 +169,8 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
       const batch = sourceFiles.slice(i, i + 8);
       const blobs = await Promise.all(batch.map(async (file) => {
         const blob = await githubRequest<{ encoding: string; content: string; size: number }>(
-          "/repos/" + encodeURIComponent(data.owner) + "/" + encodeURIComponent(data.repo) + "/git/blobs/" + file.sha,
-          token,
+          repositoryPath + "/git/blobs/" + file.sha,
+          token || undefined,
         );
         if (blob.encoding !== "base64" || typeof blob.content !== "string") return null;
         const decoded = Buffer.from(blob.content.replace(/\s/g, ""), "base64");
