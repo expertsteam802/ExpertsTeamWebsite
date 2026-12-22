@@ -3,7 +3,7 @@
 ## Integration
 - Offerwall: 797d75b8-e77d-11f1-a69c-8a5fb7be40ea
 - Embed page: /earn
-- Postback endpoint: https://expertsteam.giize.com/api/mylead/postback
+- Postback endpoint: https://expertsteam.us.ci/api/mylead/postback
 - Player identity: authenticated Supabase user UUID, passed as player_id
 - Reward amount: MyLead virtual_amount (integer ETC points), never client-calculated.
 
