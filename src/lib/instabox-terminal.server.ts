@@ -122,7 +122,7 @@ async function refreshInstaBoxAccessToken(userId: string): Promise<string> {
       p_display_name: connection.display_name || "InstaBox workspace",
       p_provider_account_id: connection.provider_account_id,
       p_provider_username: connection.provider_username || "Connected workspace",
-      p_scopes: body.scope ? body.scope.split(/\\s+/).filter(Boolean) : connection.scopes,
+      p_scopes: body.scope ? body.scope.split(/\s+/).filter(Boolean) : connection.scopes,
       p_token_payload: payload,
     });
     if (stored.error) throw new Error("Could not save the rotated InstaBox refresh token: " + stored.error.message);
