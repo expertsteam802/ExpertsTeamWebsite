@@ -360,7 +360,7 @@ export async function startInstaBoxProjectTerminal(
     });
     if (sessionError) throw new Error("Could not register the temporary InstaBox session: " + sessionError.message);
     return {
-      sandboxName: machineId, url: terminalUrl.toString(), token: terminalToken,
+      sandboxName: "instabox:" + machineId, url: terminalUrl.toString(), token: terminalToken,
       toolkitStatus: "skipped" as const, cli, provider: "instabox" as const,
       accountId: "instabox" as const,
     };
