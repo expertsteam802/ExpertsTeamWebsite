@@ -28,7 +28,7 @@ export const Route = createFileRoute("/learn")({
         content: "Learn programming through coding lessons, books, videos and practical resources.",
       },
     ],
-    links: [{ rel: "canonical", href: "https://expertsteam.giize.com/learn" }],
+    links: [{ rel: "canonical", href: "https://expertsteam.us.ci/learn" }],
   }),
   component: LearnPage,
 });
