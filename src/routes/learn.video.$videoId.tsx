@@ -1,10 +1,11 @@
+import { appUrl } from "@/lib/app-url";
 import { useEffect } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/learn/video/$videoId")({
   head: ({ params }) => ({
     meta: [{ title: "Opening video player | ExpertsTeam" }],
-    links: [{ rel: "canonical", href: `https://expertsteam.us.ci/videoplayer/${params.videoId}` }],
+    links: [{ rel: "canonical", href: appUrl(`/videoplayer/${params.videoId}`) }],
   }),
   component: LegacyLearningVideoRedirect,
 });
