@@ -753,7 +753,7 @@ async function ensureCliInstalled(sandbox: DaytonaSandbox, cli: CliName, workdir
   );
   // A PATH shim is not proof that the CLI is usable: npm can leave the package
   // installed while blocking the native executable's postinstall.
-  if (existing.trim()) return { home, globalBin, localBin, pathValue };
+  if (existing.trim() && cli !== "opencode") return { home, globalBin, localBin, pathValue };
 
   if (cli === "aider") {
     const install = [
@@ -767,7 +767,7 @@ async function ensureCliInstalled(sandbox: DaytonaSandbox, cli: CliName, workdir
     const archivePath = path.join(workdir, ".experts-agent-opencode-linux-x64.tar.gz");
     const installDir = path.join(home, ".local", "share", "expert-agent", "opencode");
     await command(sandbox,
-      "mkdir -p " + shellQuote(installDir) + " && tar -xzf " + shellQuote(archivePath) + " -C " + shellQuote(installDir),
+      "mkdir -p " + shellQuote(installDir) + " " + shellQuote(localBin) + " && tar -xzf " + shellQuote(archivePath) + " -C " + shellQuote(installDir),
       workdir, { PATH: pathValue }, 180);
     const executable = (await command(sandbox,
       "find " + shellQuote(installDir) + " -type f -name opencode -perm /111 -print -quit",
