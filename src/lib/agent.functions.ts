@@ -1475,6 +1475,7 @@ export const pushAgentTerminalFiles = createServerFn({ method: "POST" })
     projectId: z.string().uuid(),
     sandboxName: z.string().min(20).max(80),
     files: z.record(z.string(), z.string()).refine((files) => Object.keys(files).length <= 500, "Too many files to sync."),
+    deletePaths: z.array(z.string().min(1).max(500)).max(500).default([]),
   }).parse(input))
   .handler(async ({ data, context }) => {
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
@@ -1482,7 +1483,7 @@ export const pushAgentTerminalFiles = createServerFn({ method: "POST" })
     const totalBytes = Object.values(data.files).reduce((sum, value) => sum + Buffer.byteLength(value, "utf8"), 0);
     if (totalBytes > 12 * 1024 * 1024) throw new Error("Editor sync exceeds the 12 MiB session limit. Save smaller file changes and retry.");
     const result = await (await import("./instabox-terminal.server")).writeInstaBoxTerminalFiles(
-      context.userId, data.projectId, data.sandboxName, data.files,
+      context.userId, data.projectId, data.sandboxName, data.files, [], data.deletePaths,
     );
     return { synced: Object.keys(data.files).length, ...result };
   });
