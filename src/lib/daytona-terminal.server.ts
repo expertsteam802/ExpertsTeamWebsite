@@ -625,6 +625,7 @@ export function mergeOpenCodeV1TuiConfig(existing: string | null) {
   return {
     ...parsed,
     "$schema": parsed["$schema"] || "https://opencode.ai/tui.json",
+    theme: "devstudio-blue",
     keybinds: {
       ...existingKeybinds,
       input_submit: submitBindings.join(","),
@@ -647,6 +648,7 @@ export function mergeOpenCodeV2CliConfig(existing: string | null) {
   return {
     ...parsed,
     "$schema": parsed["$schema"] || "https://opencode.ai/v2/cli.json",
+    theme: { name: "devstudio-blue", mode: "dark" },
     keybinds: {
       ...existingKeybinds,
       "input.submit": submitBindings.join(","),
