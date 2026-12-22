@@ -663,7 +663,7 @@ async function loadVercelProjectAccessContext(
   projectId: string,
 ) {
   const { data: link, error: linkError } = await db.from("project_vercel_links")
-    .select("connection_id,vercel_project_id,team_id")
+    .select("connection_id,vercel_project_id,team_id,production_url")
     .eq("project_id", projectId).eq("user_id", userId).maybeSingle();
   if (linkError) throw new Error("Could not load the Vercel project connection.");
   if (!link?.vercel_project_id || !link.connection_id) return null;
