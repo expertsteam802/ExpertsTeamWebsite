@@ -1,3 +1,4 @@
+import { appUrl } from "@/lib/app-url";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -34,14 +35,21 @@ import { uploadWithProgress } from "@/lib/upload";
 export const Route = createFileRoute("/community")({
   head: () => ({
     meta: [
-      { name: "robots", content: "noindex, nofollow" },
-      { title: "ExpertsTeam Community — Ask questions, get answers and solutions" },
+      { name: "robots", content: "index, follow" },
+      { title: "ExpertsTeam Community — Coding Help, Questions & Ideas" },
       {
         name: "description",
         content:
-          "Ask any question and get help, answers and practical solutions from the ExpertsTeam community. Share coding questions, ideas, projects and useful links.",
+          "Join the ExpertsTeam community to ask coding questions, share ideas, discuss software and learn from developers and creators.",
       },
+      { property: "og:title", content: "ExpertsTeam Community — Coding Help & Ideas" },
+      {
+        property: "og:description",
+        content: "Ask questions, share ideas and learn with developers and creators in the ExpertsTeam community.",
+      },
+      { property: "og:url", content: appUrl("/community") },
     ],
+    links: [{ rel: "canonical", href: appUrl("/community") }],
   }),
   component: CommunityPage,
 });
