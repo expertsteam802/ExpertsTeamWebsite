@@ -287,10 +287,11 @@
       "destination": "/favicon.svg?v=20261222-1"
     }
   ],
-  "crons": [
-    {
+  "schedules": {
+    "instabox-cleanup": {
       "path": "/api/cron/instabox-cleanup",
-      "schedule": "*/5 * * * *"
+      "schedule": "*/15 * * * *",
+      "requestMethod": "GET"
     }
-  ]
+  }
 }
