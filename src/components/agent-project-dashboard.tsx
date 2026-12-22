@@ -14,7 +14,6 @@ import { saveProjectFiles } from "@/lib/project-files";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 import { getConnectedGitHubAccount, listConnectedGitHubRepositories, importConnectedGitHubRepository } from "@/lib/github-import.functions";
 import { removeProjectCustomDomain } from "@/lib/deployment.functions";
-import { MyLeadOfferwall } from "@/components/mylead-offerwall";
 
 type AgentProject = { id:string; name:string; description:string; framework:string; updated_at:string; thumbnail_url:string|null; slug:string|null; deployment_url:string|null; published:boolean };
 
@@ -195,7 +194,6 @@ export function AgentProjectDashboard() {
   const [busy,setBusy] = useState(false);
   const [menuId,setMenuId] = useState<string|null>(null);
   const [githubOpen,setGithubOpen] = useState(false);
-  const [creditsOpen,setCreditsOpen] = useState(false);
   const [githubRepos,setGithubRepos] = useState<Array<{id:number;name:string;full_name:string;description:string|null;private:boolean;default_branch:string;html_url:string;updated_at:string;owner:{login:string;avatar_url:string}}>>([]);
   const [githubAccount,setGithubAccount] = useState<{login:string;name:string|null;avatar_url:string;html_url:string}|null>(null);
   const [githubLoading,setGithubLoading] = useState(false);
@@ -530,20 +528,8 @@ export function AgentProjectDashboard() {
   return <main className="relative isolate min-h-screen overflow-hidden bg-[#04070f] text-slate-100"><ExpertBackground/>
     <header className="sticky top-0 z-20 flex h-[52px] items-center justify-between border-b border-[#1e293b]/80 bg-[#070b14]/75 backdrop-blur-xl px-4 sm:px-7">
       <div className="flex items-center gap-3"><div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-400/10 text-emerald-300"><Code2 size={18}/></div><span className="text-sm font-semibold">Dev Studio</span><span className="hidden text-xs text-slate-500 sm:inline">·</span><Link to="/" className="hidden text-xs text-slate-400 hover:text-white sm:inline">← Back to ExpertsTeam</Link></div>
-      <div className="flex items-center gap-3"><button type="button" onClick={()=>setCreditsOpen(true)} className="rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1.5 text-xs font-semibold text-amber-200">⚡ Credits • +Earn Free</button><div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-700 text-xs font-bold">{(user.email??"U").slice(0,1).toUpperCase()}</div></div>
-    </header>
-
-    {creditsOpen && <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="credits-title">
-      <section className="flex max-h-[92vh] w-full max-w-[760px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0b1220] shadow-2xl">
-        <header className="flex h-12 shrink-0 items-center justify-between border-b border-white/10 px-4">
-          <h2 id="credits-title" className="text-sm font-semibold text-white">Earn free ExpertsTeam credits</h2>
-          <button type="button" onClick={()=>setCreditsOpen(false)} aria-label="Close credits offerwall" className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"><X size={16}/></button>
-        </header>
-        <div className="min-h-0 overflow-y-auto p-4"><MyLeadOfferwall/></div>
-      </section>
-    </div>}
-
-    {githubOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-labelledby="github-import-title">
+      <div className="flex items-center gap-3"><Link to="/earn" className="rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1.5 text-xs font-semibold text-amber-200">⚡ Credits</Link><div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-700 text-xs font-bold">{(user.email??"U").slice(0,1).toUpperCase()}</div></div>
+    </header>\n    {githubOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-labelledby="github-import-title">
       <div className="flex max-h-[min(760px,92vh)] w-full max-w-[680px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0b1220] shadow-2xl shadow-black/50">
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
           <div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/5 text-white"><Github size={21}/></div><div><h2 id="github-import-title" className="text-base font-semibold text-white">Import from GitHub</h2><p className="mt-0.5 text-xs text-slate-400">Choose a repository from your connected account</p></div></div>
