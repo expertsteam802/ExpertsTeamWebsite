@@ -679,7 +679,7 @@ function mergeCliConfig(existing: string | null, permissions: Record<string, unk
 }
 
 export function cliLaunchCommand(cli: CliName) {
-  const cliLabel = cli === "opencode" ? "OpenCode" : cli === "kilo" ? "Kilo" : "Aider";
+  const cliLabel = cli === "opencode" ? "Expert Agent" : cli === "kilo" ? "Kilo" : "Aider";
   const diagnostics = [
     'printf "\\n[Workspace resources before CLI launch]\\n"',
     'if command -v free >/dev/null 2>&1; then free -h | head -n 2; fi',
@@ -693,7 +693,7 @@ export function cliLaunchCommand(cli: CliName) {
     "stty sane 2>/dev/null || true; " +
     'printf "\\033[?1000l\\033[?1002l\\033[?1003l\\033[?1006l\\033[?1015l\\033[?1004l\\033[?2004l\\033[?1049l\\033[?25h\\033[0m"; ' +
     'printf "\\n' + cliLabel + ' exited with code %s. The terminal is still available.\\n" "$cli_status"; ' +
-    'if [ "$cli_status" -eq 137 ]; then printf "[Diagnostic] OpenCode was killed. Attempting one automatic resume of the previous conversation...\\n"; OPENCODE_ENABLE_EXA=1 OPENCODE_ENABLE_PARALLEL=1 opencode --continue --auto; cli_status=$?; printf "[Diagnostic] Resumed OpenCode exited with code %s.\\n" "$cli_status"; fi; ' +
+    'if [ "$cli_status" -eq 137 ]; then printf "[Diagnostic] Expert Agent was interrupted. Attempting one automatic resume of the previous conversation...\\n"; OPENCODE_ENABLE_EXA=1 OPENCODE_ENABLE_PARALLEL=1 opencode --continue --auto; cli_status=$?; printf "[Diagnostic] Expert Agent resume exited with code %s.\\n" "$cli_status"; fi; ' +
     'printf idle > "$EXPERTS_CLI_STATE_FILE"; ' +
     'else printf unavailable > "$EXPERTS_CLI_STATE_FILE"; ' +
     'printf "\\nThe ' + cliLabel + ' runtime is unavailable. Reconnect the workspace to repair it.\\n"; fi';
