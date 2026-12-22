@@ -1,3 +1,4 @@
+import { APP_URL } from "@/lib/app-url";
 import { useEffect, useRef, useState } from "react";
 
 import { BannerUnlockAd } from "@/components/ads/banner-unlock-ad";
@@ -101,7 +102,7 @@ type Props = {
 export function VideoPlayerDialog({ videoId, recordId, title, alignment = "center", onClose }: Props) {
   const playableVideoId = videoId ? parseYouTubeId(videoId) : null;
   const embedUrl = playableVideoId
-    ? youTubeEmbed(playableVideoId) + "&enablejsapi=1&playsinline=1&origin=" + encodeURIComponent(typeof window !== "undefined" ? window.location.origin : "https://expertsteam.us.ci")
+    ? youTubeEmbed(playableVideoId) + "&enablejsapi=1&playsinline=1&origin=" + encodeURIComponent(typeof window !== "undefined" ? window.location.origin : APP_URL)
     : "";
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const playerRef = useRef<YouTubePlayer | null>(null);
