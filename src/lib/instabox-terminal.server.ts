@@ -317,11 +317,11 @@ export async function startInstaBoxProjectTerminal(
       "AGENTS.md": buildExpertsCliInstructions(cliFiles).replaceAll("Daytona-backed", "InstaBox-backed"),
     };
     const binaryEntries = binaryAssets.filter((asset) => safeRelativePath(asset.filePath) && !isInternalRuntimeProjectPath(asset.filePath)).map((asset) => ({ filePath: asset.filePath, bytes: asset.buffer }));
-    await writeFiles(token, machineId, [
+    const projectUpload = writeFiles(token, machineId, [
       ...Object.entries(managedFiles).map(([filePath, value]) => ({ filePath, bytes: Buffer.from(value, "utf8") })),
       ...binaryEntries,
     ]);
-    await installCli(token, machineId, cli);
+    const cliInstall = installCli(token, machineId, cli);
     const homeConfig = "/data/home/.config";
     await execMachine(token, machineId, "mkdir -p " + shellQuote(BRIDGE_DIR) + " " + shellQuote(homeConfig + "/kilo") + " " + shellQuote(homeConfig + "/opencode/themes") + " " + shellQuote(path.join(WORKDIR, ".kilo")));
     const kiloConfig = JSON.stringify(kiloCliPermissions(), null, 2) + "\n";
@@ -342,8 +342,12 @@ export async function startInstaBoxProjectTerminal(
       { filePath: ".experts-terminal-bridge/prompt.rc", bytes: Buffer.from(cliPrompt(username, cli, path.join(WORKDIR, ".experts-terminal-cli-state"))) },
       { filePath: ".experts-terminal-token", bytes: Buffer.from(terminalToken) },
     ];
+    await projectUpload;
     await writeFiles(token, machineId, bridgeFiles);
-    await execMachine(token, machineId, "cd " + shellQuote(BRIDGE_DIR) + " && npm install --no-audit --no-fund", undefined, 180);
+    await Promise.all([
+      cliInstall,
+      execMachine(token, machineId, "cd " + shellQuote(BRIDGE_DIR) + " && npm install --omit=optional --prefer-offline --no-audit --no-fund", undefined, 180),
+    ]);
     await execMachine(token, machineId, "cd " + shellQuote(BRIDGE_DIR) + " && nohup node server.cjs > server.log 2>&1 < /dev/null &", {
       TERMINAL_TOKEN: terminalToken,
       TERMINAL_CWD: WORKDIR,
