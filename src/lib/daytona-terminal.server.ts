@@ -763,8 +763,22 @@ async function ensureCliInstalled(sandbox: DaytonaSandbox, cli: CliName, workdir
       "command -v uv >/dev/null 2>&1 && uv tool install --force --python 3.12 aider-chat@latest",
     ].join(" && ");
     await command(sandbox, "bash -lc " + shellQuote(install), workdir, { PATH: pathValue }, 300);
+  } else if (cli === "opencode") {
+    const archivePath = path.join(workdir, ".experts-agent-opencode-linux-x64.tar.gz");
+    const installDir = path.join(home, ".local", "share", "expert-agent", "opencode");
+    await command(sandbox,
+      "mkdir -p " + shellQuote(installDir) + " && tar -xzf " + shellQuote(archivePath) + " -C " + shellQuote(installDir),
+      workdir, { PATH: pathValue }, 180);
+    const executable = (await command(sandbox,
+      "find " + shellQuote(installDir) + " -type f -name opencode -perm /111 -print -quit",
+      workdir, { PATH: pathValue }, 20)).trim();
+    if (!executable) throw new Error("The Expert Agent OpenCode release does not contain its executable.");
+    await command(sandbox,
+      "ln -sfn " + shellQuote(executable) + " " + shellQuote(path.join(localBin, "opencode")) +
+      " && ln -sfn " + shellQuote(executable) + " " + shellQuote(path.join(localBin, "expert-agent")),
+      workdir, { PATH: pathValue }, 20);
   } else {
-    const packageName = cli === "kilo" ? "@kilocode/cli" : "@opencode/cli";
+    const packageName = "@kilocode/cli";
     const npmVersion = cli === "opencode"
       ? await command(sandbox, "npm --version", workdir, { PATH: pathValue }, 20)
       : "";
@@ -1201,6 +1215,44 @@ export async function publishDaytonaProject(
 }
 
 export type AgentProjectBinaryAsset = { filePath: string; buffer: Buffer; mimeType: string; sha256: string };
+const EXPERT_AGENT_RELEASE_API = "https://api.github.com/repos/expertsteam802/Expert-Agent/releases/latest";
+
+export async function fetchExpertAgentBinary(engine: "opencode"): Promise<Buffer> {
+  const releaseResponse = await fetch(EXPERT_AGENT_RELEASE_API, {
+    headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!releaseResponse.ok) throw new Error("Could not read the latest Expert Agent release (HTTP " + releaseResponse.status + ").");
+  const release = await releaseResponse.json() as {
+    tag_name?: string;
+    assets?: Array<{ name?: string; browser_download_url?: string; digest?: string; size?: number }>;
+  };
+  const assetName = "expert-agent-" + engine + "-linux-x64.tar.gz";
+  const asset = release.assets?.find((item) => item.name === assetName);
+  if (!asset?.browser_download_url || !/^sha256:[a-f0-9]{64}$/i.test(asset.digest ?? "") ||
+      !Number.isSafeInteger(asset.size) || Number(asset.size) <= 0 || Number(asset.size) > 200 * 1024 * 1024) {
+    throw new Error("The latest Expert Agent release is missing a valid Linux x64 binary or SHA-256 digest.");
+  }
+  const downloadUrl = new URL(asset.browser_download_url);
+  if (downloadUrl.protocol !== "https:" || downloadUrl.hostname !== "github.com" ||
+      !downloadUrl.pathname.startsWith("/expertsteam802/Expert-Agent/releases/download/")) {
+    throw new Error("The Expert Agent release asset URL is not trusted.");
+  }
+  const binaryResponse = await fetch(downloadUrl, {
+    headers: { Accept: "application/octet-stream" },
+    redirect: "follow",
+    signal: AbortSignal.timeout(180_000),
+  });
+  if (!binaryResponse.ok) throw new Error("Could not download the Expert Agent binary (HTTP " + binaryResponse.status + ").");
+  const bytes = Buffer.from(await binaryResponse.arrayBuffer());
+  if (bytes.byteLength !== Number(asset.size)) throw new Error("The downloaded Expert Agent binary has an unexpected size.");
+  const actualDigest = createHash("sha256").update(bytes).digest("hex");
+  if (actualDigest !== asset.digest!.slice("sha256:".length).toLowerCase()) {
+    throw new Error("Expert Agent binary checksum verification failed; refusing to install it.");
+  }
+  return bytes;
+}
+
 
 export function buildExpertsCliInstructions(sourceFiles: AgentProjectFiles): string {
   let manifest: Record<string, unknown> = {};
@@ -1384,6 +1436,10 @@ export async function startDaytonaProjectTerminal(
     await sandbox.fs.uploadFile(Buffer.from(JSON.stringify(nextManifest), "utf8"), path.join(workdir, META_FILE));
 
     stage = "installing the selected coding CLI";
+    if (cli === "opencode") {
+      const archive = await fetchExpertAgentBinary("opencode");
+      await sandbox.fs.uploadFile(archive, path.join(workdir, ".experts-agent-opencode-linux-x64.tar.gz"));
+    }
     const install = await ensureCliInstalled(sandbox, cli, workdir);
     const bridgeDir = path.join(workdir, BRIDGE_DIR);
     const tokenPath = path.join(workdir, TOKEN_FILE);
