@@ -1586,8 +1586,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (disposed || !activeSession || activeSession.provider !== "instabox" || connecting || socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
       connecting = true;
       try {
-        setAgentLaunchProgress((current) => terminalConnected ? current : Math.max(current, 88));
-        setAgentLaunchStage(terminalConnected ? "Reconnecting secure terminal" : "Connecting secure terminal");
+        setAgentLaunchProgress((current) => connectedBefore ? current : Math.max(current, 88));
+        setAgentLaunchStage(connectedBefore ? "Reconnecting secure terminal" : "Connecting secure terminal");
         const nextSocket = new WebSocket(activeSession.url, activeSession.token);
         socket = nextSocket;
         nextSocket.binaryType = "arraybuffer";
