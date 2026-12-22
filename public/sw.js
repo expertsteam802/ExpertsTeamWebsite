@@ -36,8 +36,8 @@ self.addEventListener("push", (event) => {
   const title = payload.title || (isCall ? "Incoming ExpertsTeam call" : "New ExpertsTeam message");
   const options = {
     body: payload.body || "You have a new notification.",
-    icon: "/favicon.png",
-    badge: "/favicon.png",
+    icon: "/favicon.svg?v=20261222-1",
+    badge: "/favicon.svg?v=20261222-1",
     tag: payload.tag || "expertsteam-notification",
     renotify: isCall,
     requireInteraction: isCall,
