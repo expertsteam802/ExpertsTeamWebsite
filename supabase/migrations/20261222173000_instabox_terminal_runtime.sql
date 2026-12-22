@@ -39,7 +39,7 @@ create or replace function public.release_plugin_oauth_refresh_lock(
 ) returns boolean
 language plpgsql security definer set search_path = ''
 as $$
-declare v_deleted boolean := false;
+declare v_deleted_count integer := 0;
 begin
   if coalesce(current_setting('request.jwt.claim.role', true), auth.jwt()->>'role', '') <> 'service_role'
      or p_user_id is null or p_provider <> 'instabox' or p_lock_token is null then
@@ -47,8 +47,8 @@ begin
   end if;
   delete from public.plugin_oauth_refresh_locks
    where user_id = p_user_id and provider = p_provider and lock_token = p_lock_token;
-  get diagnostics v_deleted = row_count;
-  return v_deleted;
+  get diagnostics v_deleted_count = row_count;
+  return v_deleted_count > 0;
 end;
 $$;
 revoke all on function public.release_plugin_oauth_refresh_lock(uuid,text,uuid) from public, anon, authenticated;
