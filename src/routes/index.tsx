@@ -31,23 +31,23 @@ import { resolvePublishedAppHost } from "@/lib/deployment.functions";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "ExpertsTeam | Learn to Code, Build Software & Connect" },
+      { title: "ExpertsTeam Technologies | Digital Products, Software & Community" },
       {
         name: "description",
-        content: "Learn programming, build websites and apps, explore developer tools, discover free resources and connect with creators on ExpertsTeam.",
+        content: "Explore digital products, software solutions, learning resources, community spaces, games, apps and creative tools from ExpertsTeam Technologies.",
       },
-      { property: "og:title", content: "ExpertsTeam — Coding, Software & Technology" },
+      { property: "og:title", content: "ExpertsTeam Technologies — Digital Products & Software" },
       {
         property: "og:description",
         content:
-          "Learn to code, build software, explore practical technology resources and connect with the ExpertsTeam community.",
+          "Discover digital products, software services, learning resources, games, apps and a community built to help people learn, create and connect.",
       },
       { property: "og:url", content: appUrl("/") },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: "ExpertsTeam — Learn, Build & Connect" },
+      { name: "twitter:title", content: "ExpertsTeam Technologies — Learn, Create & Connect" },
       {
         name: "twitter:description",
-        content: "Learn programming, build websites and apps, discover developer resources and connect with creators.",
+        content: "Explore software, digital products, learning resources, games, apps and community spaces from ExpertsTeam Technologies.",
       },
       { property: "og:image", content: appUrl("/experts-team-brand.svg?v=20261121-3") },
       { name: "twitter:image", content: appUrl("/experts-team-brand.svg?v=20261121-3") },
