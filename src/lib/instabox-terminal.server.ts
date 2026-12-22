@@ -29,7 +29,8 @@ type AdminQuery = PromiseLike<AdminResult> & {
   eq(column: string, value: unknown): AdminQuery;
   in(column: string, values: unknown[]): AdminQuery;
   order(column: string, options?: { ascending?: boolean }): AdminQuery;
-  limit(count: number): AdminQuery;\n  lte(column: string, value: unknown): AdminQuery;
+  limit(count: number): AdminQuery;
+  lte(column: string, value: unknown): AdminQuery;
   maybeSingle(): PromiseLike<AdminResult>;
   update(values: Record<string, unknown>): AdminQuery;
   insert(values: Record<string, unknown>): PromiseLike<AdminResult>;
