@@ -156,7 +156,7 @@ test("Kilo and OpenCode share Expert Agent terminal branding without changing en
   const kilo = cliLaunchCommand("kilo");
   const opencode = cliLaunchCommand("opencode");
   assert.match(kilo, /Expert Agent exited with code/);
-  assert.match(kilo, /then kilo; cli_status/);
+  assert.match(kilo, /if command -v kilo[\\s\\S]*?kilo; cli_status/);
   assert.match(opencode, /Expert Agent exited with code/);
   assert.match(opencode, /opencode --(?:continue )?--auto/);
 });
