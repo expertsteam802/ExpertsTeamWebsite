@@ -71,7 +71,7 @@ async function rewritePublishedHost(request: Request): Promise<Request> {
   }
 
   if (!process.env["NETLIFY_SITE_ID"]) return request;
-  const appUrl = process.env["APP_URL"] || "https://expertsteam.giize.com";
+  const appUrl = process.env["APP_URL"] || "https://expertsteam.us.ci";
   try {
     if (hostname === new URL(appUrl).hostname.toLowerCase()) return request;
   } catch {
