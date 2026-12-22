@@ -2,7 +2,7 @@ import { APP_URL } from "@/lib/app-url";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
 export type PluginOAuthState = {
-  provider: "github" | "supabase" | "vercel" | "netlify" | "google_drive";
+  provider: "github" | "supabase" | "vercel" | "netlify" | "google_drive" | "instabox";
   userId: string;
   issuedAt: number;
   nonce: string;
@@ -72,7 +72,7 @@ export function supabaseOAuthChallenge(verifier: string): string {
   return createHash("sha256").update(verifier).digest("base64url");
 }
 
-export function pluginOAuthRedirect(provider: "github" | "supabase" | "vercel" | "netlify" | "google_drive"): string {
+export function pluginOAuthRedirect(provider: "github" | "supabase" | "vercel" | "netlify" | "google_drive" | "instabox"): string {
   const base = APP_URL;
   return base + "/api/plugins/" + provider + "/callback";
 }
