@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
-import { createStripeCreditTopupCheckout } from "@/lib/offerwall.functions";
+import { createStripeCreditTopupCheckout } from "@/lib/billing.functions";
 
 type Provider = "momo" | "airtel" | "crypto" | "stripe";
 const providerLabels: Record<Provider, string> = {
