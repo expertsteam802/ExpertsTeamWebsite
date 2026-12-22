@@ -384,7 +384,7 @@ export async function refreshInstaBoxTerminalSession(userId: string, projectId: 
   return { ok: true, url: data.terminal_url, token: data.terminal_token };
 }
 
-export async function writeInstaBoxTerminalFiles(userId: string, projectId: string, machineId: string, files: Record<string, string>, binaryAssets: AgentProjectBinaryAsset[] = []) {
+export async function writeInstaBoxTerminalFiles(userId: string, projectId: string, machineId: string, files: Record<string, string>, binaryAssets: AgentProjectBinaryAsset[] = [], deletePaths: string[] = []) {
   const db = supabaseAdmin as any;
   const { data: session, error } = await db.from("instabox_terminal_sessions")
     .select("machine_id").eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId).eq("status", "running").maybeSingle();
@@ -396,6 +396,10 @@ export async function writeInstaBoxTerminalFiles(userId: string, projectId: stri
     ...textEntries.map(([filePath, value]) => ({ filePath, bytes: Buffer.from(value, "utf8") })),
     ...assets.map((asset) => ({ filePath: asset.filePath, bytes: asset.buffer })),
   ]);
+  const safeDeletes = deletePaths.filter((filePath) => safeRelativePath(filePath) && !isInternalRuntimeProjectPath(filePath));
+  if (safeDeletes.length) {
+    await execMachine(token, machineId, "rm -f -- " + safeDeletes.map((filePath) => shellQuote(path.join(WORKDIR, filePath))).join(" "));
+  }
   await refreshInstaBoxTerminalSession(userId, projectId, machineId);
   return { ok: true };
 }
