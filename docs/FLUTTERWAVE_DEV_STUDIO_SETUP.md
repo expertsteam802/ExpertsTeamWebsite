@@ -4,7 +4,7 @@
 
 - Starter: 500 RWF (display estimate $0.34), 25,000 AI credits, 30 days.
 - Pro: 1,000 RWF (display estimate $0.68), 100,000 AI credits, 30 days.
-- Free: 100 baseline AI credits; members can earn additional credits through the configured MyLead rewards flow.
+- Free: 100 baseline AI credits; additional credits are available through daily rewards, referrals, and credit purchases.
 
 Paid plans do not auto-renew. Renewals extend an active plan by 30 days and reset the plan allowance to the purchased tier.
 
