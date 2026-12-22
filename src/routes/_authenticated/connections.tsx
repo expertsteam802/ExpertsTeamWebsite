@@ -66,7 +66,7 @@ function ConnectionsPage() {
     mutationFn: (connectionId: string) => disconnect({ data: { connectionId } }),
     onSuccess: () => {
       toast.success("Cloud connection removed");
-      void queryClient.invalidateQueries({ queryKey: ["cloud-connections"] });
+      void queryClient.invalidateQueries({ queryKey: ["cloud-connections", user?.id] });
     },
     onError: (error: Error) => toast.error(error.message),
   });
