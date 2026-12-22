@@ -100,8 +100,10 @@ export function PluginCenterPanel() {
   const beginSupabase = useServerFn(beginSupabasePluginOAuth);
   const beginVercel = useServerFn(beginVercelPluginOAuth);
   const beginGoogleDrive = useServerFn(beginGoogleDrivePluginOAuth);
-  const beginNetlify = useServerFn(beginNetlifyPluginOAuth);\n  const beginInstaBox = useServerFn(beginInstaBoxPluginOAuth);
-  const [expanded, setExpanded] = useState<string | null>(null);\n  const instaboxOAuth = useMutation({ mutationFn: () => beginInstaBox({ data: {} }), onSuccess: (result) => window.location.assign(result.url), onError: (error: Error) => toast.error(error.message) });
+  const beginNetlify = useServerFn(beginNetlifyPluginOAuth);
+  const beginInstaBox = useServerFn(beginInstaBoxPluginOAuth);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const instaboxOAuth = useMutation({ mutationFn: () => beginInstaBox({ data: {} }), onSuccess: (result) => window.location.assign(result.url), onError: (error: Error) => toast.error(error.message) });
   const [connectionPanel, setConnectionPanel] = useState<"ai" | "github" | "supabase" | null>(null);
   const query = useQuery({ queryKey: ["plugin-center"], queryFn: () => getData({ data: {} }) });
   const githubOAuth = useMutation({
