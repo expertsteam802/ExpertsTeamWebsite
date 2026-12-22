@@ -1469,6 +1469,24 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     throw new Error("All Daytona accounts assigned to your rank failed. " + failureDetail + " Check the specific account errors above; only change container-region settings when Daytona reports a region error.");
   });
 
+export const pushAgentTerminalFiles = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({
+    projectId: z.string().uuid(),
+    sandboxName: z.string().min(20).max(80),
+    files: z.record(z.string(), z.string()).refine((files) => Object.keys(files).length <= 500, "Too many files to sync."),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    if (!data.sandboxName.startsWith("m_")) return { synced: 0, skipped: true };
+    const totalBytes = Object.values(data.files).reduce((sum, value) => sum + Buffer.byteLength(value, "utf8"), 0);
+    if (totalBytes > 12 * 1024 * 1024) throw new Error("Editor sync exceeds the 12 MiB session limit. Save smaller file changes and retry.");
+    const result = await (await import("./instabox-terminal.server")).writeInstaBoxTerminalFiles(
+      context.userId, data.projectId, data.sandboxName, data.files,
+    );
+    return { synced: Object.keys(data.files).length, ...result };
+  });
+
 export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ projectId: z.string().uuid(), sandboxName: z.string().min(20).max(80) }).parse(input))
