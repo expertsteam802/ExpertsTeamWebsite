@@ -1514,7 +1514,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           .catch((error) => {
             if (disposed || session !== activeSession) return;
             console.warn("[Agent Studio] InstaBox reconnect attempt failed:", error);
-            void handleDaytonaRefreshError?.(error, activeSession);
+            void handleInstaBoxRefreshError?.(error, activeSession);
           });
       }, delay);
     };
@@ -1662,12 +1662,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           .catch((error) => {
             if (disposed || session !== activeSession) return;
             console.warn("[Agent Studio] InstaBox activity refresh failed:", error);
-            void handleDaytonaRefreshError?.(error, activeSession);
+            void handleInstaBoxRefreshError?.(error, activeSession);
           });
       }, 5 * 60 * 1000);
     };
 
-    handleDaytonaRefreshError = async (error, failedSession) => {
+    handleInstaBoxRefreshError = async (error, failedSession) => {
       if (disposed || session !== failedSession) return;
       const message = error instanceof Error ? error.message : String(error);
       const missingSession = /instabox terminal session is unavailable|machine.{0,80}(not found|does not exist)|\b404\b/i.test(message);
@@ -1756,7 +1756,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           .catch((error) => {
             if (disposed || session !== activeSession) return;
             console.warn("[Agent Studio] InstaBox session refresh failed:", error);
-            void handleDaytonaRefreshError?.(error, activeSession);
+            void handleInstaBoxRefreshError?.(error, activeSession);
           });
         return;
       }
@@ -1785,7 +1785,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         data: { projectId, username: profile?.username || "ExpertsTeam" },
       });
       if (disposed) {
-        // The user may leave while Daytona is still provisioning. Delete the
+        // The user may leave while InstaBox is still provisioning. Delete the
         // sandbox as soon as the server returns its session identity.
         void stopAgentTerminalServer({ data: { projectId, sandboxName: startedSession.sandboxName } })
           .catch((error) => console.warn("[Agent Studio] Late terminal startup cleanup failed:", error));
