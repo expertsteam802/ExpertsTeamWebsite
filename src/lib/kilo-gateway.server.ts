@@ -289,12 +289,10 @@ async function callOpenApis(request: GatewayRequest): Promise<GatewayResponse> {
 
 
 import {
-  normalizeKiloSearchPayload,
   parseDuckDuckGoSearchHtml,
   serializeChatResearchEvidence,
 } from "./chat-research";
 
-const KILO_WEBSEARCH_URL = "https://api.kilo.ai/api/exa/search";
 const KILO_WEBSEARCH_MAX_RESPONSE_BYTES = 256 * 1024;
 const PUBLIC_WEBSEARCH_MAX_RESPONSE_BYTES = 1024 * 1024;
 
@@ -322,73 +320,71 @@ async function readResponseTextLimited(response: Response, maxBytes: number): Pr
   }
 }
 
-async function runKiloNativeWebSearch(query: string, signal?: AbortSignal): Promise<string> {
-  const apiKey = (process.env.KILO_API_KEY || process.env.KILO_GATEWAY_API_KEY || "").trim();
-  if (!apiKey) throw new Error("Kilo web search is not authenticated on this deployment.");
-  const response = await fetch(KILO_WEBSEARCH_URL, {
-    method: "POST",
-    headers: {
-      Authorization: "Bearer " + apiKey,
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify({
-      query: query.slice(0, 500),
-      type: "auto",
-      numResults: 10,
-      contents: { highlights: true },
-    }),
-    signal: signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(25000)])
-      : AbortSignal.timeout(25000),
-  });
+type PublicSearchItem = { title?: string; url?: string; content?: string; snippet?: string; publishedDate?: string; author?: string; highlights?: string[] };
+
+function normalizePublicSearchResults(raw: unknown, query: string, provider: string): string {
+  const list = Array.isArray(raw) ? raw : raw && typeof raw === "object" && Array.isArray((raw as { results?: unknown }).results)
+    ? (raw as { results: unknown[] }).results : [];
+  const normalized = list.map((entry) => {
+    const item = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
+    const url = typeof item.url === "string" ? item.url : typeof item.link === "string" ? item.link : "";
+    const text = typeof item.content === "string" ? item.content : typeof item.snippet === "string" ? item.snippet : typeof item.description === "string" ? item.description : "";
+    return { title: typeof item.title === "string" ? item.title : url, url, highlights: text ? [text.slice(0, 1800)] : [] };
+  }).filter((item) => isSafeResearchUrl(item.url));
+  const seen = new Set<string>();
+  const results = normalized.filter((item) => !seen.has(item.url) && Boolean(seen.add(item.url))).slice(0, 10);
+  if (!results.length) throw new Error(provider + " returned no usable results.");
+  return serializeChatResearchEvidence({ searchedAt: new Date().toISOString(), query, searchTool: provider as "DuckDuckGo public web search", results });
+}
+
+async function fetchSearchJson(url: string, query: string, signal: AbortSignal | undefined, headers: Record<string, string> = {}): Promise<unknown> {
+  const response = await fetch(url, { headers: { Accept: "application/json", "User-Agent": "ExpertsTeamResearch/1.0", ...headers }, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000) });
   const body = await readResponseTextLimited(response, KILO_WEBSEARCH_MAX_RESPONSE_BYTES);
-  if (!response.ok) {
-    throw new Error("Kilo-native web search failed (HTTP " + response.status + "): " + body.slice(0, 500));
-  }
-  let payload: unknown;
-  try {
-    payload = JSON.parse(body);
-  } catch {
-    throw new Error("Kilo-native web search returned invalid JSON.");
-  }
-  return serializeChatResearchEvidence(normalizeKiloSearchPayload(payload, query));
+  if (!response.ok) throw new Error("Search provider failed (HTTP " + response.status + ").");
+  return JSON.parse(body) as unknown;
 }
 
 async function runFreePublicWebSearch(query: string, signal?: AbortSignal): Promise<string> {
-  const url = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query.slice(0, 500));
-  const response = await fetch(url, {
-    method: "GET",
-    headers: {
-      Accept: "text/html,application/xhtml+xml",
-      "User-Agent": "Mozilla/5.0 (compatible; ExpertsTeamResearch/1.0)",
-    },
-    signal: signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(20000)])
-      : AbortSignal.timeout(20000),
-  });
-  const body = await readResponseTextLimited(response, PUBLIC_WEBSEARCH_MAX_RESPONSE_BYTES);
-  if (!response.ok) {
-    throw new Error("Public web search failed (HTTP " + response.status + ").");
+  const errors: string[] = [];
+  const tavilyKey = (process.env.TAVILY_API_KEY || "").trim();
+  if (tavilyKey) {
+    try {
+      const response = await fetch("https://api.tavily.com/search", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ api_key: tavilyKey, query: query.slice(0, 500), search_depth: "advanced", max_results: 10, include_answer: false }), signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000) });
+      const payload = await response.json() as unknown;
+      if (!response.ok) throw new Error("Tavily HTTP " + response.status);
+      return normalizePublicSearchResults(payload, query, "Tavily");
+    } catch (error) { if (signal?.aborted) throw error; errors.push("Tavily: " + (error instanceof Error ? error.message : String(error))); }
   }
-  return serializeChatResearchEvidence(parseDuckDuckGoSearchHtml(body, query));
+  const braveKey = (process.env.BRAVE_SEARCH_API_KEY || "").trim();
+  if (braveKey) {
+    try {
+      const payload = await fetchSearchJson("https://api.search.brave.com/res/v1/web/search?q=" + encodeURIComponent(query.slice(0, 500)) + "&count=10", query, signal, { "X-Subscription-Token": braveKey });
+      const web = (payload as { web?: { results?: unknown[] } }).web;
+      return normalizePublicSearchResults(web?.results ?? [], query, "Brave Search");
+    } catch (error) { if (signal?.aborted) throw error; errors.push("Brave: " + (error instanceof Error ? error.message : String(error))); }
+  }
+  const searx = (process.env.SEARXNG_INSTANCE_URL || "https://searx.tiekoetter.com").trim().replace(/\/$/, "");
+  try {
+    const payload = await fetchSearchJson(searx + "/search?q=" + encodeURIComponent(query.slice(0, 500)) + "&format=json&categories=general", query, signal);
+    return normalizePublicSearchResults(payload, query, "SearXNG");
+  } catch (error) { if (signal?.aborted) throw error; errors.push("SearXNG: " + (error instanceof Error ? error.message : String(error))); }
+  try {
+    const url = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query.slice(0, 500));
+    const response = await fetch(url, { headers: { Accept: "text/html,application/xhtml+xml", "User-Agent": "Mozilla/5.0 (compatible; ExpertsTeamResearch/1.0)" }, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000) });
+    const body = await readResponseTextLimited(response, PUBLIC_WEBSEARCH_MAX_RESPONSE_BYTES);
+    if (!response.ok) throw new Error("DuckDuckGo HTTP " + response.status);
+    return serializeChatResearchEvidence(parseDuckDuckGoSearchHtml(body, query));
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    errors.push("DuckDuckGo: " + (error instanceof Error ? error.message : String(error)));
+    throw new Error("All free web search providers failed. " + errors.join(" | "));
+  }
 }
 
 async function runExpertAiWebSearch(query: string, signal?: AbortSignal): Promise<string> {
   const startedAt = Date.now();
-  const apiKey = (process.env.KILO_API_KEY || process.env.KILO_GATEWAY_API_KEY || "").trim();
-  if (apiKey) {
-    try {
-      const evidence = await runKiloNativeWebSearch(query, signal);
-      console.info("[Expert Intelligence] Kilo-native web search completed in", Date.now() - startedAt, "ms for:", query.slice(0, 180));
-      return evidence;
-    } catch (error) {
-      if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
-      console.warn("[Expert Intelligence] Kilo-native search unavailable; using the zero-cost public search fallback:", error instanceof Error ? error.message : String(error));
-    }
-  }
   const evidence = await runFreePublicWebSearch(query, signal);
-  console.info("[Expert Intelligence] Free public web search completed in", Date.now() - startedAt, "ms for:", query.slice(0, 180));
+  console.info("[Expert Intelligence] Multi-provider web search completed in", Date.now() - startedAt, "ms for:", query.slice(0, 180));
   return evidence;
 }
 
