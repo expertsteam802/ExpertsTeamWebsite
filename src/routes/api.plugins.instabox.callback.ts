@@ -18,7 +18,7 @@ export const Route = createFileRoute("/api/plugins/instabox/callback")({
     const errorDescription = url.searchParams.get("error_description") || providerError || "InstaBox authorization failed.";
     const code = url.searchParams.get("code") ?? "";
     const state = url.searchParams.get("state") ?? "";
-    let fallback = "/connections";
+    let fallback = "/devstudio";
     try {
       if (state) {
         const signed = verifyPluginOAuthState(state, "instabox");
