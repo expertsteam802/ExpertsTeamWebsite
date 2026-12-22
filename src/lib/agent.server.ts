@@ -636,13 +636,17 @@ export async function pushToGithub({
     return response;
   };
   const api = "https://api.github.com";
-  const user = (await (await request(api + "/user")).json()) as { login?: string };
-  if (!user.login) throw new Error("GitHub did not return the connected account name.");
-  const login = user.login;
   const repoParts = repo.split("/").filter(Boolean);
   if (repoParts.length < 1 || repoParts.length > 2 || repoParts.some((part) => !/^[A-Za-z0-9_.-]{1,100}$/.test(part))) {
     throw new Error("Choose a GitHub repository as owner/name.");
   }
+  // Central organization repositories use GitHub App installation tokens,
+  // which intentionally cannot call /user. Resolve the user only for legacy
+  // shorthand repository names without an explicit owner.
+  const login = repoParts.length === 2
+    ? repoParts[0]!
+    : ((await (await request(api + "/user")).json()) as { login?: string }).login;
+  if (!login) throw new Error("GitHub did not return the connected account name.");
   const owner = repoParts.length === 2 ? repoParts[0]! : login;
   const repository = repoParts.length === 2 ? repoParts[1]! : repoParts[0]!;
   const repoApi = api + "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository);
