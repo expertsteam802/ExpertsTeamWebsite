@@ -26,13 +26,13 @@ type AdminQuery = PromiseLike<AdminResult> & {
   in(column: string, values: unknown[]): AdminQuery;
   order(column: string, options?: { ascending?: boolean }): AdminQuery;
   limit(count: number): AdminQuery;
-  maybeSingle(): Promise<AdminResult>;
+  maybeSingle(): PromiseLike<AdminResult>;
   update(values: Record<string, unknown>): AdminQuery;
-  insert(values: Record<string, unknown>): Promise<AdminResult>;
+  insert(values: Record<string, unknown>): PromiseLike<AdminResult>;
 };
 type AdminClient = {
   from(table: string): AdminQuery;
-  rpc(name: string, args: Record<string, unknown>): Promise<AdminResult>;
+  rpc(name: string, args: Record<string, unknown>): PromiseLike<AdminResult>;
 };
 function adminClient(): AdminClient {
   return supabaseAdmin as unknown as AdminClient;
