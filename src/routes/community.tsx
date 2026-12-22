@@ -55,7 +55,7 @@ async function deletePlatformMediaUrl(mediaUrl: string | null | undefined) {
   if (!token) throw new Error("Sign in again to clean up the uploaded media.");
   const response = await fetch("/api/platform-media/" + match[1], {
     method: "DELETE",
-    headers: { authorization: "Bearer " + token, apikey: import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] },
+    headers: { authorization: "Bearer " + token, apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
   });
   if (!response.ok && response.status !== 404) throw new Error("The uploaded media could not be cleaned up.");
 }

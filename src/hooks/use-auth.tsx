@@ -44,7 +44,7 @@ function readCachedSession(): Session | null {
   if (typeof window === "undefined") return null;
   try {
     const supabaseUrl =
-      import.meta.env["VITE_SUPABASE_URL"] || process.env["SUPABASE_URL"];
+      import.meta.env.VITE_SUPABASE_URL || process.env["SUPABASE_URL"];
     if (!supabaseUrl) return null;
     const projectRef = new URL(supabaseUrl).hostname.split(".")[0];
     if (!projectRef) return null;

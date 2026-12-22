@@ -21,8 +21,8 @@ export async function uploadStorageFileWithProgress({
   const { data, error } = await supabase.auth.getSession();
   if (error) throw error;
   const accessToken = data.session?.access_token;
-  const supabaseUrl = import.meta.env["VITE_SUPABASE_URL"];
-  const publishableKey = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
+  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+  const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
   if (!accessToken || !supabaseUrl || !publishableKey) {
     throw new Error("Your secure upload session is unavailable. Sign in again and retry.");
   }

@@ -49,7 +49,7 @@ export async function uploadViaDriveChunks(input: {
   relativePath?: string;
   onProgress?: (percent: number) => void;
 }): Promise<string> {
-  const apiKey = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
+  const apiKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
   const start = await fetch("/api/platform-media/start", {
     method: "POST",
     headers: { authorization: "Bearer " + input.token, apikey: apiKey, "content-type": "application/json" },
@@ -132,7 +132,7 @@ export async function uploadWithProgress({
   const token = data.session?.access_token;
   if (!token) throw new Error("You need to be signed in to upload.");
 
-  const apiKey = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
+  const apiKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
   if (uploadFile.size > 3 * 1024 * 1024) {
     try {
       const objectId = await uploadViaDriveChunks({ file: uploadFile, token, category, onProgress });
