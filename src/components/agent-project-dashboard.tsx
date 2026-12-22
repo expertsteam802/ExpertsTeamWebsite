@@ -188,7 +188,8 @@ export function AgentProjectDashboard() {
   const queryClient = useQueryClient();
   const [projectName,setProjectName] = useState("");
   const [description,setDescription] = useState("");
-  const [connectionsOpen,setConnectionsOpen] = useState(false);\n  useEffect(() => { const params = new URLSearchParams(window.location.search); if (params.has("plugin_connected") || params.has("plugin_error")) setConnectionsOpen(true); }, []);
+  const [connectionsOpen,setConnectionsOpen] = useState(false);
+  useEffect(() => { const params = new URLSearchParams(window.location.search); if (params.has("plugin_connected") || params.has("plugin_error")) setConnectionsOpen(true); }, []);
   const [framework,setFramework] = useState<"auto"|AgentFramework>("auto");
   const [modelTier,setModelTier] = useState<"fast"|"architect">("fast");
   const [search,setSearch] = useState("");
