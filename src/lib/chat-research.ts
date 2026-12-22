@@ -9,7 +9,7 @@ export type ChatResearchResult = {
 export type ChatResearchEvidence = {
   searchedAt: string;
   query: string;
-  searchTool: "Kilo websearch" | "DuckDuckGo public web search" | "Tavily" | "Brave Search" | "SearXNG";
+  searchTool: "Kilo websearch" | "DuckDuckGo public web search" | "Tavily" | "Brave Search" | "SearXNG" | "Wikipedia";
   results: ChatResearchResult[];
 };
 
