@@ -1287,7 +1287,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setTab(nextTab);
   };
 
-  const syncDaytonaFiles = async () => {
+  const syncTerminalFiles = async () => {
     if (!daytonaSandboxName || !user) return;
     setBusy(true);
     try {
@@ -1301,15 +1301,15 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       setBinaryAssets(syncedBinaryAssets);
       setActivePath((current) => current && current in safeFiles ? current : preferredProjectPath(safeFiles));
       setSaveStatus("saved");
-      toast.success("Daytona source files and " + result.binaryAssetCount + " binary assets synced to the editor.");
+      toast.success("InstaBox source files and " + result.binaryAssetCount + " binary assets synced to the editor.");
     } catch (error) {
-      console.error("[Agent Studio] Manual Daytona file sync failed:", error);
+      console.error("[Agent Studio] Manual InstaBox file sync failed:", error);
       const detail = error instanceof Error
         ? error.message
         : error && typeof error === "object" && "message" in error && typeof error.message === "string"
           ? error.message
           : typeof error === "string" ? error : "Unknown sync error";
-      toast.error("Daytona sync failed. " + detail + " Your saved project files remain in the project storage.");
+      toast.error("InstaBox sync failed. " + detail + " Your saved project files remain in the project storage.");
     } finally { setBusy(false); }
   };
 
@@ -1320,7 +1320,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let activitySyncTimer: number | null = null;
     const refresh = () => {
       void refreshAgentTerminal({ data: { projectId, sandboxName: daytonaSandboxName } })
-        .catch((error) => { if (!disposed) console.warn("[Agent Studio] Daytona heartbeat failed:", error); });
+        .catch((error) => { if (!disposed) console.warn("[Agent Studio] InstaBox heartbeat failed:", error); });
     };
     const syncAgentChanges = async () => {
       const expectedHydrationKey = projectQuery.data
@@ -1335,7 +1335,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         if (disposed) return;
         const terminalFiles = result.files;
         if (!Object.keys(terminalFiles).length) {
-          console.warn("[Agent Studio] Ignoring an empty Daytona snapshot; saved project files are preserved.");
+          console.warn("[Agent Studio] Ignoring an empty InstaBox file snapshot; saved project files are preserved.");
           return;
         }
         // Automatic sync is additive/update-only. A partially initialized or stale
@@ -1356,7 +1356,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           if (!disposed) setBinaryAssets(nextAssets);
         }
       } catch (error) {
-        if (!disposed) console.warn("[Agent Studio] Automatic Daytona workspace sync failed:", error);
+        if (!disposed) console.warn("[Agent Studio] Automatic InstaBox workspace sync failed:", error);
       } finally {
         syncing = false;
       }
@@ -1491,10 +1491,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
     const scheduleDaytonaReconnect = () => {
       const activeSession = session;
-      if (disposed || recreatingSession || activeSession?.provider !== "daytona") return;
+      if (disposed || recreatingSession || activeSession?.provider !== "instabox") return;
       if (reconnectAttempts >= 8) {
         setTerminalError(true);
-        terminal.writeln("\r\n\x1b[31mDaytona terminal could not reconnect after several attempts. Reopen the workspace or check the assigned Daytona region.\x1b[0m");
+        terminal.writeln("\r\n\x1b[31mInstaBox terminal could not reconnect after several attempts. Reopen the workspace or reconnect your InstaBox account.\x1b[0m");
         return;
       }
       if (retryTimer !== null) window.clearTimeout(retryTimer);
@@ -1521,7 +1521,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
     const connectSocket = () => {
       const activeSession = session;
-      if (disposed || !activeSession || activeSession.provider !== "daytona" || connecting || socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
+      if (disposed || !activeSession || activeSession.provider !== "instabox" || connecting || socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
       connecting = true;
       try {
         const nextSocket = new WebSocket(activeSession.url, activeSession.token);
@@ -1652,7 +1652,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         const activeSession = session;
         if (
           disposed ||
-          activeSession?.provider !== "daytona" ||
+          activeSession?.provider !== "instabox" ||
           Date.now() - lastTerminalActivityAt > 5 * 60 * 1000
         ) return;
         void refreshAgentTerminal({ data: { projectId, sandboxName: activeSession.sandboxName } })
@@ -1661,7 +1661,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           })
           .catch((error) => {
             if (disposed || session !== activeSession) return;
-            console.warn("[Agent Studio] Daytona activity refresh failed:", error);
+            console.warn("[Agent Studio] InstaBox activity refresh failed:", error);
             void handleDaytonaRefreshError?.(error, activeSession);
           });
       }, 5 * 60 * 1000);
@@ -1681,7 +1681,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         connecting = false;
         pendingInput = "";
         try { staleSocket?.close(); } catch { /* missing workspace may already have closed it */ }
-        terminal.writeln("\r\n\x1b[33mThe saved Daytona workspace no longer exists. Creating a fresh session…\x1b[0m");
+        terminal.writeln("\r\n\x1b[33mThe InstaBox machine is no longer available. Creating a fresh session…\x1b[0m");
         let replacement: AgentTerminalSession | null = null;
         try {
           replacement = await startAgentTerminal({
@@ -1699,7 +1699,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           if (!disposed) {
             setTerminalConnected(false);
             setTerminalError(true);
-            terminal.writeln("\r\n\x1b[31mCould not recreate the missing Daytona session: " + (restartError instanceof Error ? restartError.message : String(restartError)) + "\x1b[0m");
+            terminal.writeln("\r\n\x1b[31mCould not recreate the missing InstaBox session: " + (restartError instanceof Error ? restartError.message : String(restartError)) + "\x1b[0m");
           }
         } finally {
           recreatingSession = false;
@@ -1711,7 +1711,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (/region.{0,80}(not available|unavailable)|no default region|default region.{0,40}(missing|not set)|depleted credits|organization is suspended|insufficient credits|quota exceeded|401|unauthorized|invalid.*api.?key/i.test(message)) {
         setTerminalConnected(false);
         setTerminalError(true);
-        terminal.writeln("\r\n\x1b[31mDaytona cannot restore this session because its account or region is unavailable: " + message + "\x1b[0m");
+        terminal.writeln("\r\n\x1b[31mInstaBox cannot restore this session because its workspace authorization is unavailable: " + message + "\x1b[0m");
         return;
       }
       scheduleDaytonaReconnect();
@@ -1740,8 +1740,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (document.visibilityState !== "visible" || disposed) return;
       window.requestAnimationFrame(fitTerminal);
       const activeSession = session;
-      if (activeSession?.provider === "daytona") {
-        // Wake a stopped Daytona sandbox before opening its WebSocket.
+      if (activeSession?.provider === "instabox") {
+        // Refresh the owned InstaBox terminal session before reconnecting its WebSocket.
         // Connecting immediately races the asynchronous sandbox start and can
         // leave the terminal in a reconnect loop with a dead session.
         if (retryTimer !== null) window.clearTimeout(retryTimer);
@@ -1755,7 +1755,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           })
           .catch((error) => {
             if (disposed || session !== activeSession) return;
-            console.warn("[Agent Studio] Daytona session refresh failed:", error);
+            console.warn("[Agent Studio] InstaBox session refresh failed:", error);
             void handleDaytonaRefreshError?.(error, activeSession);
           });
         return;
@@ -1828,7 +1828,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       socket?.close();
       if (session?.sandboxName) {
         void stopAgentTerminalServer({ data: { projectId, sandboxName: session.sandboxName } })
-          .catch((error) => console.warn("[Agent Studio] Temporary Daytona sandbox cleanup failed:", error));
+          .catch((error) => console.warn("[Agent Studio] Temporary InstaBox machine cleanup failed:", error));
       }
       terminalSessionRef.current = null;
       chatTerminalRef.current = null;
@@ -1954,10 +1954,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             <span className={`rounded-full border px-2 py-1 text-[9px] ${terminalConnected ? "border-[#10B981]/25 bg-[#10B981]/10 text-[#6EE7B7]" : terminalError ? "border-rose-500/25 bg-rose-500/10 text-rose-300" : "border-[#1E293B] bg-[#070B14] text-[#94A3B8]"}`}>{terminalConnected ? "Connected" : terminalError ? "Unavailable" : agentLaunchRequested ? "Starting" : "Not launched"}</span>
           </div>
           <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 text-[10px] text-[#94A3B8]">
-            <span>Daytona coding runtime · temporary session</span>
-            {daytonaSandboxName && <button type="button" onClick={() => void syncDaytonaFiles()} disabled={busy} className="rounded border border-white/10 px-2 py-1 text-[10px] text-[#CBD5E1] hover:border-blue-400/40 disabled:opacity-50">Sync files</button>}
+            <span>InstaBox coding runtime · temporary machine</span>
+            {daytonaSandboxName && <button type="button" onClick={() => void syncTerminalFiles()} disabled={busy} className="rounded border border-white/10 px-2 py-1 text-[10px] text-[#CBD5E1] hover:border-blue-400/40 disabled:opacity-50">Sync files</button>}
           </div>
-          {!agentLaunchRequested ? <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center"><div className="grid h-12 w-12 place-items-center rounded-xl border border-[#2563EB]/30 bg-[#2563EB]/10 text-[#60A5FA]"><TerminalSquare size={22}/></div><div><p className="text-sm font-semibold text-[#E2E8F0]">Agent is not running</p><p className="mt-1 max-w-[280px] text-xs leading-5 text-[#94A3B8]">Launch the coding agent only when you need it. A temporary free Daytona sandbox will be created for this session.</p></div><button type="button" disabled={!filesReady} onClick={() => { setTerminalError(false); setAgentLaunchRequested(true); }} className="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B82F6] disabled:opacity-50">{filesReady ? "Launch Agent" : "Loading project…"}</button><p className="max-w-[290px] text-[10px] leading-4 text-[#64748B]">Free platform runtime: no saved CLI session or snapshots. Sandbox is disposable; your project files remain saved in DevStudio.</p></div> : <div ref={chatTerminalHost} className="expert-terminal-host min-h-0 flex-1 overflow-hidden p-0 [&_.xterm]:p-2"/>}
+          {!agentLaunchRequested ? <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center"><div className="grid h-12 w-12 place-items-center rounded-xl border border-[#2563EB]/30 bg-[#2563EB]/10 text-[#60A5FA]"><TerminalSquare size={22}/></div><div><p className="text-sm font-semibold text-[#E2E8F0]">Agent is not running</p><p className="mt-1 max-w-[280px] text-xs leading-5 text-[#94A3B8]">Launch the coding agent only when you need it. Your connected InstaBox workspace will run this coding agent in a disposable machine.</p></div><button type="button" disabled={!filesReady} onClick={() => { setTerminalError(false); setAgentLaunchRequested(true); }} className="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B82F6] disabled:opacity-50">{filesReady ? "Launch Agent" : "Loading project…"}</button><p className="max-w-[290px] text-[10px] leading-4 text-[#64748B]">Free platform runtime: no saved CLI session or snapshots. Sandbox is disposable; your project files remain saved in DevStudio.</p></div> : <div ref={chatTerminalHost} className="expert-terminal-host min-h-0 flex-1 overflow-hidden p-0 [&_.xterm]:p-2"/>}
         </aside>
         <div role="separator" aria-orientation="vertical" aria-label="Resize chat and workbench panels" className="hidden w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6] lg:block" onPointerDown={(event) => { const panel = chatTerminalPanel.current; const liveWidth = panel?.getBoundingClientRect().width ?? chatPanelWidth; if (panel) { panel.style.width = liveWidth + "px"; setChatPanelWidth(liveWidth); } chatResizeAnimationRef.current?.cancel(); chatResizeAnimationRef.current = null; setIsResizingPanels(true); chatResizeStart.current = { x: event.clientX, width: liveWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!chatResizeStart.current) return; const maxWidth = Math.min(440, Math.floor(window.innerWidth * 0.44)); setChatPanelWidth(Math.max(340, Math.min(maxWidth, chatResizeStart.current.width + event.clientX - chatResizeStart.current.x))); }} onPointerUp={() => { chatResizeStart.current = null; try { window.localStorage.setItem("experts-studio-chat-width-manual:" + projectId, String(chatPanelWidth)); } catch { /* storage may be unavailable */ } setIsResizingPanels(false); }} onPointerCancel={() => { chatResizeStart.current = null; setIsResizingPanels(false); }} />
         <section className={`${mobilePane === "workbench" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col bg-[#070B14] lg:flex`}>
@@ -1966,7 +1966,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
               {([{id:"preview",label:"Preview",icon:Eye},{id:"code",label:"Code",icon:Code2},{id:"terminal",label:"Terminal",icon:TerminalSquare}] as const).map((item) => { const Icon=item.icon; return <button key={item.id} type="button" onClick={() => void openWorkbenchTab(item.id)} className={`inline-flex items-center gap-2 border-b-2 px-3 text-[11px] transition ${tab===item.id?"border-[#2563EB] text-[#93C5FD]":"border-transparent text-[#94A3B8] hover:text-[#E2E8F0]"}`}><Icon size={13}/>{item.label}</button>; })}
             </div>
             <div className="flex items-center gap-2">
-              {tab === "terminal" && <span className="hidden text-[10px] text-[#94A3B8] sm:inline">Free browser terminal · no Daytona usage</span>}
+              {tab === "terminal" && <span className="hidden text-[10px] text-[#94A3B8] sm:inline">Free browser terminal · no InstaBox usage</span>}
               {tab === "code" && <span className="hidden text-[10px] text-[#94A3B8] sm:inline">{paths.length} project files</span>}
             </div>
           </div>
@@ -2010,7 +2010,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             </div>
           </div>}
           <div className={`${tab === "terminal" ? "flex" : "hidden"} min-h-0 flex-1 flex-col bg-[#070B14]`}>
-            <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.07] px-3 text-[10px] text-[#94A3B8]"><span className="flex items-center gap-2"><TerminalSquare size={12}/> Free browser terminal</span><span>Browser shell · no Daytona usage</span></div>
+            <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.07] px-3 text-[10px] text-[#94A3B8]"><span className="flex items-center gap-2"><TerminalSquare size={12}/> Free browser terminal</span><span>Browser shell · no external account required</span></div>
             <div ref={browserTerminalHost} className="min-h-0 flex-1 overflow-hidden p-3 [&_.xterm]:p-2"/>
           </div>
         </section>
