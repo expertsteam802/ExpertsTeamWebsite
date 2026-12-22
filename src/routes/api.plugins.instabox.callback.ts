@@ -13,7 +13,8 @@ function popup(url: URL, result: { success: boolean; error?: string }, fallback:
 export const Route = createFileRoute("/api/plugins/instabox/callback")({
   server: { handlers: { GET: async ({ request }) => {
     const url = new URL(request.url);
-    const providerError = url.searchParams.get("error");\n    const issuer = url.searchParams.get("iss");
+    const providerError = url.searchParams.get("error");
+    const issuer = url.searchParams.get("iss");
     const errorDescription = url.searchParams.get("error_description") || providerError || "InstaBox authorization failed.";
     const code = url.searchParams.get("code") ?? "";
     const state = url.searchParams.get("state") ?? "";
@@ -24,7 +25,8 @@ export const Route = createFileRoute("/api/plugins/instabox/callback")({
         if (signed.returnTo) fallback = signed.returnTo;
       }
     } catch { /* Invalid state is rejected below. */ }
-    if (issuer !== "https://api.instabox.sh") return popup(url, { success: false, error: "InstaBox issuer validation failed. Please reconnect." }, fallback);\n    if (providerError) {\n      try { verifyPluginOAuthState(state, "instabox"); } catch { return popup(url, { success: false, error: "InstaBox OAuth state validation failed." }, fallback); }\n      return popup(url, { success: false, error: errorDescription }, fallback + "?plugin_error=" + encodeURIComponent(errorDescription));\n    }
+    if (issuer !== "https://api.instabox.sh") return popup(url, { success: false, error: "InstaBox issuer validation failed. Please reconnect." }, fallback);
+    if (providerError) {\n      try { verifyPluginOAuthState(state, "instabox"); } catch { return popup(url, { success: false, error: "InstaBox OAuth state validation failed." }, fallback); }\n      return popup(url, { success: false, error: errorDescription }, fallback + "?plugin_error=" + encodeURIComponent(errorDescription));\n    }
     if (!code || !state) return popup(url, { success: false, error: "InstaBox did not return an authorization code and state." }, fallback);
     try {
       const signed = verifyPluginOAuthState(state, "instabox");
