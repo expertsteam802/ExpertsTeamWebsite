@@ -209,6 +209,11 @@ export function PluginCenterPanel() {
       )}
 
       <div className="grid gap-3 md:grid-cols-2">
+        <Card className="gap-3 border-primary/40 p-5">
+          <div className="flex items-center gap-3"><Terminal className="h-6 w-6 text-primary" /><div><h3 className="font-semibold">InstaBox</h3><p className="text-xs text-muted-foreground">DevStudio Terminal and coding Agent runtime</p></div></div>
+          <p className="text-xs text-muted-foreground">Connect your own InstaBox workspace to start using the interactive Terminal and Agent. DevStudio creates temporary machines in your authorized workspace and cleans them up when sessions end.</p>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">Workspace OAuth · machine access</span><Button size="sm" variant="default" disabled={instaboxOAuth.isPending} onClick={() => instaboxOAuth.mutate()}>{instaboxOAuth.isPending ? "Redirecting…" : connections.some((connection) => connection.provider === "instabox" && connection.status === "connected") ? "Reconnect InstaBox" : "Connect InstaBox"}</Button></div>
+        </Card>
         <Card className="gap-3 p-5">
           <div className="flex items-center gap-3"><Triangle className="h-6 w-6" /><div><h3 className="font-semibold">Vercel</h3><p className="text-xs text-muted-foreground">Your projects and production deployments</p></div></div>
           <p className="text-xs text-muted-foreground">Authorize your Vercel account to deploy saved Studio projects to your own vercel.app domains.</p>
