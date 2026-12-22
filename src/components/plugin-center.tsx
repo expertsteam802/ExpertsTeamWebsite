@@ -141,7 +141,7 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
   });
   const revokeMutation = useMutation({
     mutationFn: (connectionId: string) => revoke({ data: { connectionId } }),
-    onSuccess: () => { toast.success("Plugin access revoked"); void queryClient.invalidateQueries({ queryKey: ["plugin-center"] }); },
+    onSuccess: () => { toast.success("Plugin access revoked"); void queryClient.invalidateQueries({ queryKey: ["plugin-center", user?.id] }); },
     onError: (error: Error) => toast.error(error.message),
   });
 
