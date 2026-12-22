@@ -191,7 +191,11 @@ async function execMachine(token: string, machineId: string, cmd: string, env?: 
   });
   const exitCode = Number(body.exitCode ?? body.exit_code ?? 0);
   const output = [body.stdout, body.stderr].filter((value): value is string => typeof value === "string" && value.length > 0).join("\n");
-  if (exitCode !== 0) throw new Error(output.slice(-6000) || "InstaBox command failed with exit code " + exitCode + ".");
+  if (exitCode !== 0) {
+    const commandLabel = cmd.replace(/\s+/g, " ").trim().slice(0, 220);
+    throw new Error("InstaBox command failed with exit code " + exitCode + " [" + commandLabel + "]." +
+      (output ? "\n" + output.slice(-6000) : "\nThe provider returned no stdout or stderr."));
+  }
   return output;
 }
 
