@@ -124,7 +124,10 @@ export default {
       const incomingUrl = new URL(request.url);
       if (incomingUrl.hostname.toLowerCase() === "expertsteam.giize.com") {
         incomingUrl.protocol = "https:";
-        incomingUrl.hostname = "expertsteam.us.ci";
+        const canonical = new URL(APP_URL);
+        incomingUrl.protocol = canonical.protocol;
+        incomingUrl.hostname = canonical.hostname;
+        incomingUrl.port = canonical.port;
         incomingUrl.port = "";
         return Response.redirect(incomingUrl.toString(), 308);
       }
