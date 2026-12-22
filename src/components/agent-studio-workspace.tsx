@@ -1464,6 +1464,26 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     const fit = new FitAddon();
     terminal.loadAddon(fit);
     terminal.open(chatTerminalHost.current);
+    // Support OSC 52 clipboard writes from remote CLI/TUI applications. This
+    // keeps sandbox copy actions connected to the user's local browser clipboard.
+    const clipboardOscSubscription = terminal.parser.registerOscHandler(52, (data) => {
+      const separator = data.indexOf(";");
+      if (separator < 0) return false;
+      const encoded = data.slice(separator + 1);
+      if (!encoded || encoded === "?" || encoded.length > 1_400_000) return false;
+      try {
+        const binary = atob(encoded);
+        const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+        const value = new TextDecoder().decode(bytes);
+        if (!navigator.clipboard?.writeText) return false;
+        void navigator.clipboard.writeText(value).catch((error) => {
+          console.warn("[Agent Studio] Remote CLI clipboard write was blocked by the browser.", error);
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    });
     let disposed = false;
     let socket: WebSocket | null = null;
     let retryTimer: number | null = null;
@@ -1906,6 +1926,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         void stopAgentTerminalServer({ data: { projectId, sandboxName: session.sandboxName } })
           .catch((error) => console.warn("[Agent Studio] Temporary InstaBox machine cleanup failed:", error));
       }
+      clipboardOscSubscription.dispose();
       terminalSessionRef.current = null;
       chatTerminalRef.current = null;
       setTerminalConnected(false);
