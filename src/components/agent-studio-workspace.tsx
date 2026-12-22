@@ -1982,11 +1982,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           <Button type="button" size="sm" onClick={() => void openPreview()} disabled={busy || previewBooting} className="h-8 gap-1.5 rounded-md bg-[#10B981] px-3 text-[11px] font-semibold text-[#052E24] hover:bg-[#34D399]"><Play size={12}/><span className="hidden sm:inline">Run</span></Button>
         </div>
       </header>
-      {showConnectionsCenter && <div className="fixed inset-0 z-[150] overflow-y-auto bg-black/75 p-3 backdrop-blur-sm sm:p-6" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowConnectionsCenter(false); }}>
-        <section role="dialog" aria-modal="true" aria-labelledby="devstudio-connections-title" className="mx-auto my-3 max-h-[calc(100dvh-1.5rem)] w-full max-w-5xl overflow-y-auto rounded-2xl border border-[#26364D] bg-[#0B0F17] p-4 shadow-2xl sm:my-6 sm:max-h-[calc(100dvh-3rem)] sm:p-6">
-          <div className="mb-5 flex items-center justify-between gap-3 border-b border-[#1E293B] pb-4"><div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-[#60A5FA]">DevStudio workspace</p><h2 id="devstudio-connections-title" className="mt-1 text-xl font-semibold text-white">Connections</h2><p className="mt-1 text-xs text-[#94A3B8]">Connect the services this project uses. Successful authorization returns to DevStudio.</p></div><button type="button" onClick={() => setShowConnectionsCenter(false)} className="rounded-lg border border-[#26364D] px-3 py-2 text-xs text-[#CBD5E1] hover:bg-white/5">Close</button></div>
-          <PluginCenterPanel projectId={projectId}/>
-        </section>
+      {showConnectionsCenter && <div className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-[2px]" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowConnectionsCenter(false); }}>
+        <aside role="dialog" aria-modal="true" aria-labelledby="devstudio-connections-title" className="absolute inset-y-0 right-0 flex w-full max-w-[min(520px,94vw)] flex-col overflow-hidden border-l border-[#26364D] bg-[#0B0F17] shadow-2xl">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#1E293B] px-5 py-4"><div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-[#60A5FA]">DevStudio workspace</p><h2 id="devstudio-connections-title" className="mt-1 text-lg font-semibold text-white">Connections</h2><p className="mt-1 text-xs text-[#94A3B8]">Connect the services this project uses.</p></div><button type="button" aria-label="Close connections" onClick={() => setShowConnectionsCenter(false)} className="rounded-lg border border-[#26364D] p-2 text-[#CBD5E1] hover:bg-white/5"><X size={16}/></button></div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4"><PluginCenterPanel projectId={projectId}/></div>
+        </aside>
       </div>}
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-[#1E293B] bg-[#111827] px-2 lg:hidden">
         <button type="button" onClick={() => setMobilePane("chat")} className={`flex-1 rounded-md px-3 py-2 text-[11px] font-medium ${mobilePane === "chat" ? "bg-[#1E293B] text-[#93C5FD]" : "text-[#94A3B8]"}`}>DevStudio Chat</button>
