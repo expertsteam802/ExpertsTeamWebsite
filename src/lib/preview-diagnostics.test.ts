@@ -48,3 +48,17 @@ test("ignores unknown messages and bounds diagnostic payloads", () => {
   assert.equal(diagnostic?.stack.length, 7000);
   assert.equal(diagnostic?.pathname.length, 300);
 });
+
+test("redacts credentials, bearer tokens, JWTs and URL passwords from preview diagnostics", () => {
+  const diagnostic = normalizeWebContainerPreviewMessage({
+    type: "PREVIEW_CONSOLE_ERROR",
+    message: 'Request failed: Authorization: Bearer super-secret-bearer-token apiKey="sk_live_1234567890abcdefghijkl" password=hunter2 https://user:private-pass@example.com/api',
+    stack: "Error: token eyJabcdefgh.eyJabcdefgh.signaturevalue",
+  }, "project-safe", 321);
+  assert.ok(diagnostic);
+  assert.doesNotMatch(diagnostic.message, /super-secret-bearer-token|sk_live_|hunter2|private-pass/);
+  assert.match(diagnostic.message, /REDACTED/);
+  assert.doesNotMatch(diagnostic.stack, /eyJabcdefgh|signaturevalue/);
+  assert.match(diagnostic.stack, /REDACTED_JWT/);
+});
+
