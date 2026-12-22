@@ -213,7 +213,7 @@ async function writeFiles(token: string, machineId: string, entries: Array<{ fil
 }
 
 async function installCli(token: string, machineId: string, cli: "kilo" | "opencode" | "aider") {
-  const pathEnv = "$HOME/.local/bin:/opt/npm/bin:$HOME/.npm-global/bin:$PATH";
+  const pathEnv = "$HOME/.npm-global/bin:$HOME/.local/bin:$PATH";
   if (cli === "aider") {
     await execMachine(token, machineId,
       "export PATH=" + pathEnv + "; if ! command -v uv >/dev/null 2>&1; then curl -LsSf https://aider.chat/install.sh | sh; fi; export PATH=" + pathEnv + "; uv tool install --force --python 3.12 aider-chat@latest",
@@ -221,8 +221,10 @@ async function installCli(token: string, machineId: string, cli: "kilo" | "openc
     return;
   }
   const packageName = cli === "kilo" ? "@kilocode/cli" : "@opencode/cli";
+  const npmVersion = cli === "opencode" ? (await execMachine(token, machineId, "npm --version", undefined, 20)).trim() : "";
+  const installFlags = cli === "opencode" ? opencodeNpmInstallFlags(npmVersion) : "--force --no-audit --no-fund";
   await execMachine(token, machineId,
-    "export PATH=" + pathEnv + "; npm install --global --no-audit --no-fund " + (cli === "kilo" ? "--force " : "") + shellQuote(packageName),
+    "export PATH=" + pathEnv + "; npm config set prefix \"$HOME/.npm-global\"; npm install --global " + installFlags + " " + shellQuote(packageName),
     undefined, 600);
   if (cli === "opencode") {
     await execMachine(token, machineId,
