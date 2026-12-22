@@ -404,11 +404,12 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
         files,
         binaryAssets,
         branch,
-        message: "Sync from ExpertsTeam Agent Studio",
+        message: "Sync from DevStudio Project Store",
         expectedBaseSha: link.last_synced_sha || ref.object.sha,
+        storageOnly: true,
       });
       const { error: syncMetadataError } = await context.supabase.from("project_repos")
-        .update({ last_synced_sha: pushed.commitSha, last_synced_file_revision: projectSnapshot.file_revision, active_branch: pushed.branch, updated_at: new Date().toISOString() })
+        .update({ last_synced_sha: pushed.commitSha, last_synced_file_revision: projectSnapshot.file_revision, active_branch: pushed.branch, storage_provider: "github", updated_at: new Date().toISOString() })
         .eq("project_id", data.projectId).eq("user_id", ownerUserId);
       if (syncMetadataError) throw new Error("GitHub push succeeded, but sync metadata could not be saved. Refresh the repository link before pushing again.");
       return { direction: "push" as const, branch: pushed.branch, count: Object.keys(files).length + binaryAssets.length, commit: pushed.commitSha, repository: link.repo_owner + "/" + link.repo_name };
@@ -586,6 +587,98 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
     const { error: syncMetadataError } = await context.supabase.from("project_repos").update({ last_synced_sha: ref.object.sha, last_synced_file_revision: fileRevision, active_branch: branch, updated_at: new Date().toISOString() }).eq("project_id", data.projectId).eq("user_id", ownerUserId);
     if (syncMetadataError) throw new Error("GitHub pull completed, but sync metadata could not be saved.");
     return { direction: "pull" as const, branch, count: Object.keys(pulled).length + pulledBinary.length, textFileCount: Object.keys(pulled).length, binaryAssetCount: pulledBinary.length, repository: link.repo_owner + "/" + link.repo_name };
+  });
+
+
+const githubStoreFileSchema = z.record(z.string().min(1).max(512), z.string().max(25_000_000))
+  .refine((files) => Object.keys(files).length <= 2_000 && Object.values(files).reduce((total, value) => total + Buffer.byteLength(value, "utf8"), 0) <= 100_000_000,
+    "This project exceeds the GitHub Project Store's 100 MB save limit.");
+
+export const loadProjectFilesFromGitHub = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
+    const { data: link, error } = await context.supabase.from("project_repos")
+      .select("repo_owner,repo_name,active_branch,default_branch,storage_provider")
+      .eq("project_id", data.projectId).eq("user_id", ownerUserId).maybeSingle();
+    if (error) throw new Error("Could not check the project's storage provider: " + error.message);
+    if (link?.storage_provider !== "github") return { handled: false as const, files: null };
+    const token = await getGitHubToken(context.userId);
+    const branch = link.active_branch || link.default_branch || "main";
+    const prefix = "/repos/" + encodeURIComponent(link.repo_owner) + "/" + encodeURIComponent(link.repo_name);
+    const tree = await githubRequest<{ truncated?: boolean; tree: Array<{ path: string; type: string; sha: string; size?: number }> }>(
+      prefix + "/git/trees/" + encodeURIComponent(branch) + "?recursive=1", token,
+    );
+    if (tree.truncated) throw new Error("The GitHub project tree is too large to restore in one pass.");
+    const sourceFiles = tree.tree.filter((item) =>
+      item.type === "blob" && item.path !== ".github/.experts-manifest.json" &&
+      !isInternalRuntimeProjectPath(item.path) && !item.path.startsWith(".git/") &&
+      !item.path.split("/").some((part) => ["node_modules", "dist", "build", ".next", ".turbo", ".venv", "venv"].includes(part)) &&
+      !/(^|\/)\.env(?:\.|$)/i.test(item.path) &&
+      !/(^|\/)(?:id_rsa|id_ed25519|credentials\.json|secrets\.json|service-account(?:-key)?\.json|firebase-adminsdk[^/]*\.json)$/i.test(item.path) &&
+      !/(^|\/)(?:\.npmrc|\.pypirc|\.netrc)$/i.test(item.path) && !/\.(pem|key|p12|pfx)$/i.test(item.path) &&
+      (item.size ?? 0) <= 25_000_000
+    );
+    if (sourceFiles.length > 2_000) throw new Error("This GitHub project contains more than 2,000 files. Remove generated files before opening it in DevStudio.");
+    const files: Record<string, string> = {};
+    let totalBytes = 0;
+    for (let offset = 0; offset < sourceFiles.length; offset += 8) {
+      const batch = sourceFiles.slice(offset, offset + 8);
+      const blobs = await Promise.all(batch.map(async (item) => {
+        const blob = await githubRequest<{ encoding: string; content: string }>(prefix + "/git/blobs/" + item.sha, token);
+        if (blob.encoding !== "base64" || typeof blob.content !== "string") return null;
+        const bytes = Buffer.from(blob.content.replace(/\s/g, ""), "base64");
+        const content = bytes.toString("utf8");
+        if (bytes.includes(0) || !Buffer.from(content, "utf8").equals(bytes) || content.includes("\uFFFD")) return null;
+        return { path: item.path, content, size: bytes.byteLength };
+      }));
+      for (const blob of blobs) {
+        if (!blob) continue;
+        if (totalBytes + blob.size > 100_000_000) throw new Error("This GitHub project exceeds the 100 MB text restore limit.");
+        files[blob.path] = blob.content;
+        totalBytes += blob.size;
+      }
+    }
+    return { handled: true as const, files };
+  });
+
+export const saveProjectFilesToGitHub = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({
+    projectId: z.string().uuid(),
+    files: githubStoreFileSchema,
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
+    const { data: link, error: linkError } = await context.supabase.from("project_repos")
+      .select("repo_owner,repo_name,active_branch,default_branch,last_synced_sha,storage_provider")
+      .eq("project_id", data.projectId).eq("user_id", ownerUserId).maybeSingle();
+    if (linkError) throw new Error("Could not check the project's storage provider: " + linkError.message);
+    if (link?.storage_provider !== "github") return { handled: false as const };
+    const token = await getGitHubToken(context.userId);
+    const { data: assetRows, error: assetError } = await context.supabase.from("agent_project_assets")
+      .select("file_path").eq("project_id", data.projectId).eq("user_id", ownerUserId);
+    if (assetError) throw new Error("Could not preserve the project's binary asset manifest: " + assetError.message);
+    const preservePaths = (assetRows ?? []).map((row) => row.file_path).filter((path) => !isInternalRuntimeProjectPath(path));
+    const { pushToGithub } = await import("./agent.server");
+    const pushed = await pushToGithub({
+      token,
+      repo: link.repo_owner + "/" + link.repo_name,
+      branch: link.active_branch || link.default_branch || "main",
+      files: Object.fromEntries(Object.entries(data.files).filter(([path]) => !isInternalRuntimeProjectPath(path))),
+      message: "Save from DevStudio",
+      expectedBaseSha: link.last_synced_sha,
+      storageOnly: true,
+      preservePaths,
+    });
+    const { error: updateError } = await context.supabase.from("project_repos").update({
+      last_synced_sha: pushed.commitSha,
+      storage_provider: "github",
+      updated_at: new Date().toISOString(),
+    }).eq("project_id", data.projectId).eq("user_id", ownerUserId);
+    if (updateError) throw new Error("GitHub saved the project, but the storage checkpoint could not be updated. Reload repository status before saving again.");
+    return { handled: true as const, commit: pushed.commitSha, repository: link.repo_owner + "/" + link.repo_name };
   });
 
 export const createPrivateGitHubRepositoryForProject = createServerFn({ method: "POST" })
