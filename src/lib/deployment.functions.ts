@@ -156,7 +156,7 @@ function normalizeCustomDomain(input: string): string {
       !domain.includes(".") || !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)) {
     throw new Error("Enter a valid fully qualified domain name without a path.");
   }
-  if (domain === "expertsteam.giize.com" || domain.endsWith(".expertsteam.giize.com")) {
+  if (domain === "expertsteam.us.ci" || domain.endsWith(".expertsteam.us.ci")) {
     throw new Error("Use a different domain; ExpertsTeam subdomains are managed automatically.");
   }
   return domain;
