@@ -1,3 +1,4 @@
+import { APP_URL, appUrl } from "@/lib/app-url";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
 export type PluginOAuthState = {
@@ -72,6 +73,6 @@ export function supabaseOAuthChallenge(verifier: string): string {
 }
 
 export function pluginOAuthRedirect(provider: "github" | "supabase" | "vercel" | "netlify" | "google_drive"): string {
-  const base = (process.env["APP_URL"] || "https://expertsteam.us.ci").replace(/\/$/, "");
+  const base = (process.env["APP_URL"] || appUrl("/")).replace(/\/$/, "");
   return base + "/api/plugins/" + provider + "/callback";
 }
