@@ -1,5 +1,5 @@
-const CACHE_NAME = "expertsteam-shell-v2";
-const PRECACHE_URLS = ["/offline.html", "/agent-mark.svg", "/favicon.svg", "/manifest.webmanifest"];
+const CACHE_NAME = "expertsteam-shell-v3";
+const PRECACHE_URLS = ["/offline.html", "/agent-mark.svg", "/logo.svg?v=20261222-1", "/favicon.svg?v=20261222-1", "/favicon.png?v=20261222-1", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
