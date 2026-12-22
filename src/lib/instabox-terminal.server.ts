@@ -324,6 +324,7 @@ export async function startInstaBoxProjectTerminal(
       user_id: userId, project_id: projectId, machine_id: machineId, machine_name: machineName,
       status: "running", last_activity_at: new Date().toISOString(),
       expires_at: new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString(),
+      terminal_url: terminalUrl.toString(), terminal_token: terminalToken,
     });
     if (sessionError) throw new Error("Could not register the temporary InstaBox session: " + sessionError.message);
     return {
@@ -367,7 +368,7 @@ export async function deleteInstaBoxTerminalSession(userId: string, projectId: s
 export async function refreshInstaBoxTerminalSession(userId: string, projectId: string, machineId: string) {
   const db = supabaseAdmin as any;
   const { data, error } = await db.from("instabox_terminal_sessions")
-    .select("machine_id").eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId)
+    .select("machine_id,terminal_url,terminal_token").eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId)
     .eq("status", "running").maybeSingle();
   if (error) throw new Error("Could not refresh InstaBox session activity: " + error.message);
   if (!data) throw new Error("This InstaBox terminal session has expired or is no longer available.");
@@ -377,7 +378,7 @@ export async function refreshInstaBoxTerminalSession(userId: string, projectId: 
     .update({ last_activity_at: new Date().toISOString(), expires_at: new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString() })
     .eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId).eq("status", "running");
   if (updateError) throw new Error("Could not refresh InstaBox session activity: " + updateError.message);
-  return { ok: true };
+  return { ok: true, url: data.terminal_url, token: data.terminal_token };
 }
 
 export async function writeInstaBoxTerminalFiles(userId: string, projectId: string, machineId: string, files: Record<string, string>, binaryAssets: AgentProjectBinaryAsset[] = []) {
