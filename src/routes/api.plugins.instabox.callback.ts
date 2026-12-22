@@ -39,18 +39,15 @@ export const Route = createFileRoute("/api/plugins/instabox/callback")({
       });
       const token = await tokenResponse.json() as { access_token?: string; refresh_token?: string; expires_in?: number; token_type?: string; scope?: string; error?: string; error_description?: string };
       if (!tokenResponse.ok || !token.access_token || !token.refresh_token) throw new Error(token.error_description || token.error || "InstaBox token exchange failed.");
-      const orgResponse = await fetch("https://api.instabox.sh/v1/orgs", { headers: { Authorization: "Bearer " + token.access_token, Accept: "application/json" }, signal: AbortSignal.timeout(15000) });
-      if (!orgResponse.ok) throw new Error("InstaBox authorized the account, but workspace verification failed.");
-      const orgs = await orgResponse.json() as Array<{ id?: string; name?: string; slug?: string }>;
-      if (!Array.isArray(orgs) || !orgs.length) throw new Error("No accessible InstaBox workspace was returned.");
-      const selected = orgs[0]!;
+      // InstaBox binds the OAuth grant to the single workspace selected on its consent screen.
+      // Do not call GET /v1/orgs here: OAuth grants cannot enumerate workspace membership.
       const { error } = await supabaseAdmin.rpc("store_plugin_oauth_connection", {
         p_user_id: signed.userId, p_provider: "instabox",
-        p_display_name: "InstaBox · " + (selected.name || selected.slug || "Connected workspace"),
-        p_provider_account_id: String(selected.id || selected.slug || "selected-workspace"),
-        p_provider_username: "InstaBox workspace",
+        p_display_name: "InstaBox workspace",
+        p_provider_account_id: "oauth-workspace-grant",
+        p_provider_username: "Connected workspace",
         p_scopes: (token.scope || "").split(/\\s+/).filter(Boolean),
-        p_token_payload: { access_token: token.access_token, refresh_token: token.refresh_token, token_type: token.token_type || "Bearer", expires_at: Date.now() + Number(token.expires_in || 3600) * 1000, workspace_id: selected.id || null, workspace_slug: selected.slug || null, auth_method: "oauth_pkce" },
+        p_token_payload: { access_token: token.access_token, refresh_token: token.refresh_token, token_type: token.token_type || "Bearer", expires_at: Date.now() + Number(token.expires_in || 3600) * 1000, auth_method: "oauth_pkce" },
       });
       if (error) throw new Error("Could not securely save the InstaBox connection: " + error.message);
       return popup(url, { success: true }, fallback + "?plugin_connected=instabox");
