@@ -35,8 +35,8 @@ export const Route = createFileRoute("/api/plugins/github/callback")({
         if (signed.returnTo && (signed.returnTo === "/devstudio" || /^\/(?:agent|studio)\/[0-9a-f-]{36}$/i.test(signed.returnTo))) fallbackPath = signed.returnTo;
       }
     } catch { /* Invalid or missing state is rejected below; never trust a raw redirect URL. */ }
-    if (providerError) return githubOAuthPopupResponse(url, { success: false, error: providerError }, fallbackPath + "?github_error=" + encodeURIComponent(providerError));
-    if (!code || !state) return githubOAuthPopupResponse(url, { success: false, error: "GitHub did not return an authorization code." }, fallbackPath + "?github_error=missing_code");
+    if (providerError) return githubOAuthPopupResponse(url, { success: false, error: providerError }, fallbackPath + "?plugin_error=" + encodeURIComponent(providerError));
+    if (!code || !state) return githubOAuthPopupResponse(url, { success: false, error: "GitHub did not return an authorization code." }, fallbackPath + "?plugin_error=missing_code");
     try {
       const signed = verifyPluginOAuthState(state, "github");
       if (signed.returnTo && (signed.returnTo === "/devstudio" || /^\/(?:agent|studio)\/[0-9a-f-]{36}$/i.test(signed.returnTo))) fallbackPath = signed.returnTo;
@@ -88,11 +88,11 @@ export const Route = createFileRoute("/api/plugins/github/callback")({
           .eq("provider_account_id", String(user.id));
         if (profileError) console.warn("[Plugin OAuth] GitHub avatar metadata could not be saved:", profileError.message);
       }
-      return githubOAuthPopupResponse(url, { success: true }, fallbackPath + "?github_connected=1");
+      return githubOAuthPopupResponse(url, { success: true }, fallbackPath + "?plugin_connected=github");
     } catch (error) {
       console.error("[Plugin OAuth] GitHub callback failed:", error);
       const message = error instanceof Error ? error.message : "GitHub connection failed";
-      return githubOAuthPopupResponse(url, { success: false, error: message }, fallbackPath + "?github_error=" + encodeURIComponent(message));
+      return githubOAuthPopupResponse(url, { success: false, error: message }, fallbackPath + "?plugin_error=" + encodeURIComponent(message));
     }
   } } },
 });
