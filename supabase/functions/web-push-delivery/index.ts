@@ -8,7 +8,7 @@ const secretKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")
 if (!secretKey) throw new Error("Supabase server secret is not configured.");
 const admin = createClient(supabaseUrl, secretKey, { auth: { persistSession: false, autoRefreshToken: false } });
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "https://expertsteam.giize.com",
+  "Access-Control-Allow-Origin": "https://expertsteam.us.ci",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Content-Type": "application/json",
@@ -80,7 +80,7 @@ Deno.serve(async (request: Request) => {
     return Response.json({ error: "Invalid notification payload" }, { status: 400, headers: corsHeaders });
   }
   const keys = await getVapidKeys();
-  webpush.setVapidDetails("https://expertsteam.giize.com", keys.publicKey, keys.privateKey);
+  webpush.setVapidDetails("https://expertsteam.us.ci", keys.publicKey, keys.privateKey);
   const { data: subscriptions, error } = await admin
     .from("web_push_subscriptions")
     .select("id,endpoint,p256dh,auth")
