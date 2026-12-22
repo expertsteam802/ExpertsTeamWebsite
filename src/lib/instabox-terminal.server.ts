@@ -253,8 +253,15 @@ async function installCli(token: string, machineId: string, cli: "kilo" | "openc
       " && executable=$(find " + shellQuote(installDir) + " -type f -name opencode -perm /111 -print -quit)" +
       " && test -n \"$executable\" && ln -sfn \"$executable\" \"$HOME/.local/bin/opencode\" && ln -sfn \"$executable\" \"$HOME/.local/bin/expert-agent\"",
       undefined, 180);
+    // Verify the installed executable and both branded command aliases directly.
+    // Do not grep the CLI's human-readable output for branding: version/help text is
+    // not a stable interface and may legitimately omit the wrapper name.
     await execMachine(token, machineId,
-      "export PATH=" + pathEnv + "; opencode --version | grep -qi expert-agent && opencode --help | grep -q 'expert-agent'",
+      "export PATH=" + pathEnv + "; opencode_path=$(command -v opencode) && expert_agent_path=$(command -v expert-agent) && test -x \"$opencode_path\" && test -x \"$expert_agent_path\" && test \"$(readlink -f \"$opencode_path\")\" = \"$(readlink -f \"$expert_agent_path\")\" && \"$opencode_path\" --version && printf 'Expert Agent executable and command aliases verified.\\n'",
+      undefined, 30);
+    // Run help as a separate check so failures identify the exact command.
+    await execMachine(token, machineId,
+      "export PATH=" + pathEnv + "; opencode --help >/dev/null && printf 'Expert Agent CLI help verified.\\n'",
       undefined, 30);
     return;
   }
