@@ -238,6 +238,15 @@ export async function startInstaBoxProjectTerminal(
   const connection = await pluginConnection(userId);
   if (!connection) throw new Error("Connect InstaBox in Connections to launch the full coding terminal. The free browser terminal remains available in the Terminal tab.");
   const token = await refreshInstaBoxAccessToken(userId);
+  // The free InstaBox workspace allows one machine. Remove any previous DevStudio
+  // machine before allocating the next project session for this same account.
+  const db = supabaseAdmin as any;
+  const { data: previousSessions, error: previousError } = await db.from("instabox_terminal_sessions")
+    .select("project_id,machine_id").eq("user_id", userId).in("status", ["starting", "running", "error"]);
+  if (previousError) throw new Error("Could not check previous InstaBox sessions: " + previousError.message);
+  for (const previous of previousSessions ?? []) {
+    await deleteInstaBoxTerminalSession(userId, previous.project_id, previous.machine_id);
+  }
   const machineName = ("et-" + createHash("sha256").update(userId + ":" + projectId + ":" + randomUUID()).digest("hex").slice(0, 24)).slice(0, 32);
   const userHash = createHash("sha256").update(userId).digest("hex").slice(0, 16);
   const projectHash = createHash("sha256").update(projectId).digest("hex").slice(0, 16);
