@@ -231,6 +231,7 @@ async function installCli(token: string, machineId: string, cli: "kilo" | "openc
       "export PATH=" + pathEnv + "; node \"$(npm root -g)/@opencode/cli/postinstall.mjs\"",
       undefined, 300);
   }
+  await execMachine(token, machineId, "export PATH=" + pathEnv + "; command -v " + cli + " >/dev/null 2>&1 && " + cli + " --version", undefined, 30);
 }
 
 async function waitForMachine(token: string, created: JsonRecord): Promise<string> {
