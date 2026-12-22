@@ -62,7 +62,7 @@ async function uploadPublishedAppFile(
   if (uploadError) throw new Error("Could not upload published file " + file.path + ": " + uploadError.message);
   const registration = await fetch("/api/platform-media/register-published", {
     method: "POST",
-    headers: { authorization: "Bearer " + token, apikey: import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"], "content-type": "application/json" },
+    headers: { authorization: "Bearer " + token, apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY, "content-type": "application/json" },
     body: JSON.stringify({ projectId, releaseId, relativePath: file.path, mimeType: file.body.type || "application/octet-stream", sizeBytes: file.size }),
   });
   const result = await registration.json().catch(() => ({})) as { objectId?: string; error?: string };
@@ -1297,7 +1297,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       toast.success("Your app is published: " + publicUrl);
     } catch (error) {
       if (uploadedObjectIds.length && uploadBearer) {
-        const apiKey = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
+        const apiKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
         const cleanup = await Promise.allSettled(uploadedObjectIds.map((id) => fetch("/api/platform-media/" + id, {
           method: "DELETE",
           headers: { authorization: "Bearer " + uploadBearer, apikey: apiKey },
