@@ -111,7 +111,12 @@ export const revokePluginConnection = createServerFn({ method: "POST" })
       if (sessionError) throw new Error("Could not inspect active InstaBox machines before disconnecting: " + sessionError.message);
       const { deleteInstaBoxTerminalSession } = await import("@/lib/instabox-terminal.server");
       for (const session of sessions ?? []) {
-        await deleteInstaBoxTerminalSession(context.userId, session.project_id, session.machine_id);
+        try {
+          await deleteInstaBoxTerminalSession(context.userId, session.project_id, session.machine_id);
+        } catch (cleanupError) {
+          // The machine has a provider-side delete deadline as a final orphan safeguard.
+          console.warn("[Plugin Center] InstaBox cleanup will fall back to its delete deadline:", cleanupError);
+        }
       }
     }
     const { data: removed, error } = await supabaseAdmin.rpc("delete_user_plugin_connection", {
