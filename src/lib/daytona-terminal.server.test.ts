@@ -152,6 +152,15 @@ test("Kilo CLI receives unrestricted tool permissions and web search for every p
   assert.equal(config.web_search, true);
 });
 
+test("Kilo and OpenCode share Expert Agent terminal branding without changing engine commands", () => {
+  const kilo = cliLaunchCommand("kilo");
+  const opencode = cliLaunchCommand("opencode");
+  assert.match(kilo, /Expert Agent exited with code/);
+  assert.match(kilo, /then kilo; cli_status/);
+  assert.match(opencode, /Expert Agent exited with code/);
+  assert.match(opencode, /opencode --(?:continue )?--auto/);
+});
+
 test("Expert Agent CLI branding preserves the OpenCode engine and hosted web search", () => {
   const launch = cliLaunchCommand("opencode");
   assert.match(launch, /Expert Agent exited with code/);
