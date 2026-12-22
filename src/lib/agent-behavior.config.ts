@@ -74,3 +74,70 @@ export const EXPERTS_AGENT_BEHAVIOR_GUIDE = [
   "Truthfulness: " + EXPERTS_AGENT_BEHAVIOR_CONFIG.userCommunication.truthfulness,
   ...EXPERTS_AGENT_BEHAVIOR_CONFIG.preview.forbiddenGuidance.map((rule) => "FORBIDDEN: " + rule),
 ].join("\n");
+
+
+/**
+ * Build a fresh, project-specific environment briefing for every agent launch.
+ * Only report facts derived from the supplied project files and authorized tools.
+ */
+export function buildAgentLaunchContext(input: {
+  files: Record<string, string>;
+  projectId?: string;
+  requestedFramework?: string;
+  pluginTools?: Array<{ provider: string; displayName: string; actions: string[] }>;
+}): string {
+  const files = input.files ?? {};
+  const paths = Object.keys(files).filter((name) => !/(^|\\/)(?:\.env(?:\\.|$)|node_modules|\.git)(?:\\/|$)/i.test(name));
+  let manifest: { name?: string; packageManager?: string; scripts?: Record<string, unknown>; dependencies?: Record<string, string>; devDependencies?: Record<string, string> } = {};
+  try {
+    const parsed: unknown = JSON.parse(files["package.json"] ?? "{}");
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) manifest = parsed as typeof manifest;
+  } catch {
+    // A malformed manifest is reported as such; never invent a command.
+  }
+  const deps = { ...(manifest.dependencies ?? {}), ...(manifest.devDependencies ?? {}) };
+  const lowerPaths = paths.map((name) => name.toLowerCase());
+  const has = (path: string) => lowerPaths.includes(path.toLowerCase());
+  const hasPrefix = (prefix: string) => lowerPaths.some((path) => path.startsWith(prefix.toLowerCase()));
+  let detected = "Unknown — inspect the source before choosing a runtime";
+  if (deps["@tanstack/react-start"] || deps["@tanstack/start"] || has("src/routes/__root.tsx") && deps["@tanstack/router")) detected = "TanStack Start";
+  else if (deps["next"] || has("next.config.js") || has("next.config.ts")) detected = "Next.js";
+  else if (deps["@sveltejs/kit"] || has("svelte.config.js") || has("svelte.config.ts")) detected = "SvelteKit";
+  else if (deps["vue"] || deps["@vitejs/plugin-vue"]) detected = "Vue 3";
+  else if (deps["react"] && (deps["vite"] || has("vite.config.ts") || has("vite.config.js"))) detected = "React + Vite";
+  else if (deps["vite"] || has("vite.config.ts") || has("vite.config.js")) detected = "Vite-based app (framework not yet confirmed)";
+  else if (has("package.json") && (manifest.scripts?.start || has("server.js") || has("src/server.ts"))) detected = "Node.js server/API";
+  else if (has("index.html") || paths.some((name) => /\\.(?:html|css|js)$/.test(name))) detected = "Plain HTML/CSS/JavaScript";
+  const lockfile = ["pnpm-lock.yaml", "yarn.lock", "package-lock.json", "bun.lock", "bun.lockb"].find(has) ?? "Not detected";
+  const scripts = Object.entries(manifest.scripts ?? {}).filter(([, value]) => typeof value === "string").map(([name, value]) => name + ": " + String(value)).slice(0, 20);
+  const entryCandidates = [
+    "src/routes/__root.tsx", "src/routes/index.tsx", "src/main.tsx", "src/main.jsx",
+    "src/main.js", "src/App.tsx", "src/App.vue", "src/app.tsx", "app/page.tsx",
+    "src/app/page.tsx", "src/entry-client.tsx", "src/entry-server.tsx", "server.js",
+    "server.ts", "index.js", "index.ts", "index.html",
+  ].filter(has);
+  const connected = (input.pluginTools ?? []).map((tool) =>
+    tool.displayName + " (" + tool.provider + "): " + (tool.actions.length ? tool.actions.join(", ") : "no Agent actions"),
+  );
+  const frameworkMismatch = input.requestedFramework && detected !== "Unknown — inspect the source before choosing a runtime"
+    && !detected.toLowerCase().includes(input.requestedFramework.toLowerCase())
+    ? "WARNING: UI-selected framework (" + input.requestedFramework + ") differs from source detection (" + detected + "). Inspect and preserve the actual project; do not silently convert it."
+    : "";
+  return [
+    "LIVE DEVSTUDIO LAUNCH CONTEXT (refresh this from the current request; this is more authoritative than generic framework assumptions):",
+    "Project ID: " + (input.projectId ?? "new project / not supplied"),
+    "Detected framework: " + detected,
+    "Package manager lockfile: " + lockfile,
+    "Actual package scripts: " + (scripts.length ? scripts.join(" | ") : "No package scripts verified"),
+    "Existing entry/runtime files: " + (entryCandidates.length ? entryCandidates.join(", ") : "No common entry candidate found; inspect the full file inventory and framework config"),
+    "Total project source paths supplied: " + paths.length,
+    frameworkMismatch,
+    "Authorized connected integrations and Agent actions: " + (connected.length ? connected.join(" | ") : "No Agent-authorized plugin actions supplied; do not assume a provider account is connected"),
+    "WORKSPACE NAVIGATION: Chat is where the user talks to you; Code is the saved project editor; Preview embeds the running app; Terminal is a separate command-line session. For a preview, guide the user to Preview > Start preview, or Preview > Reload preview. Never send them to localhost.",
+    "PUBLISH / DEPLOY NAVIGATION: Use the workspace Publish control to open the 'Publish & Custom Domain' panel. That panel exposes ExpertsTeam publishing and provider-specific options for Vercel, Netlify and GitHub Pages. Tell the user the exact next click and provider only after checking the panel's actual connection/status. If the provider requires a Git repository, open the GitHub section, connect/select or create the repository, then Push the latest saved workspace before configuring the provider. Netlify source builds and GitHub Pages require a linked GitHub repository; do not tell users to run a local build for those managed Git-backed flows.",
+    "TANSTACK SAFETY: If detected framework is TanStack Start, use its Start runtime, route tree, and framework-specific scripts. Do not assume index.html exists, do not create a placeholder index.html, and do not route it through generic Vite/static preview. Surface the real startup/build error.",
+    "COMMAND SAFETY: Recommend only a script that exists in the current package.json. Respect the detected lockfile/package manager. Do not tell the user to run npm by default when the project uses pnpm, Yarn or Bun. Internal server ports are handled by DevStudio; never ask the user to open localhost.",
+    "DEPLOYMENT TRUTH: Code saved, preview ready, and public deployment are different states. Never say deployed until the selected provider returns a successful deployment and public URL. Never claim an integration is connected based only on a provider name appearing in the UI.",
+    "SECRETS: This context intentionally excludes .env files and secret values. Never ask the user to paste credentials into chat or write secrets into project source.",
+  ].filter(Boolean).join("\\n");
+}
