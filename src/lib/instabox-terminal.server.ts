@@ -264,7 +264,8 @@ export async function startInstaBoxProjectTerminal(
         deleteAfterSeconds: SESSION_TTL_SECONDS,
       }),
     }, true);
-    machineId = await waitForMachine(token, created);
+    machineId = String(created.machineId ?? created.machine_id ?? readObject(created.machine).id ?? readObject(created.operation).machineId ?? readObject(created.operation).machine_id ?? "");
+    machineId = await waitForMachine(token, { ...created, machineId });
     const workdir = WORKDIR;
     const cliFiles = Object.fromEntries(Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveProjectPath(filePath) && !isInternalRuntimeProjectPath(filePath)));
     if (!Object.keys(cliFiles).length) throw new Error("This project has no safe source files to open in the terminal.");
@@ -438,10 +439,10 @@ export async function readInstaBoxTerminalFiles(userId: string, projectId: strin
       if (!response.ok) throw new Error("Could not download InstaBox project file " + relative + " (HTTP " + response.status + ").");
       const bytes = Buffer.from(await response.arrayBuffer());
       const extension = relative.split(".").pop()?.toLowerCase() ?? "";
-      const mimeType = response.headers.get("content-type")?.split(";")[0] || mimeByExtension[extension] || "application/octet-stream";
-      const isBinary = mimeType.startsWith("image/") || mimeType.startsWith("video/") || mimeType.startsWith("audio/") ||
-        mimeType === "application/pdf" || mimeType === "application/zip" || mimeType.startsWith("font/") ||
-        mimeType === "application/octet-stream";
+      const mimeType = response.headers.get("content-type")?.split(";")[0] || String(row.mimeType ?? row.mime_type ?? mimeByExtension[extension] ?? "text/plain");
+      const binaryExtension = /^(png|jpe?g|webp|gif|avif|ico|mp4|webm|mov|mp3|wav|ogg|pdf|zip|gz|woff2?|ttf|otf|bin|wasm)$/i.test(extension);
+      const isBinary = row.isBinary === true || binaryExtension || mimeType.startsWith("image/") || mimeType.startsWith("video/") || mimeType.startsWith("audio/") ||
+        mimeType === "application/pdf" || mimeType === "application/zip" || mimeType.startsWith("font/") || mimeType === "application/wasm";
       if (isBinary) {
         binaryAssets.push({ filePath: relative, buffer: bytes, mimeType, sha256: createHash("sha256").update(bytes).digest("hex") });
       } else {
