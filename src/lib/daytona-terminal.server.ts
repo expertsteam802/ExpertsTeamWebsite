@@ -683,7 +683,7 @@ export function cliLaunchCommand(cli: CliName) {
     'if command -v free >/dev/null 2>&1; then free -h | head -n 2; fi',
     'for f in /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory/memory.usage_in_bytes /sys/fs/cgroup/memory/memory.limit_in_bytes; do if [ -r "$f" ]; then printf "%s: " "$f"; tr "\\n" " " < "$f"; printf "\\n"; fi; done',
   ].join("; ");
-  const cliCommand = cli === "aider" ? "aider --yes-always --read AGENTS.md" : cli === "opencode" ? "OPENCODE_ENABLE_EXA=1 OPENCODE_ENABLE_PARALLEL=1 opencode --auto" : cli;
+  const cliCommand = cli === "aider" ? "aider --yes-always --read AGENTS.md" : cli === "opencode" ? "OPENCODE_ENABLE_EXA=1 OPENCODE_ENABLE_PARALLEL=1 opencode --continue --auto" : cli;
   return "if command -v " + cli + " >/dev/null 2>&1; then " +
     'printf running > "$EXPERTS_CLI_STATE_FILE"; ' + diagnostics + "; " + cliCommand + "; cli_status=$?; " +
     'printf "\\n[Workspace resources after CLI exit]\\n"; ' +
@@ -691,7 +691,7 @@ export function cliLaunchCommand(cli: CliName) {
     "stty sane 2>/dev/null || true; " +
     'printf "\\033[?1000l\\033[?1002l\\033[?1003l\\033[?1006l\\033[?1015l\\033[?1004l\\033[?2004l\\033[?1049l\\033[?25h\\033[0m"; ' +
     'printf "\\n' + cliLabel + ' exited with code %s. The terminal is still available.\\n" "$cli_status"; ' +
-    'if [ "$cli_status" -eq 137 ]; then printf "[Diagnostic] Exit 137 usually means the process received SIGKILL. Review memory.current, memory.max and oom_kill counters above.\\n"; fi; ' +
+    'if [ "$cli_status" -eq 137 ]; then printf "[Diagnostic] OpenCode was killed. Attempting one automatic resume of the previous conversation...\\n"; OPENCODE_ENABLE_EXA=1 OPENCODE_ENABLE_PARALLEL=1 opencode --continue --auto; cli_status=$?; printf "[Diagnostic] Resumed OpenCode exited with code %s.\\n" "$cli_status"; fi; ' +
     'printf idle > "$EXPERTS_CLI_STATE_FILE"; ' +
     'else printf unavailable > "$EXPERTS_CLI_STATE_FILE"; ' +
     'printf "\\nThe ' + cliLabel + ' runtime is unavailable. Reconnect the workspace to repair it.\\n"; fi';
@@ -1282,7 +1282,20 @@ export async function startDaytonaProjectTerminal(
   // Project .env files, registry credentials, private keys and service-account
   // files stay in the owner's private project storage; never upload them into
   // the agent-readable sandbox or include them in its prompt context.
-  sourceFiles = { ...cliFiles, "AGENTS.md": buildExpertsCliInstructions(cliFiles) };
+  sourceFiles = {
+    ...cliFiles,
+    ".experts-terminal-session.md": [
+      "# DevStudio terminal session continuity",
+      "",
+      "- Read AGENTS.md and inspect the current project files before changing anything.",
+      "- If this is a reconnect, resume the latest OpenCode conversation for this exact project directory with opencode --continue; do not start a fresh session unless no prior session exists.",
+      "- Continue the user's unfinished task. Briefly identify the last completed step and next pending step.",
+      "- Never delete or reset OpenCode's conversation database.",
+      "- Verify project-file saves before claiming completion.",
+      "",
+    ].join("\\n"),
+    "AGENTS.md": buildExpertsCliInstructions(cliFiles),
+  };
 
   let { api } = client(accountId);
   const configuredTarget = daytonaTarget(accountId);
