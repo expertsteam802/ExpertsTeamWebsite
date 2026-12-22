@@ -154,7 +154,7 @@ test("OpenCode CLI launch enables hosted Exa and Parallel web search providers",
   const launch = cliLaunchCommand("opencode");
   assert.match(launch, /OPENCODE_ENABLE_EXA=1/);
   assert.match(launch, /OPENCODE_ENABLE_PARALLEL=1/);
-  assert.match(launch, /opencode --auto/);
+  assert.match(launch, /opencode --(?:continue )?--auto/);
 });
 
 test("managed CLI instructions explicitly authorize public ExpertsTeam and Community research", () => {
@@ -172,7 +172,7 @@ test("CLI prompt records running versus idle state and exposes a one-shot relaun
   assert.match(prompt, /EXPERTS_CLI_RELAUNCH_COMMAND/);
   assert.match(prompt, /EXPERTS_CLI_AUTOSTARTED/);
   assert.match(prompt, /experts_relaunch_cli/);
-  assert.match(prompt, /OPENCODE_ENABLE_EXA=1 OPENCODE_ENABLE_PARALLEL=1 opencode --auto/);
+  assert.match(prompt, /OPENCODE_ENABLE_EXA=1 OPENCODE_ENABLE_PARALLEL=1 opencode --(?:continue )?--auto/);
   assert.match(prompt, /DEBUG/);
   const syntax = spawnSync("bash", ["-n"], { input: prompt, encoding: "utf8" });
   assert.equal(syntax.status, 0, syntax.stderr);
