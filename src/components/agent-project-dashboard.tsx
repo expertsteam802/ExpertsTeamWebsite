@@ -12,7 +12,7 @@ import { deleteAgentProjectTerminals, deployNodeProjectToDaytona, runCodingAgent
 import { createFrameworkStarterFiles, detectAgentFramework, FRAMEWORK_OPTIONS, type AgentFramework } from "@/lib/framework-scaffolds";
 import { saveProjectFiles } from "@/lib/project-files";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
-import { getConnectedGitHubAccount, listConnectedGitHubRepositories, importConnectedGitHubRepository } from "@/lib/github-import.functions";
+import { getConnectedGitHubAccount, listConnectedGitHubRepositories, importConnectedGitHubRepository, createPrivateGitHubRepositoryForProject } from "@/lib/github-import.functions";
 import { removeProjectCustomDomain } from "@/lib/deployment.functions";
 
 type AgentProject = { id:string; name:string; description:string; framework:string; updated_at:string; thumbnail_url:string|null; slug:string|null; deployment_url:string|null; published:boolean };
@@ -237,6 +237,9 @@ export function AgentProjectDashboard() {
         workspace_settings:{}
       }).select("id").single();
       if(error) throw error;
+      // Every new DevStudio project gets a private repository in the central organization before any source files are saved.
+      // This makes GitHub the source of truth from the first write and prevents new projects from falling back to Drive.
+      await createPrivateGitHubRepositoryForProject({ data: { projectId: data.id } });
       if (Object.keys(starter).length > 0) await saveProjectFiles(data.id,user.id,starter);
 
       // Open the project workspace as soon as its record and starter files exist.
@@ -366,6 +369,7 @@ export function AgentProjectDashboard() {
       }).select("id").single();
       if (createError) throw createError;
       newProjectId = created.id;
+      await createPrivateGitHubRepositoryForProject({ data: { projectId: created.id } });
 
       if (Object.keys(sourceFiles).length) {
         const { saveProjectFiles: saveFiles } = await import("@/lib/project-files");
