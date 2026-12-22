@@ -152,13 +152,13 @@ test("Kilo CLI receives unrestricted tool permissions and web search for every p
   assert.equal(config.web_search, true);
 });
 
-test("Kilo and OpenCode share Expert Agent terminal branding without changing engine commands", () => {
+test("Kilo and OpenCode launch through the branded Expert Agent command", () => {
   const kilo = cliLaunchCommand("kilo");
   const opencode = cliLaunchCommand("opencode");
   assert.match(kilo, /Expert Agent exited with code/);
-  assert.match(kilo, /then kilo; cli_status/);
+  assert.match(kilo, /then expert-agent; cli_status/);
   assert.match(opencode, /Expert Agent exited with code/);
-  assert.match(opencode, /opencode --(?:continue )?--auto/);
+  assert.match(opencode, /expert-agent --(?:continue )?--auto/);
 });
 
 test("Expert Agent CLI branding preserves the OpenCode engine and hosted web search", () => {
@@ -167,7 +167,7 @@ test("Expert Agent CLI branding preserves the OpenCode engine and hosted web sea
   assert.match(launch, /Expert Agent was interrupted/);
   assert.match(launch, /OPENCODE_ENABLE_EXA=1/);
   assert.match(launch, /OPENCODE_ENABLE_PARALLEL=1/);
-  assert.match(launch, /opencode --(?:continue )?--auto/);
+  assert.match(launch, /expert-agent --(?:continue )?--auto/);
 });
 
 test("managed CLI instructions explicitly authorize public ExpertsTeam and Community research", () => {
@@ -185,7 +185,8 @@ test("CLI prompt records running versus idle state and exposes a one-shot relaun
   assert.match(prompt, /EXPERTS_CLI_RELAUNCH_COMMAND/);
   assert.match(prompt, /EXPERTS_CLI_AUTOSTARTED/);
   assert.match(prompt, /experts_relaunch_cli/);
-  assert.match(prompt, /OPENCODE_ENABLE_EXA=1 OPENCODE_ENABLE_PARALLEL=1 opencode --(?:continue )?--auto/);
+  assert.match(prompt, /OPENCODE_ENABLE_EXA=1 OPENCODE_ENABLE_PARALLEL=1 expert-agent --(?:continue )?--auto/);
+  assert.match(prompt, /EXPERT_AGENT_CLI_NAME=expert-agent/);
   assert.match(prompt, /DEBUG/);
   const syntax = spawnSync("bash", ["-n"], { input: prompt, encoding: "utf8" });
   assert.equal(syntax.status, 0, syntax.stderr);
