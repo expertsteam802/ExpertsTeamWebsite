@@ -22,14 +22,12 @@ import {
   Eye,
   FileDown,
   Flag,
-  Gift,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { PageShell } from "@/components/layout/page-shell";
 import { PlatformActivityPanel } from "@/components/platform-activity-panel";
-import { AdminCpaPanel } from "@/components/admin-cpa-panel";
 import { AdminCreditTopupsPanel } from "@/components/admin-credit-topups-panel";
 import { AdminSupabaseBackupsPanel } from "@/components/admin-supabase-backups-panel";
 import { FileGrid, type CommunityFile } from "@/components/file-grid";
@@ -937,14 +935,7 @@ function AdminPage() {
                   className="w-full justify-start gap-3 rounded-xl px-3 py-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
                 >
                   <CreditCard className="h-4 w-4" /> Payments
-                </TabsTrigger>
-                <TabsTrigger
-                  value="cpa-rewards"
-                  className="w-full justify-start gap-3 rounded-xl px-3 py-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
-                >
-                  <Gift className="h-4 w-4" /> CPA credits
-                </TabsTrigger>
-                <TabsTrigger
+                </TabsTrigger><TabsTrigger
                   value="developers"
                   className="w-full justify-start gap-3 rounded-xl px-3 py-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
                 >
@@ -1989,14 +1980,7 @@ function AdminPage() {
               </TabsContent>
               <TabsContent value="sessions" className="mt-0">
                 <PlatformActivityPanel />
-              </TabsContent>
-
-              <TabsContent value="cpa-rewards" className="mt-0 space-y-4">
-                <AdminCpaPanel />
-                <AdminCreditTopupsPanel />
-              </TabsContent>
-
-              <TabsContent value="payments" className="mt-0 space-y-4">
+              </TabsContent><TabsContent value="payments" className="mt-0 space-y-4">
                 <div>
                   <h2 className="font-display text-xl font-semibold">Payment review</h2>
                   <p className="text-sm text-muted-foreground">
