@@ -1,3 +1,4 @@
+import { appUrl } from "@/lib/app-url";
 import { createFileRoute, Link } from "@tanstack/react-router";
 
 import { PageShell } from "@/components/layout/page-shell";
@@ -18,7 +19,7 @@ export const Route = createFileRoute("/about")({
         content: "A place to learn, build and share technology projects.",
       },
     ],
-    links: [{ rel: "canonical", href: "https://expertsteam.us.ci/about" }],
+    links: [{ rel: "canonical", href: appUrl("/about") }],
   }),
   component: AboutPage,
 });
