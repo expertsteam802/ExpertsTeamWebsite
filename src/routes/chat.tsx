@@ -8,18 +8,18 @@ import { useAuth } from "@/hooks/use-auth";
 export const Route = createFileRoute("/chat")({
   head: () => ({
     meta: [
-      { name: "robots", content: "index, follow" },
-      { title: "AI Chat — Ask Expert Intelligence Anything | ExpertsTeam" },
+      { name: "robots", content: "noindex, nofollow" },
+      { title: "Expert Chat — Coding & Technology Help | ExpertsTeam" },
       {
         name: "description",
         content:
-          "Chat with Expert Intelligence for help with coding, software, learning, ideas and everyday questions. Start a conversation with ExpertsTeam's AI assistant.",
+          "Get help exploring coding questions, software concepts, learning topics and technology ideas with the ExpertsTeam chat assistant.",
       },
-      { property: "og:title", content: "AI Chat — ExpertsTeam" },
+      { property: "og:title", content: "Expert Chat — ExpertsTeam" },
       {
         property: "og:description",
         content:
-          "Ask Expert Intelligence about coding, software, learning, ideas and more. Start chatting for free on ExpertsTeam.",
+          "Explore coding, software, learning and technology questions with the ExpertsTeam chat assistant.",
       },
       { property: "og:url", content: appUrl("/chat") },
       { name: "twitter:card", content: "summary" },
