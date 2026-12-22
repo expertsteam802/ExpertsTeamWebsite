@@ -1,3 +1,4 @@
+import { APP_URL } from "@/lib/app-url";
 import "./lib/error-capture";
 import { supabaseAdmin } from "./integrations/supabase/client.server";
 
@@ -71,7 +72,7 @@ async function rewritePublishedHost(request: Request): Promise<Request> {
   }
 
   if (!process.env["NETLIFY_SITE_ID"]) return request;
-  const appUrl = process.env["APP_URL"] || "https://expertsteam.us.ci";
+  const appUrl = APP_URL;
   try {
     if (hostname === new URL(appUrl).hostname.toLowerCase()) return request;
   } catch {
