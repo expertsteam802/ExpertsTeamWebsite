@@ -1,3 +1,4 @@
+import { appUrl } from "@/lib/app-url";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -162,7 +163,7 @@ function LiveApp() {
           />
           )}
           <a
-            href="https://expertsteam.us.ci/devstudio"
+            href=appUrl("/devstudio")
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Built with ExpertsTeam — build your own app"
