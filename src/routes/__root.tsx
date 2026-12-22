@@ -116,7 +116,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { name: "theme-color", content: "#0b1627" },
+      { name: "theme-color", content: "#080B12" },
       // YouTube requires a Referer header for embedded playback (error 153).
       { name: "referrer", content: "strict-origin-when-cross-origin" },
       { title: "ExpertsTeam | AI, Software & Technology Solutions" },
@@ -146,19 +146,20 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         content:
           "Discover AI development, software engineering, web and mobile applications, and digital innovation from ExpertsTeam.",
       },
-      { property: "og:image", content: appUrl("/experts-team-brand.svg?v=20261121-3") },
+      { property: "og:image", content: appUrl("/experts-team-brand.svg?v=20261222-1") },
       { property: "og:image:width", content: "1200" },
       { property: "og:image:height", content: "670" },
       { property: "og:image:alt", content: "ExpertsTeam logo" },
-      { name: "twitter:image", content: appUrl("/experts-team-brand.svg?v=20261121-3") },
+      { name: "twitter:image", content: appUrl("/experts-team-brand.svg?v=20261222-1") },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
       { rel: "manifest", href: "/manifest.webmanifest" },
-      { rel: "icon", type: "image/svg+xml", sizes: "any", href: "/logo.svg?v=20261203-1" },
-      { rel: "icon", type: "image/png", sizes: "192x192", href: "/favicon.png" },
-      { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png" },
-      { rel: "shortcut icon", type: "image/svg+xml", href: "/logo.svg?v=20261203-1" },
+      { rel: "icon", type: "image/svg+xml", sizes: "any", href: "/favicon.svg?v=20261222-1" },
+      { rel: "icon", type: "image/svg+xml", href: "/logo.svg?v=20261222-1" },
+      { rel: "icon", type: "image/png", sizes: "180x180", href: "/favicon.png?v=20261222-1" },
+      { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png?v=20261222-1" },
+      { rel: "shortcut icon", type: "image/svg+xml", href: "/favicon.svg?v=20261222-1" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
@@ -233,7 +234,7 @@ function RootShell({ children }: { children: ReactNode }) {
                 "@type": "Organization",
                 name: "ExpertsTeam",
                 url: appUrl("/"),
-                logo: appUrl("/logo.png"),
+                logo: appUrl("/logo.svg?v=20261222-1"),
               }),
             }}
           />

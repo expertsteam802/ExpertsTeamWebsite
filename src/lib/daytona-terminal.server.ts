@@ -1142,7 +1142,7 @@ export async function publishDaytonaProject(
         if (relativePath === "index.html") {
           let html = buffer.toString("utf8");
           if (!/<link\b[^>]*rel=["'][^"']*icon/i.test(html)) {
-            const icon = `<link rel="icon" type="image/svg+xml" href="${appUrl("/logo.svg?v=20261121-3")}">`;
+            const icon = `<link rel="icon" type="image/svg+xml" href="${appUrl("/logo.svg?v=20261222-1")}">`;
             html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, icon + "</head>") : html;
           }
           if (!/<meta\b[^>]*name=["']application-name["']/i.test(html)) {
