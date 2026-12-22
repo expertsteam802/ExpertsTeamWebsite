@@ -1,3 +1,4 @@
+import { APP_URL } from "@/lib/app-url";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -1022,7 +1023,7 @@ export const setProjectGithubAutoSync = createServerFn({ method: "POST" })
     if (existingHook && link.auto_sync_enabled) return { auto_sync_enabled: true, webhookConfigured: true };
     const token = await resolveGitHubAccessToken(context.supabase, context.userId, "");
     const secretValue = randomBytes(32).toString("base64url");
-    const appUrl = (process.env["APP_URL"] || "https://expertsteam.us.ci").replace(/\/+$/, "");
+    const appUrl = (APP_URL).replace(/\/+$/, "");
     const webhookUrl = appUrl + "/api/plugins/github/webhook";
     let hookId: number | null = null;
     try {
