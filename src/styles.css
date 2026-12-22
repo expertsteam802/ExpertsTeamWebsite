@@ -1,3 +1,4 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap");
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
@@ -52,8 +53,8 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --animate-float: float 7s ease-in-out infinite;
   --animate-rise: rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-shimmer: shimmer 2.4s linear infinite;
@@ -1667,4 +1668,45 @@ html.platform-flat-ui .et-messages-workspace .et-message-bubble-incoming {
   border: 0 !important;
   border-radius: 0.9rem 0.9rem 0.9rem 0.2rem !important;
   background: color-mix(in oklab, var(--muted) 62%, transparent) !important;
+}
+
+
+/* DevStudio typography and surface system: the terminal, CLI and editor use
+   the same obsidian / midnight-blue palette as the surrounding workspace. */
+.expert-terminal-host,
+.expert-terminal-host .xterm,
+.expert-terminal-host .xterm-screen,
+.expert-terminal-host .xterm-viewport {
+  background-color: #0B0F17 !important;
+}
+.expert-terminal-host {
+  color: #E2E8F0;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+}
+.expert-terminal-host .xterm-rows {
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace !important;
+  font-variant-ligatures: none;
+  text-rendering: optimizeLegibility;
+}
+.expert-terminal-host .xterm-viewport {
+  scrollbar-color: rgba(96, 165, 250, .38) transparent;
+}
+.expert-terminal-host .xterm-viewport::-webkit-scrollbar-thumb {
+  background: rgba(96, 165, 250, .32);
+  border: 2px solid #0B0F17;
+  border-radius: 8px;
+}
+.expert-agent-shell {
+  --agent-bg: #0B0F17;
+  --agent-panel: #111827;
+  --agent-panel-raised: #172235;
+  --agent-line: rgba(148, 163, 184, .16);
+  --agent-muted: #94A3B8;
+  --agent-accent: #3B82F6;
+  --agent-accent-bright: #60A5FA;
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+.expert-agent-shell .cm-editor,
+.expert-agent-shell .cm-scroller {
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace !important;
 }
