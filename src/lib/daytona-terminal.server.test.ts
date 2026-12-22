@@ -112,6 +112,7 @@ test("OpenCode V1 writes Enter bindings to the documented global tui.json schema
     messages_half_page_up: "ctrl+u",
   });
   assert.equal(config?.$schema, "https://opencode.ai/tui.json");
+  assert.equal(config?.theme, "devstudio-blue");
 });
 
 test("OpenCode V2 writes Enter bindings to the global cli.json schema", () => {
@@ -123,6 +124,7 @@ test("OpenCode V2 writes Enter bindings to the global cli.json schema", () => {
     "input.newline": "ctrl+j",
   });
   assert.equal(config?.$schema, "https://opencode.ai/v2/cli.json");
+  assert.deepEqual(config?.theme, { name: "devstudio-blue", mode: "dark" });
 });
 
 test("generated PTY bridge is valid JavaScript", () => {
