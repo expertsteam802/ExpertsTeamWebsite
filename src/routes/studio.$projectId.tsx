@@ -20,9 +20,10 @@ function AgentProjectPage() {
   const projects = useQuery({
     queryKey: ["agent-project-route", user?.id, isCreator, projectName],
     enabled: Boolean(user && !isProjectId),
-    staleTime: 5 * 60 * 1000,
+    staleTime: 15_000,
     gcTime: 30 * 60 * 1000,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
     queryFn: async () => {
       if (!user) return [];
       const query = supabase.from("agent_projects").select("id,user_id,name");
