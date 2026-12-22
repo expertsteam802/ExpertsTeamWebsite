@@ -1113,7 +1113,7 @@ export const pushProjectToGithub = createServerFn({ method: "POST" })
       const { pushToGithub } = await import("./agent.server");
       const pushed = await pushToGithub({
         token, repo: data.repo, files, binaryAssets, ...(requestedBranch ? { branch: requestedBranch } : {}), expectedBaseSha,
-        message: data.message || "feat: update project from ExpertsTeam", makePrivate: data.makePrivate,
+        message: data.message || "feat: update project from DevStudio", makePrivate: data.makePrivate, storageOnly: true,
       });
       const [owner, repository] = data.repo.split("/");
       if (!owner || !repository) throw new Error("The GitHub repository name is invalid.");
@@ -1126,6 +1126,7 @@ export const pushProjectToGithub = createServerFn({ method: "POST" })
         project_id: data.projectId, user_id: context.userId, repo_owner: owner, repo_name: repository,
         default_branch: pushed.defaultBranch || pushed.branch, active_branch: pushed.branch, last_synced_sha: pushed.commitSha,
         last_synced_file_revision: syncedProject.file_revision,
+        storage_provider: "github",
         updated_at: new Date().toISOString(),
       }, { onConflict: "project_id" });
       if (linkError) throw new Error("GitHub push succeeded, but sync metadata could not be saved. Refresh repository status before pushing again.");
