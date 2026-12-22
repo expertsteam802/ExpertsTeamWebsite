@@ -10,7 +10,6 @@ import {
   mergeOpenCodeV1Permissions,
   mergeOpenCodeV1TuiConfig,
   mergeOpenCodeV2CliConfig,
-  opencodeNpmInstallFlags,
   terminalBridgeSource,
   type AgentProjectBinaryAsset,
 } from "@/lib/daytona-terminal.server";
