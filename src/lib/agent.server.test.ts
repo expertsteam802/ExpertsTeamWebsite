@@ -3,7 +3,7 @@ import { afterEach, test } from "node:test";
 
 import { executeAgentCommands, repairMissingStylesheetImports, runAgent, runAgentChat } from "./agent.server";
 import { generateExpertAiContent } from "./kilo-gateway.server";
-import { EXPERTS_AGENT_BEHAVIOR_CONFIG, EXPERTS_AGENT_BEHAVIOR_GUIDE } from "./agent-behavior.config";
+import { buildAgentLaunchContext, EXPERTS_AGENT_BEHAVIOR_CONFIG, EXPERTS_AGENT_BEHAVIOR_GUIDE } from "./agent-behavior.config";
 import { EXPERTAI_FAITH_GUIDANCE } from "./ai-prompt";
 import { compactSmartContents, estimateSmartTokens } from "./smart-processing.server";
 
@@ -315,4 +315,27 @@ test("ExpertAI applies Christian Bible-informed guidance across its AI experienc
   assert.match(EXPERTAI_FAITH_GUIDANCE, /Never invent Bible quotations/i);
   assert.match(EXPERTAI_FAITH_GUIDANCE, /Do not insult, threaten, dehumanize, or discriminate/i);
   assert.match(EXPERTAI_FAITH_GUIDANCE, /Do not promote Satanism, occult worship/i);
+});
+
+
+test("agent launch context detects TanStack Start and teaches the real Studio controls", () => {
+  const context = buildAgentLaunchContext({
+    projectId: "project-1",
+    files: {
+      "package.json": JSON.stringify({
+        scripts: { dev: "vinxi dev", build: "vinxi build" },
+        dependencies: { "@tanstack/react-start": "1.0.0", "@tanstack/react-router": "1.0.0", vite: "6.0.0" },
+      }),
+      "src/routes/__root.tsx": "export default function Root(){return null}",
+      "src/routes/index.tsx": "export default function Index(){return null}",
+      ".env": "SECRET=never-show",
+    },
+    pluginTools: [{ provider: "github", displayName: "GitHub", actions: ["repositories.read", "files.write"] }],
+  });
+  assert.match(context, /Detected framework: TanStack Start/);
+  assert.match(context, /dev: vinxi dev/);
+  assert.match(context, /Preview > Start preview/);
+  assert.match(context, /Publish & Custom Domain/);
+  assert.match(context, /Do not assume index.html exists/);
+  assert.doesNotMatch(context, /SECRET=never-show/);
 });
