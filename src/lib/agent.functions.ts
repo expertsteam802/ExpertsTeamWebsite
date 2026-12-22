@@ -1380,10 +1380,12 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
       ? terminal.rankRouting as Record<string, unknown> : {};
     const rawPolicy: Record<string, unknown> = savedRouting[rank] && typeof savedRouting[rank] === "object" && !Array.isArray(savedRouting[rank])
       ? savedRouting[rank] as Record<string, unknown> : defaultRouting[rank as keyof typeof defaultRouting];
-    const rawAccounts = rawPolicy.accounts;
-    const requestedAccounts: Array<"daytona1" | "daytona2"> = Array.isArray(rawAccounts)
-      ? rawAccounts.filter((value: unknown): value is "daytona1" | "daytona2" => value === "daytona1" || value === "daytona2")
+    const rawAccounts: unknown[] = Array.isArray(rawPolicy.accounts)
+      ? rawPolicy.accounts as unknown[]
       : ["daytona1", "daytona2"];
+    const requestedAccounts: Array<"daytona1" | "daytona2"> = rawAccounts.filter(
+      (value: unknown): value is "daytona1" | "daytona2" => value === "daytona1" || value === "daytona2",
+    );
     const browserEnabled = rawPolicy.browserEnabled === true;
     const allowedAccounts: Array<"daytona1" | "daytona2"> = requestedAccounts;
     const requestedProvider = rawPolicy.defaultProvider === "browser" || rawPolicy.defaultProvider === "daytona2"
@@ -1802,7 +1804,7 @@ export const deleteAgentProjectTerminals = createServerFn({ method: "POST" })
         return {
           accountId,
           deleted: 0,
-          failures: [{ name: "project sandbox listing", error: error instanceof Error ? error.message : String(error) }],
+          failures: [{ name: "project sandbox listing", error: String(error) }],
         };
       }
     }));
