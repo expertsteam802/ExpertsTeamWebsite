@@ -1,3 +1,4 @@
+import { appUrl } from "@/lib/app-url";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Code2, LogIn, MessageSquare } from "lucide-react";
 
@@ -20,10 +21,10 @@ export const Route = createFileRoute("/chat")({
         content:
           "Ask Expert Intelligence about coding, software, learning, ideas and more. Start chatting for free on ExpertsTeam.",
       },
-      { property: "og:url", content: "https://expertsteam.us.ci/chat" },
+      { property: "og:url", content: appUrl("/chat") },
       { name: "twitter:card", content: "summary" },
     ],
-    links: [{ rel: "canonical", href: "https://expertsteam.us.ci/chat" }],
+    links: [{ rel: "canonical", href: appUrl("/chat") }],
   }),
   component: ChatPage,
 });
