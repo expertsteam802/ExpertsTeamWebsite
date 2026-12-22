@@ -78,6 +78,27 @@ export const beginNetlifyPluginOAuth = createServerFn({ method: "POST" })
     return { url: url.toString() };
   });
 
+
+export const beginInstaBoxPluginOAuth = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ projectId: z.string().uuid().optional() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const clientId = process.env["INSTABOX_OAUTH_CLIENT_ID"];
+    if (!clientId) throw new Error("InstaBox OAuth is not configured yet. Publish the DevStudio OAuth app in InstaBox and add INSTABOX_OAUTH_CLIENT_ID to the production server environment.");
+    const { createPluginOAuthState, pluginOAuthRedirect, supabaseOAuthChallenge } = await import("@/lib/plugin-oauth.server");
+    const verifier = randomBytes(48).toString("base64url");
+    const state = createPluginOAuthState("instabox", context.userId, verifier, data.projectId ? "/studio/" + data.projectId : undefined);
+    const url = new URL("https://api.instabox.sh/oauth/authorize");
+    url.searchParams.set("response_type", "code");
+    url.searchParams.set("client_id", clientId);
+    url.searchParams.set("redirect_uri", pluginOAuthRedirect("instabox"));
+    url.searchParams.set("scope", "machines:read machines:write machines:delete");
+    url.searchParams.set("state", state);
+    url.searchParams.set("code_challenge", supabaseOAuthChallenge(verifier));
+    url.searchParams.set("code_challenge_method", "S256");
+    return { url: url.toString() };
+  });
+
 export const beginGoogleDrivePluginOAuth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({}).parse(input))
