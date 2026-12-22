@@ -138,11 +138,15 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
     if (repository.private && !token) throw new Error("This repository is private. Connect a GitHub account that has access to import it.");
     const branch = data.branch || repository.default_branch;
     if (!branch) throw new Error("GitHub did not return a default branch for this repository.");
+    const branchRef = await githubRequest<{ object: { sha: string } }>(
+      repositoryPath + "/git/ref/heads/" + encodeURIComponent(branch),
+      token || undefined,
+    );
     const tree = await githubRequest<{
       truncated?: boolean;
       tree: Array<{ path: string; type: string; sha: string; size?: number; mode?: string }>;
     }>(
-      repositoryPath + "/git/trees/" + encodeURIComponent(branch) + "?recursive=1",
+      repositoryPath + "/git/trees/" + encodeURIComponent(branchRef.object.sha) + "?recursive=1",
       token || undefined,
     );
     if (tree.truncated) throw new Error("This repository is too large to import in one pass. Import a smaller repository or a specific branch.");
