@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/hooks/use-auth";
-import { verifyFlutterwaveStudioReturn } from "@/lib/offerwall.functions";
+import { verifyFlutterwaveStudioReturn } from "@/lib/billing.functions";
 
 export function FlutterwavePaymentReturn() {
   const { user } = useAuth();
