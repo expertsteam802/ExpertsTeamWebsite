@@ -203,7 +203,7 @@ async function installCli(token: string, machineId: string, cli: "kilo" | "openc
     undefined, 600);
   if (cli === "opencode") {
     await execMachine(token, machineId,
-      "export PATH=" + pathEnv + "; node "$(npm root -g)/@opencode/cli/postinstall.mjs"",
+      "export PATH=" + pathEnv + "; node \"$(npm root -g)/@opencode/cli/postinstall.mjs\"",
       undefined, 300);
   }
 }
