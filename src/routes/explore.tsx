@@ -28,10 +28,10 @@ export const Route = createFileRoute("/explore")({
         property: "og:description",
         content: "Choose a space to learn, connect, discover projects or build with DevStudio.",
       },
-      { property: "og:url", content: "https://expertsteam.giize.com/explore" },
-      { property: "og:image", content: "https://expertsteam.giize.com/experts-team-brand.svg?v=20261121-3" },
+      { property: "og:url", content: "https://expertsteam.us.ci/explore" },
+      { property: "og:image", content: "https://expertsteam.us.ci/experts-team-brand.svg?v=20261121-3" },
     ],
-    links: [{ rel: "canonical", href: "https://expertsteam.giize.com/explore" }],
+    links: [{ rel: "canonical", href: "https://expertsteam.us.ci/explore" }],
   }),
   component: ExplorePage,
 });
