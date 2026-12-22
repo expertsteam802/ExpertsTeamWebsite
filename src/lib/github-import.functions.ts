@@ -290,7 +290,7 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
       }
       const { error: linkError } = await context.supabase.from("project_repos").upsert({
         project_id: project.id, user_id: context.userId, repo_owner: data.owner, repo_name: data.repo,
-        default_branch: data.branch, active_branch: data.branch, auto_sync_enabled: false,
+        default_branch: branch, active_branch: branch, auto_sync_enabled: false,
         last_synced_sha: branchRef.object.sha,
         last_synced_file_revision: importedRevision.file_revision,
         updated_at: new Date().toISOString(),
