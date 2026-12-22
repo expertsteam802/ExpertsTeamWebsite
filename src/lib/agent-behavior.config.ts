@@ -98,9 +98,8 @@ export function buildAgentLaunchContext(input: {
   const deps = { ...(manifest.dependencies ?? {}), ...(manifest.devDependencies ?? {}) };
   const lowerPaths = paths.map((name) => name.toLowerCase());
   const has = (path: string) => lowerPaths.includes(path.toLowerCase());
-  const hasPrefix = (prefix: string) => lowerPaths.some((path) => path.startsWith(prefix.toLowerCase()));
-  let detected = "Unknown — inspect the source before choosing a runtime";
-  if (deps["@tanstack/react-start"] || deps["@tanstack/start"] || has("src/routes/__root.tsx") && deps["@tanstack/router")) detected = "TanStack Start";
+    let detected = "Unknown — inspect the source before choosing a runtime";
+  if (deps["@tanstack/react-start"] || deps["@tanstack/start"] || has("src/routes/__root.tsx") && deps["@tanstack/router"]) detected = "TanStack Start";
   else if (deps["next"] || has("next.config.js") || has("next.config.ts")) detected = "Next.js";
   else if (deps["@sveltejs/kit"] || has("svelte.config.js") || has("svelte.config.ts")) detected = "SvelteKit";
   else if (deps["vue"] || deps["@vitejs/plugin-vue"]) detected = "Vue 3";
