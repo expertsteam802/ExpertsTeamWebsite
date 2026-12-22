@@ -5,7 +5,7 @@ import { pluginOAuthRedirect, verifyPluginOAuthState } from "@/lib/plugin-oauth.
 function popup(url: URL, result: { success: boolean; error?: string }) {
   const payload = JSON.stringify({ type: "experts-plugin-oauth", provider: "google_drive", ...result }).replace(/</g, "\\u003c");
   const origin = JSON.stringify(url.origin);
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Google Drive connection</title></head><body><p>Finishing Google Drive connection…</p><script>(function(){var r=${payload};if(window.opener&&!window.opener.closed){window.opener.postMessage(r,${origin});window.close();}else{window.location.replace("/connections?plugin_connected=google_drive");}})();</script></body></html>`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Google Drive connection</title></head><body><p>Finishing Google Drive connection…</p><script>(function(){var r=${payload};if(window.opener&&!window.opener.closed){window.opener.postMessage(r,${origin});window.close();}else{window.location.replace(r.success?"/devstudio?plugin_connected=google_drive":"/devstudio?plugin_error="+encodeURIComponent(r.error||"Google Drive connection failed"));}})();</script></body></html>`;
   return new Response(html, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
