@@ -692,15 +692,15 @@ export const rollbackNetlifyDeployment = createServerFn({ method: "POST" })
       linked.token,
       { method: "POST" },
     );
-    const failure = getNetlifyDeployFailureMessage({ state: restored.state, error_message: restored.error_message });
+    const failure = getNetlifyDeployFailureMessage({ state: restored.state ?? null, error_message: restored.error_message ?? null });
     if (failure) throw new Error(failure);
     const site = await netlifyRequest<{ ssl_url?: string | null; url?: string | null }>(
       "https://api.netlify.com/api/v1/sites/" + encodeURIComponent(linked.siteId),
       linked.token,
     );
     const siteUrl = resolveNetlifySiteUrl(site, {
-      ssl_url: restored.deploy_ssl_url,
-      deploy_url: restored.deploy_url,
+      ssl_url: restored.deploy_ssl_url ?? null,
+      deploy_url: restored.deploy_url ?? null,
     });
     if (!siteUrl) throw new Error("Netlify restored the deploy, but did not return a secure HTTPS site URL.");
     const { error: linkError } = await supabaseAdmin
