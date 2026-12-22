@@ -13,6 +13,9 @@ export default defineConfig({
     server: { entry: "server" },
   },
   vite: {
+    define: {
+      __APP_URL__: JSON.stringify(process.env.APP_URL || "https://expertsteam.us.ci"),
+    },
     build: {
       cssCodeSplit: true,
       assetsInlineLimit: 4096,
