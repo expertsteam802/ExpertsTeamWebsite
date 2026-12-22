@@ -1535,7 +1535,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           startSocketHeartbeat();
           setTerminalConnected(true);
           setTerminalError(false);
-          if (!connectedBefore) terminal.writeln("\r\n\x1b[90mConnected · " + activeSession.cli + " · Daytona account " + (activeSession.accountId === "daytona2" ? "2" : "1") + "\x1b[0m");
+          if (!connectedBefore) terminal.writeln("\r\n\x1b[90mConnected · " + activeSession.cli + " · InstaBox workspace" + "\x1b[0m");
           connectedBefore = true;
           if (pendingInput) {
             try { nextSocket.send(pendingInput); pendingInput = ""; }
