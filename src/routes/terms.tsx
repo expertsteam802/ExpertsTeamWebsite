@@ -1,3 +1,4 @@
+import { appUrl } from "@/lib/app-url";
 import { createFileRoute, Link } from "@tanstack/react-router";
 
 import { PageShell } from "@/components/layout/page-shell";
@@ -9,7 +10,7 @@ export const Route = createFileRoute("/terms")({
       { title: "Terms of Use — ExpertsTeam" },
       { name: "description", content: "Short, clear rules for using ExpertsTeam." },
     ],
-    links: [{ rel: "canonical", href: "https://expertsteam.us.ci/terms" }],
+    links: [{ rel: "canonical", href: appUrl("/terms") }],
   }),
   component: TermsPage,
 });
