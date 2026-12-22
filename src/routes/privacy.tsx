@@ -30,7 +30,7 @@ function PrivacyPage() {
         <p className="mt-3 text-sm text-muted-foreground">Last updated: November 19, 2026</p>
         <p className="mt-5 text-sm leading-7 text-muted-foreground">
           This policy explains how ExpertsTeam handles information when you visit or use
-          expertsteam.us.ci. It should be read together with our{" "}
+          the ExpertsTeam website. It should be read together with our{" "}
           <Link to="/cookies" className="text-primary underline">
             Cookie Notice
           </Link>{" "}
