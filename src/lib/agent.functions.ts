@@ -1354,6 +1354,14 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     const cli = data.cli ?? defaultCli;
     if (!enabledClis.includes(cli)) throw new Error("This coding CLI is not enabled by the administrator.");
 
+    // A connected user's own InstaBox workspace is the full coding runtime.
+    // Users without InstaBox keep the existing free browser shell in the Terminal tab.
+    const instabox = await import("./instabox-terminal.server");
+    return instabox.startInstaBoxProjectTerminal(
+      context.userId, data.projectId, files, data.username ?? "ExpertsTeam",
+      cli as "kilo" | "opencode" | "aider", binaryAssets,
+    );
+
     const roleSet = await getUserRoles(context.supabase, context.userId);
     const roleMap = {
       creator: roleSet.has("creator"),
@@ -1468,9 +1476,13 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
     let stage = "checking project ownership";
     try {
       const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
-      const { assertDaytonaTerminalSandboxName, readDaytonaProjectFiles } = await import("./daytona-terminal.server");
-      stage = "reading files from your Daytona workspace";
-      const snapshot = await readDaytonaProjectFiles(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId));
+      const snapshot = data.sandboxName.startsWith("m_")
+        ? await (await import("./instabox-terminal.server")).readInstaBoxTerminalFiles(context.userId, data.projectId, data.sandboxName)
+        : await (async () => {
+            const { assertDaytonaTerminalSandboxName, readDaytonaProjectFiles } = await import("./daytona-terminal.server");
+            stage = "reading files from your Daytona workspace";
+            return readDaytonaProjectFiles(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId));
+          })();
       const safeBinaryAssets = snapshot.binaryAssets.filter((asset) => !isInternalRuntimeProjectPath(asset.filePath));
       stage = "checking project storage limits";
       await assertBuilderResourcePolicy(context.supabase, context.userId, snapshot.files, undefined, safeBinaryAssets.map((asset) => asset.buffer.byteLength));
@@ -1726,6 +1738,9 @@ export const stopAgentTerminal = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ projectId: z.string().uuid(), sandboxName: z.string().min(20).max(80) }).parse(input))
   .handler(async ({ data, context }) => {
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    if (data.sandboxName.startsWith("m_")) {
+      return (await import("./instabox-terminal.server")).deleteInstaBoxTerminalSession(context.userId, data.projectId, data.sandboxName);
+    }
     const { assertDaytonaTerminalSandboxName, stopDaytonaProjectTerminal } = await import("./daytona-terminal.server");
     return stopDaytonaProjectTerminal(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId));
   });
@@ -1766,6 +1781,9 @@ export const refreshAgentTerminal = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ projectId: z.string().uuid(), sandboxName: z.string().min(20).max(80) }).parse(input))
   .handler(async ({ data, context }) => {
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    if (data.sandboxName.startsWith("m_")) {
+      return (await import("./instabox-terminal.server")).refreshInstaBoxTerminalSession(context.userId, data.projectId, data.sandboxName);
+    }
     const { assertDaytonaTerminalSandboxName, refreshDaytonaProjectTerminal } = await import("./daytona-terminal.server");
     return refreshDaytonaProjectTerminal(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId));
   });
