@@ -1,3 +1,4 @@
+import { appUrl } from "@/lib/app-url";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -41,17 +42,17 @@ export const Route = createFileRoute("/")({
         content:
           "Learn to code, build apps, connect with creators and request custom software from ExpertsTeam.",
       },
-      { property: "og:url", content: "https://expertsteam.us.ci/" },
+      { property: "og:url", content: appUrl("/") },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: "ExpertsTeam — Learn, Build & Connect" },
       {
         name: "twitter:description",
         content: "Learn coding, build software, connect with creators and request custom apps.",
       },
-      { property: "og:image", content: "https://expertsteam.us.ci/experts-team-brand.svg?v=20261121-3" },
-      { name: "twitter:image", content: "https://expertsteam.us.ci/experts-team-brand.svg?v=20261121-3" },
+      { property: "og:image", content: appUrl("/experts-team-brand.svg?v=20261121-3") },
+      { name: "twitter:image", content: appUrl("/experts-team-brand.svg?v=20261121-3") },
     ],
-    links: [{ rel: "canonical", href: "https://expertsteam.us.ci/" }],
+    links: [{ rel: "canonical", href: appUrl("/") }],
   }),
   component: Index,
 });
