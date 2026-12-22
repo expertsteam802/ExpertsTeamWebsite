@@ -60,7 +60,7 @@ export const createStripeCreditTopupCheckout = createServerFn({ method: "POST" }
   .validator((input: unknown) => z.object({ amount: z.number().min(0.5).max(100000) }).parse(input))
   .handler(async ({ data, context }) => {
     const stripeKey = process.env["STRIPE_SECRET_KEY"]?.trim();
-    const appUrl = process.env["APP_URL"]?.trim() || "https://expertsteam.giize.com";
+    const appUrl = process.env["APP_URL"]?.trim() || "https://expertsteam.us.ci";
     if (!stripeKey || !appUrl) {
       throw new Error("Stripe top-ups are not configured. Add STRIPE_SECRET_KEY and APP_URL to the server environment.");
     }
@@ -130,7 +130,7 @@ export const createFlutterwaveStudioCheckout = createServerFn({ method: "POST" }
   .validator((input: unknown) => z.object({ planCode: z.enum(["starter", "pro"]) }).parse(input))
   .handler(async ({ data, context }) => {
     const secretKey = process.env["FLW_SECRET_KEY"]?.trim();
-    const appUrl = process.env["APP_URL"]?.trim() || "https://expertsteam.giize.com";
+    const appUrl = process.env["APP_URL"]?.trim() || "https://expertsteam.us.ci";
     const email = typeof context.claims["email"] === "string" ? context.claims["email"] : "";
     if (!secretKey || !appUrl) {
       throw new Error("Rwanda checkout is not configured yet. Add FLW_SECRET_KEY and APP_URL to the server environment.");
