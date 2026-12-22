@@ -1417,7 +1417,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let recreatingSession = false;
     let pendingInput = "";
     let resizeSequence = 0;
-    let handleDaytonaRefreshError: ((error: unknown, failedSession: AgentTerminalSession) => Promise<void>) | null = null;
+    let handleInstaBoxRefreshError: ((error: unknown, failedSession: AgentTerminalSession) => Promise<void>) | null = null;
     const markTerminalActivity = () => { lastTerminalActivityAt = Date.now(); };
     window.addEventListener("expersteam-terminal-activity", markTerminalActivity);
     // Keep every PTY output frame on xterm's byte-stream path. Never decode
@@ -1489,7 +1489,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     terminal.clear();
     terminal.writeln("\x1b[90mPreparing a temporary Agent session…\x1b[0m");
 
-    const scheduleDaytonaReconnect = () => {
+    const scheduleTerminalReconnect = () => {
       const activeSession = session;
       if (disposed || recreatingSession || activeSession?.provider !== "instabox") return;
       if (reconnectAttempts >= 8) {
@@ -1513,7 +1513,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           })
           .catch((error) => {
             if (disposed || session !== activeSession) return;
-            console.warn("[Agent Studio] Daytona reconnect attempt failed:", error);
+            console.warn("[Agent Studio] InstaBox reconnect attempt failed:", error);
             void handleDaytonaRefreshError?.(error, activeSession);
           });
       }, delay);
@@ -1593,7 +1593,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           setTerminalConnected(false);
           setTerminalError(false);
           if (disposed || session !== activeSession) return;
-          scheduleDaytonaReconnect();
+          scheduleTerminalReconnect();
         };
       } catch (error) {
         connecting = false;
@@ -1608,7 +1608,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       connecting = false;
       lastPongAt = 0;
       try { staleSocket.close(4000, "Terminal heartbeat expired"); } catch { /* The stale socket may already be closing. */ }
-      scheduleDaytonaReconnect();
+      scheduleTerminalReconnect();
     };
     const writeAgentTerminalInput = (value: string) => {
       if (disposed || !value) return;
@@ -1621,7 +1621,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       } else {
         pendingInput = (pendingInput + value).slice(-262144);
         if (socket?.readyState === WebSocket.OPEN) forceSocketReconnect();
-        else if (!connecting && retryTimer === null) scheduleDaytonaReconnect();
+        else if (!connecting && retryTimer === null) scheduleTerminalReconnect();
       }
     };
     chatTerminalInputRef.current = writeAgentTerminalInput;
@@ -1645,7 +1645,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           forceSocketReconnect();
         }
       }, 20000);
-      // Daytona preview/WebSocket traffic does not reset its idle timer.
+      // InstaBox preview/WebSocket traffic does not reset its idle timer.
       // Refresh activity through the authenticated server SDK only while the
       // terminal has produced input or output recently; idle sessions can stop.
       activityRefreshTimer = window.setInterval(() => {
@@ -1714,7 +1714,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         terminal.writeln("\r\n\x1b[31mInstaBox cannot restore this session because its workspace authorization is unavailable: " + message + "\x1b[0m");
         return;
       }
-      scheduleDaytonaReconnect();
+      scheduleTerminalReconnect();
     };
 
     terminal.onData((rawValue) => {
@@ -1728,7 +1728,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       } else {
         pendingInput = (pendingInput + value).slice(-262144);
         if (socket?.readyState === WebSocket.OPEN) forceSocketReconnect();
-        else if (!connecting && retryTimer === null) scheduleDaytonaReconnect();
+        else if (!connecting && retryTimer === null) scheduleTerminalReconnect();
       }
       window.dispatchEvent(new Event("expersteam-terminal-activity"));
     });
