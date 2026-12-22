@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -30,36 +30,10 @@ jobs:
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
-      - name: Refresh npm lockfile from package manifest
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-      - name: Refresh Bun lockfile from package manifest
-        run: bun install --lockfile-only --ignore-scripts
+      - name: Verify Bun lockfile is synchronized
+        run: bun install --lockfile-only --frozen-lockfile --ignore-scripts
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
-      - name: Upload verified npm lockfile
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: refreshed-package-lock
-          path: |
-            package-lock.json
-            bun.lock
-          if-no-files-found: error
-      - name: Commit refreshed npm lockfile
-        if: github.ref == 'refs/heads/main'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if git diff --quiet -- package-lock.json bun.lock; then
-            echo "Dependency lockfiles are already synchronized."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json bun.lock
-          git commit -m "chore: synchronize npm and Bun dependency lockfiles"
-          auth_header=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)
-          git -c http.extraheader="AUTHORIZATION: basic $auth_header" push origin HEAD:main
       - name: Format source files
         run: npx prettier --write "src/**/*.{ts,tsx,js,jsx,json,css}" "public/**/*.js" "supabase/functions/**/*.ts" "package.json" "docs/**/*.md" ".github/workflows/*.yml"
       - name: Run tests
@@ -82,30 +56,3 @@ jobs:
       - name: Audit all Bun dependencies
         if: always()
         run: bun audit --audit-level=high
-      - name: Print TypeScript error context
-        if: failure()
-        run: |
-          echo "browser-webcontainer.ts"
-          nl -ba src/lib/browser-webcontainer.ts | sed -n '738,748p'
-          echo "supabase-database.functions.ts"
-          nl -ba src/lib/supabase-database.functions.ts | sed -n '174,184p'
-          for spec in \
-            "src/components/agent-studio-workspace.tsx:205" \
-            "src/components/agent-studio-workspace.tsx:868" \
-            "src/components/chris-ai.tsx:297" \
-            "src/components/chris-ai.tsx:315" \
-            "src/components/chris-ai.tsx:831" \
-            "src/lib/agent.functions.ts:493" \
-            "src/lib/agent.functions.ts:494" \
-            "src/lib/agent.functions.ts:543" \
-            "src/lib/agent.functions.ts:796" \
-            "src/lib/kilo-gateway.server.ts:628" \
-            "src/routes/api.plugins.vercel.callback.ts:199"; do
-            file="${spec%:*}"
-            line="${spec##*:}"
-            start=$((line > 5 ? line - 5 : 1))
-            end=$((line + 5))
-            echo "::group::TypeScript context: $file:$line"
-            nl -ba "$file" | sed -n "${start},${end}p"
-            echo "::endgroup::"
-          done
