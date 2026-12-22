@@ -87,7 +87,7 @@ async function refreshInstaBoxAccessToken(userId: string): Promise<string> {
   if (expiresAt > Date.now() + 90_000) return String(initial.access_token);
 
   const lockToken = randomUUID();
-  const adminDb = supabaseAdmin as any;
+  const adminDb = adminClient();
   const lock = await adminDb.rpc("acquire_plugin_oauth_refresh_lock", {
     p_user_id: userId, p_provider: "instabox", p_lock_token: lockToken, p_lease_seconds: 90,
   });
@@ -266,7 +266,7 @@ export async function startInstaBoxProjectTerminal(
   const token = await refreshInstaBoxAccessToken(userId);
   // The free InstaBox workspace allows one machine. Remove any previous DevStudio
   // machine before allocating the next project session for this same account.
-  const db = supabaseAdmin as any;
+  const db = adminClient();
   const { data: previousSessions, error: previousError } = await db.from("instabox_terminal_sessions")
     .select("project_id,machine_id").eq("user_id", userId).in("status", ["starting", "running", "error"]);
   if (previousError) throw new Error("Could not check previous InstaBox sessions: " + previousError.message);
@@ -348,7 +348,7 @@ export async function startInstaBoxProjectTerminal(
     const terminalUrl = new URL(tokenUrl);
     terminalUrl.protocol = "wss:";
     terminalUrl.pathname = "/terminal";
-    const db = supabaseAdmin as any;
+    const db = adminClient();
     const { error: sessionError } = await db.from("instabox_terminal_sessions").insert({
       user_id: userId, project_id: projectId, machine_id: machineId, machine_name: machineName,
       status: "running", last_activity_at: new Date().toISOString(),
@@ -371,7 +371,7 @@ export async function startInstaBoxProjectTerminal(
 }
 
 export async function deleteInstaBoxTerminalSession(userId: string, projectId: string, machineId: string) {
-  const db = supabaseAdmin as any;
+  const db = adminClient();
   const { data: session, error } = await db.from("instabox_terminal_sessions")
     .select("machine_id").eq("user_id", userId).eq("project_id", projectId)
     .eq("machine_id", machineId).in("status", ["starting", "running", "error"]).maybeSingle();
@@ -395,7 +395,7 @@ export async function deleteInstaBoxTerminalSession(userId: string, projectId: s
 }
 
 export async function refreshInstaBoxTerminalSession(userId: string, projectId: string, machineId: string) {
-  const db = supabaseAdmin as any;
+  const db = adminClient();
   const { data, error } = await db.from("instabox_terminal_sessions")
     .select("machine_id,terminal_url,terminal_token").eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId)
     .eq("status", "running").maybeSingle();
@@ -412,7 +412,7 @@ export async function refreshInstaBoxTerminalSession(userId: string, projectId: 
 }
 
 export async function writeInstaBoxTerminalFiles(userId: string, projectId: string, machineId: string, files: Record<string, string>, binaryAssets: AgentProjectBinaryAsset[] = [], deletePaths: string[] = []) {
-  const db = supabaseAdmin as any;
+  const db = adminClient();
   const { data: session, error } = await db.from("instabox_terminal_sessions")
     .select("machine_id").eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId).eq("status", "running").maybeSingle();
   if (error || !session) throw new Error("Your InstaBox terminal session is unavailable. Reconnect it before syncing.");
@@ -432,7 +432,7 @@ export async function writeInstaBoxTerminalFiles(userId: string, projectId: stri
 }
 
 export async function readInstaBoxTerminalFiles(userId: string, projectId: string, machineId: string) {
-  const db = supabaseAdmin as any;
+  const db = adminClient();
   const { data: session, error } = await db.from("instabox_terminal_sessions")
     .select("machine_id").eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId).eq("status", "running").maybeSingle();
   if (error || !session) throw new Error("Your InstaBox terminal session is unavailable. Reconnect it before syncing.");
