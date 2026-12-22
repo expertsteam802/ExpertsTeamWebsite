@@ -67,7 +67,7 @@ function PermissionEditor({ connection, actions, savedActions, onSave, saving }:
     <div className="mt-4 rounded-xl border border-border/70 bg-muted/20 p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-sm font-semibold">Expert Intelligence permissions</p>
+          <p className="text-sm font-semibold">DevStudio Agent permissions</p>
           <p className="text-xs text-muted-foreground">These permissions are shared by Expert Intelligence chat and DevStudio Agent. Only selected actions are available for this connection.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -174,7 +174,7 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
       <div className="flex items-center gap-3">
         <div className="rounded-2xl bg-primary/15 p-3 text-primary"><Plug className="h-6 w-6" /></div>
         <div>
-          <p className="text-xs font-bold uppercase tracking-[.18em] text-primary">ExpertsTeam extensions</p>
+          <p className="text-xs font-bold uppercase tracking-[.18em] text-primary">Developer connections</p>
           <h2 className="font-display text-2xl font-bold">DevStudio connections</h2>
           <p className="text-sm text-muted-foreground">Connect GitHub, Git, Supabase and InstaBox for your development workspace.</p>
         </div>
