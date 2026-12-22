@@ -20,10 +20,10 @@ export const Route = createFileRoute("/chat")({
         content:
           "Ask Expert Intelligence about coding, software, learning, ideas and more. Start chatting for free on ExpertsTeam.",
       },
-      { property: "og:url", content: "https://expertsteam.giize.com/chat" },
+      { property: "og:url", content: "https://expertsteam.us.ci/chat" },
       { name: "twitter:card", content: "summary" },
     ],
-    links: [{ rel: "canonical", href: "https://expertsteam.giize.com/chat" }],
+    links: [{ rel: "canonical", href: "https://expertsteam.us.ci/chat" }],
   }),
   component: ChatPage,
 });
