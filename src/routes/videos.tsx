@@ -1,3 +1,4 @@
+import { appUrl } from "@/lib/app-url";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Youtube } from "lucide-react";
@@ -24,7 +25,7 @@ export const Route = createFileRoute("/videos")({
         content: "ExpertsTeam video tutorials, demonstrations and creator stories, playable directly inside the platform.",
       },
     ],
-    links: [{ rel: "canonical", href: "https://expertsteam.us.ci/videos" }],
+    links: [{ rel: "canonical", href: appUrl("/videos") }],
   }),
   component: VideosPage,
 });
