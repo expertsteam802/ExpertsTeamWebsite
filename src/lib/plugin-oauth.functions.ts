@@ -43,6 +43,29 @@ export const beginSupabasePluginOAuth = createServerFn({ method: "POST" })
     return { url: url.toString() };
   });
 
+export const beginInstaBoxPluginOAuth = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({}).parse(input))
+  .handler(async ({ context }) => {
+    const clientId = process.env["INSTABOX_OAUTH_CLIENT_ID"];
+    const clientSecret = process.env["INSTABOX_OAUTH_CLIENT_SECRET"];
+    if (!clientId || !clientSecret) {
+      throw new Error("InstaBox OAuth is not configured yet. Register ExpertsTeam in InstaBox OAuth Apps and add INSTABOX_OAUTH_CLIENT_ID and INSTABOX_OAUTH_CLIENT_SECRET to the server environment.");
+    }
+    const { createPluginOAuthState, pluginOAuthRedirect, supabaseOAuthChallenge } = await import("@/lib/plugin-oauth.server");
+    const verifier = randomBytes(48).toString("base64url");
+    const state = createPluginOAuthState("instabox", context.userId, verifier);
+    const url = new URL("https://api.instabox.sh/oauth/authorize");
+    url.searchParams.set("response_type", "code");
+    url.searchParams.set("client_id", clientId);
+    url.searchParams.set("redirect_uri", pluginOAuthRedirect("instabox"));
+    url.searchParams.set("scope", "machines:read machines:write machines:delete images:read");
+    url.searchParams.set("state", state);
+    url.searchParams.set("code_challenge", supabaseOAuthChallenge(verifier));
+    url.searchParams.set("code_challenge_method", "S256");
+    return { url: url.toString() };
+  });
+
 export const beginVercelPluginOAuth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({}).parse(input))
@@ -140,7 +163,7 @@ export const connectPluginAccessToken = createServerFn({ method: "POST" })
       username = profile.login;
     } else if (data.provider === "supabase") {
       const response = await fetch("https://api.supabase.com/v1/projects", {
-        headers: { Authorization: "Bearer " + data.token, Accept: "application/json" },
+        headers: { Authorization: "Bearer " + data.token, Accept: "application/json },
         signal: AbortSignal.timeout(20000),
       });
       const body = await response.json().catch(() => ({})) as unknown;
@@ -162,7 +185,6 @@ export const connectPluginAccessToken = createServerFn({ method: "POST" })
       if (!response.ok || !body.user?.id) {
         throw new Error("Vercel token validation failed: " + (body.error?.message || "Check the token."));
       }
-      // Keep manually supplied PATs separate from Marketplace OAuth installations.
       providerAccountId = "personal-access-token:" + body.user.id + ":" + (teamId ?? "personal");
       displayName = body.user.name || body.user.username || "Vercel";
       username = body.user.username ?? null;
