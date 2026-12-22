@@ -12,7 +12,7 @@ export const Route = createFileRoute("/cookies")({
           "Details about essential storage, advertising technologies, embedded media and browser controls on ExpertsTeam.",
       },
     ],
-    links: [{ rel: "canonical", href: "https://expertsteam.giize.com/cookies" }],
+    links: [{ rel: "canonical", href: "https://expertsteam.us.ci/cookies" }],
   }),
   component: CookiesPage,
 });
