@@ -141,7 +141,7 @@ async function apiRequest(token: string, endpoint: string, init: RequestInit = {
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   if (idempotency) headers.set("Idempotency-Key", randomUUID());
   if (confirmDelete) headers.set("X-Confirm-Delete", confirmDelete);
-  const response = await fetch(API + endpoint, { ...init, headers, signal: AbortSignal.timeout(60_000) });
+  const response = await fetch(API + endpoint, { ...init, headers, signal: AbortSignal.timeout(660_000) });
   const text = await response.text();
   let body: JsonRecord = {};
   try { body = readObject(text ? JSON.parse(text) : {}); }
@@ -389,19 +389,50 @@ export async function readInstaBoxTerminalFiles(userId: string, projectId: strin
     .select("machine_id").eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId).eq("status", "running").maybeSingle();
   if (error || !session) throw new Error("Your InstaBox terminal session is unavailable. Reconnect it before syncing.");
   const token = await refreshInstaBoxAccessToken(userId);
-  const listing = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/files?path=" + encodeURIComponent(WORKDIR));
-  const entries = Array.isArray(listing.files) ? listing.files : Array.isArray(listing.entries) ? listing.entries : [];
   const files: Record<string, string> = {};
-  for (const item of entries) {
-    const row = readObject(item);
-    const filePath = String(row.path ?? row.name ?? "");
-    if (!filePath || row.type === "dir" || row.isDirectory === true) continue;
-    const relative = filePath.startsWith(WORKDIR + "/") ? filePath.slice(WORKDIR.length + 1) : filePath;
-    if (!safeRelativePath(relative) || isInternalRuntimeProjectPath(relative)) continue;
-    const downloaded = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/files/content?path=" + encodeURIComponent(path.join(WORKDIR, relative)));
-    if (typeof downloaded.content === "string") files[relative] = downloaded.content;
-    else if (typeof downloaded.text === "string") files[relative] = downloaded.text;
-  }
+  const binaryAssets: AgentProjectBinaryAsset[] = [];
+  const mimeByExtension: Record<string, string> = {
+    png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif",
+    svg: "image/svg+xml", ico: "image/x-icon", avif: "image/avif", mp4: "video/mp4", webm: "video/webm",
+    mp3: "audio/mpeg", wav: "audio/wav", pdf: "application/pdf", zip: "application/zip",
+    woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf",
+  };
+  const seen = new Set<string>();
+  const walk = async (directory: string, depth: number): Promise<void> => {
+    if (depth > 16) return;
+    const listing = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/files?path=" + encodeURIComponent(directory));
+    const entries = Array.isArray(listing.files) ? listing.files : Array.isArray(listing.entries) ? listing.entries : [];
+    for (const item of entries) {
+      const row = readObject(item);
+      const rawPath = String(row.path ?? row.name ?? "");
+      if (!rawPath) continue;
+      const fullPath = rawPath.startsWith("/") ? rawPath : path.join(directory, rawPath);
+      const relative = fullPath.startsWith(WORKDIR + "/") ? fullPath.slice(WORKDIR.length + 1) : "";
+      if (!relative || !safeRelativePath(relative) || isInternalRuntimeProjectPath(relative) || seen.has(relative)) continue;
+      seen.add(relative);
+      if (row.type === "dir" || row.isDirectory === true || row.is_dir === true) {
+        await walk(fullPath, depth + 1);
+        continue;
+      }
+      const response = await fetch(API + "/v1/machines/" + encodeURIComponent(machineId) + "/files/content?path=" + encodeURIComponent(fullPath), {
+        headers: { Authorization: "Bearer " + token, Accept: "application/octet-stream" },
+        signal: AbortSignal.timeout(60_000),
+      });
+      if (!response.ok) throw new Error("Could not download InstaBox project file " + relative + " (HTTP " + response.status + ").");
+      const bytes = Buffer.from(await response.arrayBuffer());
+      const extension = relative.split(".").pop()?.toLowerCase() ?? "";
+      const mimeType = response.headers.get("content-type")?.split(";")[0] || mimeByExtension[extension] || "application/octet-stream";
+      const isBinary = mimeType.startsWith("image/") || mimeType.startsWith("video/") || mimeType.startsWith("audio/") ||
+        mimeType === "application/pdf" || mimeType === "application/zip" || mimeType.startsWith("font/") ||
+        mimeType === "application/octet-stream";
+      if (isBinary) {
+        binaryAssets.push({ filePath: relative, buffer: bytes, mimeType, sha256: createHash("sha256").update(bytes).digest("hex") });
+      } else {
+        files[relative] = bytes.toString("utf8");
+      }
+    }
+  };
+  await walk(WORKDIR, 0);
   await refreshInstaBoxTerminalSession(userId, projectId, machineId);
-  return { files, binaryAssets: [] as AgentProjectBinaryAsset[] };
+  return { files, binaryAssets };
 }
