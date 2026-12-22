@@ -14,6 +14,7 @@ import { saveProjectFiles } from "@/lib/project-files";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 import { getConnectedGitHubAccount, listConnectedGitHubRepositories, importConnectedGitHubRepository, createPrivateGitHubRepositoryForProject } from "@/lib/github-import.functions";
 import { removeProjectCustomDomain } from "@/lib/deployment.functions";
+import { PluginCenterPanel } from "@/components/plugin-center";
 
 type AgentProject = { id:string; name:string; description:string; framework:string; updated_at:string; thumbnail_url:string|null; slug:string|null; deployment_url:string|null; published:boolean };
 
@@ -186,7 +187,8 @@ export function AgentProjectDashboard() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [projectName,setProjectName] = useState("");
-  const [prompt,setPrompt] = useState("");
+  const [description,setDescription] = useState("");
+  const [connectionsOpen,setConnectionsOpen] = useState(false);
   const [framework,setFramework] = useState<"auto"|AgentFramework>("auto");
   const [modelTier,setModelTier] = useState<"fast"|"architect">("fast");
   const [search,setSearch] = useState("");
@@ -565,8 +567,8 @@ export function AgentProjectDashboard() {
 
   return <main className="relative isolate min-h-screen overflow-hidden bg-[#04070f] text-slate-100"><ExpertBackground/>
     <header className="sticky top-0 z-20 flex h-[52px] items-center justify-between border-b border-[#1e293b]/80 bg-[#070b14]/75 backdrop-blur-xl px-4 sm:px-7">
-      <div className="flex items-center gap-3"><div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-400/10 text-emerald-300"><Code2 size={18}/></div><span className="text-sm font-semibold">Dev Studio</span><span className="hidden text-xs text-slate-500 sm:inline">·</span><Link to="/" className="hidden text-xs text-slate-400 hover:text-white sm:inline">← Back to ExpertsTeam</Link></div>
-      <div className="flex items-center gap-3"><Link to="/earn" className="rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1.5 text-xs font-semibold text-amber-200">⚡ Credits</Link><div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-700 text-xs font-bold">{(user.email??"U").slice(0,1).toUpperCase()}</div></div>
+      <div className="flex items-center gap-3"><div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-400/10 text-emerald-300"><Code2 size={18}/></div><span className="text-sm font-semibold tracking-wide">DevStudio</span><span className="hidden text-xs text-slate-500 sm:inline">·</span><Link to="/" className="hidden text-xs text-slate-400 hover:text-white sm:inline">← Back to ExpertsTeam</Link></div>
+      <div className="flex items-center gap-2"><button type="button" onClick={()=>setConnectionsOpen(value=>!value)} className="inline-flex h-8 items-center gap-2 rounded-lg border border-[#1E293B] bg-[#111827] px-3 text-xs font-medium text-slate-300 transition hover:border-[#3B82F6]/50 hover:text-white"><Code2 size={13}/> Connections</button><Link to="/earn" className="rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1.5 text-xs font-semibold text-amber-200">⚡ Credits</Link><div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-700 text-xs font-bold">{(user.email??"U").slice(0,1).toUpperCase()}</div></div>
     </header>\n    {githubOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-labelledby="github-import-title">
       <div className="flex max-h-[min(760px,92vh)] w-full max-w-[680px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0b1220] shadow-2xl shadow-black/50">
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
@@ -595,27 +597,40 @@ export function AgentProjectDashboard() {
       </div>
     </div>}
 
-    <section className="relative z-10 mx-auto max-w-[1100px] px-4 pb-12 pt-14 sm:px-7 sm:pt-20">
-      <div className="mx-auto max-w-[780px] text-center">
-        <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/5 px-3 py-1 text-[11px] font-medium tracking-wide text-emerald-300"><Sparkles size={13}/> EXPERT INTELLIGENCE BUILDER</div>
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">What do you want to build today?</h1>
-        <p className="mt-3 text-sm text-slate-400 sm:text-base">Build full-stack apps, games, and websites for free with Dev Studio.</p>
-        <div className="mt-8 rounded-2xl border border-emerald-400/30 bg-[#111827] p-3 text-left shadow-[0_0_45px_rgba(16,185,129,0.08)] focus-within:border-emerald-300/60">
-          <label className="mb-2 block px-2 text-xs font-medium text-slate-300">Project name</label>
-          <input value={projectName} onChange={e=>setProjectName(e.target.value)} maxLength={100} required placeholder="Give your project a name" className="mb-3 h-11 w-full rounded-lg border border-white/10 bg-[#0b0f17] px-3 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-emerald-300/60"/>
-          <textarea value={prompt} onChange={e=>setPrompt(e.target.value)} rows={3} placeholder="Kindly describe what you would like to build..." className="min-h-[92px] w-full resize-y bg-transparent px-2 py-2 text-sm text-slate-100 outline-none placeholder:text-slate-500"/>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
-            <div className="flex items-center gap-2"><button type="button" onClick={()=>void openGitHubImport()} className="flex items-center gap-1.5 rounded-lg px-2 py-2 text-xs text-slate-400 hover:bg-white/5 hover:text-white"><Github size={14}/> Import GitHub</button></div>
-            <div className="flex flex-wrap items-center gap-2">
-              <select value={framework} onChange={e=>setFramework(e.target.value as "auto"|AgentFramework)} className="h-9 max-w-[160px] rounded-lg border border-white/10 bg-[#0b0f17] px-2 text-xs text-slate-200">{FRAMEWORK_OPTIONS.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
-              <select value={modelTier} onChange={e=>setModelTier(e.target.value as "fast"|"architect")} className="h-9 rounded-lg border border-white/10 bg-[#0b0f17] px-2 text-xs text-slate-200"><option value="fast">Fast (1 EC)</option><option value="architect">Architect (3 EC)</option></select>
-              <Button disabled={busy||!projectName.trim()||!prompt.trim()} onClick={()=>void startProject(prompt)} className="h-9 bg-emerald-500 px-4 text-xs font-semibold text-slate-950 hover:bg-emerald-400">{busy?"Building…":"Start Building →"}</Button>
-            </div>
+    <section className="relative z-10 mx-auto max-w-[1240px] px-4 pb-12 pt-12 sm:px-7 sm:pt-16">
+      <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(420px,0.92fr)] lg:gap-14">
+        <div className="max-w-xl">
+          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#3B82F6]/25 bg-[#3B82F6]/10 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#93C5FD]"><Sparkles size={13}/> DevStudio workspace</div>
+          <h1 className="text-4xl font-semibold leading-[1.08] tracking-tight text-white sm:text-5xl xl:text-6xl">Turn your next idea into a <span className="text-[#60A5FA]">real project.</span></h1>
+          <p className="mt-5 max-w-lg text-sm leading-7 text-[#94A3B8] sm:text-base">Start with a name and a clear description. DevStudio sets up your workspace, then you can build, edit, preview and ship from one place.</p>
+          <div className="mt-8 flex flex-wrap gap-5 text-xs text-[#94A3B8]">
+            <span className="inline-flex items-center gap-2"><Code2 size={14} className="text-[#60A5FA]"/> Full-stack workspace</span>
+            <span className="inline-flex items-center gap-2"><GitBranch size={14} className="text-[#60A5FA]"/> Git-backed projects</span>
+            <span className="inline-flex items-center gap-2"><Zap size={14} className="text-[#60A5FA]"/> Free to get started</span>
           </div>
         </div>
-        <div className="mt-4 flex flex-wrap justify-center gap-2">{templates.map(t=><button key={t.label} type="button" onClick={()=>{setPrompt(t.prompt);setFramework(t.framework as AgentFramework);}} className="rounded-full border border-white/10 bg-[#111827] px-3 py-2 text-xs text-slate-300 transition hover:border-emerald-400/40 hover:text-white">{t.label}</button>)}</div>
+        <div className="rounded-2xl border border-[#26364D] bg-[#0D1422]/95 p-5 shadow-[0_24px_90px_rgba(0,0,0,0.35)] sm:p-7">
+          <div className="mb-6 flex items-start justify-between gap-4">
+            <div><p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#60A5FA]">New workspace</p><h2 className="mt-2 text-xl font-semibold text-white sm:text-2xl">Get started</h2><p className="mt-1 text-xs leading-5 text-[#94A3B8]">Give your project an identity and tell us what it should do.</p></div>
+            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#3B82F6]/25 bg-[#3B82F6]/10 text-[#93C5FD]"><FolderCode size={21}/></div>
+          </div>
+          <div className="space-y-5">
+            <div className="space-y-2"><label htmlFor="devstudio-project-name" className="block text-xs font-semibold text-[#CBD5E1]">Project name</label><Input id="devstudio-project-name" value={projectName} onChange={e=>setProjectName(e.target.value)} maxLength={100} required placeholder="e.g. Atlas Commerce" className="h-12 border-[#26364D] bg-[#080E18] px-4 text-sm text-white placeholder:text-[#64748B] focus-visible:ring-[#3B82F6]"/></div>
+            <div className="space-y-2"><label htmlFor="devstudio-project-description" className="block text-xs font-semibold text-[#CBD5E1]">Project description</label><textarea id="devstudio-project-description" value={description} onChange={e=>setDescription(e.target.value)} rows={5} maxLength={500} placeholder="Describe the product, its main features, who will use it, and what you want it to accomplish…" className="min-h-[142px] w-full resize-y rounded-xl border border-[#26364D] bg-[#080E18] px-4 py-3 text-sm leading-6 text-white outline-none transition placeholder:text-[#64748B] focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/15"/></div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2"><label className="block text-[11px] font-medium text-[#94A3B8]">Framework</label><select value={framework} onChange={e=>setFramework(e.target.value as "auto"|AgentFramework)} className="h-10 w-full rounded-lg border border-[#26364D] bg-[#080E18] px-3 text-xs text-[#E2E8F0]">{FRAMEWORK_OPTIONS.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></div>
+              <div className="space-y-2"><label className="block text-[11px] font-medium text-[#94A3B8]">Build mode</label><select value={modelTier} onChange={e=>setModelTier(e.target.value as "fast"|"architect")} className="h-10 w-full rounded-lg border border-[#26364D] bg-[#080E18] px-3 text-xs text-[#E2E8F0]"><option value="fast">Fast · 1 EC</option><option value="architect">Architect · 3 EC</option></select></div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1E293B] pt-4">
+              <button type="button" onClick={()=>void openGitHubImport()} className="inline-flex items-center gap-2 rounded-lg px-2 py-2 text-xs text-[#94A3B8] transition hover:bg-white/5 hover:text-white"><Github size={14}/> Import from GitHub</button>
+              <Button disabled={busy||!projectName.trim()||!description.trim()} onClick={()=>void startProject(description)} className="h-11 bg-[#2563EB] px-6 text-xs font-semibold text-white hover:bg-[#3B82F6]">{busy?"Creating workspace…":"Get started →"}</Button>
+            </div>
+          </div>
+          <p className="mt-4 text-[10px] leading-5 text-[#64748B]">You can change the framework and project details later. Your project files remain in your workspace.</p>
+          <div className="mt-5 flex flex-wrap gap-2">{templates.map(t=><button key={t.label} type="button" onClick={()=>{setDescription(t.prompt);setFramework(t.framework as AgentFramework);}} className="rounded-full border border-[#26364D] bg-[#111827] px-3 py-2 text-[10px] text-[#CBD5E1] transition hover:border-[#3B82F6]/50 hover:text-white">{t.label}</button>)}</div>
+        </div>
       </div>
-
+      {connectionsOpen && <section className="mt-12 rounded-2xl border border-[#26364D] bg-[#0B1220]/95 p-4 sm:p-6"><PluginCenterPanel/><div className="mt-5 border-t border-[#1E293B] pt-4 text-xs text-[#94A3B8]">Need a Supabase project URL and publishable key? <Link to="/connections" className="text-[#93C5FD] underline">Open project credentials</Link>.</div></section>}
       <section className="mt-16">
         <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div><h2 className="text-lg font-semibold">Your Projects <span className="ml-1 text-sm font-normal text-slate-500">({projects.data?.length??0})</span></h2><p className="mt-1 text-xs text-slate-500">Your private workspaces, all in one place.</p></div>
