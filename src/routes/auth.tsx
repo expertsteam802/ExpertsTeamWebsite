@@ -1,3 +1,4 @@
+import { appUrl, APP_URL } from "@/lib/app-url";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -207,7 +208,7 @@ function AuthPage() {
       // callback: https://btphazswhmkkuuyulqpt.supabase.co/auth/v1/callback.
       // After Supabase validates the Google response, return to our own branded
       // /auth route and let getPostAuthPath safely route the signed-in user.
-      const returnTo = new URL("/auth", "https://expertsteam.us.ci");
+      const returnTo = new URL("/auth", appUrl("/"));
       returnTo.searchParams.set("next", getPostAuthPath());
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
