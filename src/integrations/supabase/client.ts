@@ -32,11 +32,18 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
 let _supabase: ReturnType<typeof createSupabaseClient> | undefined;
 
 function createSupabaseClient() {
-  // Use import.meta.env for client-side (Vite build-time replacement)
-  // Fall back to process.env for SSR (server-side rendering)
-  const SUPABASE_URL = import.meta.env["VITE_SUPABASE_URL"] || process.env["SUPABASE_URL"];
+  // Use static Vite env property access: Vite replaces these references at build time.
+  // Keep process.env fallbacks for server rendering and legacy deployment aliases.
+  const nodeEnv = typeof process !== "undefined" ? process.env : undefined;
+  const SUPABASE_URL =
+    import.meta.env.VITE_SUPABASE_URL ||
+    nodeEnv?.SUPABASE_URL ||
+    nodeEnv?.VITE_SUPABASE_URL;
   const SUPABASE_PUBLISHABLE_KEY =
-    import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] || process.env["SUPABASE_PUBLISHABLE_KEY"];
+    import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+    import.meta.env.SUPABASE_PUBLISHABLE_KEY ||
+    nodeEnv?.SUPABASE_PUBLISHABLE_KEY ||
+    nodeEnv?.VITE_SUPABASE_PUBLISHABLE_KEY;
 
   if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
     const missing = [
