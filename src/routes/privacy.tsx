@@ -13,7 +13,7 @@ export const Route = createFileRoute("/privacy")({
           "How ExpertsTeam handles account information, community content, AI requests, cookies and advertising data.",
       },
     ],
-    links: [{ rel: "canonical", href: "https://expertsteam.giize.com/privacy" }],
+    links: [{ rel: "canonical", href: "https://expertsteam.us.ci/privacy" }],
   }),
   component: PrivacyPage,
 });
@@ -29,7 +29,7 @@ function PrivacyPage() {
         <p className="mt-3 text-sm text-muted-foreground">Last updated: November 19, 2026</p>
         <p className="mt-5 text-sm leading-7 text-muted-foreground">
           This policy explains how ExpertsTeam handles information when you visit or use
-          expertsteam.giize.com. It should be read together with our{" "}
+          expertsteam.us.ci. It should be read together with our{" "}
           <Link to="/cookies" className="text-primary underline">
             Cookie Notice
           </Link>{" "}
