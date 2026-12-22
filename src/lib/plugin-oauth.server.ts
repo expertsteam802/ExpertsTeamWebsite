@@ -72,6 +72,6 @@ export function supabaseOAuthChallenge(verifier: string): string {
 }
 
 export function pluginOAuthRedirect(provider: "github" | "supabase" | "vercel" | "netlify" | "google_drive"): string {
-  const base = (process.env["APP_URL"] || "https://expertsteam.giize.com").replace(/\/$/, "");
+  const base = (process.env["APP_URL"] || "https://expertsteam.us.ci").replace(/\/$/, "");
   return base + "/api/plugins/" + provider + "/callback";
 }
