@@ -19,12 +19,12 @@ function callbackPage(): Response {
     if(!response.ok||!result.success) throw new Error(result.error||"Could not save Netlify connection.");
     status.textContent="Netlify connected. You can close this window.";
     if(window.opener&&!window.opener.closed){window.opener.postMessage({type:"experts-plugin-oauth",provider:"netlify",success:true},location.origin);window.close();}
-    else location.replace("/connections?plugin_connected=netlify");
+    else location.replace("/devstudio?plugin_connected=netlify");
   } catch(error) {
     const message=error instanceof Error?error.message:"Netlify connection failed";
     status.textContent=message;
     if(window.opener&&!window.opener.closed){window.opener.postMessage({type:"experts-plugin-oauth",provider:"netlify",success:false,error:message},location.origin);}
-    else location.replace("/connections?plugin_error="+encodeURIComponent(message));
+    else location.replace("/devstudio?plugin_error="+encodeURIComponent(message));
   }
 })();
 </script></body></html>`;
