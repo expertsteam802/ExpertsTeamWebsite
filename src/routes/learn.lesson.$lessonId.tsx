@@ -14,7 +14,7 @@ export const Route = createFileRoute("/learn/lesson/$lessonId")({
       { name: "description", content: "A practical step-by-step coding lesson with examples and a live HTML, CSS and JavaScript workspace." },
       { name: "robots", content: "index, follow" },
     ],
-    links: [{ rel: "canonical", href: `https://expertsteam.giize.com/learn/lesson/${params.lessonId}` }],
+    links: [{ rel: "canonical", href: `https://expertsteam.us.ci/learn/lesson/${params.lessonId}` }],
   }),
   component: CodingLessonPage,
 });
