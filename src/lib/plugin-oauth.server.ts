@@ -33,7 +33,7 @@ export function createPluginOAuthState(provider: PluginOAuthState["provider"], u
     issuedAt: Date.now(),
     nonce: randomBytes(24).toString("base64url"),
     ...(codeVerifier ? { codeVerifier } : {}),
-    ...(returnTo && /^\/(?:agent|studio)\/[0-9a-f-]{36}$/i.test(returnTo) ? { returnTo } : {}),
+    ...(returnTo && (returnTo === "/devstudio" || /^\/(?:agent|studio)\/[0-9a-f-]{36}$/i.test(returnTo)) ? { returnTo } : {}),
   };
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", stateEncryptionKey(), iv);
