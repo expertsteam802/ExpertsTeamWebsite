@@ -289,6 +289,8 @@ async function callOpenApis(request: GatewayRequest): Promise<GatewayResponse> {
 
 
 import {
+  isSafeResearchUrl,
+  isSafeResearchUrl,
   parseDuckDuckGoSearchHtml,
   serializeChatResearchEvidence,
 } from "./chat-research";
@@ -320,8 +322,6 @@ async function readResponseTextLimited(response: Response, maxBytes: number): Pr
   }
 }
 
-type PublicSearchItem = { title?: string; url?: string; content?: string; snippet?: string; publishedDate?: string; author?: string; highlights?: string[] };
-
 function normalizePublicSearchResults(raw: unknown, query: string, provider: string): string {
   const list = Array.isArray(raw) ? raw : raw && typeof raw === "object" && Array.isArray((raw as { results?: unknown }).results)
     ? (raw as { results: unknown[] }).results : [];
@@ -337,7 +337,7 @@ function normalizePublicSearchResults(raw: unknown, query: string, provider: str
   return serializeChatResearchEvidence({ searchedAt: new Date().toISOString(), query, searchTool: provider as "DuckDuckGo public web search", results });
 }
 
-async function fetchSearchJson(url: string, query: string, signal: AbortSignal | undefined, headers: Record<string, string> = {}): Promise<unknown> {
+async function fetchSearchJson(url: string, signal: AbortSignal | undefined, headers: Record<string, string> = {}): Promise<unknown> {
   const response = await fetch(url, { headers: { Accept: "application/json", "User-Agent": "ExpertsTeamResearch/1.0", ...headers }, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000) });
   const body = await readResponseTextLimited(response, KILO_WEBSEARCH_MAX_RESPONSE_BYTES);
   if (!response.ok) throw new Error("Search provider failed (HTTP " + response.status + ").");
@@ -358,14 +358,14 @@ async function runFreePublicWebSearch(query: string, signal?: AbortSignal): Prom
   const braveKey = (process.env.BRAVE_SEARCH_API_KEY || "").trim();
   if (braveKey) {
     try {
-      const payload = await fetchSearchJson("https://api.search.brave.com/res/v1/web/search?q=" + encodeURIComponent(query.slice(0, 500)) + "&count=10", query, signal, { "X-Subscription-Token": braveKey });
+      const payload = await fetchSearchJson("https://api.search.brave.com/res/v1/web/search?q=" + encodeURIComponent(query.slice(0, 500)) + "&count=10", signal, { "X-Subscription-Token": braveKey });
       const web = (payload as { web?: { results?: unknown[] } }).web;
       return normalizePublicSearchResults(web?.results ?? [], query, "Brave Search");
     } catch (error) { if (signal?.aborted) throw error; errors.push("Brave: " + (error instanceof Error ? error.message : String(error))); }
   }
   const searx = (process.env.SEARXNG_INSTANCE_URL || "https://searx.tiekoetter.com").trim().replace(/\/$/, "");
   try {
-    const payload = await fetchSearchJson(searx + "/search?q=" + encodeURIComponent(query.slice(0, 500)) + "&format=json&categories=general", query, signal);
+    const payload = await fetchSearchJson(searx + "/search?q=" + encodeURIComponent(query.slice(0, 500)) + "&format=json&categories=general", signal);
     return normalizePublicSearchResults(payload, query, "SearXNG");
   } catch (error) { if (signal?.aborted) throw error; errors.push("SearXNG: " + (error instanceof Error ? error.message : String(error))); }
   try {
@@ -383,9 +383,43 @@ async function runFreePublicWebSearch(query: string, signal?: AbortSignal): Prom
 
 async function runExpertAiWebSearch(query: string, signal?: AbortSignal): Promise<string> {
   const startedAt = Date.now();
-  const evidence = await runFreePublicWebSearch(query, signal);
-  console.info("[Expert Intelligence] Multi-provider web search completed in", Date.now() - startedAt, "ms for:", query.slice(0, 180));
-  return evidence;
+  // Three focused passes give research answers broader coverage without relying
+  // on model-native tool calling: general results, primary sources, and recency.
+  const queries = [
+    query.slice(0, 500),
+    (query + " official documentation primary sources").slice(0, 500),
+    (query + " latest updates recent developments").slice(0, 500),
+  ];
+  const settled = await Promise.allSettled(queries.map((item) => runFreePublicWebSearch(item, signal)));
+  if (signal?.aborted) throw new DOMException("Search cancelled", "AbortError");
+  const results: ChatResearchEvidence["results"] = [];
+  const seen = new Set<string>();
+  const providers: string[] = [];
+  for (const item of settled) {
+    if (item.status !== "fulfilled") continue;
+    try {
+      const evidence = JSON.parse(item.value) as ChatResearchEvidence;
+      providers.push(evidence.searchTool);
+      for (const result of evidence.results) {
+        if (!isSafeResearchUrl(result.url) || seen.has(result.url)) continue;
+        seen.add(result.url);
+        results.push(result);
+      }
+    } catch { /* Ignore malformed provider output; retain other passes. */ }
+  }
+  if (!results.length) {
+    const failure = settled.find((item): item is PromiseRejectedResult => item.status === "rejected");
+    throw failure?.reason instanceof Error ? failure.reason : new Error("All deep-search passes failed.");
+  }
+  const uniqueProviders = [...new Set(providers)];
+  const evidence: ChatResearchEvidence = {
+    searchedAt: new Date().toISOString(),
+    query,
+    searchTool: uniqueProviders[0] ?? "DuckDuckGo public web search",
+    results: results.slice(0, 18),
+  };
+  console.info("[Expert Intelligence] Deep web search completed in", Date.now() - startedAt, "ms using", uniqueProviders.join(", "), "for:", query.slice(0, 180));
+  return serializeChatResearchEvidence(evidence);
 }
 
 /**
