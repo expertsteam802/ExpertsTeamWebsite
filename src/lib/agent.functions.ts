@@ -1479,11 +1479,11 @@ export const pushAgentTerminalFiles = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({ data, context }) => {
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
-    if (!data.sandboxName.startsWith("m_")) return { synced: 0, skipped: true };
+    if (!data.sandboxName.startsWith("instabox:")) return { synced: 0, skipped: true };
     const totalBytes = Object.values(data.files).reduce((sum, value) => sum + Buffer.byteLength(value, "utf8"), 0);
     if (totalBytes > 12 * 1024 * 1024) throw new Error("Editor sync exceeds the 12 MiB session limit. Save smaller file changes and retry.");
     const result = await (await import("./instabox-terminal.server")).writeInstaBoxTerminalFiles(
-      context.userId, data.projectId, data.sandboxName, data.files, [], data.deletePaths,
+      context.userId, data.projectId, data.sandboxName.slice("instabox:".length), data.files, [], data.deletePaths,
     );
     return { synced: Object.keys(data.files).length, ...result };
   });
@@ -1495,8 +1495,8 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
     let stage = "checking project ownership";
     try {
       const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
-      const snapshot = data.sandboxName.startsWith("m_")
-        ? await (await import("./instabox-terminal.server")).readInstaBoxTerminalFiles(context.userId, data.projectId, data.sandboxName)
+      const snapshot = data.sandboxName.startsWith("instabox:")
+        ? await (await import("./instabox-terminal.server")).readInstaBoxTerminalFiles(context.userId, data.projectId, data.sandboxName.slice("instabox:".length))
         : await (async () => {
             const { assertDaytonaTerminalSandboxName, readDaytonaProjectFiles } = await import("./daytona-terminal.server");
             stage = "reading files from your Daytona workspace";
@@ -1757,8 +1757,8 @@ export const stopAgentTerminal = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ projectId: z.string().uuid(), sandboxName: z.string().min(20).max(80) }).parse(input))
   .handler(async ({ data, context }) => {
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
-    if (data.sandboxName.startsWith("m_")) {
-      return (await import("./instabox-terminal.server")).deleteInstaBoxTerminalSession(context.userId, data.projectId, data.sandboxName);
+    if (data.sandboxName.startsWith("instabox:")) {
+      return (await import("./instabox-terminal.server")).deleteInstaBoxTerminalSession(context.userId, data.projectId, data.sandboxName.slice("instabox:".length));
     }
     const { assertDaytonaTerminalSandboxName, stopDaytonaProjectTerminal } = await import("./daytona-terminal.server");
     return stopDaytonaProjectTerminal(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId));
@@ -1820,8 +1820,8 @@ export const refreshAgentTerminal = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ projectId: z.string().uuid(), sandboxName: z.string().min(20).max(80) }).parse(input))
   .handler(async ({ data, context }) => {
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
-    if (data.sandboxName.startsWith("m_")) {
-      return (await import("./instabox-terminal.server")).refreshInstaBoxTerminalSession(context.userId, data.projectId, data.sandboxName);
+    if (data.sandboxName.startsWith("instabox:")) {
+      return (await import("./instabox-terminal.server")).refreshInstaBoxTerminalSession(context.userId, data.projectId, data.sandboxName.slice("instabox:".length));
     }
     const { assertDaytonaTerminalSandboxName, refreshDaytonaProjectTerminal } = await import("./daytona-terminal.server");
     return refreshDaytonaProjectTerminal(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId));
