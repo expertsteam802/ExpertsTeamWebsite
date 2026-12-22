@@ -55,6 +55,7 @@ function ConnectionsPage() {
       setSecretKey("");
       toast.success("Supabase project connected and verified");
       void queryClient.invalidateQueries({ queryKey: ["cloud-connections"] });
+      window.location.assign("/devstudio?connections=1");
     },
     onError: (error: Error) => toast.error(error.message),
   });
