@@ -18,7 +18,10 @@ const API = "https://api.instabox.sh";
 const WORKDIR = "/data/home";
 const BRIDGE_DIR = path.join(WORKDIR, ".experts-terminal-bridge");
 const PORT = 4175;
-const SESSION_TTL_SECONDS = 8 * 60 * 60;
+const SESSION_IDLE_TIMEOUT_SECONDS = 10 * 60;
+// InstaBox delete deadlines are one-shot and cannot be extended after creation.
+// Keep a provider-side 24h backstop; the server cleanup removes idle sessions much sooner.
+const PROVIDER_DELETE_AFTER_SECONDS = 24 * 60 * 60;
 type JsonRecord = Record<string, unknown>;
 type AdminResult = { data: unknown; error: { message: string } | null };
 type AdminQuery = PromiseLike<AdminResult> & {
@@ -26,7 +29,7 @@ type AdminQuery = PromiseLike<AdminResult> & {
   eq(column: string, value: unknown): AdminQuery;
   in(column: string, values: unknown[]): AdminQuery;
   order(column: string, options?: { ascending?: boolean }): AdminQuery;
-  limit(count: number): AdminQuery;
+  limit(count: number): AdminQuery;\n  lte(column: string, value: unknown): AdminQuery;
   maybeSingle(): PromiseLike<AdminResult>;
   update(values: Record<string, unknown>): AdminQuery;
   insert(values: Record<string, unknown>): PromiseLike<AdminResult>;
@@ -303,7 +306,7 @@ export async function startInstaBoxProjectTerminal(
         name: machineName,
         templateId: "agent-browser",
         metadata: { managed_by: "expertsteam-devstudio", user_hash: userHash, project_hash: projectHash },
-        deleteAfterSeconds: SESSION_TTL_SECONDS,
+        deleteAfterSeconds: PROVIDER_DELETE_AFTER_SECONDS,
       }),
     }, true);
     machineId = String(created.machineId ?? created.machine_id ?? readObject(created.machine).id ?? readObject(created.operation).machineId ?? readObject(created.operation).machine_id ?? "");
@@ -374,7 +377,7 @@ export async function startInstaBoxProjectTerminal(
     const { error: sessionError } = await db.from("instabox_terminal_sessions").insert({
       user_id: userId, project_id: projectId, machine_id: machineId, machine_name: machineName,
       status: "running", last_activity_at: new Date().toISOString(),
-      expires_at: new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString(),
+      expires_at: new Date(Date.now() + SESSION_IDLE_TIMEOUT_SECONDS * 1000).toISOString(),
       terminal_url: terminalUrl.toString(), terminal_token: terminalToken,
     });
     if (sessionError) throw new Error("Could not register the temporary InstaBox session: " + sessionError.message);
@@ -416,6 +419,34 @@ export async function deleteInstaBoxTerminalSession(userId: string, projectId: s
   return { stopped: true, deleted: true };
 }
 
+export async function cleanupExpiredInstaBoxTerminalSessions() {
+  const db = adminClient();
+  const { data: sessions, error } = await db.from("instabox_terminal_sessions")
+    .select("user_id,project_id,machine_id")
+    .in("status", ["starting", "running", "error"])
+    .lte("expires_at", new Date().toISOString())
+    .order("expires_at", { ascending: true })
+    .limit(50);
+  if (error) throw new Error("Could not list expired InstaBox sessions: " + error.message);
+
+  const results: Array<{ machineId: string; deleted: boolean; error?: string }> = [];
+  for (const item of Array.isArray(sessions) ? sessions : []) {
+    const row = readObject(item);
+    const userId = String(row.user_id ?? "");
+    const projectId = String(row.project_id ?? "");
+    const machineId = String(row.machine_id ?? "");
+    if (!userId || !projectId || !machineId) continue;
+    try {
+      const result = await deleteInstaBoxTerminalSession(userId, projectId, machineId);
+      results.push({ machineId, deleted: result.deleted });
+    } catch (error) {
+      results.push({ machineId, deleted: false, error: error instanceof Error ? error.message : String(error) });
+      console.error("[InstaBox] Expired machine cleanup failed:", machineId, error);
+    }
+  }
+  return { scanned: Array.isArray(sessions) ? sessions.length : 0, results };
+}
+
 export async function refreshInstaBoxTerminalSession(userId: string, projectId: string, machineId: string) {
   const db = adminClient();
   const { data, error } = await db.from("instabox_terminal_sessions")
@@ -426,7 +457,7 @@ export async function refreshInstaBoxTerminalSession(userId: string, projectId: 
   const token = await refreshInstaBoxAccessToken(userId);
   await execMachine(token, machineId, "true", undefined, 10);
   const { error: updateError } = await db.from("instabox_terminal_sessions")
-    .update({ last_activity_at: new Date().toISOString() })
+    .update({ last_activity_at: new Date().toISOString(), expires_at: new Date(Date.now() + SESSION_IDLE_TIMEOUT_SECONDS * 1000).toISOString() })
     .eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId).eq("status", "running");
   if (updateError) throw new Error("Could not refresh InstaBox session activity: " + updateError.message);
   const session = readObject(data);
