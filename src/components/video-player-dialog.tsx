@@ -101,7 +101,7 @@ type Props = {
 export function VideoPlayerDialog({ videoId, recordId, title, alignment = "center", onClose }: Props) {
   const playableVideoId = videoId ? parseYouTubeId(videoId) : null;
   const embedUrl = playableVideoId
-    ? youTubeEmbed(playableVideoId) + "&enablejsapi=1&playsinline=1&origin=" + encodeURIComponent(typeof window !== "undefined" ? window.location.origin : "https://expertsteam.giize.com")
+    ? youTubeEmbed(playableVideoId) + "&enablejsapi=1&playsinline=1&origin=" + encodeURIComponent(typeof window !== "undefined" ? window.location.origin : "https://expertsteam.us.ci")
     : "";
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const playerRef = useRef<YouTubePlayer | null>(null);
