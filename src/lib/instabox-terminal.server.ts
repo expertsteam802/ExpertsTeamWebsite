@@ -147,9 +147,9 @@ async function refreshInstaBoxAccessToken(userId: string): Promise<string> {
     if (stored.error) throw new Error("Could not save the rotated InstaBox refresh token: " + stored.error.message);
     return body.access_token;
   } finally {
-    await adminDb.rpc("release_plugin_oauth_refresh_lock", {
+    await Promise.resolve(adminDb.rpc("release_plugin_oauth_refresh_lock", {
       p_user_id: userId, p_provider: "instabox", p_lock_token: lockToken,
-    }).catch(() => undefined);
+    })).catch(() => undefined);
   }
 }
 
