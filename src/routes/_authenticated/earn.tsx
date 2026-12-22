@@ -34,7 +34,7 @@ function CreditsPage() {
             </span>
             <h1 className="mt-4 font-display text-3xl font-bold sm:text-4xl">Your credits</h1>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
-              Claim daily rewards, invite friends and purchase credits securely. No sponsored tasks or offerwalls.
+              Claim daily rewards, invite friends and purchase credits securely.
             </p>
           </div>
           <Card className="min-w-44 border-primary/25 bg-background/80 p-5">
