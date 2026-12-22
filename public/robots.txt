@@ -25,4 +25,4 @@ Allow: /apple-touch-icon.png
 Allow: /*.png$
 Allow: /*.svg$
 
-Sitemap: https://expertsteam.giize.com/sitemap.xml
+Sitemap: https://expertsteam.us.ci/sitemap.xml
