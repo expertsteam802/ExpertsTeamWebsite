@@ -1710,3 +1710,38 @@ html.platform-flat-ui .et-messages-workspace .et-message-bubble-incoming {
 .expert-agent-shell .cm-scroller {
   font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace !important;
 }
+
+
+/* DevStudio's workbench and CodeMirror fallback share the Monaco/xterm theme. */
+.devstudio-workspace {
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+  background: #0B0F17;
+  color: #E2E8F0;
+}
+.devstudio-workspace :is(button, input, textarea, select) {
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+.devstudio-workspace .cm-editor,
+.devstudio-workspace .cm-editor .cm-scroller,
+.devstudio-workspace .cm-editor .cm-content,
+.devstudio-workspace .cm-editor .cm-gutters {
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace !important;
+  font-size: 13px;
+}
+.devstudio-workspace .cm-editor {
+  height: 100%;
+  background: #0B0F17 !important;
+  color: #E2E8F0 !important;
+}
+.devstudio-workspace .cm-editor .cm-gutters {
+  background: #111827 !important;
+  color: #64748B !important;
+  border-right: 1px solid #1E293B !important;
+}
+.devstudio-workspace .cm-editor .cm-activeLine,
+.devstudio-workspace .cm-editor .cm-activeLineGutter {
+  background: rgba(59, 130, 246, .09) !important;
+}
+.devstudio-workspace .cm-editor .cm-cursor {
+  border-left-color: #60A5FA !important;
+}
