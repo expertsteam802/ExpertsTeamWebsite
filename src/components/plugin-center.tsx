@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Activity, Check, Github, HardDrive, LockKeyhole, Plug, ShieldCheck, Triangle, Globe } from "lucide-react";
+import { Activity, Check, Github, HardDrive, LockKeyhole, Plug, ShieldCheck, Triangle, Globe, Terminal } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
@@ -11,7 +11,7 @@ import { AiProviderSettings } from "@/components/ai-provider-settings";
 import { PluginAccessTokenSettings } from "@/components/plugin-access-token-settings";
 import { Card } from "@/components/ui/card";
 import { getPluginCenterData, revokePluginConnection, updatePluginPermissions } from "@/lib/plugin-center.functions";
-import { beginGitHubPluginOAuth, beginGoogleDrivePluginOAuth, beginNetlifyPluginOAuth, beginSupabasePluginOAuth, beginVercelPluginOAuth } from "@/lib/plugin-oauth.functions";
+import { beginGitHubPluginOAuth, beginGoogleDrivePluginOAuth, beginInstaBoxPluginOAuth, beginNetlifyPluginOAuth, beginSupabasePluginOAuth, beginVercelPluginOAuth } from "@/lib/plugin-oauth.functions";
 
 type PluginConnection = {
   id: string;
@@ -100,8 +100,8 @@ export function PluginCenterPanel() {
   const beginSupabase = useServerFn(beginSupabasePluginOAuth);
   const beginVercel = useServerFn(beginVercelPluginOAuth);
   const beginGoogleDrive = useServerFn(beginGoogleDrivePluginOAuth);
-  const beginNetlify = useServerFn(beginNetlifyPluginOAuth);
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const beginNetlify = useServerFn(beginNetlifyPluginOAuth);\n  const beginInstaBox = useServerFn(beginInstaBoxPluginOAuth);
+  const [expanded, setExpanded] = useState<string | null>(null);\n  const instaboxOAuth = useMutation({ mutationFn: () => beginInstaBox({ data: {} }), onSuccess: (result) => window.location.assign(result.url), onError: (error: Error) => toast.error(error.message) });
   const [connectionPanel, setConnectionPanel] = useState<"ai" | "github" | "supabase" | null>(null);
   const query = useQuery({ queryKey: ["plugin-center"], queryFn: () => getData({ data: {} }) });
   const githubOAuth = useMutation({
