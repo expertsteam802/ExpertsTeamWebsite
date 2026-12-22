@@ -11,7 +11,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { loadProjectBinaryAssets, loadProjectFiles, saveProjectFiles } from "@/lib/project-files";
 import { uploadViaDriveChunks } from "@/lib/upload";
-import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles, refreshAgentTerminal, stopAgentTerminal } from "@/lib/agent.functions";
+import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles, pushAgentTerminalFiles, refreshAgentTerminal, stopAgentTerminal } from "@/lib/agent.functions";
 import { getBrowserRuntime, resetBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, beginBrowserProjectPublish, watchBrowserProject, getBrowserPreviewDiagnostics, subscribeBrowserPreviewDiagnostics, clearBrowserPreviewDiagnostics, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
 import type { BrowserPreviewDiagnostic } from "@/lib/preview-diagnostics";
 import CodeMirror from "@uiw/react-codemirror";
@@ -340,6 +340,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
   const [agentLaunchRequested, setAgentLaunchRequested] = useState(false);
   const [daytonaSandboxName, setDaytonaSandboxName] = useState<string | null>(null);
+  const lastInstaBoxEditorFilesRef = useRef<{ sandboxName: string; files: Record<string, string> } | null>(null);
   const hydratedRef = useRef("");
   const persistedFilesRef = useRef<ProjectFiles | null>(null);
   const latestFilesRef = useRef<ProjectFiles>(files);
@@ -805,6 +806,40 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     autoBootStarted.current = true;
     void openPreview();
   }, [filesReady, projectQuery.data, daytonaSandboxName, files, openPreview]);
+
+  // Keep the active InstaBox filesystem in sync with editor changes without
+  // overwriting unrelated files changed by the coding agent.
+  useEffect(() => {
+    const sandboxName = daytonaSandboxName;
+    if (!sandboxName?.startsWith("m_") || !terminalConnected || !filesReady) {
+      if (!terminalConnected) lastInstaBoxEditorFilesRef.current = null;
+      return;
+    }
+    const previous = lastInstaBoxEditorFilesRef.current;
+    if (!previous || previous.sandboxName !== sandboxName) {
+      lastInstaBoxEditorFilesRef.current = { sandboxName, files: { ...files } };
+      return;
+    }
+    const changedFiles = Object.fromEntries(
+      Object.entries(files).filter(([filePath, value]) => previous.files[filePath] !== value),
+    );
+    const deletePaths = Object.keys(previous.files).filter((filePath) => !(filePath in files));
+    if (!Object.keys(changedFiles).length && !deletePaths.length) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void pushAgentTerminalFiles({
+        data: { projectId, sandboxName, files: changedFiles, deletePaths },
+      }).then(() => {
+        if (!cancelled) lastInstaBoxEditorFilesRef.current = { sandboxName, files: { ...files } };
+      }).catch((error) => {
+        if (!cancelled) console.warn("[Agent Studio] Editor-to-InstaBox sync failed:", error);
+      });
+    }, 1000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [daytonaSandboxName, files, filesReady, projectId, terminalConnected]);
 
   // Retry transient browser-worker failures without asking the user to reload.
   // The saved project snapshot is already persisted before the runtime boots.
