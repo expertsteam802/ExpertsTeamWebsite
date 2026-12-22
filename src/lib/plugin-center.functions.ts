@@ -104,6 +104,16 @@ export const revokePluginConnection = createServerFn({ method: "POST" })
     if (lookupError) throw new Error(lookupError.message);
     if (!connection) throw new Error("Plugin connection not found.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    if (connection.provider === "instabox") {
+      const adminDb = supabaseAdmin as any;
+      const { data: sessions, error: sessionError } = await adminDb.from("instabox_terminal_sessions")
+        .select("project_id,machine_id").eq("user_id", context.userId).in("status", ["starting", "running", "error"]);
+      if (sessionError) throw new Error("Could not inspect active InstaBox machines before disconnecting: " + sessionError.message);
+      const { deleteInstaBoxTerminalSession } = await import("@/lib/instabox-terminal.server");
+      for (const session of sessions ?? []) {
+        await deleteInstaBoxTerminalSession(context.userId, session.project_id, session.machine_id);
+      }
+    }
     const { data: removed, error } = await supabaseAdmin.rpc("delete_user_plugin_connection", {
       p_connection_id: data.connectionId,
       p_user_id: context.userId,
