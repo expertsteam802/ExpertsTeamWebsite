@@ -6,7 +6,10 @@ export const Route = createFileRoute("/api/plugins/supabase/callback")({
   server: { handlers: { GET: async ({ request }) => {
     const url = new URL(request.url);
     const providerError = url.searchParams.get("error");
-    const state = url.searchParams.get("state") ?? "";\n    let fallbackPath = "/devstudio";\n    try { const signed = verifyPluginOAuthState(state, "supabase"); if (signed.returnTo) fallbackPath = signed.returnTo; } catch { /* State is validated again before token exchange. */ }\n    if (providerError) return Response.redirect(new URL(fallbackPath + "?plugin_error=" + encodeURIComponent(providerError), url.origin));
+    const state = url.searchParams.get("state") ?? "";
+    let fallbackPath = "/devstudio";
+    try { const signed = verifyPluginOAuthState(state, "supabase"); if (signed.returnTo) fallbackPath = signed.returnTo; } catch { /* State is validated again before token exchange. */ }
+    if (providerError) return Response.redirect(new URL(fallbackPath + "?plugin_error=" + encodeURIComponent(providerError), url.origin));
     const code = url.searchParams.get("code") ?? "";
     const state = url.searchParams.get("state") ?? "";
     if (!code || !state) return Response.json({ error: "Supabase did not return an authorization code." }, { status: 400 });
