@@ -15,6 +15,15 @@ export default defineConfig({
   vite: {
     define: {
       __APP_URL__: JSON.stringify(process.env.APP_URL || "https://expertsteam.us.ci"),
+      // Explicitly inject only the public Supabase client settings. Vercel exposes
+      // project variables to the build process; this also supports legacy unprefixed
+      // aliases without exposing any server-only secrets to the browser.
+      "import.meta.env.VITE_SUPABASE_URL": JSON.stringify(
+        process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "",
+      ),
+      "import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY": JSON.stringify(
+        process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || "",
+      ),
     },
     build: {
       cssCodeSplit: true,
