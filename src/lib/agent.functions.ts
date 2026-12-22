@@ -168,7 +168,7 @@ export const runCodingAgent = createServerFn({ method: "POST" })
       : data.modelTier === "balanced" ? 2 : 1;
     if (!isAdmin && !userProvider && profile.ai_credits < creditCost)
       throw new Error(
-        `This model requires ${creditCost} AI credits. Earn more credits from partner offers or choose Fast.`,
+        `This model requires ${creditCost} AI credits. Visit Credits to claim daily rewards, invite friends, or purchase more credits, or choose Fast.`,
       );
     if (data.mode !== "chat") await assertBuilderResourcePolicy(context.supabase, context.userId, data.files, data.prompt);
     let groundedPrompt = data.prompt;
