@@ -244,13 +244,13 @@ async function installCli(token: string, machineId: string, cli: "kilo" | "openc
     await writeFiles(token, machineId, [{ filePath: archivePath, bytes: archive }]);
     const installDir = "$HOME/.local/share/expert-agent/opencode";
     await execMachine(token, machineId,
-      "export PATH=" + pathEnv + "; mkdir -p " + shellQuote(installDir) +
+      "export PATH=" + pathEnv + "; mkdir -p " + shellQuote(installDir) + " \"$HOME/.local/bin\"" +
       " && tar -xzf " + shellQuote(path.join(WORKDIR, archivePath)) + " -C " + shellQuote(installDir) +
       " && executable=$(find " + shellQuote(installDir) + " -type f -name opencode -perm /111 -print -quit)" +
       " && test -n \"$executable\" && ln -sfn \"$executable\" \"$HOME/.local/bin/opencode\" && ln -sfn \"$executable\" \"$HOME/.local/bin/expert-agent\"",
       undefined, 180);
     await execMachine(token, machineId,
-      "export PATH=" + pathEnv + "; opencode --version && opencode --help | grep -q 'expert-agent'",
+      "export PATH=" + pathEnv + "; opencode --version | grep -qi expert-agent && opencode --help | grep -q 'expert-agent'",
       undefined, 30);
     return;
   }
