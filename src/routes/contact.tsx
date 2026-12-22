@@ -1,3 +1,4 @@
+import { appUrl } from "@/lib/app-url";
 import { useMutation } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Instagram, Mail, Youtube } from "lucide-react";
@@ -26,7 +27,7 @@ export const Route = createFileRoute("/contact")({
       { property: "og:title", content: "Contact ExpertsTeam" },
       { property: "og:description", content: "Get in touch with Chris Expert." },
     ],
-    links: [{ rel: "canonical", href: "https://expertsteam.us.ci/contact" }],
+    links: [{ rel: "canonical", href: appUrl("/contact") }],
   }),
   component: ContactPage,
 });
