@@ -11,3 +11,12 @@ export function normalizeTerminalInput(value: string): string {
     .replace(/\r\n?/g, "\r")
     .replace(/\n/g, "\r");
 }
+
+/**
+ * Keep text typed while the terminal socket reconnects, but never buffer Enter.
+ * Replaying a buffered carriage return after reconnect can execute a command
+ * seconds after the user pressed the key, making Enter appear delayed or automatic.
+ */
+export function getReconnectSafeTerminalInput(value: string): string {
+  return value.replace(/[\\r\\n]/g, "");
+}
