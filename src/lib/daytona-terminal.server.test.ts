@@ -152,8 +152,10 @@ test("Kilo CLI receives unrestricted tool permissions and web search for every p
   assert.equal(config.web_search, true);
 });
 
-test("OpenCode CLI launch enables hosted Exa and Parallel web search providers", () => {
+test("Expert Agent CLI branding preserves the OpenCode engine and hosted web search", () => {
   const launch = cliLaunchCommand("opencode");
+  assert.match(launch, /Expert Agent exited with code/);
+  assert.match(launch, /Expert Agent was interrupted/);
   assert.match(launch, /OPENCODE_ENABLE_EXA=1/);
   assert.match(launch, /OPENCODE_ENABLE_PARALLEL=1/);
   assert.match(launch, /opencode --(?:continue )?--auto/);
