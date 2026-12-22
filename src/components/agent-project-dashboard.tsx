@@ -328,11 +328,14 @@ export function AgentProjectDashboard() {
   const importGitHubByUrl = async () => {
     if (!user || githubImporting) return;
     const raw = githubPublicUrl.trim();
-    const match = raw.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?(?:\/tree\/([^/?#]+))?(?:[/?#].*)?$/i);
-    if (!match) { setGithubError("Enter a public GitHub repository URL, for example https://github.com/owner/repository."); return; }
-    const owner = match[1]!;
-    const repoName = match[2]!;
-    const branch = match[3] ? decodeURIComponent(match[3]) : undefined;
+    let parsedUrl: URL;
+    try { parsedUrl = new URL(/^https?:\/\//i.test(raw) ? raw : "https://" + raw); } catch { setGithubError("Enter a valid GitHub repository URL."); return; }
+    if (!/^(?:www\.)?github\.com$/i.test(parsedUrl.hostname)) { setGithubError("Only github.com repository URLs are supported."); return; }
+    const segments = parsedUrl.pathname.split("/").filter(Boolean);
+    const owner = segments[0] ?? "";
+    const repoName = (segments[1] ?? "").replace(/\.git$/i, "");
+    if (!/^[A-Za-z0-9_.-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(repoName)) { setGithubError("Enter a repository URL such as https://github.com/owner/repository."); return; }
+    const branch = segments[2] === "tree" && segments.length > 3 ? decodeURIComponent(segments.slice(3).join("/")) : undefined;
     setGithubImporting(owner + "/" + repoName);
     setGithubError("");
     try {
