@@ -41,6 +41,7 @@ interface MonacoApi {
   Uri: { parse(value: string): unknown };
   editor: {
     create(container: HTMLElement, options: Record<string, unknown>): MonacoEditorInstance;
+    defineTheme(name: string, theme: Record<string, unknown>): void;
     createModel(value: string, language: string, uri?: unknown): MonacoModel;
     setModelLanguage(model: unknown, language: string): void;
     getModelMarkers(filter: { resource?: unknown }): MonacoMarker[];
@@ -201,11 +202,44 @@ export function MonacoEditor({
       modelsRef.current.set(initialPath, initialModel);
       activeModelRef.current = initialModel;
       activeModelPathRef.current = initialPath;
+      monaco.editor.defineTheme("experts-devstudio-dark", {
+        base: "vs-dark",
+        inherit: true,
+        rules: [
+          { token: "comment", foreground: "64748B", fontStyle: "italic" },
+          { token: "string", foreground: "86EFAC" },
+          { token: "keyword", foreground: "93C5FD" },
+          { token: "number", foreground: "FBBF24" },
+          { token: "type", foreground: "7DD3FC" },
+          { token: "function", foreground: "60A5FA" },
+        ],
+        colors: {
+          "editor.background": "#0B0F17",
+          "editor.foreground": "#E2E8F0",
+          "editorLineNumber.foreground": "#64748B",
+          "editorLineNumber.activeForeground": "#CBD5E1",
+          "editorCursor.foreground": "#60A5FA",
+          "editor.selectionBackground": "#264F78",
+          "editor.inactiveSelectionBackground": "#1E3A5F",
+          "editor.lineHighlightBackground": "#111827",
+          "editorIndentGuide.background1": "#1E293B",
+          "editorIndentGuide.activeBackground1": "#3B82F6",
+          "editorWidget.background": "#111827",
+          "editorWidget.border": "#1E293B",
+          "editorSuggestWidget.background": "#111827",
+          "editorSuggestWidget.border": "#1E293B",
+          "editorSuggestWidget.selectedBackground": "#1E3A5F",
+          "scrollbarSlider.background": "#33415588",
+          "scrollbarSlider.hoverBackground": "#3B82F688",
+        },
+      });
       const editor = monaco.editor.create(containerRef.current, {
         model: initialModel,
-        theme: "vs-dark",
+        theme: "experts-devstudio-dark",
         automaticLayout: true,
         fontSize: 13,
+        fontFamily: '"JetBrains Mono", "SFMono-Regular", Consolas, monospace',
+        fontLigatures: true,
         lineNumbers: "on",
         lineNumbersMinChars: 3,
         tabSize: 2,
