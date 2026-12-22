@@ -355,6 +355,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   }, [terminalConnected]);
 
   const [agentLaunchRequested, setAgentLaunchRequested] = useState(false);
+  const [agentLaunchProgress, setAgentLaunchProgress] = useState(0);
+  const [agentLaunchStage, setAgentLaunchStage] = useState("Waiting to launch");
   const [terminalStartupSeconds, setTerminalStartupSeconds] = useState(0);
   useEffect(() => {
     if (!agentLaunchRequested || terminalConnected || terminalError) return;
@@ -1584,6 +1586,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (disposed || !activeSession || activeSession.provider !== "instabox" || connecting || socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
       connecting = true;
       try {
+        setAgentLaunchProgress((current) => terminalConnected ? current : Math.max(current, 88));
+        setAgentLaunchStage(terminalConnected ? "Reconnecting secure terminal" : "Connecting secure terminal");
         const nextSocket = new WebSocket(activeSession.url, activeSession.token);
         socket = nextSocket;
         nextSocket.binaryType = "arraybuffer";
@@ -1595,6 +1599,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           startSocketHeartbeat();
           setTerminalConnected(true);
           setTerminalError(false);
+          setAgentLaunchProgress(100);
+          setAgentLaunchStage("Agent connected");
           if (!connectedBefore) terminal.writeln("\r\n\x1b[90mConnected · " + activeSession.cli + " · InstaBox workspace" + "\x1b[0m");
           connectedBefore = true;
           if (pendingInput) {
@@ -1829,6 +1835,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       // Flush the exact editor snapshot before the server creates a terminal.
       // Autosave is debounced, so launching immediately after project hydration
       // can otherwise race the first save and make the server see an empty tree.
+      setAgentLaunchProgress(12);
+      setAgentLaunchStage("Preparing project files");
       const editorFiles = latestFilesRef.current;
       // Prefer the live editor buffer, but recover from the already-hydrated
       // query snapshot if React has not yet reflected that tree in the ref.
@@ -1838,9 +1846,13 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (!Object.keys(startupFiles).length) {
         throw new Error("This project has no source files yet. Create or generate project files before launching the coding agent.");
       }
+      setAgentLaunchProgress(25);
+      setAgentLaunchStage("Saving latest project changes");
       await saveProjectFiles(projectId, workspaceOwnerId, startupFiles);
       persistedFilesRef.current = startupFiles;
       setSaveStatus("saved");
+      setAgentLaunchProgress(38);
+      setAgentLaunchStage("Provisioning temporary InstaBox machine");
       const startedSession = await startAgentTerminal({
         data: { projectId, username: profile?.username || "ExpertsTeam" },
       });
@@ -1852,12 +1864,15 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         return;
       }
       session = startedSession;
+      setAgentLaunchProgress(82);
+      setAgentLaunchStage("Machine ready · opening secure terminal");
       setDaytonaSandboxName(startedSession.sandboxName);
       connectSocket();
     })().catch((error) => {
       connecting = false;
       setTerminalConnected(false);
       setTerminalError(true);
+      setAgentLaunchStage("Launch failed");
       if (!disposed) terminal.writeln("\r\n\x1b[31m" + (error instanceof Error ? error.message : "Could not launch the Expert Intelligence coding agent.") + "\x1b[0m");
     });
 
@@ -2023,7 +2038,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             <span>InstaBox coding runtime · temporary machine</span>
             {daytonaSandboxName && <button type="button" onClick={() => void syncTerminalFiles()} disabled={busy} className="rounded border border-white/10 px-2 py-1 text-[10px] text-[#CBD5E1] hover:border-blue-400/40 disabled:opacity-50">Sync files</button>}
           </div>
-          {!agentLaunchRequested ? <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center"><div className="grid h-12 w-12 place-items-center rounded-xl border border-[#3B82F6]/30 bg-[#3B82F6]/10 text-[#60A5FA]"><TerminalSquare size={22}/></div><div><p className="text-sm font-semibold text-[#E2E8F0]">InstaBox powers Agent</p><p className="mt-1 max-w-[290px] text-xs leading-5 text-[#94A3B8]">Connect InstaBox from DevStudio before launching the coding Agent. DevStudio uses your authorized workspace for the temporary terminal machine.</p></div><div className="flex flex-wrap justify-center gap-2"><button type="button" disabled={!filesReady} onClick={() => { setMobilePane("workbench"); void openWorkbenchTab("terminal"); }} className="rounded-lg border border-[#334155] bg-[#111827] px-4 py-2 text-xs font-semibold text-[#CBD5E1] hover:border-[#3B82F6]/50 disabled:opacity-50">Open Terminal</button>{instaboxConnectionQuery.isLoading ? <span className="rounded-lg border border-[#1E293B] px-4 py-2 text-xs text-[#94A3B8]">Checking InstaBox connection…</span> : instaboxConnected ? <button type="button" disabled={!filesReady} onClick={() => { setTerminalError(false); setTerminalStartupSeconds(0); setAgentLaunchRequested(true); }} className="rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B82F6] disabled:opacity-50">{filesReady ? "Launch Agent" : "Loading project…"}</button> : <button type="button" onClick={() => void connectInstaBox()} className="inline-flex items-center justify-center rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B82F6]">Connect InstaBox</button>}</div><p className="max-w-[290px] text-[10px] leading-4 text-[#64748B]">Your project files remain saved in DevStudio. Temporary machines are cleaned up when the session ends.</p></div> : <div ref={chatTerminalHost} className="expert-terminal-host relative min-h-0 flex-1 overflow-hidden p-0 [&_.xterm]:p-2">{!terminalConnected && !terminalError && <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#0B0F17]/95 p-6"><div className="w-full max-w-sm rounded-xl border border-[#1E293B] bg-[#111827] p-5 shadow-2xl"><div className="flex items-center justify-between gap-3"><span className="text-xs font-semibold text-[#E2E8F0]">Preparing your DevStudio terminal</span><span className="text-[10px] tabular-nums text-[#94A3B8]">{Math.floor(terminalStartupSeconds / 60)}:{String(terminalStartupSeconds % 60).padStart(2, "0")} elapsed</span></div><div className="mt-4 h-1.5 overflow-hidden rounded-full bg-[#1E293B]"><div className="h-full w-full origin-left animate-pulse rounded-full bg-gradient-to-r from-[#3B82F6] via-[#60A5FA] to-[#38BDF8]"/></div><p className="mt-3 text-[11px] leading-5 text-[#94A3B8]">Provisioning your temporary machine, syncing project files, installing the selected coding tools, and opening the secure terminal connection. This indicator stays active until the terminal actually connects.</p></div></div>}</div>}
+          {!agentLaunchRequested ? <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center"><div className="grid h-12 w-12 place-items-center rounded-xl border border-[#3B82F6]/30 bg-[#3B82F6]/10 text-[#60A5FA]"><TerminalSquare size={22}/></div><div><p className="text-sm font-semibold text-[#E2E8F0]">InstaBox powers Agent</p><p className="mt-1 max-w-[290px] text-xs leading-5 text-[#94A3B8]">Connect InstaBox from DevStudio before launching the coding Agent. DevStudio uses your authorized workspace for the temporary terminal machine.</p></div><div className="flex flex-wrap justify-center gap-2"><button type="button" disabled={!filesReady} onClick={() => { setMobilePane("workbench"); void openWorkbenchTab("terminal"); }} className="rounded-lg border border-[#334155] bg-[#111827] px-4 py-2 text-xs font-semibold text-[#CBD5E1] hover:border-[#3B82F6]/50 disabled:opacity-50">Open Terminal</button>{instaboxConnectionQuery.isLoading ? <span className="rounded-lg border border-[#1E293B] px-4 py-2 text-xs text-[#94A3B8]">Checking InstaBox connection…</span> : instaboxConnected ? <button type="button" disabled={!filesReady} onClick={() => { setTerminalError(false); setTerminalStartupSeconds(0); setAgentLaunchProgress(5); setAgentLaunchStage("Starting Agent launch"); setAgentLaunchRequested(true); }} className="rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B82F6] disabled:opacity-50">{filesReady ? "Launch Agent" : "Loading project…"}</button> : <button type="button" onClick={() => void connectInstaBox()} className="inline-flex items-center justify-center rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B82F6]">Connect InstaBox</button>}</div><p className="max-w-[290px] text-[10px] leading-4 text-[#64748B]">Your project files remain saved in DevStudio. Temporary machines are cleaned up when the session ends.</p></div> : <div ref={chatTerminalHost} className="expert-terminal-host relative min-h-0 flex-1 overflow-hidden p-0 [&_.xterm]:p-2">{!terminalConnected && !terminalError && <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#0B0F17]/95 p-6"><div className="w-full max-w-sm rounded-xl border border-[#1E293B] bg-[#111827] p-5 shadow-2xl"><div className="flex items-center justify-between gap-3"><span className="text-xs font-semibold text-[#E2E8F0]">Launching DevStudio Agent</span><span className="text-sm font-semibold tabular-nums text-[#93C5FD]">{agentLaunchProgress}%</span></div><div className="mt-3 h-2 overflow-hidden rounded-full bg-[#1E293B]" role="progressbar" aria-label="Agent launch progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={agentLaunchProgress}><div className="h-full rounded-full bg-gradient-to-r from-[#3B82F6] to-[#60A5FA] transition-[width] duration-500 ease-out" style={{width: agentLaunchProgress + "%"}}/></div><div className="mt-3 flex items-center justify-between gap-3"><span className="min-w-0 text-[11px] font-medium text-[#CBD5E1]">{agentLaunchStage}</span><span className="shrink-0 text-[10px] tabular-nums text-[#64748B]">{Math.floor(terminalStartupSeconds / 60)}:{String(terminalStartupSeconds % 60).padStart(2, "0")}</span></div><p className="mt-2 text-[10px] leading-4 text-[#64748B]">Progress advances when each launch step completes. The final step is confirmed when the secure terminal connects.</p></div></div>}</div>}
         </aside>
         <div role="separator" aria-orientation="vertical" aria-label="Resize chat and workbench panels" className="hidden w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6] lg:block" onPointerDown={(event) => { const panel = chatTerminalPanel.current; const liveWidth = panel?.getBoundingClientRect().width ?? chatPanelWidth; if (panel) { panel.style.width = liveWidth + "px"; setChatPanelWidth(liveWidth); } chatResizeAnimationRef.current?.cancel(); chatResizeAnimationRef.current = null; setIsResizingPanels(true); chatResizeStart.current = { x: event.clientX, width: liveWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!chatResizeStart.current) return; const maxWidth = Math.min(440, Math.floor(window.innerWidth * 0.44)); setChatPanelWidth(Math.max(340, Math.min(maxWidth, chatResizeStart.current.width + event.clientX - chatResizeStart.current.x))); }} onPointerUp={() => { chatResizeStart.current = null; try { window.localStorage.setItem("experts-studio-chat-width-manual:" + projectId, String(chatPanelWidth)); } catch { /* storage may be unavailable */ } setIsResizingPanels(false); }} onPointerCancel={() => { chatResizeStart.current = null; setIsResizingPanels(false); }} />
         <section className={`${mobilePane === "workbench" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col bg-[#0B0F17] lg:flex`}>
