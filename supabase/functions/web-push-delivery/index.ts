@@ -1,3 +1,5 @@
+const appUrl = (Deno.env.get("APP_URL") ?? "https://expertsteam.us.ci").replace(/\/+$/, "");
+const appOrigin = new URL(appUrl).origin;
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
@@ -8,7 +10,7 @@ const secretKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")
 if (!secretKey) throw new Error("Supabase server secret is not configured.");
 const admin = createClient(supabaseUrl, secretKey, { auth: { persistSession: false, autoRefreshToken: false } });
 const corsHeaders = {
-  "Access-Control-Allow-Origin": APP_URL,
+  "Access-Control-Allow-Origin": appOrigin,
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Content-Type": "application/json",
@@ -80,7 +82,7 @@ Deno.serve(async (request: Request) => {
     return Response.json({ error: "Invalid notification payload" }, { status: 400, headers: corsHeaders });
   }
   const keys = await getVapidKeys();
-  webpush.setVapidDetails(APP_URL, keys.publicKey, keys.privateKey);
+  webpush.setVapidDetails(appOrigin, keys.publicKey, keys.privateKey);
   const { data: subscriptions, error } = await admin
     .from("web_push_subscriptions")
     .select("id,endpoint,p256dh,auth")
