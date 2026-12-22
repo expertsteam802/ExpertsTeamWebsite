@@ -218,6 +218,16 @@ function buildStaticPreviewDocument(
     return 'srcset="' + rewritten + '"';
   });
   document = rewriteCssUrls(document);
+  // srcDoc combines separate project scripts into one document. Give each
+  // classic script its own lexical block so repeated top-level const/let
+  // declarations (for example, multiple scripts defining "$") do not collide.
+  // Keep module, JSON, import-map, and other data scripts untouched.
+  document = document.replace(/(<script([^>]*)>)([\s\S]*?)(<\/script>)/gi, (tag, opening, attributes, body, closing) => {
+    const typeMatch = /\btype=["']([^"']+)["']/i.exec(attributes);
+    const type = (typeMatch?.[1] ?? "").toLowerCase();
+    if (type === "module" || (type && !/(?:javascript|ecmascript)/.test(type))) return tag;
+    return opening + "\n{\n" + body + "\n}\n" + closing;
+  });
   if (!document.includes("experts-visual-inspector")) {
     const closingBody = document.toLowerCase().lastIndexOf("</body>");
     document = closingBody >= 0
