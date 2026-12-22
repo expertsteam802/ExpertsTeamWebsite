@@ -47,14 +47,22 @@ export function BoltPreviewPanel({ previewUrl, previewHtml = "", previewPorts, s
   },[visualEdit,frameUrl]);
   useEffect(()=>{
     const receive=(event:MessageEvent)=>{
+      // A window reference alone is not enough: the iframe can navigate to a
+      // third-party origin while retaining the same WindowProxy. Accept visual
+      // edit messages only from the current preview origin (or the opaque
+      // sandbox origin used by srcDoc previews).
       if(event.source!==frameRef.current?.contentWindow||event.data?.type!=="experts:element-selected")return;
+      let expectedOrigin="";
+      try { expectedOrigin = previewHtml ? "null" : new URL(frameUrl).origin; } catch { return; }
+      if(event.origin!==expectedOrigin)return;
       const detail=String(event.data.detail??"").slice(0,3000);
+      if(!detail.trim())return;
       onElementSelected(detail);
       onToggleVisualEdit(false);
     };
     window.addEventListener("message",receive);
     return ()=>window.removeEventListener("message",receive);
-  },[onElementSelected,onToggleVisualEdit]);
+  },[frameUrl,previewHtml,onElementSelected,onToggleVisualEdit]);
   const navigate=()=>{
     if(!baseUrl||!address.startsWith(baseUrl))return;
     const next=address.slice(baseUrl.length);
