@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 export const Route = createFileRoute("/learn/video/$videoId")({
   head: ({ params }) => ({
     meta: [{ title: "Opening video player | ExpertsTeam" }],
-    links: [{ rel: "canonical", href: `https://expertsteam.giize.com/videoplayer/${params.videoId}` }],
+    links: [{ rel: "canonical", href: `https://expertsteam.us.ci/videoplayer/${params.videoId}` }],
   }),
   component: LegacyLearningVideoRedirect,
 });
