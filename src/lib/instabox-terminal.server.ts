@@ -254,8 +254,8 @@ async function waitForMachine(token: string, created: JsonRecord): Promise<strin
     for (let attempt = 0; attempt < 90; attempt += 1) {
       const result = await apiRequest(token, "/v1/operations/" + encodeURIComponent(operationId));
       const op = readObject(result.operation ?? result);
-      const result = readObject(op.result);
-      machineId = machineId || String(op.machineId ?? op.machine_id ?? result.machineId ?? result.machine_id ?? "");
+      const operationResult = readObject(op.result);
+      machineId = machineId || String(op.machineId ?? op.machine_id ?? operationResult.machineId ?? operationResult.machine_id ?? "");
       const status = String(op.status ?? "").toLowerCase();
       if (["failed", "error", "cancelled"].includes(status)) throw new Error(String(op.error ?? op.message ?? "InstaBox machine creation failed."));
       if (["succeeded", "success", "completed", "done"].includes(status) && machineId) return machineId;
