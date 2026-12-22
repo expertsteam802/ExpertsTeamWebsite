@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { ProjectFiles } from "@/lib/sandbox";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
+import { loadProjectFilesFromGitHub, saveProjectFilesToGitHub } from "@/lib/github-import.functions";
 
 const FILE_READ_PAGE_SIZE = 500;
 
@@ -21,6 +22,9 @@ async function readProjectFileRows(projectId: string) {
 }
 
 export async function loadProjectFiles(projectId: string, skipDrive = false): Promise<ProjectFiles> {
+  const githubResult = await loadProjectFilesFromGitHub({ data: { projectId } });
+  if (githubResult.handled && githubResult.files) return githubResult.files;
+
   const loadDriveFallback = async (): Promise<ProjectFiles | null> => {
     const driveResult = await (await import("@/lib/platform-storage.functions"))
       .loadNormalUserProjectFilesFromDrive({ data: { projectId } });
@@ -75,35 +79,17 @@ export async function saveProjectFile(projectId: string, userId: string, filePat
   if (isInternalRuntimeProjectPath(filePath)) return;
   const current = await loadProjectFiles(projectId);
   current[filePath] = content;
-  const driveResult = await (await import("@/lib/platform-storage.functions")).saveNormalUserProjectFilesToDrive({ data: { projectId, files: current } });
-  if (driveResult.handled) return;
-  const { error } = await supabase.from("agent_project_files").upsert({
-    project_id: projectId,
-    user_id: userId,
-    file_path: filePath,
-    content,
-    updated_at: new Date().toISOString(),
-  }, { onConflict: "project_id,file_path" });
-  if (error) throw error;
+  await saveProjectFiles(projectId, userId, current);
 }
 
 export async function deleteProjectFile(projectId: string, filePath: string) {
   if (isInternalRuntimeProjectPath(filePath)) return;
-  // Keep the Drive manifest authoritative for normal-user projects.
   const current = await loadProjectFiles(projectId);
-  if (Object.prototype.hasOwnProperty.call(current, filePath)) {
-    delete current[filePath];
-    const driveResult = await (await import("@/lib/platform-storage.functions")).saveNormalUserProjectFilesToDrive({
-      data: { projectId, files: current },
-    });
-    if (driveResult.handled) return;
-  }
-  const { error } = await supabase
-    .from("agent_project_files")
-    .delete()
-    .eq("project_id", projectId)
-    .eq("file_path", filePath);
-  if (error) throw error;
+  if (!Object.prototype.hasOwnProperty.call(current, filePath)) return;
+  delete current[filePath];
+  const { data: project } = await supabase.from("agent_projects").select("user_id").eq("id", projectId).maybeSingle();
+  if (!project?.user_id) throw new Error("Project owner could not be verified.");
+  await saveProjectFiles(projectId, project.user_id, current);
 }
 
 /**
@@ -182,6 +168,8 @@ const projectSaveQueues = new Map<string, Promise<void>>();
 export function saveProjectFiles(projectId: string, userId: string, files: ProjectFiles, skipDrive = false) {
   const previous = projectSaveQueues.get(projectId) ?? Promise.resolve();
   const next = previous.catch(() => undefined).then(async () => {
+    const githubResult = await saveProjectFilesToGitHub({ data: { projectId, files } });
+    if (githubResult.handled) return;
     if (!skipDrive) {
       const driveResult = await (await import("@/lib/platform-storage.functions")).saveNormalUserProjectFilesToDrive({ data: { projectId, files } });
       if (driveResult.handled) return;

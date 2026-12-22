@@ -2195,6 +2195,7 @@ export type Database = {
         Row: {
           active_branch: string
           auto_sync_enabled: boolean
+          storage_provider: string
           default_branch: string
           last_synced_file_revision: number | null
           last_synced_sha: string | null
@@ -2209,6 +2210,7 @@ export type Database = {
         Insert: {
           active_branch?: string
           auto_sync_enabled?: boolean
+          storage_provider?: string
           default_branch?: string
           last_synced_file_revision?: number | null
           last_synced_sha?: string | null
@@ -2222,6 +2224,7 @@ export type Database = {
         Update: {
           active_branch?: string
           auto_sync_enabled?: boolean
+          storage_provider?: string
           default_branch?: string
           last_synced_file_revision?: number | null
           last_synced_sha?: string | null

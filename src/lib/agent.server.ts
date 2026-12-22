@@ -605,6 +605,8 @@ export async function pushToGithub({
   branch: requestedBranch,
   makePrivate = true,
   expectedBaseSha,
+  storageOnly = false,
+  preservePaths = [],
 }: {
   token: string;
   repo: string;
@@ -614,6 +616,8 @@ export async function pushToGithub({
   branch?: string;
   makePrivate?: boolean;
   expectedBaseSha?: string | null;
+  storageOnly?: boolean;
+  preservePaths?: string[];
 }) {
   const headers = {
     Authorization: `Bearer ${token}`,
@@ -673,16 +677,18 @@ export async function pushToGithub({
   }
   const refPath = encodeURIComponent(branch);
   const allFiles: Record<string, string> = { ...files };
-  if (!allFiles["README.md"]) {
-    allFiles["README.md"] =
-      `# ${repository}\n\nBuilt with the ExpertsTeam AI agent.\n\nLive: https://${owner}.github.io/${repository}/\n`;
+  if (!storageOnly) {
+    if (!allFiles["README.md"]) {
+      allFiles["README.md"] =
+        `# ${repository}\n\nBuilt with the ExpertsTeam agent.\n\nLive: https://${owner}.github.io/${repository}/\n`;
+    }
+    allFiles[".github/workflows/deploy.yml"] = PAGES_WORKFLOW
+      .replaceAll("__DEFAULT_BRANCH__", branch)
+      .replaceAll("__REPOSITORY__", repository);
   }
-  allFiles[".github/workflows/deploy.yml"] = PAGES_WORKFLOW
-    .replaceAll("__DEFAULT_BRANCH__", branch)
-    .replaceAll("__REPOSITORY__", repository);
 
   const manifestPath = ".github/.experts-manifest.json";
-  const managedPaths = [...new Set([...Object.keys(allFiles), ...binaryAssets.map((asset) => asset.path)])].sort();
+  const managedPaths = [...new Set([...Object.keys(allFiles), ...binaryAssets.map((asset) => asset.path), ...preservePaths])].sort();
   allFiles[manifestPath] = JSON.stringify({ version: 1, files: managedPaths }, null, 2);
 
   const entries: Array<{ filePath: string; content?: string; buffer?: Buffer }> = [
@@ -808,11 +814,13 @@ export async function pushToGithub({
     });
   }
 
-  await fetch(repoApi + "/pages", {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ build_type: "workflow" }),
-  }).catch(() => undefined);
+  if (!storageOnly) {
+    await fetch(repoApi + "/pages", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ build_type: "workflow" }),
+    }).catch(() => undefined);
+  }
 
   return {
     url: `https://github.com/${owner}/${repository}`,
