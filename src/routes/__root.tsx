@@ -134,8 +134,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:site_name", content: "ExpertsTeam" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { property: "og:title", content: "ExpertsTeam | AI, Software & Technology Solutions" },
-      { name: "twitter:title", content: "ExpertsTeam | AI, Software & Technology Solutions" },
+      { property: "og:title", content: "ExpertsTeam | Coding, Software & Technology" },
+      { name: "twitter:title", content: "ExpertsTeam | Coding, Software & Technology" },
       {
         property: "og:description",
         content:
