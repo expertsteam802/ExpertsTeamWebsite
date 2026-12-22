@@ -1,3 +1,4 @@
+import { appUrl, APP_URL } from "@/lib/app-url";
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Lightbulb } from "lucide-react";
 
@@ -13,7 +14,7 @@ export const Route = createFileRoute("/learn/lesson/$lessonId")({
       { name: "description", content: "A practical step-by-step coding lesson with examples and a live HTML, CSS and JavaScript workspace." },
       { name: "robots", content: "index, follow" },
     ],
-    links: [{ rel: "canonical", href: `https://expertsteam.us.ci/learn/lesson/${params.lessonId}` }],
+    links: [{ rel: "canonical", href: appUrl(`/learn/lesson/${params.lessonId}`) }],
   }),
   component: CodingLessonPage,
 });
