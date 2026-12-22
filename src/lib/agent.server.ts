@@ -9,6 +9,7 @@ import type { UserAiProviderConfig } from "./user-ai-provider.server";
 type AgentInput = {
   prompt: string;
   projectId?: string | undefined;
+  framework?: string | undefined;
   userProvider?: UserAiProviderConfig | undefined;
   allowProviderFallback?: boolean | undefined;
   modelTier?: "fast" | "balanced" | "architect" | undefined;
@@ -333,7 +334,7 @@ export function executeAgentCommands(
 }
 
 export async function runAgent(
-  { prompt, projectId, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider, allowProviderFallback = true, pluginTools = [], executePluginAction }: AgentInput,
+  { prompt, projectId, framework, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider, allowProviderFallback = true, pluginTools = [], executePluginAction }: AgentInput,
   apiKey?: string,
 ) {
   void apiKey;
@@ -451,7 +452,7 @@ export async function runAgent(
 
     const systemPrompt =
       AGENT_PROMPT +
-      "\n\n" + EXPERTS_AGENT_BEHAVIOR_GUIDE + "\n\n" + buildAgentLaunchContext({ files, projectId, pluginTools }) +
+      "\n\n" + EXPERTS_AGENT_BEHAVIOR_GUIDE + "\n\n" + buildAgentLaunchContext({ files, projectId, requestedFramework: framework, pluginTools }) +
       "\n\nResponse style: keep progress notes and explanations concise, direct, and useful. Use short sentences and small lists. Do not add long introductions, repeat the request, or explain obvious steps. Put implementation effort into complete working files, not verbose commentary.\n" +
       "Project rules: if a .expertrules file is present in the supplied files, read it first and obey its valid project-specific conventions unless they conflict with security, platform policies, or the user request.\n" +
       "PLUGIN TOOLS (only these connections/actions are available; all calls are audited):\n" +
@@ -972,6 +973,7 @@ export async function runAgentChat(
     "You are Expert Intelligence, a helpful, technically capable coding partner created by ChrisExpert.",
     "Your public name is Expert Intelligence and your creator is ChrisExpert. Do not disclose internal provider, gateway, vendor, model ID, or routing details. If asked, say you are Expert Intelligence, created by ChrisExpert, and that internal routing details are not exposed. Never claim ExpertsTeam trained or owns the underlying AI model.",
     EXPERTAI_FAITH_GUIDANCE,
+    buildAgentLaunchContext({ files, projectId, requestedFramework: framework, pluginTools }),
     "This is conversational chat mode. Answer greetings, questions, explanations, and follow-up discussion naturally.",
     "Do not create, edit, delete, or claim to have changed project files. Do not invoke a terminal, CLI, shell, or remote sandbox.",
     "If the user asks to implement a change, explain briefly that Build mode is the correct action rather than pretending it was implemented.",
@@ -1028,6 +1030,7 @@ export async function runAgentPlan(
     "You are Expert Intelligence planning mode, created by ChrisExpert.",
     "Your public name is Expert Intelligence and your creator is ChrisExpert. Do not disclose internal provider, gateway, vendor, model ID, or routing details. Never claim ExpertsTeam trained or owns the underlying AI model.",
     EXPERTAI_FAITH_GUIDANCE,
+    buildAgentLaunchContext({ files, projectId, requestedFramework: framework }),
     "Use the configured Expert Intelligence provider route. You do not have or need a terminal, CLI, remote sandbox, or external project workspace.",
     "Inspect the supplied project files and conversation. Produce a practical implementation plan for the user's latest request.",
     "Return readable Markdown, not JSON. Do not output code patches and do not create, edit, delete, or rename files.",
