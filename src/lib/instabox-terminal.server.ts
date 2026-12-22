@@ -9,6 +9,7 @@ import {
   mergeOpenCodeV1Permissions,
   mergeOpenCodeV1TuiConfig,
   mergeOpenCodeV2CliConfig,
+  opencodeNpmInstallFlags,
   terminalBridgeSource,
   type AgentProjectBinaryAsset,
 } from "@/lib/daytona-terminal.server";
@@ -202,6 +203,8 @@ async function writeFiles(token: string, machineId: string, entries: Array<{ fil
       if (!entry) return;
       const endpoint = API + "/v1/machines/" + encodeURIComponent(machineId) +
         "/files?path=" + encodeURIComponent(path.join(WORKDIR, entry.filePath));
+      const uploadBody = new Uint8Array(entry.bytes.byteLength);
+      uploadBody.set(entry.bytes);
       const response = await fetch(endpoint, {
         method: "PUT",
         headers: {
@@ -209,7 +212,7 @@ async function writeFiles(token: string, machineId: string, entries: Array<{ fil
           Accept: "application/json",
           "Content-Type": "application/octet-stream",
         },
-        body: entry.bytes,
+        body: uploadBody,
         signal: AbortSignal.timeout(60_000),
       });
       if (!response.ok) {
