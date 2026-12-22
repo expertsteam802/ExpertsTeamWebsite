@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
-import { createFlutterwaveStudioCheckout } from "@/lib/offerwall.functions";
+import { createFlutterwaveStudioCheckout } from "@/lib/billing.functions";
 
 type PlanCode = "starter" | "pro";
 
