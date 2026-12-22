@@ -24,7 +24,7 @@ export const Route = createFileRoute("/videos")({
         content: "ExpertsTeam video tutorials, demonstrations and creator stories, playable directly inside the platform.",
       },
     ],
-    links: [{ rel: "canonical", href: "https://expertsteam.giize.com/videos" }],
+    links: [{ rel: "canonical", href: "https://expertsteam.us.ci/videos" }],
   }),
   component: VideosPage,
 });
