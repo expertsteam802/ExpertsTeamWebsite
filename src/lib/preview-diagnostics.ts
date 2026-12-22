@@ -11,29 +11,25 @@ export type BrowserPreviewDiagnostic = {
 
 function redactSensitiveText(value: string): string {
   return value
-    // Authorization headers and common provider token formats.
-    .replace(/\\b(Bearer\\s+)[A-Za-z0-9._~+\\/-]+=*/gi, "$1[REDACTED]")
-    .replace(/\\b(?:sk_live_|rk_live_|gh[pousr]_|github_pat_|xox[baprs]-)[A-Za-z0-9_./-]{12,}/g, "[REDACTED_TOKEN]")
-    // JWTs can appear in API responses, browser errors, and request URLs.
-    .replace(/\\beyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\b/g, "[REDACTED_JWT]")
-    // Credential-like assignments, including serialized JSON and query strings.
-    .replace(/((?:api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|auth[_-]?token|password|passwd|secret[_-]?key|service[_-]?role[_-]?key)\\s*["']?\\s*[:=]\\s*["']?)[^\\s"'&,;}]+/gi, "$1[REDACTED]")
-    // URL user-info must never be copied into a diagnostic or AI repair prompt.
-    .replace(/(https?:\\/\\/)[^/@\\s:]+:[^/@\\s]+@/gi, "$1[REDACTED]@")
-    // PEM private-key blocks.
-    .replace(/-----BEGIN [^-]*PRIVATE KEY-----[\\s\\S]*?-----END [^-]*PRIVATE KEY-----/g, "[REDACTED_PRIVATE_KEY]");
+    .replace(/\b(Bearer\s+)[A-Za-z0-9._~+\/-]+=*/gi, "$1[REDACTED]")
+    .replace(/\b(?:sk_live_|rk_live_|gh[pousr]_|github_pat_|xox[baprs]-)[A-Za-z0-9_./-]{12,}/g, "[REDACTED_TOKEN]")
+    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, "[REDACTED_JWT]")
+    .replace(/((?:api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|auth[_-]?token|password|passwd|secret[_-]?key|service[_-]?role[_-]?key)\s*["']?\s*[:=]\s*["']?)[^\s"'&,;}]+/gi, "$1[REDACTED]")
+    .replace(/(https?:\/\/)[^/@\s:]+:[^/@\s]+@/gi, "$1[REDACTED]@")
+    .replace(/-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----/g, "[REDACTED_PRIVATE_KEY]");
 }
 
 function safeText(value: unknown, maxLength: number): string {
-  if (typeof value === "string") return value.replace(/\s+/g, " ").trim().slice(0, maxLength);
+  if (typeof value === "string") return redactSensitiveText(value).replace(/\s+/g, " ").trim().slice(0, maxLength);
   if (value === null || value === undefined) return "";
   try {
     const serialized = JSON.stringify(value);
-    return (serialized ?? String(value)).replace(/\s+/g, " ").trim().slice(0, maxLength);
+    return redactSensitiveText(serialized ?? String(value)).replace(/\s+/g, " ").trim().slice(0, maxLength);
   } catch {
-    return String(value).replace(/\s+/g, " ").trim().slice(0, maxLength);
+    return redactSensitiveText(String(value)).replace(/\s+/g, " ").trim().slice(0, maxLength);
   }
 }
+
 
 export function normalizeWebContainerPreviewMessage(
   payload: unknown,
