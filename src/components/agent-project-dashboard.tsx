@@ -285,16 +285,23 @@ export function AgentProjectDashboard() {
   };
 
   const openGitHubImport = async () => {
+    // Public repository imports must work even when the user has not connected GitHub.
     setGithubOpen(true);
     setGithubError("");
     setGithubLoading(true);
+    setGithubAccount(null);
+    setGithubRepos([]);
     try {
       const account = await getConnectedGitHubAccount({ data: {} });
       setGithubAccount(account);
-      const repositories = await listConnectedGitHubRepositories({ data: {} });
-      setGithubRepos(repositories);
-    } catch (error) {
-      setGithubError(error instanceof Error ? error.message : "Could not load GitHub repositories.");
+      try {
+        const repositories = await listConnectedGitHubRepositories({ data: {} });
+        setGithubRepos(repositories);
+      } catch (error) {
+        setGithubError(error instanceof Error ? error.message : "Could not load connected repositories. Public URL import is still available above.");
+      }
+    } catch {
+      setGithubError("GitHub is not connected. You can still import any public repository using its URL above. Connect GitHub only to browse your private and connected repositories.");
     } finally {
       setGithubLoading(false);
     }
@@ -568,10 +575,10 @@ export function AgentProjectDashboard() {
         </div>
         <div className="border-b border-white/10 p-4">
           <div className="mb-3 flex gap-2">
-            <Input value={githubPublicUrl} onChange={e=>setGithubPublicUrl(e.target.value)} placeholder="https://github.com/owner/repository" className="h-10 border-white/10 bg-[#070c15] text-sm text-white"/>
+            <Input value={githubPublicUrl} onChange={e=>setGithubPublicUrl(e.target.value)} placeholder="Public repo: https://github.com/owner/repository" className="h-10 border-white/10 bg-[#070c15] text-sm text-white"/>
             <Button type="button" onClick={()=>void importGitHubByUrl()} disabled={Boolean(githubImporting)||!githubPublicUrl.trim()} className="h-10 shrink-0 bg-[#2563EB] text-white hover:bg-[#3B82F6]">{githubImporting ? "Importing…" : "Import URL"}</Button>
           </div>
-          <p className="mb-3 text-[10px] text-slate-500">Public repositories can be imported without connecting the owner's GitHub account. Private repositories still require authorization.</p>
+          <p className="mb-3 text-[10px] text-slate-500">Import any public GitHub repository, including repositories owned by other people or organizations. No connection to the owner is needed. Connect your own GitHub account only to browse your private and connected repositories.</p>
           {githubAccount && <div className="mb-3 flex items-center gap-3 rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-3"><img src={githubAccount.avatar_url} alt="" referrerPolicy="no-referrer" className="h-10 w-10 rounded-full border border-white/10"/><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-emerald-200">Connected GitHub account</p><a href={githubAccount.html_url} target="_blank" rel="noreferrer" className="text-sm font-medium text-white hover:underline">{githubAccount.name || githubAccount.login} · @{githubAccount.login}</a></div><span className="rounded-full bg-emerald-400/10 px-2 py-1 text-[10px] text-emerald-200">Authorized</span></div>}
           <div className="relative"><Search size={15} className="absolute left-3 top-3 text-slate-500"/><Input value={githubSearch} onChange={e=>setGithubSearch(e.target.value)} placeholder="Search your connected repositories…" className="h-10 border-white/10 bg-[#070c15] pl-9 text-sm text-white"/></div>
           <div className="mt-3 flex items-center gap-2 text-[11px] text-slate-500"><Lock size={12}/> Private repositories are included when your GitHub authorization allows access.</div>
