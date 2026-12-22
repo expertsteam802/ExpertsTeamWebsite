@@ -170,10 +170,9 @@ export function saveProjectFiles(projectId: string, userId: string, files: Proje
   const next = previous.catch(() => undefined).then(async () => {
     const githubResult = await saveProjectFilesToGitHub({ data: { projectId, files } });
     if (githubResult.handled) return;
-    if (!skipDrive) {
-      const driveResult = await (await import("@/lib/platform-storage.functions")).saveNormalUserProjectFilesToDrive({ data: { projectId, files } });
-      if (driveResult.handled) return;
-    }
+    // GitHub is the primary project store. Projects without a GitHub link remain
+    // writable in the transactional Supabase file store during legacy migration;
+    // never create new Google Drive project manifests.
     await persistProjectFiles(projectId, userId, files);
   });
   projectSaveQueues.set(projectId, next);
