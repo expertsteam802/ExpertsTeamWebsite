@@ -13,7 +13,7 @@ export const beginGitHubPluginOAuth = createServerFn({ method: "POST" })
     if (!clientId) throw new Error("GitHub plugin is not configured yet. Add GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET to the production server environment.");
     if (!process.env["GITHUB_OAUTH_CLIENT_SECRET"]) throw new Error("GitHub OAuth client secret is missing.");
     const { createPluginOAuthState, pluginOAuthRedirect } = await import("@/lib/plugin-oauth.server");
-    const state = createPluginOAuthState("github", context.userId, undefined, data.projectId ? "/studio/" + data.projectId : undefined);
+    const state = createPluginOAuthState("github", context.userId, undefined, data.projectId ? "/studio/" + data.projectId : "/devstudio");
     const url = new URL("https://github.com/login/oauth/authorize");
     url.searchParams.set("client_id", clientId);
     url.searchParams.set("redirect_uri", pluginOAuthRedirect("github"));
@@ -24,14 +24,14 @@ export const beginGitHubPluginOAuth = createServerFn({ method: "POST" })
 
 export const beginSupabasePluginOAuth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((input: unknown) => z.object({ organizationSlug: z.string().trim().max(100).optional() }).parse(input))
+  .validator((input: unknown) => z.object({ organizationSlug: z.string().trim().max(100).optional(), projectId: z.string().uuid().optional() }).parse(input))
   .handler(async ({ data, context }) => {
     const clientId = process.env["SUPABASE_OAUTH_CLIENT_ID"];
     if (!clientId) throw new Error("Supabase Management OAuth is not configured yet. Register the ExpertsTeam integration in Supabase and add SUPABASE_OAUTH_CLIENT_ID and SUPABASE_OAUTH_CLIENT_SECRET.");
     if (!process.env["SUPABASE_OAUTH_CLIENT_SECRET"]) throw new Error("Supabase OAuth client secret is missing.");
     const { createPluginOAuthState, pluginOAuthRedirect, supabaseOAuthChallenge } = await import("@/lib/plugin-oauth.server");
     const verifier = randomBytes(48).toString("base64url");
-    const state = createPluginOAuthState("supabase", context.userId, verifier);
+    const state = createPluginOAuthState("supabase", context.userId, verifier, data.projectId ? "/studio/" + data.projectId : "/devstudio");
     const url = new URL("https://api.supabase.com/v1/oauth/authorize");
     url.searchParams.set("client_id", clientId);
     url.searchParams.set("redirect_uri", pluginOAuthRedirect("supabase"));
@@ -87,7 +87,7 @@ export const beginInstaBoxPluginOAuth = createServerFn({ method: "POST" })
     if (!clientId) throw new Error("InstaBox OAuth is not configured yet. Publish the DevStudio OAuth app in InstaBox and add INSTABOX_OAUTH_CLIENT_ID to the production server environment.");
     const { createPluginOAuthState, pluginOAuthRedirect, supabaseOAuthChallenge } = await import("@/lib/plugin-oauth.server");
     const verifier = randomBytes(48).toString("base64url");
-    const state = createPluginOAuthState("instabox", context.userId, verifier, data.projectId ? "/studio/" + data.projectId : undefined);
+    const state = createPluginOAuthState("instabox", context.userId, verifier, data.projectId ? "/studio/" + data.projectId : "/devstudio");
     const url = new URL("https://api.instabox.sh/oauth/authorize");
     url.searchParams.set("response_type", "code");
     url.searchParams.set("client_id", clientId);
