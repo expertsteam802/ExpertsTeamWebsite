@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { Clock, Copy, HardDrive, Gift } from "lucide-react";
+import { Clock, Copy, HardDrive } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -182,7 +181,7 @@ export function UpgradeDialog() {
             </div>
 
             <p className="text-xs text-muted-foreground">
-              Storage access increases after the creator confirms payment in the Admin panel. AI credits are earned separately through partner offers.
+              Storage access increases after the creator confirms payment in the Admin panel.
             </p>
           </div>
 
@@ -192,10 +191,7 @@ export function UpgradeDialog() {
             </Button>
           </DialogFooter>
         </DialogContent>
-      </Dialog>
-
-      <Link to="/earn" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"><Gift className="h-3.5 w-3.5" /> Earn AI credits with partner offers</Link>
-      {!!requests?.length && (
+      </Dialog>{!!requests?.length && (
         <ul className="space-y-1 text-xs text-muted-foreground">
           {requests.slice(0, 3).map((request) => (
             <li key={request.id}>
