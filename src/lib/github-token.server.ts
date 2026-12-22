@@ -269,7 +269,11 @@ export async function getGitHubAppInstallationToken(): Promise<string> {
     throw new Error("Central GitHub storage is not configured. Check the GitHub App server environment variables in Vercel.");
   }
 
-  const privateKey = configuredKey.replace(/\\n/g, "\n");
+  const privateKey = configuredKey
+    .replace(/\\r\\n/g, "\n")
+    .replace(/\\n/g, "\n")
+    .replace(/\r\n?/g, "\n")
+    .trim();
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const now = Math.floor(Date.now() / 1000);
   const unsigned = encode({ alg: "RS256", typ: "JWT" }) + "." +
