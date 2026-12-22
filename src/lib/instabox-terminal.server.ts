@@ -9,9 +9,7 @@ import {
   mergeOpenCodeV1Permissions,
   mergeOpenCodeV1TuiConfig,
   mergeOpenCodeV2CliConfig,
-  terminalBridgeEnvironment,
   terminalBridgeSource,
-  opencodeNpmInstallFlags,
   type AgentProjectBinaryAsset,
 } from "@/lib/daytona-terminal.server";
 
@@ -29,7 +27,7 @@ function shellQuote(value: string) {
 function safeRelativePath(value: string) {
   return Boolean(value && !value.startsWith("/") && !value.includes("\\") &&
     !value.split("/").some((part) => !part || part === "." || part === "..") &&
-    !isSensitiveProjectPath(value) && !isInternalRuntimeProjectPath(value));
+    !isSensitiveProjectPath(value));
 }
 
 function readObject(value: unknown): JsonRecord {
@@ -263,7 +261,7 @@ export async function startInstaBoxProjectTerminal(
       ".experts-terminal-session.md": "# DevStudio terminal session continuity\n\n- Read AGENTS.md before changing files.\n- Inspect the existing application before editing.\n- Preserve the real framework entry point and never replace the app with a starter template.\n- Confirm project-file sync before claiming changes are saved.\n",
       "AGENTS.md": buildExpertsCliInstructions(cliFiles).replaceAll("Daytona-backed", "InstaBox-backed"),
     };
-    const binaryEntries = binaryAssets.filter((asset) => safeRelativePath(asset.filePath)).map((asset) => ({ filePath: asset.filePath, bytes: asset.buffer }));
+    const binaryEntries = binaryAssets.filter((asset) => safeRelativePath(asset.filePath) && !isInternalRuntimeProjectPath(asset.filePath)).map((asset) => ({ filePath: asset.filePath, bytes: asset.buffer }));
     await writeFiles(token, machineId, [
       ...Object.entries(managedFiles).map(([filePath, value]) => ({ filePath, bytes: Buffer.from(value, "utf8") })),
       ...binaryEntries,
@@ -288,8 +286,8 @@ export async function startInstaBoxProjectTerminal(
       { filePath: ".experts-terminal-token", bytes: Buffer.from(terminalToken) },
     ];
     await writeFiles(token, machineId, bridgeFiles);
-    await execMachine(token, machineId, "npm install --no-audit --no-fund", undefined, 180);
-    await execMachine(token, machineId, "nohup node server.cjs > server.log 2>&1 < /dev/null &", {
+    await execMachine(token, machineId, "cd " + shellQuote(BRIDGE_DIR) + " && npm install --no-audit --no-fund", undefined, 180);
+    await execMachine(token, machineId, "cd " + shellQuote(BRIDGE_DIR) + " && nohup node server.cjs > server.log 2>&1 < /dev/null &", {
       TERMINAL_TOKEN: terminalToken,
       TERMINAL_CWD: WORKDIR,
       TERMINAL_PORT: String(PORT),
@@ -364,8 +362,8 @@ export async function writeInstaBoxTerminalFiles(userId: string, projectId: stri
     .select("machine_id").eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId).eq("status", "running").maybeSingle();
   if (error || !session) throw new Error("Your InstaBox terminal session is unavailable. Reconnect it before syncing.");
   const token = await refreshInstaBoxAccessToken(userId);
-  const textEntries = Object.entries(files).filter(([filePath]) => safeRelativePath(filePath));
-  const assets = binaryAssets.filter((asset) => safeRelativePath(asset.filePath));
+  const textEntries = Object.entries(files).filter(([filePath]) => safeRelativePath(filePath) && !isInternalRuntimeProjectPath(filePath));
+  const assets = binaryAssets.filter((asset) => safeRelativePath(asset.filePath) && !isInternalRuntimeProjectPath(asset.filePath));
   await writeFiles(token, machineId, [
     ...textEntries.map(([filePath, value]) => ({ filePath, bytes: Buffer.from(value, "utf8") })),
     ...assets.map((asset) => ({ filePath: asset.filePath, bytes: asset.buffer })),
@@ -388,7 +386,7 @@ export async function readInstaBoxTerminalFiles(userId: string, projectId: strin
     const filePath = String(row.path ?? row.name ?? "");
     if (!filePath || row.type === "dir" || row.isDirectory === true) continue;
     const relative = filePath.startsWith(WORKDIR + "/") ? filePath.slice(WORKDIR.length + 1) : filePath;
-    if (!safeRelativePath(relative)) continue;
+    if (!safeRelativePath(relative) || isInternalRuntimeProjectPath(relative)) continue;
     const downloaded = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/files/content?path=" + encodeURIComponent(path.join(WORKDIR, relative)));
     if (typeof downloaded.content === "string") files[relative] = downloaded.content;
     else if (typeof downloaded.text === "string") files[relative] = downloaded.text;
