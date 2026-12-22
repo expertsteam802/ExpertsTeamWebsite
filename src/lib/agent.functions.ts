@@ -1380,17 +1380,18 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
       ? terminal.rankRouting as Record<string, unknown> : {};
     const rawPolicy: Record<string, unknown> = savedRouting[rank] && typeof savedRouting[rank] === "object" && !Array.isArray(savedRouting[rank])
       ? savedRouting[rank] as Record<string, unknown> : defaultRouting[rank as keyof typeof defaultRouting];
-    const requestedAccounts = Array.isArray(rawPolicy.accounts)
-      ? rawPolicy.accounts.filter((value): value is string => value === "daytona1" || value === "daytona2")
+    const rawAccounts = rawPolicy.accounts;
+    const requestedAccounts: Array<"daytona1" | "daytona2"> = Array.isArray(rawAccounts)
+      ? rawAccounts.filter((value: unknown): value is "daytona1" | "daytona2" => value === "daytona1" || value === "daytona2")
       : ["daytona1", "daytona2"];
     const browserEnabled = rawPolicy.browserEnabled === true;
-    const allowedAccounts = requestedAccounts;
+    const allowedAccounts: Array<"daytona1" | "daytona2"> = requestedAccounts;
     const requestedProvider = rawPolicy.defaultProvider === "browser" || rawPolicy.defaultProvider === "daytona2"
       ? rawPolicy.defaultProvider
       : rawPolicy.defaultProvider === "daytona1"
         ? "daytona1"
         : rawPolicy.defaultAccount === "daytona2" ? "daytona2" : "daytona1";
-    const preferred = requestedProvider === "daytona2" ? "daytona2" : "daytona1";
+    const preferred: "daytona1" | "daytona2" = requestedProvider === "daytona2" ? "daytona2" : "daytona1";
     if (requestedProvider === "browser") {
       if (!browserEnabled) throw new Error("Browser CLI is disabled for your rank. Ask an administrator to enable it.");
       throw new Error(
@@ -1400,9 +1401,9 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     if (!allowedAccounts.length && !browserEnabled) {
       throw new Error("Your rank has no terminal provider assigned. Ask an administrator to enable Browser CLI or a Daytona account.");
     }
-    const accountOrder = [preferred, ...allowedAccounts.filter((account) => account !== preferred)]
+    const accountOrder: Array<"daytona1" | "daytona2"> = [preferred, ...allowedAccounts.filter((account) => account !== preferred)]
       .filter((account, index, all) => allowedAccounts.includes(account) && all.indexOf(account) === index);
-    const configuredAccounts = accountOrder.filter((account) =>
+    const configuredAccounts: Array<"daytona1" | "daytona2"> = accountOrder.filter((account) =>
       account === "daytona1" ? Boolean(process.env.DAYTONA_API_KEY?.trim()) : Boolean(process.env.DAYTONA_API_KEY_2?.trim()),
     );
     if (!configuredAccounts.length) {
@@ -1785,7 +1786,7 @@ export const deleteAgentProjectTerminals = createServerFn({ method: "POST" })
         const result = await deleteInstaBoxTerminalSession(context.userId, data.projectId, session.machine_id);
         instaboxResults.push({ machineId: session.machine_id, deleted: result.deleted });
       } catch (error) {
-        instaboxResults.push({ machineId: session.machine_id, deleted: false, error: error instanceof Error ? error.message : String(error) });
+        instaboxResults.push({ machineId: session.machine_id, deleted: false, error: String(error) });
       }
     }
     const { deleteDaytonaProjectTerminals } = await import("./daytona-terminal.server");
