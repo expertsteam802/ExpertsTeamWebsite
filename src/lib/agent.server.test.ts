@@ -334,7 +334,8 @@ test("agent launch context detects TanStack Start and teaches the real Studio co
   });
   assert.match(context, /Detected framework: TanStack Start/);
   assert.match(context, /dev: vinxi dev/);
-  assert.match(context, /Preview > Start preview/);
+  assert.match(context, /Run in the top workspace toolbar/);
+  assert.match(context, /Deploy ↑ in the top workspace toolbar/);
   assert.match(context, /Publish & Custom Domain/);
   assert.match(context, /Do not assume index.html exists/);
   assert.doesNotMatch(context, /SECRET=never-show/);
