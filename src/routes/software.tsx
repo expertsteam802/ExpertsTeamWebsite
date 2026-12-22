@@ -1,3 +1,4 @@
+import { appUrl } from "@/lib/app-url";
 import { useState, type FormEvent } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, CheckCircle2, Clock3, Mail, MessageCircle, Send, ShieldCheck } from "lucide-react";
@@ -28,7 +29,7 @@ export const Route = createFileRoute("/software")({
         content: "Tell ExpertsTeam what your business needs. Request a custom software project and receive a clear delivery plan.",
       },
     ],
-    links: [{ rel: "canonical", href: "https://expertsteam.us.ci/software" }],
+    links: [{ rel: "canonical", href: appUrl("/software") }],
   }),
   component: SoftwareRequestPage,
 });
