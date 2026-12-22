@@ -132,7 +132,7 @@
       "source": "/videoplayer/(.*)",
       "headers": [
         {
-          "key": "Cross-Origin-Embedder-Policy",
+          "key": "Cross-Origin-Embed-Policy",
           "value": "credentialless"
         },
         {
@@ -286,12 +286,5 @@
       "source": "/favicon.ico",
       "destination": "/favicon.svg?v=20261222-1"
     }
-  ],
-  "schedules": {
-    "instabox-cleanup": {
-      "path": "/api/cron/instabox-cleanup",
-      "schedule": "*/15 * * * *",
-      "requestMethod": "GET"
-    }
-  }
+  ]
 }
