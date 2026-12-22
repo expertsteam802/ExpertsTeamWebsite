@@ -7,16 +7,16 @@ import { Card } from "@/components/ui/card";
 export const Route = createFileRoute("/about")({
   head: () => ({
     meta: [
-      { title: "About ExpertsTeam — Learn, build and share" },
+      { title: "About ExpertsTeam Technologies | Our Company & Platform" },
       {
         name: "description",
         content:
-          "Learn about ExpertsTeam, a developer community for practical coding education, creative projects and collaboration.",
+          "Learn about ExpertsTeam Technologies, a technology company creating digital products, software solutions and online experiences across learning, community and creative tools.",
       },
-      { property: "og:title", content: "About ExpertsTeam" },
+      { property: "og:title", content: "About ExpertsTeam Technologies" },
       {
         property: "og:description",
-        content: "A place to learn, build and share technology projects.",
+        content: "A technology company building digital products, software solutions and online experiences.",
       },
     ],
     links: [{ rel: "canonical", href: appUrl("/about") }],
@@ -33,8 +33,10 @@ function AboutPage() {
           Technology is better when we build together.
         </h1>
         <p className="mt-5 max-w-2xl text-lg leading-8 text-muted-foreground">
-          ExpertsTeam is a community-led technology platform focused on learning to code, sharing
-          useful resources, exploring projects and helping developers solve practical problems.
+          ExpertsTeam Technologies is a technology company and digital platform bringing together
+          useful products, software solutions, learning resources, community spaces and creative
+          tools. We build practical online experiences that help people learn, solve problems,
+          connect and create.
         </p>
         <div className="mt-9 grid gap-4 sm:grid-cols-2">
           <Card className="p-6">
