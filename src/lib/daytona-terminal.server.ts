@@ -1,3 +1,4 @@
+import { appUrl } from "@/lib/app-url";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { posix as path } from "node:path";
 import { Daytona } from "@daytona/sdk";
@@ -1141,7 +1142,7 @@ export async function publishDaytonaProject(
         if (relativePath === "index.html") {
           let html = buffer.toString("utf8");
           if (!/<link\b[^>]*rel=["'][^"']*icon/i.test(html)) {
-            const icon = '<link rel="icon" type="image/png" href="https://expertsteam.us.ci/logo.svg?v=20261121-3">';
+            const icon = '<link rel="icon" type="image/png" href=appUrl("/logo.svg?v=20261121-3")>';
             html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, icon + "</head>") : html;
           }
           if (!/<meta\b[^>]*name=["']application-name["']/i.test(html)) {
