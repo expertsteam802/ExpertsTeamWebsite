@@ -347,7 +347,7 @@ export async function startInstaBoxProjectTerminal(
       KILO_ENABLE_EXA: "1",
       KILO_WEBSEARCH_PROVIDER: "kilo-exa",
       KILO_EXPERIMENTAL_SCOUT: "1",
-      PATH: "/opt/npm/bin:/data/home/.local/bin:/usr/local/bin:/usr/bin:/bin",
+      PATH: "/data/home/.npm-global/bin:/data/home/.local/bin:/opt/npm/bin:/usr/local/bin:/usr/bin:/bin",
     }, 20);
     await execMachine(token, machineId,
       "node -e " + shellQuote('fetch("http://127.0.0.1:' + PORT + '/health").then(async r=>{if(!r.ok||(await r.text()).trim()!=="ok")process.exit(1)}).catch(()=>process.exit(1))'),
