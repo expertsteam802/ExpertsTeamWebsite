@@ -124,16 +124,20 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
   .handler(async ({ data, context }) => {
     // Public repositories can be imported without connecting the repository owner's account.
     // A user's GitHub token is optional and only needed for private repositories.
-    const token = await getGitHubToken(context.userId).catch(() => "");
+    let token = await getGitHubToken(context.userId).catch(() => "");
     const repositoryPath = "/repos/" + encodeURIComponent(data.owner) + "/" + encodeURIComponent(data.repo);
-    const repository = await githubRequest<{ private: boolean; default_branch: string }>(repositoryPath, token || undefined);
+    let repository: { private: boolean; default_branch: string };
+    try {
+      repository = await githubRequest<{ private: boolean; default_branch: string }>(repositoryPath, token || undefined);
+    } catch (error) {
+      // A stale optional connection must not prevent importing a public repository.
+      if (!token || !(error instanceof Error) || !/expired|401/i.test(error.message)) throw error;
+      token = "";
+      repository = await githubRequest<{ private: boolean; default_branch: string }>(repositoryPath);
+    }
     if (repository.private && !token) throw new Error("This repository is private. Connect a GitHub account that has access to import it.");
     const branch = data.branch || repository.default_branch;
     if (!branch) throw new Error("GitHub did not return a default branch for this repository.");
-    const branchRef = await githubRequest<{ object: { sha: string } }>(
-      repositoryPath + "/git/ref/heads/" + encodeURIComponent(branch),
-      token || undefined,
-    );
     const tree = await githubRequest<{
       truncated?: boolean;
       tree: Array<{ path: string; type: string; sha: string; size?: number; mode?: string }>;
