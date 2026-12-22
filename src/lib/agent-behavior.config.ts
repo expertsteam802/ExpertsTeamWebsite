@@ -106,7 +106,7 @@ export function buildAgentLaunchContext(input: {
   else if (deps["react"] && (deps["vite"] || has("vite.config.ts") || has("vite.config.js"))) detected = "React + Vite";
   else if (deps["vite"] || has("vite.config.ts") || has("vite.config.js")) detected = "Vite-based app (framework not yet confirmed)";
   else if (has("package.json") && (manifest.scripts?.start || has("server.js") || has("src/server.ts"))) detected = "Node.js server/API";
-  else if (has("index.html") || paths.some((name) => /\\.(?:html|css|js)$/.test(name))) detected = "Plain HTML/CSS/JavaScript";
+  else if (has("index.html") || paths.some((name) => [".html", ".css", ".js"].some((ext) => name.toLowerCase().endsWith(ext)))) detected = "Plain HTML/CSS/JavaScript";
   const lockfile = ["pnpm-lock.yaml", "yarn.lock", "package-lock.json", "bun.lock", "bun.lockb"].find(has) ?? "Not detected";
   const scripts = Object.entries(manifest.scripts ?? {}).filter(([, value]) => typeof value === "string").map(([name, value]) => name + ": " + String(value)).slice(0, 20);
   const entryCandidates = [
@@ -138,5 +138,5 @@ export function buildAgentLaunchContext(input: {
     "COMMAND SAFETY: Recommend only a script that exists in the current package.json. Respect the detected lockfile/package manager. Do not tell the user to run npm by default when the project uses pnpm, Yarn or Bun. Internal server ports are handled by DevStudio; never ask the user to open localhost.",
     "DEPLOYMENT TRUTH: Code saved, preview ready, and public deployment are different states. Never say deployed until the selected provider returns a successful deployment and public URL. Never claim an integration is connected based only on a provider name appearing in the UI.",
     "SECRETS: This context intentionally excludes .env files and secret values. Never ask the user to paste credentials into chat or write secrets into project source.",
-  ].filter(Boolean).join("\\n");
+  ].filter(Boolean).join("\n");
 }
