@@ -2593,6 +2593,54 @@ export type Database = {
           },
         ]
       }
+      project_netlify_links: {
+        Row: {
+          connection_id: string
+          id: string
+          netlify_site_id: string
+          netlify_site_name: string
+          project_id: string
+          site_url: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          connection_id: string
+          id?: string
+          netlify_site_id: string
+          netlify_site_name: string
+          project_id: string
+          site_url?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          connection_id?: string
+          id?: string
+          netlify_site_id?: string
+          netlify_site_name?: string
+          project_id?: string
+          site_url?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_netlify_links_connection_id_fkey"
+            columns: ["connection_id"]
+            isOneToOne: false
+            referencedRelation: "user_plugin_connections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_netlify_links_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "agent_projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       project_vercel_links: {
         Row: {
           connection_id: string
