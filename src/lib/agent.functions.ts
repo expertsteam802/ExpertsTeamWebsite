@@ -1771,6 +1771,8 @@ export const deleteAgentProjectTerminals = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // The generated Supabase schema does not yet include this runtime-owned table.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const adminDb = supabaseAdmin as any;
     const { data: instaboxSessions, error: instaboxSessionError } = await adminDb.from("instabox_terminal_sessions")
       .select("machine_id").eq("user_id", context.userId).eq("project_id", data.projectId)
