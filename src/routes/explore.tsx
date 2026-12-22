@@ -1,3 +1,4 @@
+import { appUrl } from "@/lib/app-url";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -28,10 +29,10 @@ export const Route = createFileRoute("/explore")({
         property: "og:description",
         content: "Choose a space to learn, connect, discover projects or build with DevStudio.",
       },
-      { property: "og:url", content: "https://expertsteam.us.ci/explore" },
-      { property: "og:image", content: "https://expertsteam.us.ci/experts-team-brand.svg?v=20261121-3" },
+      { property: "og:url", content: appUrl("/explore") },
+      { property: "og:image", content: appUrl("/experts-team-brand.svg?v=20261121-3") },
     ],
-    links: [{ rel: "canonical", href: "https://expertsteam.us.ci/explore" }],
+    links: [{ rel: "canonical", href: appUrl("/explore") }],
   }),
   component: ExplorePage,
 });
