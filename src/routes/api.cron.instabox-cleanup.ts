@@ -1,0 +1,26 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { cleanupExpiredInstaBoxTerminalSessions } from "@/lib/instabox-terminal.server";
+
+export const Route = createFileRoute("/api/cron/instabox-cleanup")({
+  server: {
+    handlers: {
+      GET: async ({ request }) => {
+        const secret = process.env.CRON_SECRET?.trim();
+        const authorization = request.headers.get("authorization") ?? "";
+        if (!secret || authorization !== "Bearer " + secret) {
+          return Response.json({ error: "Unauthorized" }, { status: 401, headers: { "Cache-Control": "no-store" } });
+        }
+        try {
+          const result = await cleanupExpiredInstaBoxTerminalSessions();
+          return Response.json({ ok: true, ...result }, { headers: { "Cache-Control": "no-store" } });
+        } catch (error) {
+          console.error("[InstaBox cron] Cleanup failed:", error);
+          return Response.json(
+            { ok: false, error: error instanceof Error ? error.message : "InstaBox cleanup failed." },
+            { status: 500, headers: { "Cache-Control": "no-store" } },
+          );
+        }
+      },
+    },
+  },
+});
