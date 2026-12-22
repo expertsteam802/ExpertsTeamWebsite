@@ -6,7 +6,7 @@ The Plugin Center stores per-user connections, permissions, and audit logs. OAut
 
 Set these as server-only environment variables on the production host. Never expose OAuth client secrets, service-role keys, or user API keys with a `VITE_` prefix.
 
-- `APP_URL=https://expertsteam.us.ci`
+- `APP_URL`: set this to the canonical HTTPS origin configured for the ExpertsTeam deployment. See `docs/CENTRAL_DOMAIN_CONFIGURATION.md`.
 - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (or the existing supported Supabase secret-key variable)
 - Optional OAuth credentials if you prefer OAuth over personal/access tokens: `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`, `SUPABASE_OAUTH_CLIENT_ID` and `SUPABASE_OAUTH_CLIENT_SECRET`, plus `VERCEL_INTEGRATION_SLUG`, `VERCEL_INTEGRATION_CLIENT_ID`, and `VERCEL_INTEGRATION_CLIENT_SECRET`; Netlify OAuth uses `NETLIFY_OAUTH_CLIENT_ID` and `NETLIFY_OAUTH_CLIENT_SECRET`.
 - Google Drive OAuth: `GOOGLE_DRIVE_OAUTH_CLIENT_ID` and `GOOGLE_DRIVE_OAUTH_CLIENT_SECRET`.
@@ -21,8 +21,8 @@ You can connect GitHub, Supabase, and Vercel from Plugin Center using personal/a
 
 Register an OAuth App in GitHub Developer Settings:
 
-- Homepage URL: `https://expertsteam.us.ci`
-- Authorization callback URL: `https://expertsteam.us.ci/api/plugins/github/callback`
+- Homepage URL: the value of `APP_URL`
+- Authorization callback URL: `${APP_URL}/api/plugins/github/callback`
 - Requested scopes: `repo workflow delete_repo admin:repo_hook read:org read:user user:email`
 
 The `repo` scope enables private repository access. The additional scopes enable workflow access, repository hook management, organization reads, and the repository deletion action exposed by the permission system. Reauthorize the app after changing scopes.
