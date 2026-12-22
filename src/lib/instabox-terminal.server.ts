@@ -278,7 +278,7 @@ export async function startInstaBoxProjectTerminal(
   binaryAssets: AgentProjectBinaryAsset[] = [],
 ) {
   const connection = await pluginConnection(userId);
-  if (!connection) throw new Error("Connect InstaBox in Connections to launch the full coding terminal. The free browser terminal remains available in the Terminal tab.");
+  if (!connection) throw new Error("Connect InstaBox in Connections to start using DevStudio Terminal and Agent. Authorize your own InstaBox workspace, then return to this project and launch Agent.");
   const token = await refreshInstaBoxAccessToken(userId);
   // The free InstaBox workspace allows one machine. Remove any previous DevStudio
   // machine before allocating the next project session for this same account.
