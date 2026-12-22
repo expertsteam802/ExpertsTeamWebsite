@@ -273,7 +273,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient();
   const deployNodeProject = useServerFn(deployNodeProjectToDaytona);
   const stopAgentTerminalServer = useServerFn(stopAgentTerminal);
-  const getPluginData = useServerFn(getPluginCenterData);\n  const beginInstaBoxOAuth = useServerFn(beginInstaBoxPluginOAuth);
+  const getPluginData = useServerFn(getPluginCenterData);
+  const beginInstaBoxOAuth = useServerFn(beginInstaBoxPluginOAuth);
   const instaboxConnectionQuery = useQuery({
     queryKey: ["plugin-center", user?.id],
     enabled: Boolean(user),
