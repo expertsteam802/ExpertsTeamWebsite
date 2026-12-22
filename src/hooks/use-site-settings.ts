@@ -40,9 +40,10 @@ export type SiteSettings = {
 
 export const siteSettingsQuery = {
   queryKey: ["site-settings"],
-  staleTime: 5 * 60 * 1000,
+  staleTime: 30_000,
   gcTime: 30 * 60 * 1000,
-  refetchOnWindowFocus: false,
+  refetchOnWindowFocus: true,
+  refetchOnReconnect: true,
   queryFn: async () => {
     const { data, error } = await supabase
       .from("site_settings")
