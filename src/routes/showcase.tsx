@@ -1,3 +1,4 @@
+import { appUrl } from "@/lib/app-url";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -39,10 +40,10 @@ export const Route = createFileRoute("/showcase")({
       { name: "description", content: "Discover apps, websites, games, tools and creative projects shared by the ExpertsTeam community." },
       { property: "og:title", content: "ExpertsTeam Project Showcase" },
       { property: "og:description", content: "Discover and share projects from across the community." },
-      { property: "og:url", content: "https://expertsteam.us.ci/showcase" },
-      { property: "og:image", content: "https://expertsteam.us.ci/experts-team-brand.svg?v=20261121-3" },
+      { property: "og:url", content: appUrl("/showcase") },
+      { property: "og:image", content: appUrl("/experts-team-brand.svg?v=20261121-3") },
     ],
-    links: [{ rel: "canonical", href: "https://expertsteam.us.ci/showcase" }],
+    links: [{ rel: "canonical", href: appUrl("/showcase") }],
   }),
   component: ShowcasePage,
 });
