@@ -91,7 +91,7 @@ function PermissionEditor({ connection, actions, savedActions, onSave, saving }:
   );
 }
 
-export function PluginCenterPanel() {
+export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
   const queryClient = useQueryClient();
   const getData = useServerFn(getPluginCenterData);
   const updatePermissions = useServerFn(updatePluginPermissions);
@@ -103,11 +103,11 @@ export function PluginCenterPanel() {
   const beginNetlify = useServerFn(beginNetlifyPluginOAuth);
   const beginInstaBox = useServerFn(beginInstaBoxPluginOAuth);
   const [expanded, setExpanded] = useState<string | null>(null);
-  const instaboxOAuth = useMutation({ mutationFn: () => beginInstaBox({ data: {} }), onSuccess: (result) => window.location.assign(result.url), onError: (error: Error) => toast.error(error.message) });
+  const oauthProject = projectId ? { projectId } : {};\n  const instaboxOAuth = useMutation({ mutationFn: () => beginInstaBox({ data: oauthProject }), onSuccess: (result) => window.location.assign(result.url), onError: (error: Error) => toast.error(error.message) });
   const [connectionPanel, setConnectionPanel] = useState<"ai" | "github" | "supabase" | null>(null);
   const query = useQuery({ queryKey: ["plugin-center"], queryFn: () => getData({ data: {} }) });
   const githubOAuth = useMutation({
-    mutationFn: () => beginGithub({ data: {} }),
+    mutationFn: () => beginGithub({ data: oauthProject }),
     onSuccess: (result) => window.location.assign(result.url),
     onError: (error: Error) => toast.error(error.message),
   });
@@ -127,7 +127,7 @@ export function PluginCenterPanel() {
     onError: (error: Error) => toast.error(error.message),
   });
   const supabaseOAuth = useMutation({
-    mutationFn: () => beginSupabase({ data: {} }),
+    mutationFn: () => beginSupabase({ data: oauthProject }),
     onSuccess: (result) => window.location.assign(result.url),
     onError: (error: Error) => toast.error(error.message),
   });
@@ -174,8 +174,8 @@ export function PluginCenterPanel() {
         <div className="rounded-2xl bg-primary/15 p-3 text-primary"><Plug className="h-6 w-6" /></div>
         <div>
           <p className="text-xs font-bold uppercase tracking-[.18em] text-primary">ExpertsTeam extensions</p>
-          <h2 className="font-display text-2xl font-bold">Plugin Center</h2>
-          <p className="text-sm text-muted-foreground">Connect developer services and control exactly what the Agent can do.</p>
+          <h2 className="font-display text-2xl font-bold">DevStudio connections</h2>
+          <p className="text-sm text-muted-foreground">Connect GitHub, Git, Supabase and InstaBox for your development workspace.</p>
         </div>
       </div>
 
@@ -225,8 +225,8 @@ export function PluginCenterPanel() {
           <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">Netlify OAuth</span><Button size="sm" variant="outline" disabled={netlifyOAuth.isPending} onClick={() => netlifyOAuth.mutate()}>{netlifyOAuth.isPending ? "Redirecting…" : "Connect Netlify"}</Button></div>
         </Card>
         <Card className="gap-3 p-5">
-          <div className="flex items-center gap-3"><Github className="h-6 w-6" /><div><h3 className="font-semibold">GitHub</h3><p className="text-xs text-muted-foreground">Repositories, branches, commits and pull requests</p></div></div>
-          <p className="text-xs text-muted-foreground">OAuth authorization, encrypted token storage and repository-level permissions are the required connection flow.</p>
+          <div className="flex items-center gap-3"><Github className="h-6 w-6" /><div><h3 className="font-semibold">Git & GitHub</h3><p className="text-xs text-muted-foreground">Git identity, repositories, branches, commits and pull requests</p></div></div>
+          <p className="text-xs text-muted-foreground">Connect GitHub once to authorize repository access and Git operations inside your DevStudio workspace. Credentials stay server-side and are never written into project files.</p>
           <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">OAuth authorization</span><Button size="sm" variant="outline" disabled={githubOAuth.isPending} onClick={() => githubOAuth.mutate()}>{githubOAuth.isPending ? "Redirecting…" : "Connect GitHub"}</Button></div>
         </Card>
         <Card className="gap-3 p-5">
