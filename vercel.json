@@ -270,7 +270,8 @@
   "git": {
     "deploymentEnabled": {
       "main": true,
-      "**": false
+      "**": false,
+      "preview/expert-agent-rebrand": true
     }
   },
   "rewrites": [
