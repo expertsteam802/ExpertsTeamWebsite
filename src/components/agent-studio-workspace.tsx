@@ -811,7 +811,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   // overwriting unrelated files changed by the coding agent.
   useEffect(() => {
     const sandboxName = daytonaSandboxName;
-    if (!sandboxName?.startsWith("m_") || !terminalConnected || !filesReady) {
+    if (!sandboxName?.startsWith("instabox:") || !terminalConnected || !filesReady) {
       if (!terminalConnected) lastInstaBoxEditorFilesRef.current = null;
       return;
     }
