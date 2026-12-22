@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { AiProviderSettings } from "@/components/ai-provider-settings";
 import { PluginAccessTokenSettings } from "@/components/plugin-access-token-settings";
+import { useAuth } from "@/hooks/use-auth";
 import { Card } from "@/components/ui/card";
 import { getPluginCenterData, revokePluginConnection, updatePluginPermissions } from "@/lib/plugin-center.functions";
 import { beginGitHubPluginOAuth, beginGoogleDrivePluginOAuth, beginInstaBoxPluginOAuth, beginNetlifyPluginOAuth, beginSupabasePluginOAuth, beginVercelPluginOAuth } from "@/lib/plugin-oauth.functions";
@@ -93,6 +94,7 @@ function PermissionEditor({ connection, actions, savedActions, onSave, saving }:
 
 export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   const getData = useServerFn(getPluginCenterData);
   const updatePermissions = useServerFn(updatePluginPermissions);
   const revoke = useServerFn(revokePluginConnection);
@@ -106,7 +108,7 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
   const oauthProject = projectId ? { projectId } : {};
   const instaboxOAuth = useMutation({ mutationFn: () => beginInstaBox({ data: oauthProject }), onSuccess: (result) => window.location.assign(result.url), onError: (error: Error) => toast.error(error.message) });
   const [connectionPanel, setConnectionPanel] = useState<"ai" | "github" | "supabase" | null>(null);
-  const query = useQuery({ queryKey: ["plugin-center"], queryFn: () => getData({ data: {} }) });
+  const query = useQuery({ queryKey: ["plugin-center", user?.id], enabled: Boolean(user), queryFn: () => getData({ data: {} }) });
   const githubOAuth = useMutation({
     mutationFn: () => beginGithub({ data: oauthProject }),
     onSuccess: (result) => window.location.assign(result.url),
@@ -134,7 +136,7 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
   });
   const saveMutation = useMutation({
     mutationFn: ({ connectionId, actions }: { connectionId: string; actions: string[] }) => updatePermissions({ data: { connectionId, actions } }),
-    onSuccess: () => { toast.success("Plugin permissions updated"); void queryClient.invalidateQueries({ queryKey: ["plugin-center"] }); },
+    onSuccess: () => { toast.success("Plugin permissions updated"); void queryClient.invalidateQueries({ queryKey: ["plugin-center", user?.id] }); },
     onError: (error: Error) => toast.error(error.message),
   });
   const revokeMutation = useMutation({
