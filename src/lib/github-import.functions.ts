@@ -340,7 +340,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
       .eq("user_id", ownerUserId).maybeSingle();
     if (linkError) throw new Error("Could not load the linked GitHub repository: " + linkError.message);
     if (!link) throw new Error("No GitHub repository is linked to this project. Connect GitHub and import or link a repository first.");
-    const token = link.storage_provider === "github"
+    const token = link.storage_provider === "github" && link.repo_owner.toLowerCase() === "expert-dev-studio"
       ? await (await import("@/lib/github-token.server")).getGitHubAppInstallationToken()
       : await getGitHubToken(context.userId);
     const branch = link.active_branch || link.default_branch || "main";
@@ -606,7 +606,7 @@ export const loadProjectFilesFromGitHub = createServerFn({ method: "POST" })
       .eq("project_id", data.projectId).eq("user_id", ownerUserId).maybeSingle();
     if (error) throw new Error("Could not check the project's storage provider: " + error.message);
     if (link?.storage_provider !== "github") return { handled: false as const, files: null };
-    const token = link.storage_provider === "github"
+    const token = link.storage_provider === "github" && link.repo_owner.toLowerCase() === "expert-dev-studio"
       ? await (await import("@/lib/github-token.server")).getGitHubAppInstallationToken()
       : await getGitHubToken(context.userId);
     const branch = link.active_branch || link.default_branch || "main";
@@ -660,7 +660,9 @@ export const saveProjectFilesToGitHub = createServerFn({ method: "POST" })
       .eq("project_id", data.projectId).eq("user_id", ownerUserId).maybeSingle();
     if (linkError) throw new Error("Could not check the project's storage provider: " + linkError.message);
     if (link?.storage_provider !== "github") return { handled: false as const };
-    const token = await (await import("@/lib/github-token.server")).getGitHubAppInstallationToken();
+    const token = link.repo_owner.toLowerCase() === "expert-dev-studio"
+      ? await (await import("@/lib/github-token.server")).getGitHubAppInstallationToken()
+      : await getGitHubToken(context.userId);
     const { data: assetRows, error: assetError } = await context.supabase.from("agent_project_assets")
       .select("file_path").eq("project_id", data.projectId).eq("user_id", ownerUserId);
     if (assetError) throw new Error("Could not preserve the project's binary asset manifest: " + assetError.message);
