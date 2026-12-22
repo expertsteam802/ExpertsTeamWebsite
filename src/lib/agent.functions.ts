@@ -1751,6 +1751,22 @@ export const deleteAgentProjectTerminals = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const adminDb = supabaseAdmin as any;
+    const { data: instaboxSessions, error: instaboxSessionError } = await adminDb.from("instabox_terminal_sessions")
+      .select("machine_id").eq("user_id", context.userId).eq("project_id", data.projectId)
+      .in("status", ["starting", "running", "error"]);
+    if (instaboxSessionError) throw new Error("Could not inspect InstaBox sessions for project cleanup: " + instaboxSessionError.message);
+    const instaboxResults: Array<{ machineId: string; deleted: boolean; error?: string }> = [];
+    const { deleteInstaBoxTerminalSession } = await import("./instabox-terminal.server");
+    for (const session of instaboxSessions ?? []) {
+      try {
+        const result = await deleteInstaBoxTerminalSession(context.userId, data.projectId, session.machine_id);
+        instaboxResults.push({ machineId: session.machine_id, deleted: result.deleted });
+      } catch (error) {
+        instaboxResults.push({ machineId: session.machine_id, deleted: false, error: error instanceof Error ? error.message : String(error) });
+      }
+    }
     const { deleteDaytonaProjectTerminals } = await import("./daytona-terminal.server");
     const accounts = ([
       ["daytona1", process.env.DAYTONA_API_KEY],
@@ -1773,6 +1789,8 @@ export const deleteAgentProjectTerminals = createServerFn({ method: "POST" })
       deletedCount: results.reduce((total, result) => total + result.deleted, 0),
       failures: results.flatMap((result) => result.failures.map((failure) => ({ ...failure, accountId: result.accountId }))),
       skippedAccounts: (["daytona1", "daytona2"] as const).filter((accountId) => !accounts.some(([configured]) => configured === accountId)),
+      instaboxDeletedCount: instaboxResults.filter((item) => item.deleted).length,
+      instaboxFailures: instaboxResults.filter((item) => !item.deleted),
     };
   });
 
