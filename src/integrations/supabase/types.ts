@@ -1267,112 +1267,6 @@ export type Database = {
         }
         Relationships: []
       }
-      cpa_conversions: {
-        Row: {
-          admin_note: string | null
-          created_at: string
-          id: string
-          offer_id: string | null
-          provider: string
-          provider_event_id: string | null
-          reviewed_at: string | null
-          reviewed_by: string | null
-          reward_credits: number
-          status: string
-          tracking_id: string
-          user_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          admin_note?: string | null
-          created_at?: string
-          id?: string
-          offer_id?: string | null
-          provider?: string
-          provider_event_id?: string | null
-          reviewed_at?: string | null
-          reviewed_by?: string | null
-          reward_credits: number
-          status?: string
-          tracking_id: string
-          user_id: string
-        }
-        Update: {
-          admin_note?: string | null
-          created_at?: string
-          id?: string
-          offer_id?: string | null
-          provider?: string
-          provider_event_id?: string | null
-          reviewed_at?: string | null
-          reviewed_by?: string | null
-          reward_credits?: number
-          status?: string
-          tracking_id?: string
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "cpa_conversions_offer_id_fkey"
-            columns: ["offer_id"]
-            isOneToOne: false
-            referencedRelation: "cpa_offers"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      cpa_offers: {
-        Row: {
-          category: string
-          created_at: string
-          description: string
-          destination_url: string
-          id: string
-          instructions: string
-          is_active: boolean
-          is_featured: boolean
-          provider: string
-          reward_credits: number
-          sort_order: number
-          title: string
-          tracking_parameter: string
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          category?: string
-          created_at?: string
-          description?: string
-          destination_url: string
-          id?: string
-          instructions?: string
-          is_active?: boolean
-          is_featured?: boolean
-          provider?: string
-          reward_credits?: number
-          sort_order?: number
-          title: string
-          tracking_parameter?: string
-          updated_at?: string
-        }
-        Update: {
-          category?: string
-          created_at?: string
-          description?: string
-          destination_url?: string
-          id?: string
-          instructions?: string
-          is_active?: boolean
-          is_featured?: boolean
-          provider?: string
-          reward_credits?: number
-          sort_order?: number
-          title?: string
-          tracking_parameter?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
       creator_tips: {
         Row: {
           amount: number
@@ -2040,148 +1934,6 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
-      }
-      mylead_postback_events: {
-        Row: {
-          country_code: string | null
-          cpa_conversion_id: string | null
-          created_at: string
-          currency: string | null
-          destination_program_id: string | null
-          destination_program_name: string | null
-          goal_id: string | null
-          goal_name: string | null
-          id: string
-          lead_ip: unknown
-          payout: number | null
-          payout_decimal: number | null
-          player_id: string
-          processed_at: string
-          program_id: string | null
-          program_name: string | null
-          raw_received_at: string
-          status: string
-          transaction_id: string
-          updated_at: string
-          virtual_amount: number
-        }
-        ComputedFields: never
-        Insert: {
-          country_code?: string | null
-          cpa_conversion_id?: string | null
-          created_at?: string
-          currency?: string | null
-          destination_program_id?: string | null
-          destination_program_name?: string | null
-          goal_id?: string | null
-          goal_name?: string | null
-          id?: string
-          lead_ip?: unknown
-          payout?: number | null
-          payout_decimal?: number | null
-          player_id: string
-          processed_at?: string
-          program_id?: string | null
-          program_name?: string | null
-          raw_received_at?: string
-          status: string
-          transaction_id: string
-          updated_at?: string
-          virtual_amount?: number
-        }
-        Update: {
-          country_code?: string | null
-          cpa_conversion_id?: string | null
-          created_at?: string
-          currency?: string | null
-          destination_program_id?: string | null
-          destination_program_name?: string | null
-          goal_id?: string | null
-          goal_name?: string | null
-          id?: string
-          lead_ip?: unknown
-          payout?: number | null
-          payout_decimal?: number | null
-          player_id?: string
-          processed_at?: string
-          program_id?: string | null
-          program_name?: string | null
-          raw_received_at?: string
-          status?: string
-          transaction_id?: string
-          updated_at?: string
-          virtual_amount?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "mylead_postback_events_cpa_conversion_id_fkey"
-            columns: ["cpa_conversion_id"]
-            isOneToOne: false
-            referencedRelation: "cpa_conversions"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      offerwall_provider_events: {
-        Row: {
-          country_code: string | null
-          created_at: string
-          credited_amount: number
-          debt_paid_amount: number
-          event_id: string
-          id: string
-          offer_id: string | null
-          offer_name: string | null
-          provider: string
-          raw_event: NonNullable<Json>
-          revenue_usd: number | null
-          reversed_amount: number
-          reward_credits: number
-          source_ip: unknown
-          status: string
-          updated_at: string
-          user_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          country_code?: string | null
-          created_at?: string
-          credited_amount?: number
-          debt_paid_amount?: number
-          event_id: string
-          id?: string
-          offer_id?: string | null
-          offer_name?: string | null
-          provider: string
-          raw_event?: NonNullable<Json>
-          revenue_usd?: number | null
-          reversed_amount?: number
-          reward_credits: number
-          source_ip?: unknown
-          status: string
-          updated_at?: string
-          user_id: string
-        }
-        Update: {
-          country_code?: string | null
-          created_at?: string
-          credited_amount?: number
-          debt_paid_amount?: number
-          event_id?: string
-          id?: string
-          offer_id?: string | null
-          offer_name?: string | null
-          provider?: string
-          raw_event?: NonNullable<Json>
-          revenue_usd?: number | null
-          reversed_amount?: number
-          reward_credits?: number
-          source_ip?: unknown
-          status?: string
-          updated_at?: string
-          user_id?: string
-        }
-        Relationships: []
       }
       personal_vault_files: {
         Row: {
@@ -3335,10 +3087,6 @@ export type Database = {
           service: string
         }[]
       }
-      admin_review_cpa_conversion: {
-        Args: { p_approve: boolean; p_conversion_id: string; p_note?: string }
-        Returns: number
-      }
       admin_review_credit_topup: {
         Args: { p_approve: boolean; p_note?: string; p_order_id: string }
         Returns: Json
@@ -3491,46 +3239,6 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
-      process_cpa_grip_conversion: {
-        Args: { p_provider_event_id?: string; p_tracking_id: string }
-        Returns: Json
-      }
-      process_mylead_offerwall_postback: {
-        Args: {
-          p_country_code?: string
-          p_currency?: string
-          p_destination_program_id?: string
-          p_destination_program_name?: string
-          p_goal_id?: string
-          p_goal_name?: string
-          p_lead_ip?: unknown
-          p_payout?: number
-          p_payout_decimal?: number
-          p_player_id: string
-          p_program_id?: string
-          p_program_name?: string
-          p_status: string
-          p_transaction_id: string
-          p_virtual_amount: number
-        }
-        Returns: Json
-      }
-      process_offerwall_provider_event: {
-        Args: {
-          p_country_code?: string
-          p_event_id: string
-          p_offer_id?: string
-          p_offer_name?: string
-          p_provider: string
-          p_raw_event?: Json
-          p_revenue_usd?: number
-          p_reward_credits: number
-          p_source_ip?: unknown
-          p_status: string
-          p_user_id: string
-        }
-        Returns: Json
-      }
       record_agent_project_deployment: {
         Args: {
           p_deployment_url: string
@@ -3588,14 +3296,6 @@ export type Database = {
           p_recovery_threshold?: number
         }
         Returns: Json
-      }
-      start_cpa_offer: {
-        Args: { p_offer_id: string }
-        Returns: {
-          destination_url: string
-          tracking_id: string
-          tracking_parameter: string
-        }[]
       }
       store_plugin_oauth_connection: {
         Args: {
