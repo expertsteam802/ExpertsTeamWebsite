@@ -290,9 +290,9 @@ async function callOpenApis(request: GatewayRequest): Promise<GatewayResponse> {
 
 import {
   isSafeResearchUrl,
-  isSafeResearchUrl,
   parseDuckDuckGoSearchHtml,
   serializeChatResearchEvidence,
+  type ChatResearchEvidence,
 } from "./chat-research";
 
 const KILO_WEBSEARCH_MAX_RESPONSE_BYTES = 256 * 1024;
@@ -415,7 +415,7 @@ async function runExpertAiWebSearch(query: string, signal?: AbortSignal): Promis
   const evidence: ChatResearchEvidence = {
     searchedAt: new Date().toISOString(),
     query,
-    searchTool: uniqueProviders[0] ?? "DuckDuckGo public web search",
+    searchTool: (uniqueProviders[0] ?? "DuckDuckGo public web search") as ChatResearchEvidence["searchTool"],
     results: results.slice(0, 18),
   };
   console.info("[Expert Intelligence] Deep web search completed in", Date.now() - startedAt, "ms using", uniqueProviders.join(", "), "for:", query.slice(0, 180));
