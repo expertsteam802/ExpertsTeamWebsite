@@ -87,7 +87,7 @@ export function buildAgentLaunchContext(input: {
   pluginTools?: Array<{ provider: string; displayName: string; actions: string[] }>;
 }): string {
   const files = input.files ?? {};
-  const paths = Object.keys(files).filter((name) => !/(^|\\/)(?:\.env(?:\\.|$)|node_modules|\.git)(?:\\/|$)/i.test(name));
+  const paths = Object.keys(files).filter((name) => !name.split("/").some((part) => part === ".env" || part.startsWith(".env.") || part === "node_modules" || part === ".git"));
   let manifest: { name?: string; packageManager?: string; scripts?: Record<string, unknown>; dependencies?: Record<string, string>; devDependencies?: Record<string, string> } = {};
   try {
     const parsed: unknown = JSON.parse(files["package.json"] ?? "{}");
@@ -98,7 +98,7 @@ export function buildAgentLaunchContext(input: {
   const deps = { ...(manifest.dependencies ?? {}), ...(manifest.devDependencies ?? {}) };
   const lowerPaths = paths.map((name) => name.toLowerCase());
   const has = (path: string) => lowerPaths.includes(path.toLowerCase());
-    let detected = "Unknown — inspect the source before choosing a runtime";
+  let detected = "Unknown — inspect the source before choosing a runtime";
   if (deps["@tanstack/react-start"] || deps["@tanstack/start"] || has("src/routes/__root.tsx") && deps["@tanstack/router"]) detected = "TanStack Start";
   else if (deps["next"] || has("next.config.js") || has("next.config.ts")) detected = "Next.js";
   else if (deps["@sveltejs/kit"] || has("svelte.config.js") || has("svelte.config.ts")) detected = "SvelteKit";
