@@ -12,10 +12,13 @@ export type BrowserPreviewDiagnostic = {
 function redactSensitiveText(value: string): string {
   return value
     .replace(/\b(Bearer\s+)[A-Za-z0-9._~+/-]+=*/gi, "$1[REDACTED]")
-    .replace(/\b(?:sk_live_|rk_live_|gh[pousr]_|github_pat_|xox[baprs]-)[A-Za-z0-9_./-]{12,}/g, "[REDACTED_TOKEN]")
+    .replace(/\b(Basic\s+)[A-Za-z0-9+/=]{12,}/gi, "$1[REDACTED]")
+    .replace(/\bAKIA[0-9A-Z]{16}\b/g, "[REDACTED_AWS_KEY]")
+    .replace(/\bAIza[0-9A-Za-z_-]{30,}\b/g, "[REDACTED_GOOGLE_KEY]")
+    .replace(/\b(?:sk_live_|rk_live_|gh[pousr]_|github_pat_|xox[baprs]-|sk-(?:proj|admin|svcacct)-)[A-Za-z0-9_./-]{12,}/g, "[REDACTED_TOKEN]")
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, "[REDACTED_JWT]")
     .replace(/((?:api[_-]?key|client[_-]?secret|access[_-]?(?:token|key)|refresh[_-]?token|auth[_-]?token|token|password|passwd|secret[_-]?(?:access[_-]?)?key|private[_-]?key|database[_-]?url|connection[_-]?string|signing[_-]?key|webhook[_-]?secret|service[_-]?role[_-]?key)\s*["']?\s*[:=]\s*["']?)[^\s"'&,;}]+/gi, "$1[REDACTED]")
-    .replace(/(https?:\/\/)[^/@\s:]+:[^/@\s]+@/gi, "$1[REDACTED]@")
+    .replace(/([a-z][a-z0-9+.-]*:\/\/)[^/@\s:]+:[^/@\s]+@/gi, "$1[REDACTED]@")
     .replace(/-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----/g, "[REDACTED_PRIVATE_KEY]");
 }
 
