@@ -1,3 +1,4 @@
+import { createPrivateKey, createSign } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 type GitHubOAuthPayload = {
@@ -252,4 +253,49 @@ export async function getGitHubAccessToken(userId: string): Promise<string> {
   }
 
   return token;
+}
+
+
+/**
+ * Creates a short-lived GitHub App installation token for the central
+ * ExpertsTeam organization. The private key is read only on the server and
+ * the installation token is deliberately never persisted.
+ */
+export async function getGitHubAppInstallationToken(): Promise<string> {
+  const appId = process.env.GITHUB_APP_ID;
+  const installationId = process.env.GITHUB_APP_INSTALLATION_ID;
+  const configuredKey = process.env.GITHUB_APP_PRIVATE_KEY;
+  if (!appId || !installationId || !configuredKey) {
+    throw new Error("Central GitHub storage is not configured. Check the GitHub App server environment variables in Vercel.");
+  }
+
+  const privateKey = configuredKey.replace(/\\n/g, "\n");
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = encode({ alg: "RS256", typ: "JWT" }) + "." +
+    encode({ iat: now - 30, exp: now + 540, iss: appId });
+  const signer = createSign("RSA-SHA256");
+  signer.update(unsigned);
+  signer.end();
+  const jwt = unsigned + "." + signer.sign(createPrivateKey(privateKey)).toString("base64url");
+
+  const response = await fetch(
+    "https://api.github.com/app/installations/" + encodeURIComponent(installationId) + "/access_tokens",
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + jwt,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "ExpertsTeam-DevStudio",
+      },
+      signal: AbortSignal.timeout(15000),
+    },
+  );
+  const body = await response.json().catch(() => ({})) as { token?: string; message?: string };
+  if (!response.ok || !body.token) {
+    throw new Error("Could not obtain a central GitHub installation token (HTTP " + response.status + "). " +
+      (body.message || "Check the GitHub App installation and repository permissions."));
+  }
+  return body.token;
 }
