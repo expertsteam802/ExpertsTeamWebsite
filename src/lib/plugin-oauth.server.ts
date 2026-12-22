@@ -2,7 +2,7 @@ import { APP_URL } from "@/lib/app-url";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
 export type PluginOAuthState = {
-  provider: "github" | "supabase" | "vercel" | "netlify" | "google_drive";
+  provider: "github" | "supabase" | "vercel" | "netlify" | "google_drive" | "instabox";
   userId: string;
   issuedAt: number;
   nonce: string;
