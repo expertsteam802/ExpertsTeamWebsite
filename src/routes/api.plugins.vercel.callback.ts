@@ -6,8 +6,8 @@ function popup(url: URL, result: { success: boolean; error?: string }) {
   const payload = JSON.stringify({ type: "experts-plugin-oauth", provider: "vercel", ...result }).replace(/</g, "\\u003c");
   const origin = JSON.stringify(url.origin);
   const fallback = JSON.stringify(result.success
-    ? "/connections?plugin_connected=vercel"
-    : "/connections?plugin_error=" + encodeURIComponent(result.error || "Vercel connection failed"));
+    ? "/devstudio?plugin_connected=vercel"
+    : "/devstudio?plugin_error=" + encodeURIComponent(result.error || "Vercel connection failed"));
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vercel connection</title></head><body><p>Finishing Vercel connection…</p><script>(function(){var r=${payload};if(window.opener&&!window.opener.closed){window.opener.postMessage(r,${origin});window.close();}else{window.location.replace(${fallback});}})();</script></body></html>`;
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'" } });
 }
