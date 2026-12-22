@@ -9,6 +9,7 @@ import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 import { executePluginAction } from "@/lib/plugin-center.functions";
 import { assertProjectOwnership, getUserRoles } from "@/lib/agent-project-access.server";
 import { parseProjectDependencyLockfile, mapOsvAdvisories } from "@/lib/project-dependency-advisories";
+import { loadProjectFilesFromGitHub } from "@/lib/github-import.functions";
 
 export const claimFreeAiCredits = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -1213,6 +1214,22 @@ async function loadProjectSourceFiles(
     .eq("user_id", userId)
     .maybeSingle();
   if (metaError) throw new Error("Could not verify the saved project file snapshot.");
+
+  // GitHub-backed projects intentionally do not duplicate source text in
+  // Supabase. Restore the terminal workspace from the linked private repo first.
+  const { data: repoLink, error: repoLinkError } = await supabase
+    .from("project_repos")
+    .select("storage_provider")
+    .eq("project_id", projectId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (repoLinkError) throw new Error("Could not verify the project's GitHub storage link.");
+  if (repoLink?.storage_provider === "github") {
+    const github = await loadProjectFilesFromGitHub({ data: { projectId } });
+    if (github.handled && github.files && Object.keys(github.files).length > 0) {
+      return github.files;
+    }
+  }
 
   const readRows = async () => {
     const allRows: { file_path: string; content: string }[] = [];
