@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeft, Code2, Eye, FileCode2, Play, Save, SquareTerminal, TerminalSquare, Database, Github, Upload, MessageSquare, FilePlus2, X, Trash2 } from "lucide-react";
+import { ArrowLeft, Code2, Eye, FileCode2, Play, Save, SquareTerminal, TerminalSquare, Database, Github, Upload, MessageSquare, FilePlus2, X, Trash2, PlugZap } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
@@ -31,6 +31,7 @@ import { baseProjectSlug } from "@/lib/agent-project-slug";
 import { normalizeTerminalInput } from "@/lib/terminal-input";
 import { getPluginCenterData } from "@/lib/plugin-center.functions";
 import { beginInstaBoxPluginOAuth } from "@/lib/plugin-oauth.functions";
+import { PluginCenterPanel } from "@/components/plugin-center";
 import "@xterm/xterm/css/xterm.css";
 
 type ProjectFiles = Record<string, string>;
@@ -275,6 +276,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const stopAgentTerminalServer = useServerFn(stopAgentTerminal);
   const getPluginData = useServerFn(getPluginCenterData);
   const beginInstaBoxOAuth = useServerFn(beginInstaBoxPluginOAuth);
+  const [showConnectionsCenter, setShowConnectionsCenter] = useState(false);
   const instaboxConnectionQuery = useQuery({
     queryKey: ["plugin-center", user?.id],
     enabled: Boolean(user),
@@ -283,6 +285,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     refetchOnWindowFocus: true,
   });
   const instaboxConnected = (instaboxConnectionQuery.data?.connections ?? []).some((connection: any) => connection.provider === "instabox" && connection.status === "connected");
+  useEffect(() => { const params = new URLSearchParams(window.location.search); if (params.has("plugin_connected") || params.has("plugin_error")) setShowConnectionsCenter(true); }, []);
   const connectInstaBox = async () => { try { const result = await beginInstaBoxOAuth({ data: { projectId } }); window.location.assign(result.url); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not start InstaBox connection."); } };
   const [files, setFiles] = useState<ProjectFiles>({});
   const [binaryAssets, setBinaryAssets] = useState<Record<string, Uint8Array>>({});
@@ -1967,20 +1970,26 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           <span className="h-5 w-px bg-[#1E293B]"/>
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#2563EB] text-[11px] font-black text-white shadow-lg shadow-blue-500/25">E</div>
           <strong className="max-w-[110px] truncate text-[13px] font-medium text-[#F8FAFC] sm:max-w-[240px]">{projectQuery.data.project.name}</strong>
-          <span className="hidden rounded-md border border-[#1E293B] bg-[#070B14] px-2 py-1 text-[10px] text-[#CBD5E1] sm:inline">Agent</span>
+          <span className="hidden rounded-md border border-[#1E293B] bg-[#070B14] px-2 py-1 text-[10px] text-[#CBD5E1] sm:inline">Studio</span>
         </div>
         <div className="flex items-center gap-1.5">
           {!filesReady ? <span className="hidden rounded-md border border-[#1E293B] bg-[#070B14] px-2 py-1 text-[10px] font-medium text-[#CBD5E1] sm:inline">Loading files…</span> : saveStatus === "error" ? <span className="hidden rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[10px] font-medium text-rose-300 sm:inline">Save failed</span> : saveStatus === "saving" ? <span className="hidden rounded-md border border-[#1E293B] bg-[#070B14] px-2 py-1 text-[10px] font-medium text-[#CBD5E1] sm:inline">Saving changes…</span> : <span className="hidden rounded-md border border-[#10B981]/30 bg-[#10B981]/10 px-2 py-1 text-[10px] font-medium text-[#6EE7B7] sm:inline">✓ Saved</span>}
           <a href="/earn" aria-label={`⚡ ${profile?.ai_credits ?? 0} credits · manage`} className="rounded-full border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-2.5 py-1.5 text-[10px] font-semibold text-[#F59E0B] hover:bg-[#F59E0B]/20 sm:px-3"><span className="hidden sm:inline">⚡ {profile?.ai_credits ?? 0} Credits</span><span className="sm:hidden">⚡ {profile?.ai_credits ?? 0}</span></a>
+          <button type="button" onClick={()=>setShowConnectionsCenter(true)} className="flex h-8 items-center gap-1.5 rounded-md border border-[#1E293B] bg-[#0D1322] px-2 text-[10px] text-[#CBD5E1] hover:border-[#2563EB]/50 sm:px-2.5"><PlugZap size={12}/><span className="hidden md:inline">Connections</span></button>
           <button type="button" onClick={()=>setWorkspaceModal("db")} className="flex h-8 items-center gap-1.5 rounded-md border border-[#1E293B] bg-[#0D1322] px-2 text-[10px] text-[#CBD5E1] hover:border-[#2563EB]/50 sm:px-2.5"><Database size={12}/><span className="hidden md:inline">DB &amp; Auth</span></button>
           <button type="button" onClick={()=>setWorkspaceModal("github")} className="flex h-8 items-center gap-1.5 rounded-md border border-[#1E293B] bg-[#0D1322] px-2 text-[10px] text-[#CBD5E1] hover:border-[#2563EB]/50 sm:px-2.5"><Github size={12}/><span className="hidden md:inline">GitHub</span></button>
           <button type="button" onClick={()=>setWorkspaceModal("deploy")} className="flex h-8 items-center gap-1.5 rounded-md bg-[#2563EB] px-2 text-[10px] font-semibold text-white shadow-lg shadow-blue-500/25 hover:bg-[#3B82F6] sm:px-3"><Upload size={12}/><span className="hidden md:inline">Deploy ↑</span></button>
           <Button type="button" size="sm" onClick={() => void openPreview()} disabled={busy || previewBooting} className="h-8 gap-1.5 rounded-md bg-[#10B981] px-3 text-[11px] font-semibold text-[#052E24] hover:bg-[#34D399]"><Play size={12}/><span className="hidden sm:inline">Run</span></Button>
         </div>
       </header>
-
+      {showConnectionsCenter && <div className="fixed inset-0 z-[150] overflow-y-auto bg-black/75 p-3 backdrop-blur-sm sm:p-6" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowConnectionsCenter(false); }}>
+        <section role="dialog" aria-modal="true" aria-labelledby="devstudio-connections-title" className="mx-auto my-3 max-h-[calc(100dvh-1.5rem)] w-full max-w-5xl overflow-y-auto rounded-2xl border border-[#26364D] bg-[#0B0F17] p-4 shadow-2xl sm:my-6 sm:max-h-[calc(100dvh-3rem)] sm:p-6">
+          <div className="mb-5 flex items-center justify-between gap-3 border-b border-[#1E293B] pb-4"><div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-[#60A5FA]">DevStudio workspace</p><h2 id="devstudio-connections-title" className="mt-1 text-xl font-semibold text-white">Connections</h2><p className="mt-1 text-xs text-[#94A3B8]">Connect the services this project uses. Successful authorization returns to this project.</p></div><button type="button" onClick={() => setShowConnectionsCenter(false)} className="rounded-lg border border-[#26364D] px-3 py-2 text-xs text-[#CBD5E1] hover:bg-white/5">Close</button></div>
+          <PluginCenterPanel projectId={projectId}/>
+        </section>
+      </div>}
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-[#1E293B] bg-[#0D1322] px-2 lg:hidden">
-        <button type="button" onClick={() => setMobilePane("chat")} className={`flex-1 rounded-md px-3 py-2 text-[11px] font-medium ${mobilePane === "chat" ? "bg-[#1E293B] text-[#93C5FD]" : "text-[#94A3B8]"}`}>Expert Intelligence Chat</button>
+        <button type="button" onClick={() => setMobilePane("chat")} className={`flex-1 rounded-md px-3 py-2 text-[11px] font-medium ${mobilePane === "chat" ? "bg-[#1E293B] text-[#93C5FD]" : "text-[#94A3B8]"}`}>DevStudio Chat</button>
         <button type="button" onClick={() => setMobilePane("workbench")} className={`flex-1 rounded-md px-3 py-2 text-[11px] font-medium ${mobilePane === "workbench" ? "bg-[#1E293B] text-[#93C5FD]" : "text-[#94A3B8]"}`}>Preview · Code · Terminal</button>
       </div>
       <div className="flex min-h-0 flex-1">
