@@ -1,3 +1,4 @@
+import { appUrl } from "@/lib/app-url";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -145,11 +146,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         content:
           "Discover AI development, software engineering, web and mobile applications, and digital innovation from ExpertsTeam.",
       },
-      { property: "og:image", content: "https://expertsteam.us.ci/experts-team-brand.svg?v=20261121-3" },
+      { property: "og:image", content: appUrl("/experts-team-brand.svg?v=20261121-3") },
       { property: "og:image:width", content: "1200" },
       { property: "og:image:height", content: "670" },
       { property: "og:image:alt", content: "ExpertsTeam logo" },
-      { name: "twitter:image", content: "https://expertsteam.us.ci/experts-team-brand.svg?v=20261121-3" },
+      { name: "twitter:image", content: appUrl("/experts-team-brand.svg?v=20261121-3") },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
@@ -231,8 +232,8 @@ function RootShell({ children }: { children: ReactNode }) {
                 "@context": "https://schema.org",
                 "@type": "Organization",
                 name: "ExpertsTeam",
-                url: "https://expertsteam.us.ci",
-                logo: "https://expertsteam.us.ci/logo.png",
+                url: appUrl("/"),
+                logo: appUrl("/logo.png"),
               }),
             }}
           />
@@ -245,7 +246,7 @@ function RootShell({ children }: { children: ReactNode }) {
               "@type": "WebSite",
               name: "ExpertsTeam",
               alternateName: ["Experts Team", "expertsteam.us.ci"],
-              url: "https://expertsteam.us.ci/",
+              url: appUrl("/"),
               description: "ExpertsTeam is a software and technology company building AI systems, custom software, websites, mobile applications and digital solutions for people and businesses.",
             }),
           }}
