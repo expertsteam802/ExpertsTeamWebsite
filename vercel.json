@@ -132,7 +132,7 @@
       "source": "/videoplayer/(.*)",
       "headers": [
         {
-          "key": "Cross-Origin-Embed-Policy",
+          "key": "Cross-Origin-Embedder-Policy",
           "value": "credentialless"
         },
         {
