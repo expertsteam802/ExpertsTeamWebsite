@@ -6,7 +6,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { PageShell } from "@/components/layout/page-shell";
-import { PluginCenterPanel } from "@/components/plugin-center";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -17,8 +16,8 @@ import { connectSupabaseProject, disconnectSupabaseProject } from "@/lib/cloud-c
 export const Route = createFileRoute("/_authenticated/connections")({
   head: () => ({
     meta: [
-      { title: "Connections & Integrations | ExpertsTeam" },
-      { name: "description", content: "Connect your own cloud services to ExpertsTeam projects." },
+      { title: "Supabase project credentials | DevStudio" },
+      { name: "description", content: "Connect the Supabase backend used by your DevStudio projects." },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
@@ -77,12 +76,12 @@ function ConnectionsPage() {
           <div className="flex items-center gap-3">
             <div className="rounded-2xl bg-primary/15 p-3 text-primary"><Cloud className="h-6 w-6" /></div>
             <div>
-              <p className="text-xs font-bold uppercase tracking-[.18em] text-primary">Your infrastructure</p>
-              <h1 className="font-display text-3xl font-bold sm:text-4xl">Connections & Integrations</h1>
+              <p className="text-xs font-bold uppercase tracking-[.18em] text-primary">DevStudio backend</p>
+              <h1 className="font-display text-3xl font-bold sm:text-4xl">Supabase project credentials</h1>
             </div>
           </div>
           <p className="mt-4 max-w-3xl text-sm leading-6 text-muted-foreground">
-            Connect cloud accounts you own and choose them for your generated apps. Your app database,
+            Connect the Supabase project you own and use it as the backend for your DevStudio apps. Your app database,
             storage and backend usage should run on your connected provider instead of silently consuming
             the ExpertsTeam owner's free-tier resources.
           </p>
