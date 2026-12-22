@@ -679,7 +679,7 @@ function mergeCliConfig(existing: string | null, permissions: Record<string, unk
 }
 
 export function cliLaunchCommand(cli: CliName) {
-  const cliLabel = cli === "opencode" ? "Expert Agent" : cli === "kilo" ? "Kilo" : "Aider";
+  const cliLabel = cli === "aider" ? "Aider" : "Expert Agent";
   const diagnostics = [
     'printf "\\n[Workspace resources before CLI launch]\\n"',
     'if command -v free >/dev/null 2>&1; then free -h | head -n 2; fi',
