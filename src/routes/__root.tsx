@@ -119,11 +119,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "theme-color", content: "#080B12" },
       // YouTube requires a Referer header for embedded playback (error 153).
       { name: "referrer", content: "strict-origin-when-cross-origin" },
-      { title: "ExpertsTeam | Coding, Software & Technology" },
+      { title: "ExpertsTeam Technologies | Digital Products, Software & Community" },
       {
         name: "description",
         content:
-          "ExpertsTeam is a technology community for learning to code, building software, exploring developer tools and connecting with creators.",
+          "ExpertsTeam Technologies is a technology company building digital products, software solutions and online experiences, while bringing people together through learning, community and creative tools.",
       },
 
       {
@@ -131,20 +131,20 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         content: "YdY2ygzprZLok7-Cvwg_j29cI4ycK480HDQmh0d-JIg",
       },
       { name: "google-adsense-account", content: "ca-pub-4535524305819415" },
-      { property: "og:site_name", content: "ExpertsTeam" },
+      { property: "og:site_name", content: "ExpertsTeam Technologies" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { property: "og:title", content: "ExpertsTeam | Coding, Software & Technology" },
-      { name: "twitter:title", content: "ExpertsTeam | Coding, Software & Technology" },
+      { property: "og:title", content: "ExpertsTeam Technologies | Digital Products, Software & Community" },
+      { name: "twitter:title", content: "ExpertsTeam Technologies | Digital Products, Software & Community" },
       {
         property: "og:description",
         content:
-          "Learn programming, explore software tools, build applications and connect with the ExpertsTeam technology community.",
+          "Discover digital products, software solutions, learning resources, community spaces and creative tools from ExpertsTeam Technologies.",
       },
       {
         name: "twitter:description",
         content:
-          "Discover coding education, software development, web applications, developer resources and technology community at ExpertsTeam.",
+          "Explore digital products, software, learning resources, community and creative technology from ExpertsTeam Technologies.",
       },
       { property: "og:image", content: appUrl("/experts-team-brand.svg?v=20261222-1") },
       { property: "og:image:width", content: "1200" },
@@ -232,7 +232,9 @@ function RootShell({ children }: { children: ReactNode }) {
               __html: JSON.stringify({
                 "@context": "https://schema.org",
                 "@type": "Organization",
-                name: "ExpertsTeam",
+                name: "ExpertsTeam Technologies",
+                alternateName: ["ExpertsTeam", "Experts Team"],
+                description: "A technology company building digital products, software solutions and online experiences, with learning resources, community spaces and creative tools.",
                 url: appUrl("/"),
                 logo: appUrl("/logo.svg?v=20261222-1"),
               }),
@@ -245,10 +247,10 @@ function RootShell({ children }: { children: ReactNode }) {
             __html: JSON.stringify({
               "@context": "https://schema.org",
               "@type": "WebSite",
-              name: "ExpertsTeam",
-              alternateName: ["Experts Team", new URL(appUrl("/")).hostname],
+              name: "ExpertsTeam Technologies",
+              alternateName: ["ExpertsTeam", "Experts Team"],
               url: appUrl("/"),
-              description: "ExpertsTeam is a technology community for learning programming, building software, exploring developer tools and connecting with creators.",
+              description: "ExpertsTeam Technologies is a technology company building digital products, software solutions and online experiences, with learning resources, community spaces and creative tools.",
             }),
           }}
         />
