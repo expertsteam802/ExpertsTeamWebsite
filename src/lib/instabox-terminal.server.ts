@@ -231,6 +231,7 @@ async function writeFiles(token: string, machineId: string, entries: Array<{ fil
 
 async function installCli(token: string, machineId: string, cli: "kilo" | "opencode" | "aider") {
   const pathEnv = "$HOME/.local/bin:$HOME/.npm-global/bin:$PATH";
+  const expertPathEnv = WORKDIR + "/.local/bin:$PATH";
   if (cli === "aider") {
     await execMachine(token, machineId,
       "export PATH=" + pathEnv + "; if ! command -v uv >/dev/null 2>&1; then curl -LsSf https://aider.chat/install.sh | sh; fi; export PATH=" + pathEnv + "; uv tool install --force --python 3.12 aider-chat@latest",
@@ -268,7 +269,7 @@ async function installCli(token: string, machineId: string, cli: "kilo" | "openc
     "rm -f " + shellQuote(archivePath),
   ].join(" && ");
   await execMachine(token, machineId, install, undefined, 600);
-  const check = await execMachine(token, machineId, "export PATH=" + pathEnv + "; expert-agent --version", undefined, 60);
+  const check = await execMachine(token, machineId, "export PATH=" + expertPathEnv + "; expert-agent --version", undefined, 60);
   if (!check.trim()) throw new Error("The custom Expert Agent " + cli + " engine was installed but could not be started.");
 }
 async function waitForMachine(token: string, created: JsonRecord): Promise<string> {
