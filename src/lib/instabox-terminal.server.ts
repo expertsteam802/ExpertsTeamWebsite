@@ -1,0 +1,398 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { posix as path } from "node:path";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { isSensitiveProjectPath, isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
+import {
+  buildExpertsCliInstructions,
+  cliPrompt,
+  kiloCliPermissions,
+  mergeOpenCodeV1Permissions,
+  mergeOpenCodeV1TuiConfig,
+  mergeOpenCodeV2CliConfig,
+  terminalBridgeEnvironment,
+  terminalBridgeSource,
+  opencodeNpmInstallFlags,
+  type AgentProjectBinaryAsset,
+} from "@/lib/daytona-terminal.server";
+
+const API = "https://api.instabox.sh";
+const WORKDIR = "/data/home";
+const BRIDGE_DIR = path.join(WORKDIR, ".experts-terminal-bridge");
+const PORT = 4175;
+const SESSION_TTL_SECONDS = 2 * 60 * 60;
+type JsonRecord = Record<string, unknown>;
+
+function shellQuote(value: string) {
+  return "'" + value.replace(/'/g, "'\\''") + "'";
+}
+
+function safeRelativePath(value: string) {
+  return Boolean(value && !value.startsWith("/") && !value.includes("\\") &&
+    !value.split("/").some((part) => !part || part === "." || part === "..") &&
+    !isSensitiveProjectPath(value) && !isInternalRuntimeProjectPath(value));
+}
+
+function readObject(value: unknown): JsonRecord {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as JsonRecord : {};
+}
+
+async function pluginConnection(userId: string) {
+  const db = supabaseAdmin as any;
+  const { data, error } = await db.from("user_plugin_connections")
+    .select("id,provider_account_id,display_name,provider_username,scopes,status")
+    .eq("user_id", userId).eq("provider", "instabox").eq("status", "connected")
+    .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new Error("Could not verify your InstaBox connection: " + error.message);
+  if (!data) return null;
+  const scopes = Array.isArray(data.scopes) ? data.scopes as string[] : [];
+  for (const scope of ["machines:read", "machines:write", "machines:delete"]) {
+    if (!scopes.includes(scope)) throw new Error("Your InstaBox connection is missing the " + scope + " permission. Reconnect InstaBox and approve all terminal permissions.");
+  }
+  return data as { id: string; provider_account_id: string; display_name: string; provider_username: string | null; scopes: string[]; status: string };
+}
+
+async function readInstaBoxTokenPayload(userId: string): Promise<JsonRecord> {
+  const { data, error } = await supabaseAdmin.rpc("get_user_plugin_oauth_secret", {
+    p_user_id: userId, p_provider: "instabox",
+  });
+  if (error) throw new Error("Could not read your encrypted InstaBox connection: " + error.message);
+  const payload = readObject(data);
+  if (typeof payload.access_token !== "string" || typeof payload.refresh_token !== "string") {
+    throw new Error("Your InstaBox connection is incomplete. Reconnect InstaBox.");
+  }
+  return payload;
+}
+
+async function refreshInstaBoxAccessToken(userId: string): Promise<string> {
+  const initial = await readInstaBoxTokenPayload(userId);
+  const expiresAt = Number(initial.expires_at ?? 0);
+  if (expiresAt > Date.now() + 90_000) return String(initial.access_token);
+
+  const lockToken = randomUUID();
+  const lock = await supabaseAdmin.rpc("acquire_plugin_oauth_refresh_lock", {
+    p_user_id: userId, p_provider: "instabox", p_lock_token: lockToken, p_lease_seconds: 90,
+  });
+  if (lock.error) throw new Error("Could not safely coordinate InstaBox token refresh: " + lock.error.message);
+  if (lock.data !== true) {
+    for (let attempt = 0; attempt < 24; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const latest = await readInstaBoxTokenPayload(userId);
+      if (Number(latest.expires_at ?? 0) > Date.now() + 30_000) return String(latest.access_token);
+    }
+    throw new Error("Another InstaBox token refresh is still in progress. Retry in a moment.");
+  }
+
+  try {
+    const latest = await readInstaBoxTokenPayload(userId);
+    if (Number(latest.expires_at ?? 0) > Date.now() + 90_000) return String(latest.access_token);
+    const clientId = process.env.INSTABOX_OAUTH_CLIENT_ID?.trim();
+    if (!clientId) throw new Error("InstaBox OAuth client ID is not configured on the server.");
+    const form = new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: String(latest.refresh_token),
+      client_id: clientId,
+    });
+    const response = await fetch(API + "/oauth/token", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+      body: form, signal: AbortSignal.timeout(20_000),
+    });
+    const body = await response.json() as { access_token?: string; refresh_token?: string; expires_in?: number; token_type?: string; scope?: string; error?: string; error_description?: string };
+    if (!response.ok || !body.access_token || !body.refresh_token) {
+      if (body.error === "invalid_grant" || response.status === 401) {
+        const db = supabaseAdmin as any;
+        await db.from("user_plugin_connections").update({ status: "needs_reauth", updated_at: new Date().toISOString() })
+          .eq("user_id", userId).eq("provider", "instabox");
+        throw new Error("Your InstaBox authorization expired or was revoked. Reconnect InstaBox to continue.");
+      }
+      throw new Error(body.error_description || body.error || "InstaBox token refresh failed.");
+    }
+    const connection = await pluginConnection(userId);
+    if (!connection) throw new Error("Your InstaBox connection was revoked during token refresh.");
+    const payload = {
+      ...latest,
+      access_token: body.access_token,
+      refresh_token: body.refresh_token,
+      token_type: body.token_type || "Bearer",
+      expires_at: Date.now() + Number(body.expires_in || 3600) * 1000,
+      auth_method: "oauth_pkce",
+    };
+    const stored = await supabaseAdmin.rpc("store_plugin_oauth_connection", {
+      p_user_id: userId,
+      p_provider: "instabox",
+      p_display_name: connection.display_name || "InstaBox workspace",
+      p_provider_account_id: connection.provider_account_id,
+      p_provider_username: connection.provider_username || "Connected workspace",
+      p_scopes: body.scope ? body.scope.split(/\\s+/).filter(Boolean) : connection.scopes,
+      p_token_payload: payload,
+    });
+    if (stored.error) throw new Error("Could not save the rotated InstaBox refresh token: " + stored.error.message);
+    return body.access_token;
+  } finally {
+    await supabaseAdmin.rpc("release_plugin_oauth_refresh_lock", {
+      p_user_id: userId, p_provider: "instabox", p_lock_token: lockToken,
+    }).catch(() => undefined);
+  }
+}
+
+async function apiRequest(token: string, endpoint: string, init: RequestInit = {}, idempotency = false, confirmDelete = ""): Promise<JsonRecord> {
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", "Bearer " + token);
+  headers.set("Accept", "application/json");
+  if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  if (idempotency) headers.set("Idempotency-Key", randomUUID());
+  if (confirmDelete) headers.set("X-Confirm-Delete", confirmDelete);
+  const response = await fetch(API + endpoint, { ...init, headers, signal: AbortSignal.timeout(60_000) });
+  const text = await response.text();
+  let body: JsonRecord = {};
+  try { body = readObject(text ? JSON.parse(text) : {}); }
+  catch { body = { message: text.slice(0, 1500) }; }
+  if (!response.ok) {
+    const error = readObject(body.error);
+    const code = typeof error.code === "string" ? error.code : "";
+    const message = typeof error.message === "string" ? error.message : typeof body.message === "string" ? body.message : "InstaBox API request failed.";
+    throw new Error("InstaBox API " + response.status + (code ? " [" + code + "]" : "") + ": " + message);
+  }
+  return body;
+}
+
+async function execMachine(token: string, machineId: string, cmd: string, env?: Record<string, string>, timeout = 120) {
+  const body = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/exec", {
+    method: "POST",
+    body: JSON.stringify({ cmd, cwd: WORKDIR, ...(env ? { env } : {}), timeout }),
+  });
+  const exitCode = Number(body.exitCode ?? body.exit_code ?? 0);
+  const output = [body.stdout, body.stderr].filter((value): value is string => typeof value === "string" && value.length > 0).join("\n");
+  if (exitCode !== 0) throw new Error(output.slice(-6000) || "InstaBox command failed with exit code " + exitCode + ".");
+  return output;
+}
+
+async function writeFiles(token: string, machineId: string, entries: Array<{ filePath: string; bytes: Buffer }>) {
+  const valid = entries.filter((entry) => safeRelativePath(entry.filePath));
+  const batch: Array<{ path: string; data: string }> = [];
+  let size = 0;
+  const flush = async () => {
+    if (!batch.length) return;
+    const encoded = Buffer.from(JSON.stringify(batch)).toString("base64");
+    const script = "import base64,json,os,sys; items=json.loads(base64.b64decode(sys.argv[1])); " +
+      "[ (os.makedirs(os.path.dirname(x['path']),exist_ok=True), open(x['path'],'wb').write(base64.b64decode(x['data']))) for x in items ]";
+    await execMachine(token, machineId, "python3 -c " + shellQuote(script) + " " + shellQuote(encoded), undefined, 120);
+    batch.length = 0;
+    size = 0;
+  };
+  for (const entry of valid) {
+    const data = entry.bytes.toString("base64");
+    const itemSize = data.length + entry.filePath.length;
+    if (size + itemSize > 350_000) await flush();
+    batch.push({ path: path.join(WORKDIR, entry.filePath), data });
+    size += itemSize;
+  }
+  await flush();
+}
+
+async function installCli(token: string, machineId: string, cli: "kilo" | "opencode" | "aider") {
+  const pathEnv = "$HOME/.local/bin:/opt/npm/bin:$HOME/.npm-global/bin:$PATH";
+  if (cli === "aider") {
+    await execMachine(token, machineId,
+      "export PATH=" + pathEnv + "; if ! command -v uv >/dev/null 2>&1; then curl -LsSf https://aider.chat/install.sh | sh; fi; export PATH=" + pathEnv + "; uv tool install --force --python 3.12 aider-chat@latest",
+      undefined, 600);
+    return;
+  }
+  const packageName = cli === "kilo" ? "@kilocode/cli" : "@opencode/cli";
+  await execMachine(token, machineId,
+    "export PATH=" + pathEnv + "; npm install --global --no-audit --no-fund " + (cli === "kilo" ? "--force " : "") + shellQuote(packageName),
+    undefined, 600);
+  if (cli === "opencode") {
+    await execMachine(token, machineId,
+      "export PATH=" + pathEnv + "; node "$(npm root -g)/@opencode/cli/postinstall.mjs"",
+      undefined, 300);
+  }
+}
+
+async function waitForMachine(token: string, created: JsonRecord): Promise<string> {
+  const machine = readObject(created.machine);
+  const operation = readObject(created.operation);
+  let machineId = String(created.machineId ?? machine.id ?? operation.machineId ?? "");
+  const operationId = String(created.operationId ?? operation.id ?? "");
+  if (!machineId && !operationId) throw new Error("InstaBox did not return a machine or operation ID.");
+  if (operationId) {
+    for (let attempt = 0; attempt < 90; attempt += 1) {
+      const result = await apiRequest(token, "/v1/operations/" + encodeURIComponent(operationId));
+      const op = readObject(result.operation ?? result);
+      machineId = machineId || String(op.machineId ?? op.machine_id ?? "");
+      const status = String(op.status ?? "").toLowerCase();
+      if (["failed", "error", "cancelled"].includes(status)) throw new Error(String(op.error ?? op.message ?? "InstaBox machine creation failed."));
+      if (["succeeded", "success", "completed", "done"].includes(status) && machineId) return machineId;
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    throw new Error("InstaBox machine creation timed out before the workspace became ready.");
+  }
+  return machineId;
+}
+
+export async function startInstaBoxProjectTerminal(
+  userId: string,
+  projectId: string,
+  sourceFiles: Record<string, string>,
+  username: string,
+  cli: "kilo" | "opencode" | "aider",
+  binaryAssets: AgentProjectBinaryAsset[] = [],
+) {
+  const connection = await pluginConnection(userId);
+  if (!connection) throw new Error("Connect InstaBox in Connections to launch the full coding terminal. The free browser terminal remains available in the Terminal tab.");
+  const token = await refreshInstaBoxAccessToken(userId);
+  const machineName = ("et-" + createHash("sha256").update(userId + ":" + projectId + ":" + randomUUID()).digest("hex").slice(0, 24)).slice(0, 32);
+  const userHash = createHash("sha256").update(userId).digest("hex").slice(0, 16);
+  const projectHash = createHash("sha256").update(projectId).digest("hex").slice(0, 16);
+  let machineId = "";
+  try {
+    const created = await apiRequest(token, "/v1/machines", {
+      method: "POST",
+      body: JSON.stringify({
+        name: machineName,
+        templateId: "agent-browser",
+        metadata: { managed_by: "expertsteam-devstudio", user_hash: userHash, project_hash: projectHash },
+        deleteAfterSeconds: SESSION_TTL_SECONDS,
+      }),
+    }, true);
+    machineId = await waitForMachine(token, created);
+    const workdir = WORKDIR;
+    const cliFiles = Object.fromEntries(Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveProjectPath(filePath) && !isInternalRuntimeProjectPath(filePath)));
+    if (!Object.keys(cliFiles).length) throw new Error("This project has no safe source files to open in the terminal.");
+    const managedFiles = {
+      ...cliFiles,
+      ".experts-terminal-session.md": "# DevStudio terminal session continuity\n\n- Read AGENTS.md before changing files.\n- Inspect the existing application before editing.\n- Preserve the real framework entry point and never replace the app with a starter template.\n- Confirm project-file sync before claiming changes are saved.\n",
+      "AGENTS.md": buildExpertsCliInstructions(cliFiles).replaceAll("Daytona-backed", "InstaBox-backed"),
+    };
+    const binaryEntries = binaryAssets.filter((asset) => safeRelativePath(asset.filePath)).map((asset) => ({ filePath: asset.filePath, bytes: asset.buffer }));
+    await writeFiles(token, machineId, [
+      ...Object.entries(managedFiles).map(([filePath, value]) => ({ filePath, bytes: Buffer.from(value, "utf8") })),
+      ...binaryEntries,
+    ]);
+    await installCli(token, machineId, cli);
+    const homeConfig = "/data/home/.config";
+    await execMachine(token, machineId, "mkdir -p " + shellQuote(BRIDGE_DIR) + " " + shellQuote(homeConfig + "/kilo") + " " + shellQuote(homeConfig + "/opencode") + " " + shellQuote(path.join(WORKDIR, ".kilo")));
+    const kiloConfig = JSON.stringify(kiloCliPermissions(), null, 2) + "\n";
+    const openCodeConfig = JSON.stringify(mergeOpenCodeV1Permissions(null), null, 2) + "\n";
+    const tuiConfig = JSON.stringify(mergeOpenCodeV1TuiConfig(null), null, 2) + "\n";
+    const cliConfig = JSON.stringify(mergeOpenCodeV2CliConfig(null), null, 2) + "\n";
+    const terminalToken = randomBytes(32).toString("hex");
+    const bridgeFiles = [
+      { filePath: ".config/kilo/kilo.jsonc", bytes: Buffer.from(kiloConfig) },
+      { filePath: ".kilo/kilo.jsonc", bytes: Buffer.from(kiloConfig) },
+      { filePath: ".config/opencode/opencode.json", bytes: Buffer.from(openCodeConfig) },
+      { filePath: ".config/opencode/tui.json", bytes: Buffer.from(tuiConfig) },
+      { filePath: ".config/opencode/cli.json", bytes: Buffer.from(cliConfig) },
+      { filePath: ".experts-terminal-bridge/package.json", bytes: Buffer.from(JSON.stringify({ private: true, type: "commonjs", dependencies: { ws: "^8.18.3" } })) },
+      { filePath: ".experts-terminal-bridge/server.cjs", bytes: Buffer.from(terminalBridgeSource(WORKDIR, BRIDGE_DIR)) },
+      { filePath: ".experts-terminal-bridge/prompt.rc", bytes: Buffer.from(cliPrompt(username, cli, path.join(WORKDIR, ".experts-terminal-cli-state"))) },
+      { filePath: ".experts-terminal-token", bytes: Buffer.from(terminalToken) },
+    ];
+    await writeFiles(token, machineId, bridgeFiles);
+    await execMachine(token, machineId, "npm install --no-audit --no-fund", undefined, 180);
+    await execMachine(token, machineId, "nohup node server.cjs > server.log 2>&1 < /dev/null &", {
+      TERMINAL_TOKEN: terminalToken,
+      TERMINAL_CWD: WORKDIR,
+      TERMINAL_PORT: String(PORT),
+      TERMINAL_CLI_RELAUNCH_ENABLED: "1",
+      KILO_ENABLE_EXA: "1",
+      KILO_WEBSEARCH_PROVIDER: "kilo-exa",
+      KILO_EXPERIMENTAL_SCOUT: "1",
+      PATH: "/opt/npm/bin:/data/home/.local/bin:/usr/local/bin:/usr/bin:/bin",
+    }, 20);
+    await execMachine(token, machineId,
+      "node -e " + shellQuote('fetch("http://127.0.0.1:' + PORT + '/health").then(async r=>{if(!r.ok||(await r.text()).trim()!=="ok")process.exit(1)}).catch(()=>process.exit(1))'),
+      undefined, 20);
+    const published = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/ports", {
+      method: "POST", body: JSON.stringify({ port: PORT, access: "private" }),
+    }, true);
+    const tokenUrl = String(published.tokenUrl ?? published.token_url ?? "");
+    if (!tokenUrl) throw new Error("InstaBox did not return a private terminal port URL.");
+    const terminalUrl = new URL(tokenUrl);
+    terminalUrl.protocol = "wss:";
+    terminalUrl.pathname = "/terminal";
+    const db = supabaseAdmin as any;
+    const { error: sessionError } = await db.from("instabox_terminal_sessions").insert({
+      user_id: userId, project_id: projectId, machine_id: machineId, machine_name: machineName,
+      status: "running", last_activity_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString(),
+    });
+    if (sessionError) throw new Error("Could not register the temporary InstaBox session: " + sessionError.message);
+    return {
+      sandboxName: machineId, url: terminalUrl.toString(), token: terminalToken,
+      toolkitStatus: "skipped" as const, cli, provider: "instabox" as const,
+      accountId: "instabox" as const,
+    };
+  } catch (error) {
+    if (machineId) {
+      await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId), { method: "DELETE" }, true, machineId).catch((cleanupError) =>
+        console.error("[InstaBox] Failed to clean up a machine after startup failure:", cleanupError));
+    }
+    throw error;
+  }
+}
+
+export async function deleteInstaBoxTerminalSession(userId: string, projectId: string, machineId: string) {
+  const db = supabaseAdmin as any;
+  const { data: session, error } = await db.from("instabox_terminal_sessions")
+    .select("machine_id").eq("user_id", userId).eq("project_id", projectId)
+    .eq("machine_id", machineId).in("status", ["starting", "running", "error"]).maybeSingle();
+  if (error) throw new Error("Could not verify InstaBox session ownership: " + error.message);
+  if (!session) return { stopped: true, deleted: false };
+  await db.from("instabox_terminal_sessions").update({ status: "deleting" })
+    .eq("machine_id", machineId).eq("user_id", userId);
+  const token = await refreshInstaBoxAccessToken(userId);
+  await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId), { method: "DELETE" }, true, machineId);
+  await db.from("instabox_terminal_sessions").update({ status: "deleted", deleted_at: new Date().toISOString() })
+    .eq("machine_id", machineId).eq("user_id", userId);
+  return { stopped: true, deleted: true };
+}
+
+export async function refreshInstaBoxTerminalSession(userId: string, projectId: string, machineId: string) {
+  const db = supabaseAdmin as any;
+  const { data, error } = await db.from("instabox_terminal_sessions")
+    .update({ last_activity_at: new Date().toISOString(), expires_at: new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString() })
+    .eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId)
+    .eq("status", "running").select("machine_id").maybeSingle();
+  if (error) throw new Error("Could not refresh InstaBox session activity: " + error.message);
+  if (!data) throw new Error("This InstaBox terminal session has expired or is no longer available.");
+  return { ok: true };
+}
+
+export async function writeInstaBoxTerminalFiles(userId: string, projectId: string, machineId: string, files: Record<string, string>, binaryAssets: AgentProjectBinaryAsset[] = []) {
+  const db = supabaseAdmin as any;
+  const { data: session, error } = await db.from("instabox_terminal_sessions")
+    .select("machine_id").eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId).eq("status", "running").maybeSingle();
+  if (error || !session) throw new Error("Your InstaBox terminal session is unavailable. Reconnect it before syncing.");
+  const token = await refreshInstaBoxAccessToken(userId);
+  const textEntries = Object.entries(files).filter(([filePath]) => safeRelativePath(filePath));
+  const assets = binaryAssets.filter((asset) => safeRelativePath(asset.filePath));
+  await writeFiles(token, machineId, [
+    ...textEntries.map(([filePath, value]) => ({ filePath, bytes: Buffer.from(value, "utf8") })),
+    ...assets.map((asset) => ({ filePath: asset.filePath, bytes: asset.buffer })),
+  ]);
+  await refreshInstaBoxTerminalSession(userId, projectId, machineId);
+  return { ok: true };
+}
+
+export async function readInstaBoxTerminalFiles(userId: string, projectId: string, machineId: string) {
+  const db = supabaseAdmin as any;
+  const { data: session, error } = await db.from("instabox_terminal_sessions")
+    .select("machine_id").eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId).eq("status", "running").maybeSingle();
+  if (error || !session) throw new Error("Your InstaBox terminal session is unavailable. Reconnect it before syncing.");
+  const token = await refreshInstaBoxAccessToken(userId);
+  const listing = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/files?path=" + encodeURIComponent(WORKDIR));
+  const entries = Array.isArray(listing.files) ? listing.files : Array.isArray(listing.entries) ? listing.entries : [];
+  const files: Record<string, string> = {};
+  for (const item of entries) {
+    const row = readObject(item);
+    const filePath = String(row.path ?? row.name ?? "");
+    if (!filePath || row.type === "dir" || row.isDirectory === true) continue;
+    const relative = filePath.startsWith(WORKDIR + "/") ? filePath.slice(WORKDIR.length + 1) : filePath;
+    if (!safeRelativePath(relative)) continue;
+    const downloaded = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/files/content?path=" + encodeURIComponent(path.join(WORKDIR, relative)));
+    if (typeof downloaded.content === "string") files[relative] = downloaded.content;
+    else if (typeof downloaded.text === "string") files[relative] = downloaded.text;
+  }
+  await refreshInstaBoxTerminalSession(userId, projectId, machineId);
+  return { files, binaryAssets: [] as AgentProjectBinaryAsset[] };
+}
