@@ -1,3 +1,4 @@
+import { appUrl } from "@/lib/app-url";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { CheckCircle2, Clock, XCircle } from "lucide-react";
@@ -32,11 +33,11 @@ export const Route = createFileRoute("/projects")({
         content:
           "Apply to contribute to ExpertsTeam projects and collaborate with the approved development team.",
       },
-      { property: "og:url", content: "https://expertsteam.us.ci/projects" },
-      { property: "og:image", content: "https://expertsteam.us.ci/experts-team-brand.svg?v=20261121-3" },
-      { name: "twitter:image", content: "https://expertsteam.us.ci/experts-team-brand.svg?v=20261121-3" },
+      { property: "og:url", content: appUrl("/projects") },
+      { property: "og:image", content: appUrl("/experts-team-brand.svg?v=20261121-3") },
+      { name: "twitter:image", content: appUrl("/experts-team-brand.svg?v=20261121-3") },
     ],
-    links: [{ rel: "canonical", href: "https://expertsteam.us.ci/projects" }],
+    links: [{ rel: "canonical", href: appUrl("/projects") }],
   }),
   component: ProjectsPage,
 });
