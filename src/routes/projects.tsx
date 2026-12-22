@@ -32,11 +32,11 @@ export const Route = createFileRoute("/projects")({
         content:
           "Apply to contribute to ExpertsTeam projects and collaborate with the approved development team.",
       },
-      { property: "og:url", content: "https://expertsteam.giize.com/projects" },
-      { property: "og:image", content: "https://expertsteam.giize.com/experts-team-brand.svg?v=20261121-3" },
-      { name: "twitter:image", content: "https://expertsteam.giize.com/experts-team-brand.svg?v=20261121-3" },
+      { property: "og:url", content: "https://expertsteam.us.ci/projects" },
+      { property: "og:image", content: "https://expertsteam.us.ci/experts-team-brand.svg?v=20261121-3" },
+      { name: "twitter:image", content: "https://expertsteam.us.ci/experts-team-brand.svg?v=20261121-3" },
     ],
-    links: [{ rel: "canonical", href: "https://expertsteam.giize.com/projects" }],
+    links: [{ rel: "canonical", href: "https://expertsteam.us.ci/projects" }],
   }),
   component: ProjectsPage,
 });
