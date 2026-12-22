@@ -211,14 +211,15 @@ async function installCli(token: string, machineId: string, cli: "kilo" | "openc
 async function waitForMachine(token: string, created: JsonRecord): Promise<string> {
   const machine = readObject(created.machine);
   const operation = readObject(created.operation);
-  let machineId = String(created.machineId ?? machine.id ?? operation.machineId ?? "");
-  const operationId = String(created.operationId ?? operation.id ?? "");
+  let machineId = String(created.machineId ?? created.machine_id ?? machine.id ?? operation.machineId ?? operation.machine_id ?? "");
+  const operationId = String(created.operationId ?? created.operation_id ?? operation.id ?? "");
   if (!machineId && !operationId) throw new Error("InstaBox did not return a machine or operation ID.");
   if (operationId) {
     for (let attempt = 0; attempt < 90; attempt += 1) {
       const result = await apiRequest(token, "/v1/operations/" + encodeURIComponent(operationId));
       const op = readObject(result.operation ?? result);
-      machineId = machineId || String(op.machineId ?? op.machine_id ?? "");
+      const result = readObject(op.result);
+      machineId = machineId || String(op.machineId ?? op.machine_id ?? result.machineId ?? result.machine_id ?? "");
       const status = String(op.status ?? "").toLowerCase();
       if (["failed", "error", "cancelled"].includes(status)) throw new Error(String(op.error ?? op.message ?? "InstaBox machine creation failed."));
       if (["succeeded", "success", "completed", "done"].includes(status) && machineId) return machineId;
@@ -314,7 +315,8 @@ export async function startInstaBoxProjectTerminal(
     const published = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/ports", {
       method: "POST", body: JSON.stringify({ port: PORT, access: "private" }),
     }, true);
-    const tokenUrl = String(published.tokenUrl ?? published.token_url ?? "");
+    const portInfo = readObject(published.port);
+    const tokenUrl = String(published.tokenUrl ?? published.token_url ?? portInfo.tokenUrl ?? portInfo.token_url ?? "");
     if (!tokenUrl) throw new Error("InstaBox did not return a private terminal port URL.");
     const terminalUrl = new URL(tokenUrl);
     terminalUrl.protocol = "wss:";
@@ -415,7 +417,8 @@ export async function readInstaBoxTerminalFiles(userId: string, projectId: strin
   const walk = async (directory: string, depth: number): Promise<void> => {
     if (depth > 16) return;
     const listing = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/files?path=" + encodeURIComponent(directory));
-    const entries = Array.isArray(listing.files) ? listing.files : Array.isArray(listing.entries) ? listing.entries : [];
+    const listingData = readObject(listing.data);
+    const entries = Array.isArray(listing.files) ? listing.files : Array.isArray(listing.entries) ? listing.entries : Array.isArray(listingData.files) ? listingData.files as unknown[] : [];
     for (const item of entries) {
       const row = readObject(item);
       const rawPath = String(row.path ?? row.name ?? "");
@@ -424,7 +427,7 @@ export async function readInstaBoxTerminalFiles(userId: string, projectId: strin
       const relative = fullPath.startsWith(WORKDIR + "/") ? fullPath.slice(WORKDIR.length + 1) : "";
       if (!relative || !safeRelativePath(relative) || isInternalRuntimeProjectPath(relative) || seen.has(relative)) continue;
       seen.add(relative);
-      if (row.type === "dir" || row.isDirectory === true || row.is_dir === true) {
+      if (row.type === "dir" || row.type === "directory" || row.isDirectory === true || row.is_dir === true || row.isDir === true) {
         await walk(fullPath, depth + 1);
         continue;
       }
