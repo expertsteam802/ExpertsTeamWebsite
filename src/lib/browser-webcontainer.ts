@@ -680,14 +680,16 @@ async function startBrowserPreviewOnce(
       const packageManagerVersion = packageJson.packageManager?.split("@")[1] ?? "";
       const yarnMajor = Number.parseInt(packageManagerVersion.split(".")[0] ?? "", 10);
       const isYarnBerry = Boolean(files[".yarnrc.yml"]) || (Number.isFinite(yarnMajor) && yarnMajor >= 2);
-      const installArgs = useVite6RuntimeFallback
-        ? packageManagerCommand === "pnpm"
-          ? ["install", "--no-frozen-lockfile"]
-          : packageManagerCommand === "yarn"
+      // Browser previews run from one isolated project root. Pin pnpm's
+      // lockfile directory to that absolute root and allow the runtime copy of
+      // the lockfile to reconcile manifest overrides/config changes. A frozen
+      // install otherwise blocks preview startup for harmless lockfile drift.
+      const installArgs = packageManagerCommand === "pnpm"
+        ? ["install", "--no-frozen-lockfile", "--lockfile-dir", runtime.workdir]
+        : useVite6RuntimeFallback
+          ? packageManagerCommand === "yarn"
             ? ["install", ...(isYarnBerry ? ["--no-immutable"] : [])]
             : ["install", "--no-audit", "--no-fund", "--no-progress", "--no-color"]
-        : packageManagerCommand === "pnpm"
-          ? ["install", ...(hasPnpmLock ? ["--frozen-lockfile"] : [])]
           : packageManagerCommand === "yarn"
             ? ["install", ...(hasYarnLock ? [isYarnBerry ? "--immutable" : "--frozen-lockfile"] : [])]
             : hasNpmLock
