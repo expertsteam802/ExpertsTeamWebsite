@@ -207,7 +207,7 @@ function AuthPage() {
       // callback: https://btphazswhmkkuuyulqpt.supabase.co/auth/v1/callback.
       // After Supabase validates the Google response, return to our own branded
       // /auth route and let getPostAuthPath safely route the signed-in user.
-      const returnTo = new URL("/auth", "https://expertsteam.giize.com");
+      const returnTo = new URL("/auth", "https://expertsteam.us.ci");
       returnTo.searchParams.set("next", getPostAuthPath());
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
