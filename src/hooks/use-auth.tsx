@@ -105,8 +105,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const { data: profile } = useQuery({
     queryKey: ["profile", userId],
-    staleTime: 5 * 60 * 1000,
-    refetchOnWindowFocus: false,
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
     enabled: !!userId,
     queryFn: async () => {
       const { data, error } = await supabase
