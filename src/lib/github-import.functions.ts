@@ -336,11 +336,13 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
       .from("agent_projects").select("id,name,file_revision").eq("id", data.projectId).eq("user_id", ownerUserId).maybeSingle();
     if (projectError || !project) throw new Error("Project not found or access denied.");
     const { data: link, error: linkError } = await context.supabase.from("project_repos")
-      .select("repo_owner,repo_name,default_branch,active_branch,last_synced_sha").eq("project_id", data.projectId)
+      .select("repo_owner,repo_name,default_branch,active_branch,last_synced_sha,storage_provider").eq("project_id", data.projectId)
       .eq("user_id", ownerUserId).maybeSingle();
     if (linkError) throw new Error("Could not load the linked GitHub repository: " + linkError.message);
     if (!link) throw new Error("No GitHub repository is linked to this project. Connect GitHub and import or link a repository first.");
-    const token = await getGitHubToken(context.userId);
+    const token = link.storage_provider === "github"
+      ? await (await import("@/lib/github-token.server")).getGitHubAppInstallationToken()
+      : await getGitHubToken(context.userId);
     const branch = link.active_branch || link.default_branch || "main";
     const prefix = "/repos/" + encodeURIComponent(link.repo_owner) + "/" + encodeURIComponent(link.repo_name);
     const ref = await githubRequest<{ object: { sha: string } }>(prefix + "/git/ref/heads/" + encodeURIComponent(branch), token);
@@ -604,7 +606,9 @@ export const loadProjectFilesFromGitHub = createServerFn({ method: "POST" })
       .eq("project_id", data.projectId).eq("user_id", ownerUserId).maybeSingle();
     if (error) throw new Error("Could not check the project's storage provider: " + error.message);
     if (link?.storage_provider !== "github") return { handled: false as const, files: null };
-    const token = await getGitHubToken(context.userId);
+    const token = link.storage_provider === "github"
+      ? await (await import("@/lib/github-token.server")).getGitHubAppInstallationToken()
+      : await getGitHubToken(context.userId);
     const branch = link.active_branch || link.default_branch || "main";
     const prefix = "/repos/" + encodeURIComponent(link.repo_owner) + "/" + encodeURIComponent(link.repo_name);
     const tree = await githubRequest<{ truncated?: boolean; tree: Array<{ path: string; type: string; sha: string; size?: number }> }>(
@@ -656,7 +660,7 @@ export const saveProjectFilesToGitHub = createServerFn({ method: "POST" })
       .eq("project_id", data.projectId).eq("user_id", ownerUserId).maybeSingle();
     if (linkError) throw new Error("Could not check the project's storage provider: " + linkError.message);
     if (link?.storage_provider !== "github") return { handled: false as const };
-    const token = await getGitHubToken(context.userId);
+    const token = await (await import("@/lib/github-token.server")).getGitHubAppInstallationToken();
     const { data: assetRows, error: assetError } = await context.supabase.from("agent_project_assets")
       .select("file_path").eq("project_id", data.projectId).eq("user_id", ownerUserId);
     if (assetError) throw new Error("Could not preserve the project's binary asset manifest: " + assetError.message);
@@ -689,24 +693,39 @@ export const createPrivateGitHubRepositoryForProject = createServerFn({ method: 
   }).parse(input))
   .handler(async ({ data, context }) => {
     const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
-    const token = await getGitHubToken(context.userId);
     const { data: project, error: projectError } = await context.supabase.from("agent_projects")
       .select("id,name").eq("id",data.projectId).eq("user_id",ownerUserId).single();
     if (projectError || !project) throw new Error("Project not found.");
-    const repoName = data.name || project.name.toLowerCase().replace(/[^a-z0-9_.-]+/g,"-").replace(/^-+|-+$/g,"").slice(0,100) || "expertsteam-project";
-    const response = await fetch("https://api.github.com/user/repos",{
-      method:"POST",
-      headers:{Authorization:"Bearer "+token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","User-Agent":"ExpertsTeam-Agent-Studio","Content-Type":"application/json"},
-      body:JSON.stringify({name:repoName,private:true,auto_init:true,description:"Private project managed with ExpertsTeam"}),
-      signal:AbortSignal.timeout(25000),
+    const appToken = await (await import("@/lib/github-token.server")).getGitHubAppInstallationToken();
+    const slug = project.name.toLowerCase().replace(/[^a-z0-9_.-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 70) || "project";
+    const repoName = data.name
+      ? data.name.slice(0, 88) + "-" + data.projectId.slice(0, 8)
+      : slug + "-" + data.projectId.slice(0, 8);
+    const response = await fetch("https://api.github.com/orgs/Expert-Dev-Studio/repos", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + appToken, Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "ExpertsTeam-DevStudio",
+        "Content-Type": "application/json" },
+      body: JSON.stringify({ name: repoName, private: true, auto_init: true,
+        description: "Private project managed by ExpertsTeam DevStudio" }),
+      signal: AbortSignal.timeout(25000),
     });
-    const body=await response.json() as {id?:number;name?:string;full_name?:string;private?:boolean;default_branch?:string;owner?:{login?:string};message?:string};
-    if(!response.ok||!body.full_name||!body.owner?.login) throw new Error("GitHub repository creation failed ("+response.status+"): "+(body.message||"Unknown error"));
-    const {error:linkError}=await context.supabase.from("project_repos").upsert({
-      project_id:data.projectId,user_id:ownerUserId,repo_owner:body.owner.login,repo_name:body.name||repoName,
-      default_branch:body.default_branch||"main",active_branch:body.default_branch||"main",
-      last_synced_sha:null,auto_sync_enabled:false,updated_at:new Date().toISOString(),
-    },{onConflict:"project_id"});
-    if(linkError) throw new Error("Private GitHub repository was created, but linking it to this project failed: "+linkError.message);
-    return {repository:body.full_name,private:body.private===true,url:"https://github.com/"+body.full_name,branch:body.default_branch||"main"};
+    const body = await response.json() as { name?: string; full_name?: string; private?: boolean;
+      default_branch?: string; owner?: { login?: string }; message?: string };
+    if (!response.ok || !body.full_name || !body.owner?.login) {
+      throw new Error("Central GitHub repository creation failed (" + response.status + "): " +
+        (body.message || "Unknown error"));
+    }
+    const { error: linkError } = await context.supabase.from("project_repos").upsert({
+      project_id: data.projectId, user_id: ownerUserId, repo_owner: body.owner.login,
+      repo_name: body.name || repoName, default_branch: body.default_branch || "main",
+      active_branch: body.default_branch || "main", last_synced_sha: null,
+      auto_sync_enabled: false, storage_provider: "github", updated_at: new Date().toISOString(),
+    }, { onConflict: "project_id" });
+    if (linkError) {
+      throw new Error("The private organization repository was created, but linking it to this project failed: " +
+        linkError.message + ". Repository: " + body.full_name);
+    }
+    return { repository: body.full_name, private: body.private === true,
+      url: "https://github.com/" + body.full_name, branch: body.default_branch || "main" };
   });
