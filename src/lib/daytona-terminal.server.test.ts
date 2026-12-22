@@ -156,7 +156,8 @@ test("Kilo and OpenCode launch through the branded Expert Agent command", () => 
   const kilo = cliLaunchCommand("kilo");
   const opencode = cliLaunchCommand("opencode");
   assert.match(kilo, /Expert Agent exited with code/);
-  assert.match(kilo, /then expert-agent; cli_status/);
+  assert.match(kilo, /command -v expert-agent/);
+  assert.match(kilo, /EXPERT_AGENT_CLI_NAME=expert-agent expert-agent/);
   assert.match(opencode, /Expert Agent exited with code/);
   assert.match(opencode, /expert-agent --(?:continue )?--auto/);
 });
