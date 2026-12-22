@@ -74,7 +74,7 @@ export function ProjectEnvironmentPanel({
           <div className="rounded-xl border bg-muted/30 p-3 text-sm">
             <p className="font-medium">Use your own Supabase backend</p>
             <p className="mt-1 text-xs leading-5 text-muted-foreground">
-              Connect your account under Connections & Integrations, then select it in the Builder header. Its public URL and publishable key are passed to this project's preview and production build. You can add explicit public overrides here. Private keys are never exposed to browser builds.
+              Connect your account in DevStudio Connections, then select it in the project header. Its public URL and publishable key are passed to this project's preview and production build. You can add explicit public overrides here. Private keys are never exposed to browser builds.
             </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
