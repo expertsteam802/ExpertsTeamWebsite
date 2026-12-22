@@ -1,3 +1,4 @@
+import { appUrl } from "@/lib/app-url";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -27,7 +28,7 @@ export const Route = createFileRoute("/learn")({
         content: "Learn programming through coding lessons, books, videos and practical resources.",
       },
     ],
-    links: [{ rel: "canonical", href: "https://expertsteam.us.ci/learn" }],
+    links: [{ rel: "canonical", href: appUrl("/learn") }],
   }),
   component: LearnPage,
 });
