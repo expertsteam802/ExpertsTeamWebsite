@@ -393,8 +393,8 @@ export function SupabaseDatabasePanel({
         </DialogHeader>
         {!projectRef ? (
           <div className="flex flex-col items-center gap-3 p-8 text-center text-xs text-slate-400">
-            <p>Connect a Supabase project under Connections &amp; Integrations, then choose it from the selector above.</p>
-            <Button type="button" variant="outline" className="border-slate-700 text-slate-200" onClick={() => window.location.assign("/connections")}><ExternalLink className="mr-2 h-3.5 w-3.5" />Open Connections &amp; Integrations</Button>
+            <p>Connect a Supabase project in DevStudio Connections, then choose it from the selector above.</p>
+            <Button type="button" variant="outline" className="border-slate-700 text-slate-200" onClick={() => window.location.assign("/devstudio?connections=1")}><ExternalLink className="mr-2 h-3.5 w-3.5" />Open DevStudio Connections</Button>
           </div>
         ) : (
           <div className="grid min-h-0 grid-cols-1 md:grid-cols-[220px_minmax(0,1fr)]">
