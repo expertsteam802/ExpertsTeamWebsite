@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { posix as path } from "node:path";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { getExpertAgentEngineDownload } from "@/lib/expert-agent-engine.server";
 import { isSensitiveProjectPath, isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 import {
   buildExpertsCliInstructions,
@@ -194,7 +195,7 @@ async function execMachine(token: string, machineId: string, cmd: string, env?: 
   return output;
 }
 
-async function writeFiles(token: string, machineId: string, entries: Array<{ filePath: string; bytes: Buffer }>) {
+async function writeFiles(token: string, machineId: string, entries: Array<{ filePath: string; bytes: Buffer }>, timeoutMs = 60_000) {
   const valid = entries.filter((entry) => safeRelativePath(entry.filePath));
   const directories = [...new Set(valid.map((entry) => path.dirname(path.join(WORKDIR, entry.filePath))))];
   if (directories.length) {
@@ -217,7 +218,7 @@ async function writeFiles(token: string, machineId: string, entries: Array<{ fil
           "Content-Type": "application/octet-stream",
         },
         body: uploadBody,
-        signal: AbortSignal.timeout(60_000),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       if (!response.ok) {
         const detail = await response.text().catch(() => "");
@@ -230,27 +231,47 @@ async function writeFiles(token: string, machineId: string, entries: Array<{ fil
 }
 
 async function installCli(token: string, machineId: string, cli: "kilo" | "opencode" | "aider") {
-  const pathEnv = "$HOME/.npm-global/bin:$HOME/.local/bin:$PATH";
+  const pathEnv = "$HOME/.local/bin:$HOME/.npm-global/bin:$PATH";
   if (cli === "aider") {
     await execMachine(token, machineId,
       "export PATH=" + pathEnv + "; if ! command -v uv >/dev/null 2>&1; then curl -LsSf https://aider.chat/install.sh | sh; fi; export PATH=" + pathEnv + "; uv tool install --force --python 3.12 aider-chat@latest",
       undefined, 600);
     return;
   }
-  const packageName = cli === "kilo" ? "@kilocode/cli" : "@opencode/cli";
-  const npmVersion = cli === "opencode" ? (await execMachine(token, machineId, "npm --version", undefined, 20)).trim() : "";
-  const installFlags = cli === "opencode" ? opencodeNpmInstallFlags(npmVersion) : "--force --no-audit --no-fund";
-  await execMachine(token, machineId,
-    "export PATH=" + pathEnv + "; npm config set prefix \"$HOME/.npm-global\"; npm install --global " + installFlags + " " + shellQuote(packageName),
-    undefined, 600);
-  if (cli === "opencode") {
-    await execMachine(token, machineId,
-      "export PATH=" + pathEnv + "; node \"$(npm root -g)/@opencode/cli/postinstall.mjs\"",
-      undefined, 300);
-  }
-  await execMachine(token, machineId, "export PATH=" + pathEnv + "; command -v " + cli + " >/dev/null 2>&1 && " + cli + " --version", undefined, 30);
-}
 
+  const release = await getExpertAgentEngineDownload(cli);
+  const installRoot = path.join(WORKDIR, ".local", "share", "expert-agent", cli);
+  const archiveRelativePath = ".cache/expert-agent-" + cli + ".tar.gz";
+  const archivePath = path.join(WORKDIR, archiveRelativePath);
+  const binaryPath = cli === "kilo"
+    ? path.join(installRoot, "@kilocode", "cli-linux-x64", "bin", "kilo")
+    : path.join(installRoot, "cli-linux-x64", "bin", "opencode");
+  await execMachine(token, machineId,
+    "mkdir -p " + shellQuote(path.dirname(archivePath)) + " " + shellQuote(installRoot) + " " + shellQuote(path.join(WORKDIR, ".local", "bin")),
+    undefined, 30);
+  if (release.buffer) {
+    await writeFiles(token, machineId, [{ filePath: archiveRelativePath, bytes: release.buffer }], 600_000);
+  } else if (release.url) {
+    await execMachine(token, machineId,
+      "curl --fail --location --retry 2 --connect-timeout 20 --max-time 600 " +
+        shellQuote(release.url) + " --output " + shellQuote(archivePath),
+      undefined, 600);
+  } else {
+    throw new Error("The private Expert Agent release did not provide an engine archive.");
+  }
+  const install = [
+    "set -e",
+    "printf '%s  %s\\n' " + shellQuote(release.sha256) + " " + shellQuote(archivePath) + " | sha256sum -c -",
+    "tar -xzf " + shellQuote(archivePath) + " -C " + shellQuote(installRoot),
+    "test -x " + shellQuote(binaryPath),
+    "chmod +x " + shellQuote(binaryPath),
+    "ln -sfn " + shellQuote(binaryPath) + " " + shellQuote(path.join(WORKDIR, ".local", "bin", "expert-agent")),
+    "rm -f " + shellQuote(archivePath),
+  ].join(" && ");
+  await execMachine(token, machineId, install, undefined, 600);
+  const check = await execMachine(token, machineId, "export PATH=" + pathEnv + "; expert-agent --version", undefined, 60);
+  if (!check.trim()) throw new Error("The custom Expert Agent " + cli + " engine was installed but could not be started.");
+}
 async function waitForMachine(token: string, created: JsonRecord): Promise<string> {
   const machine = readObject(created.machine);
   const operation = readObject(created.operation);
