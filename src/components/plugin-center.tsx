@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Activity, Check, Github, HardDrive, LockKeyhole, Plug, ShieldCheck, Triangle, Globe } from "lucide-react";
+import { Activity, Check, Github, HardDrive, LockKeyhole, Plug, ShieldCheck, Triangle, Globe, Cloud } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
@@ -11,7 +11,7 @@ import { AiProviderSettings } from "@/components/ai-provider-settings";
 import { PluginAccessTokenSettings } from "@/components/plugin-access-token-settings";
 import { Card } from "@/components/ui/card";
 import { getPluginCenterData, revokePluginConnection, updatePluginPermissions } from "@/lib/plugin-center.functions";
-import { beginGitHubPluginOAuth, beginGoogleDrivePluginOAuth, beginNetlifyPluginOAuth, beginSupabasePluginOAuth, beginVercelPluginOAuth } from "@/lib/plugin-oauth.functions";
+import { beginGitHubPluginOAuth, beginGoogleDrivePluginOAuth, beginInstaBoxPluginOAuth, beginNetlifyPluginOAuth, beginSupabasePluginOAuth, beginVercelPluginOAuth } from "@/lib/plugin-oauth.functions";
 
 type PluginConnection = {
   id: string;
@@ -101,6 +101,7 @@ export function PluginCenterPanel() {
   const beginVercel = useServerFn(beginVercelPluginOAuth);
   const beginGoogleDrive = useServerFn(beginGoogleDrivePluginOAuth);
   const beginNetlify = useServerFn(beginNetlifyPluginOAuth);
+  const beginInstaBox = useServerFn(beginInstaBoxPluginOAuth);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [connectionPanel, setConnectionPanel] = useState<"ai" | "github" | "supabase" | null>(null);
   const query = useQuery({ queryKey: ["plugin-center"], queryFn: () => getData({ data: {} }) });
@@ -129,6 +130,11 @@ export function PluginCenterPanel() {
     onSuccess: (result) => window.location.assign(result.url),
     onError: (error: Error) => toast.error(error.message),
   });
+  const instaboxOAuth = useMutation({
+    mutationFn: () => beginInstaBox({ data: {} }),
+    onSuccess: (result) => window.location.assign(result.url),
+    onError: (error: Error) => toast.error(error.message),
+  });
   const saveMutation = useMutation({
     mutationFn: ({ connectionId, actions }: { connectionId: string; actions: string[] }) => updatePermissions({ data: { connectionId, actions } }),
     onSuccess: () => { toast.success("Plugin permissions updated"); void queryClient.invalidateQueries({ queryKey: ["plugin-center"] }); },
@@ -148,7 +154,7 @@ export function PluginCenterPanel() {
     const error = params.get("plugin_error");
     const connected = params.get("plugin_connected");
     if (error) { toast.error(error); params.delete("plugin_error"); window.history.replaceState({}, "", window.location.pathname + (params.size ? "?" + params.toString() : "")); }
-    else if (connected) { toast.success(connected === "github" ? "GitHub connected successfully" : connected === "vercel" ? "Vercel connected successfully" : connected === "netlify" ? "Netlify connected successfully" : connected === "google_drive" ? "Google Drive connected successfully" : "Supabase Management connected successfully"); params.delete("plugin_connected"); window.history.replaceState({}, "", window.location.pathname + (params.size ? "?" + params.toString() : "")); }
+    else if (connected) { toast.success(connected === "github" ? "GitHub connected successfully" : connected === "vercel" ? "Vercel connected successfully" : connected === "netlify" ? "Netlify connected successfully" : connected === "google_drive" ? "Google Drive connected successfully" : connected === "instabox" ? "InstaBox workspace connected successfully" : "Supabase Management connected successfully"); params.delete("plugin_connected"); window.history.replaceState({}, "", window.location.pathname + (params.size ? "?" + params.toString() : "")); }
   }, []);
   const permissions = query.data?.permissions ?? [];
 
@@ -208,6 +214,11 @@ export function PluginCenterPanel() {
 
       <div className="grid gap-3 md:grid-cols-2">
         <Card className="gap-3 p-5">
+          <div className="flex items-center gap-3"><Cloud className="h-6 w-6 text-primary" /><div><h3 className="font-semibold">InstaBox</h3><p className="text-xs text-muted-foreground">Your own cloud Linux sandbox workspace</p></div></div>
+          <p className="text-xs text-muted-foreground">Connect securely with InstaBox OAuth. You choose the workspace and approve scoped machine permissions. ExpertsTeam stores the rotating tokens encrypted. This connects the account; sandbox lifecycle support is a separate rollout step.</p>
+          <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">OAuth 2.0 · PKCE</span><Button size="sm" variant="outline" disabled={instaboxOAuth.isPending} onClick={() => instaboxOAuth.mutate()}>{instaboxOAuth.isPending ? "Redirecting…" : "Connect InstaBox"}</Button></div>
+        </Card>
+        <Card className="gap-3 p-5">
           <div className="flex items-center gap-3"><Triangle className="h-6 w-6" /><div><h3 className="font-semibold">Vercel</h3><p className="text-xs text-muted-foreground">Your projects and production deployments</p></div></div>
           <p className="text-xs text-muted-foreground">Authorize your Vercel account to deploy saved Studio projects to your own vercel.app domains.</p>
           <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">OAuth integration</span><Button size="sm" variant="outline" disabled={vercelOAuth.isPending} onClick={() => vercelOAuth.mutate()}>{vercelOAuth.isPending ? "Redirecting…" : "Connect Vercel"}</Button></div>
@@ -243,10 +254,10 @@ export function PluginCenterPanel() {
           const actions = catalog.find((item: any) => item.provider === connection.provider)?.actions ?? [];
           return <div key={connection.id} className="rounded-xl border border-border p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">{connection.provider_avatar_url ? <img src={connection.provider_avatar_url} alt="" referrerPolicy="no-referrer" className="h-10 w-10 rounded-full border border-border object-cover" /> : <div className="rounded-lg bg-primary/10 p-2"><Activity className="h-4 w-4 text-primary" /></div>}<div><p className="text-sm font-semibold">{connection.display_name}</p><p className="text-xs text-muted-foreground">{connection.provider === "google_drive" ? "Google Drive" : connection.provider}{connection.provider_username ? " · " + connection.provider_username : ""} · {connection.status === "connected" ? "Active" : connection.status === "needs_reauth" ? "Reconnect required" : connection.status}</p></div></div>
-              <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => setExpanded(expanded === connection.id ? null : connection.id)}>{expanded === connection.id ? "Close permissions" : "Manage permissions"}</Button><Button size="sm" variant="destructive" disabled={revokeMutation.isPending} onClick={() => { if (window.confirm("Disconnect this account from ExpertsTeam? Its saved credential and project links using this connection will be removed. This does not uninstall ExpertsTeam from the provider's dashboard.")) revokeMutation.mutate(connection.id); }}>Disconnect</Button></div>
+              <div className="flex items-center gap-3">{connection.provider_avatar_url ? <img src={connection.provider_avatar_url} alt="" referrerPolicy="no-referrer" className="h-10 w-10 rounded-full border border-border object-cover" /> : <div className="rounded-lg bg-primary/10 p-2"><Activity className="h-4 w-4 text-primary" /></div>}<div><p className="text-sm font-semibold">{connection.display_name}</p><p className="text-xs text-muted-foreground">{connection.provider === "google_drive" ? "Google Drive" : connection.provider === "instabox" ? "InstaBox sandbox workspace" : connection.provider} {connection.provider_username ? " · " + connection.provider_username : ""} · {connection.status === "connected" ? "Active" : connection.status === "needs_reauth" ? "Reconnect required" : connection.status}</p></div></div>
+              <div className="flex gap-2">{connection.provider !== "instabox" && <Button size="sm" variant="outline" onClick={() => setExpanded(expanded === connection.id ? null : connection.id)}>{expanded === connection.id ? "Close permissions" : "Manage permissions"}</Button>}<Button size="sm" variant="destructive" disabled={revokeMutation.isPending} onClick={() => { if (window.confirm("Disconnect this account from ExpertsTeam? Its saved credential and project links using this connection will be removed. This does not uninstall ExpertsTeam from the provider's dashboard.")) revokeMutation.mutate(connection.id); }}>Disconnect</Button></div>
             </div>
-            {expanded === connection.id && <PermissionEditor connection={connection} actions={actions} savedActions={saved} saving={saveMutation.isPending} onSave={(next) => saveMutation.mutate({ connectionId: connection.id, actions: next })} />}
+            {expanded === connection.id && connection.provider !== "instabox" && <PermissionEditor connection={connection} actions={actions} savedActions={saved} saving={saveMutation.isPending} onSave={(next) => saveMutation.mutate({ connectionId: connection.id, actions: next })} />}
           </div>;
         })}
       </Card>
