@@ -191,6 +191,10 @@ async function execMachine(token: string, machineId: string, cmd: string, env?: 
 
 async function writeFiles(token: string, machineId: string, entries: Array<{ filePath: string; bytes: Buffer }>) {
   const valid = entries.filter((entry) => safeRelativePath(entry.filePath));
+  const directories = [...new Set(valid.map((entry) => path.dirname(path.join(WORKDIR, entry.filePath))))];
+  if (directories.length) {
+    await execMachine(token, machineId, "mkdir -p -- " + directories.map(shellQuote).join(" "), undefined, 60);
+  }
   const queue = [...valid];
   const worker = async () => {
     while (queue.length) {
