@@ -76,6 +76,7 @@ export function ProjectEnvironmentPanel({
             <p className="mt-1 text-xs leading-5 text-muted-foreground">
               Connect your account in DevStudio Connections, then select it in the project header. Its public URL and publishable key are passed to this project's preview and production build. You can add explicit public overrides here. Private keys are never exposed to browser builds.
             </p>
+            <a href="/devstudio?connections=1" className="mt-2 inline-flex text-xs font-medium text-primary underline underline-offset-4">Open DevStudio Connections</a>
           </div>
           <div className="grid gap-3 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
             <div className="space-y-1.5">
