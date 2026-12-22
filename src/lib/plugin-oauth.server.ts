@@ -72,7 +72,7 @@ export function supabaseOAuthChallenge(verifier: string): string {
   return createHash("sha256").update(verifier).digest("base64url");
 }
 
-export function pluginOAuthRedirect(provider: "github" | "supabase" | "vercel" | "netlify" | "google_drive"): string {
+export function pluginOAuthRedirect(provider: "github" | "supabase" | "vercel" | "netlify" | "google_drive" | "instabox"): string {
   const base = APP_URL;
   return base + "/api/plugins/" + provider + "/callback";
 }
