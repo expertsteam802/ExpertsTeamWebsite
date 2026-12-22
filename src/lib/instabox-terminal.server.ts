@@ -191,25 +191,34 @@ async function execMachine(token: string, machineId: string, cmd: string, env?: 
 
 async function writeFiles(token: string, machineId: string, entries: Array<{ filePath: string; bytes: Buffer }>) {
   const valid = entries.filter((entry) => safeRelativePath(entry.filePath));
-  const batch: Array<{ path: string; data: string }> = [];
-  let size = 0;
-  const flush = async () => {
-    if (!batch.length) return;
-    const encoded = Buffer.from(JSON.stringify(batch)).toString("base64");
-    const script = "import base64,json,os,sys; items=json.loads(base64.b64decode(sys.argv[1])); " +
-      "[ (os.makedirs(os.path.dirname(x['path']),exist_ok=True), open(x['path'],'wb').write(base64.b64decode(x['data']))) for x in items ]";
-    await execMachine(token, machineId, "python3 -c " + shellQuote(script) + " " + shellQuote(encoded), undefined, 120);
-    batch.length = 0;
-    size = 0;
+  const queue = [...valid];
+  const worker = async () => {
+    while (queue.length) {
+      const entry = queue.shift();
+      if (!entry) return;
+      if (entry.bytes.byteLength > 10 * 1024 * 1024) {
+        throw new Error("InstaBox direct file uploads are limited to 10 MiB per file: " + entry.filePath);
+      }
+      const endpoint = API + "/v1/machines/" + encodeURIComponent(machineId) +
+        "/files?path=" + encodeURIComponent(path.join(WORKDIR, entry.filePath));
+      const response = await fetch(endpoint, {
+        method: "PUT",
+        headers: {
+          Authorization: "Bearer " + token,
+          Accept: "application/json",
+          "Content-Type": "application/octet-stream",
+        },
+        body: entry.bytes,
+        signal: AbortSignal.timeout(60_000),
+      });
+      if (!response.ok) {
+        const detail = await response.text().catch(() => "");
+        throw new Error("Could not upload InstaBox project file " + entry.filePath +
+          " (HTTP " + response.status + "): " + detail.slice(0, 800));
+      }
+    }
   };
-  for (const entry of valid) {
-    const data = entry.bytes.toString("base64");
-    const itemSize = data.length + entry.filePath.length;
-    if (size + itemSize > 350_000) await flush();
-    batch.push({ path: path.join(WORKDIR, entry.filePath), data });
-    size += itemSize;
-  }
-  await flush();
+  await Promise.all(Array.from({ length: Math.min(4, queue.length) }, () => worker()));
 }
 
 async function installCli(token: string, machineId: string, cli: "kilo" | "opencode" | "aider") {
