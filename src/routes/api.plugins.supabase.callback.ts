@@ -11,7 +11,6 @@ export const Route = createFileRoute("/api/plugins/supabase/callback")({
     try { const signed = verifyPluginOAuthState(state, "supabase"); if (signed.returnTo) fallbackPath = signed.returnTo; } catch { /* State is validated again before token exchange. */ }
     if (providerError) return Response.redirect(new URL(fallbackPath + "?plugin_error=" + encodeURIComponent(providerError), url.origin));
     const code = url.searchParams.get("code") ?? "";
-    const state = url.searchParams.get("state") ?? "";
     if (!code || !state) return Response.json({ error: "Supabase did not return an authorization code." }, { status: 400 });
     try {
       const signed = verifyPluginOAuthState(state, "supabase");
