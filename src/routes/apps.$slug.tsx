@@ -163,7 +163,7 @@ function LiveApp() {
           />
           )}
           <a
-            href=appUrl("/devstudio")
+            href={appUrl("/devstudio")}
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Built with ExpertsTeam — build your own app"
