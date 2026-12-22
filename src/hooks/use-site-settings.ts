@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 
-const CACHED_SITE_LOGO_KEY = "expertsteam.site-logo-url";
+// Version the cache so browsers never revive the pre-refresh logo after a failed settings request.
+const CACHED_SITE_LOGO_KEY = "expertsteam.site-logo-url.v2";
 
 function getCachedSiteLogoUrl(): string | null {
   if (typeof window === "undefined") return null;
