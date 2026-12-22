@@ -4,7 +4,6 @@ Disallow: /admin
 Disallow: /messages
 Disallow: /dashboard
 Disallow: /vault
-Disallow: /auth
 Disallow: /api/
 
 User-agent: Googlebot
