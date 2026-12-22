@@ -245,7 +245,7 @@ function RootShell({ children }: { children: ReactNode }) {
               "@context": "https://schema.org",
               "@type": "WebSite",
               name: "ExpertsTeam",
-              alternateName: ["Experts Team", "expertsteam.us.ci"],
+              alternateName: ["Experts Team", new URL(appUrl("/")).hostname],
               url: appUrl("/"),
               description: "ExpertsTeam is a software and technology company building AI systems, custom software, websites, mobile applications and digital solutions for people and businesses.",
             }),
