@@ -404,8 +404,9 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
         files,
         binaryAssets,
         branch,
-        message: "Sync from ExpertsTeam Agent Studio",
+        message: "Sync from DevStudio Project Store",
         expectedBaseSha: link.last_synced_sha || ref.object.sha,
+        storageOnly: true,
       });
       const { error: syncMetadataError } = await context.supabase.from("project_repos")
         .update({ last_synced_sha: pushed.commitSha, last_synced_file_revision: projectSnapshot.file_revision, active_branch: pushed.branch, storage_provider: "github", updated_at: new Date().toISOString() })
