@@ -1,3 +1,4 @@
+import { appUrl } from "@/lib/app-url";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -17,9 +18,9 @@ export const Route = createFileRoute("/videoplayer/$videoId")({
       { name: "description", content: "Watch a programming lesson and practise with the ExpertsTeam interactive code editor and live preview." },
       { name: "robots", content: "index, follow" },
       { property: "og:type", content: "video.other" },
-      { property: "og:url", content: `https://expertsteam.us.ci/videoplayer/${params.videoId}` },
+      { property: "og:url", content: appUrl(`/videoplayer/${params.videoId}`) },
     ],
-    links: [{ rel: "canonical", href: `https://expertsteam.us.ci/videoplayer/${params.videoId}` }],
+    links: [{ rel: "canonical", href: appUrl(`/videoplayer/${params.videoId}`) }],
   }),
   component: LearningVideoPage,
 });
