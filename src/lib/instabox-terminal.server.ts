@@ -50,7 +50,8 @@ async function pluginConnection(userId: string) {
 }
 
 async function readInstaBoxTokenPayload(userId: string): Promise<JsonRecord> {
-  const { data, error } = await supabaseAdmin.rpc("get_user_plugin_oauth_secret", {
+  const adminDb = supabaseAdmin as any;
+  const { data, error } = await adminDb.rpc("get_user_plugin_oauth_secret", {
     p_user_id: userId, p_provider: "instabox",
   });
   if (error) throw new Error("Could not read your encrypted InstaBox connection: " + error.message);
@@ -67,7 +68,8 @@ async function refreshInstaBoxAccessToken(userId: string): Promise<string> {
   if (expiresAt > Date.now() + 90_000) return String(initial.access_token);
 
   const lockToken = randomUUID();
-  const lock = await supabaseAdmin.rpc("acquire_plugin_oauth_refresh_lock", {
+  const adminDb = supabaseAdmin as any;
+  const lock = await adminDb.rpc("acquire_plugin_oauth_refresh_lock", {
     p_user_id: userId, p_provider: "instabox", p_lock_token: lockToken, p_lease_seconds: 90,
   });
   if (lock.error) throw new Error("Could not safely coordinate InstaBox token refresh: " + lock.error.message);
@@ -114,7 +116,7 @@ async function refreshInstaBoxAccessToken(userId: string): Promise<string> {
       expires_at: Date.now() + Number(body.expires_in || 3600) * 1000,
       auth_method: "oauth_pkce",
     };
-    const stored = await supabaseAdmin.rpc("store_plugin_oauth_connection", {
+    const stored = await adminDb.rpc("store_plugin_oauth_connection", {
       p_user_id: userId,
       p_provider: "instabox",
       p_display_name: connection.display_name || "InstaBox workspace",
@@ -126,7 +128,7 @@ async function refreshInstaBoxAccessToken(userId: string): Promise<string> {
     if (stored.error) throw new Error("Could not save the rotated InstaBox refresh token: " + stored.error.message);
     return body.access_token;
   } finally {
-    await supabaseAdmin.rpc("release_plugin_oauth_refresh_lock", {
+    await adminDb.rpc("release_plugin_oauth_refresh_lock", {
       p_user_id: userId, p_provider: "instabox", p_lock_token: lockToken,
     }).catch(() => undefined);
   }
