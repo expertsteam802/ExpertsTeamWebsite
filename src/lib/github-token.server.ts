@@ -261,9 +261,9 @@ export async function getGitHubAccessToken(userId: string): Promise<string> {
  * ExpertsTeam organization. The private key is read only on the server and
  * the installation token is deliberately never persisted.
  */
-export async function getGitHubAppInstallationToken(): Promise<string> {
+export async function getGitHubAppInstallationToken(installationIdOverride?: string): Promise<string> {
   const appId = process.env.GITHUB_APP_ID;
-  const installationId = process.env.GITHUB_APP_INSTALLATION_ID;
+  const installationId = installationIdOverride?.trim() || process.env.GITHUB_APP_INSTALLATION_ID;
   const configuredKey = process.env.GITHUB_APP_PRIVATE_KEY;
   if (!appId || !installationId || !configuredKey) {
     throw new Error("Central GitHub storage is not configured. Check the GitHub App server environment variables in Vercel.");
