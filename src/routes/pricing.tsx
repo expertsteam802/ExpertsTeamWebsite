@@ -22,7 +22,6 @@ export const Route = createFileRoute("/pricing")({
 
 const freeFeatures = [
   "100 free AI credits to get started",
-  "Earn additional credits through MyLead partner rewards",
   "Create and save software projects",
   "Code editor, terminal and browser preview when available",
   "GitHub, publishing, learning and community features",
@@ -68,7 +67,7 @@ function PricingPage() {
             Build more. <span className="brand-text">Pay less.</span>
           </h1>
           <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-muted-foreground">
-            Start free, earn credits through partner rewards, or choose a 30-day plan when you need more AI building capacity.
+            Start free or choose a 30-day plan when you need more AI building capacity.
           </p>
         </header>
 
