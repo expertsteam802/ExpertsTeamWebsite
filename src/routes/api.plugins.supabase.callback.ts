@@ -6,7 +6,7 @@ export const Route = createFileRoute("/api/plugins/supabase/callback")({
   server: { handlers: { GET: async ({ request }) => {
     const url = new URL(request.url);
     const providerError = url.searchParams.get("error");
-    if (providerError) return Response.redirect(new URL("/connections?plugin_error=" + encodeURIComponent(providerError), url.origin));
+    const state = url.searchParams.get("state") ?? "";\n    let fallbackPath = "/devstudio";\n    try { const signed = verifyPluginOAuthState(state, "supabase"); if (signed.returnTo) fallbackPath = signed.returnTo; } catch { /* State is validated again before token exchange. */ }\n    if (providerError) return Response.redirect(new URL(fallbackPath + "?plugin_error=" + encodeURIComponent(providerError), url.origin));
     const code = url.searchParams.get("code") ?? "";
     const state = url.searchParams.get("state") ?? "";
     if (!code || !state) return Response.json({ error: "Supabase did not return an authorization code." }, { status: 400 });
@@ -50,10 +50,10 @@ export const Route = createFileRoute("/api/plugins/supabase/callback")({
         },
       });
       if (error) throw new Error("Could not securely save the Supabase connection: " + error.message);
-      return Response.redirect(new URL("/connections?plugin_connected=supabase", url.origin));
+      return Response.redirect(new URL(fallbackPath + "?plugin_connected=supabase", url.origin));
     } catch (error) {
       console.error("[Plugin OAuth] Supabase callback failed:", error);
-      return Response.redirect(new URL("/connections?plugin_error=" + encodeURIComponent(error instanceof Error ? error.message : "Supabase connection failed"), url.origin));
+      return Response.redirect(new URL(fallbackPath + "?plugin_error=" + encodeURIComponent(error instanceof Error ? error.message : "Supabase connection failed"), url.origin));
     }
   } } },
 });
