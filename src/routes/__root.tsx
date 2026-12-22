@@ -119,11 +119,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "theme-color", content: "#080B12" },
       // YouTube requires a Referer header for embedded playback (error 153).
       { name: "referrer", content: "strict-origin-when-cross-origin" },
-      { title: "ExpertsTeam | AI, Software & Technology Solutions" },
+      { title: "ExpertsTeam | Coding, Software & Technology" },
       {
         name: "description",
         content:
-          "ExpertsTeam is a software and technology company building AI systems, websites, applications and digital solutions for people and businesses.",
+          "ExpertsTeam is a technology community for learning to code, building software, exploring developer tools and connecting with creators.",
       },
 
       {
@@ -139,12 +139,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       {
         property: "og:description",
         content:
-          "ExpertsTeam builds intelligent AI systems, custom software, websites, mobile applications and digital solutions.",
+          "Learn programming, explore software tools, build applications and connect with the ExpertsTeam technology community.",
       },
       {
         name: "twitter:description",
         content:
-          "Discover AI development, software engineering, web and mobile applications, and digital innovation from ExpertsTeam.",
+          "Discover coding education, software development, web applications, developer resources and technology community at ExpertsTeam.",
       },
       { property: "og:image", content: appUrl("/experts-team-brand.svg?v=20261222-1") },
       { property: "og:image:width", content: "1200" },
@@ -248,7 +248,7 @@ function RootShell({ children }: { children: ReactNode }) {
               name: "ExpertsTeam",
               alternateName: ["Experts Team", new URL(appUrl("/")).hostname],
               url: appUrl("/"),
-              description: "ExpertsTeam is a software and technology company building AI systems, custom software, websites, mobile applications and digital solutions for people and businesses.",
+              description: "ExpertsTeam is a technology community for learning programming, building software, exploring developer tools and connecting with creators.",
             }),
           }}
         />
