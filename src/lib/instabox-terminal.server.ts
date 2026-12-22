@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { isSensitiveProjectPath, isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 import {
   buildExpertsCliInstructions,
+  fetchExpertAgentBinary,
   cliPrompt,
   kiloCliPermissions,
   mergeOpenCodeV1Permissions,
@@ -237,7 +238,23 @@ async function installCli(token: string, machineId: string, cli: "kilo" | "openc
       undefined, 600);
     return;
   }
-  const packageName = cli === "kilo" ? "@kilocode/cli" : "@opencode/cli";
+  if (cli === "opencode") {
+    const archive = await fetchExpertAgentBinary("opencode");
+    const archivePath = ".experts-agent-opencode-linux-x64.tar.gz";
+    await writeFiles(token, machineId, [{ filePath: archivePath, bytes: archive }]);
+    const installDir = "$HOME/.local/share/expert-agent/opencode";
+    await execMachine(token, machineId,
+      "export PATH=" + pathEnv + "; mkdir -p " + shellQuote(installDir) +
+      " && tar -xzf " + shellQuote(path.join(WORKDIR, archivePath)) + " -C " + shellQuote(installDir) +
+      " && executable=$(find " + shellQuote(installDir) + " -type f -name opencode -perm /111 -print -quit)" +
+      " && test -n \"$executable\" && ln -sfn \"$executable\" \"$HOME/.local/bin/opencode\" && ln -sfn \"$executable\" \"$HOME/.local/bin/expert-agent\"",
+      undefined, 180);
+    await execMachine(token, machineId,
+      "export PATH=" + pathEnv + "; opencode --version && opencode --help | grep -q 'expert-agent'",
+      undefined, 30);
+    return;
+  }
+  const packageName = "@kilocode/cli";
   const npmVersion = cli === "opencode" ? (await execMachine(token, machineId, "npm --version", undefined, 20)).trim() : "";
   const installFlags = cli === "opencode" ? opencodeNpmInstallFlags(npmVersion) : "--force --no-audit --no-fund";
   await execMachine(token, machineId,
