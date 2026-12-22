@@ -32,7 +32,7 @@ The callback must return the click reference to ExpertsTeam as `subid`, and incl
 Example shape (replace the macro with the exact click-reference macro shown in your CPA Grip account):
 
 ```text
-https://expertsteam.giize.com/api/cpa-grip/postback?subid=CPA_GRIP_CLICK_REFERENCE_MACRO&key=YOUR_SHARED_SECRET
+https://expertsteam.us.ci/api/cpa-grip/postback?subid=CPA_GRIP_CLICK_REFERENCE_MACRO&key=YOUR_SHARED_SECRET
 ```
 
 If CPA Grip exposes a unique conversion/transaction identifier, send it as `event_id` too. The endpoint accepts a `status` field; omitted status is treated as a conversion callback, while explicitly unsuccessful statuses are ignored.
