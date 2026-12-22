@@ -687,6 +687,7 @@ export function cliLaunchCommand(cli: CliName) {
     'for f in /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory/memory.usage_in_bytes /sys/fs/cgroup/memory/memory.limit_in_bytes; do if [ -r "$f" ]; then printf "%s: " "$f"; tr "\\n" " " < "$f"; printf "\\n"; fi; done',
   ].join("; ");
   const cliCommand = cli === "aider" ? "aider --yes-always --read AGENTS.md" : cli === "opencode" ? "OPENCODE_ENABLE_EXA=1 OPENCODE_ENABLE_PARALLEL=1 expert-agent --continue --auto" : "EXPERT_AGENT_CLI_NAME=expert-agent expert-agent";
+  const recoveryCommand = cli === "aider" ? "aider --yes-always --read AGENTS.md" : cli === "opencode" ? "OPENCODE_ENABLE_EXA=1 OPENCODE_ENABLE_PARALLEL=1 expert-agent --continue --auto" : "EXPERT_AGENT_CLI_NAME=expert-agent expert-agent";
   return "if command -v " + (cli === "aider" ? "aider" : "expert-agent") + " >/dev/null 2>&1; then " +
     'printf running > "$EXPERTS_CLI_STATE_FILE"; ' + diagnostics + "; " + cliCommand + "; cli_status=$?; " +
     'printf "\\n[Workspace resources after CLI exit]\\n"; ' +
@@ -694,7 +695,7 @@ export function cliLaunchCommand(cli: CliName) {
     "stty sane 2>/dev/null || true; " +
     'printf "\\033[?1000l\\033[?1002l\\033[?1003l\\033[?1006l\\033[?1015l\\033[?1004l\\033[?2004l\\033[?1049l\\033[?25h\\033[0m"; ' +
     'printf "\\n' + cliLabel + ' exited with code %s. The terminal is still available.\\n" "$cli_status"; ' +
-    'if [ "$cli_status" -eq 137 ]; then printf "[Diagnostic] Expert Agent was interrupted. Attempting one automatic resume of the previous conversation...\\n"; OPENCODE_ENABLE_EXA=1 OPENCODE_ENABLE_PARALLEL=1 expert-agent --continue --auto; cli_status=$?; printf "[Diagnostic] Expert Agent resume exited with code %s.\\n" "$cli_status"; fi; ' +
+    'if [ "$cli_status" -eq 137 ]; then printf "[Diagnostic] Expert Agent was interrupted. Attempting one automatic resume of the previous conversation...\\n"; ' + recoveryCommand + '; cli_status=$?; printf "[Diagnostic] Expert Agent resume exited with code %s.\\n" "$cli_status"; fi; ' +
     'printf idle > "$EXPERTS_CLI_STATE_FILE"; ' +
     'else printf unavailable > "$EXPERTS_CLI_STATE_FILE"; ' +
     'printf "\\nThe ' + cliLabel + ' runtime is unavailable. Reconnect the workspace to repair it.\\n"; fi';
