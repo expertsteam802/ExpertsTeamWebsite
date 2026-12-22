@@ -15,13 +15,13 @@ The `allow_translate=1` parameter is preserved. The locker is not injected into 
 
 ## Required MyLead domain approval
 
-The MyLead Website Codes screen currently identifies `clickanlook.space` as the selected embedding domain. Before expecting the locker to work on `expertsteam.giize.com`, add/authorize that domain in MyLead. The UI says custom domains require contacting `support@mylead.global` from the email address associated with the MyLead account and approval is not guaranteed.
+The MyLead Website Codes screen currently identifies `clickanlook.space` as the selected embedding domain. Before expecting the locker to work on `expertsteam.us.ci`, add/authorize that domain in MyLead. The UI says custom domains require contacting `support@mylead.global` from the email address associated with the MyLead account and approval is not guaranteed.
 
-Suggested support request: “Please authorize https://expertsteam.giize.com as an embedding domain for our content locker ID 8ac69fe4-e777-11f1-a5e7-8a5fb7be40ea. We currently see clickanlook.space in Website Codes and want to embed the locker on our own website.”
+Suggested support request: “Please authorize https://expertsteam.us.ci as an embedding domain for our content locker ID 8ac69fe4-e777-11f1-a5e7-8a5fb7be40ea. We currently see clickanlook.space in Website Codes and want to embed the locker on our own website.”
 
 ## Validation checklist
 
-- Confirm MyLead has authorized `expertsteam.giize.com`.
+- Confirm MyLead has authorized `expertsteam.us.ci`.
 - Deploy the latest `main` branch.
 - Open `/learn`, `/learn/lesson/1`, and an individual `/learn/video/<videoId>` page.
 - Press **Unlock content** and confirm the locker appears and its text translation setting is active.
