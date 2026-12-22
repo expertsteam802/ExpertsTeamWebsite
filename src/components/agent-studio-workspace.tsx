@@ -1963,7 +1963,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   if (projectQuery.isError || !projectQuery.data) return <main className="grid h-screen place-items-center bg-[#0B0F17] px-6 text-center text-sm text-rose-300">{(projectQuery.error as Error)?.message ?? "Project unavailable"}</main>;
 
   return (
-    <main className="flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#0B0F17] text-[#E2E8F0]">
+    <main className="devstudio-workspace flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#0B0F17] text-[#E2E8F0]">
       <header className="z-10 flex h-12 shrink-0 items-center justify-between border-b border-[#1E293B] bg-[#111827] px-3">
         <div className="flex min-w-0 items-center gap-3">
           <Link to="/devstudio" className="flex h-8 items-center gap-2 rounded-md px-2 text-xs text-[#CBD5E1] transition hover:bg-white/[0.06] hover:text-white"><ArrowLeft size={14}/> Projects</Link>
