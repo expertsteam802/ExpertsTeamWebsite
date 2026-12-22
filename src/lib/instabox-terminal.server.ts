@@ -156,9 +156,13 @@ async function apiRequest(token: string, endpoint: string, init: RequestInit = {
 }
 
 async function execMachine(token: string, machineId: string, cmd: string, env?: Record<string, string>, timeout = 120) {
+  const envPrefix = Object.entries(env ?? {}).map(([key, value]) => {
+    if (!/^[A-Z_][A-Z0-9_]*$/.test(key)) throw new Error("Invalid terminal environment variable name.");
+    return "export " + key + "=" + shellQuote(value) + "; ";
+  }).join("");
   const body = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/exec", {
     method: "POST",
-    body: JSON.stringify({ cmd, cwd: WORKDIR, ...(env ? { env } : {}), timeout }),
+    body: JSON.stringify({ cmd: envPrefix + cmd, cwd: WORKDIR, timeout }),
   });
   const exitCode = Number(body.exitCode ?? body.exit_code ?? 0);
   const output = [body.stdout, body.stderr].filter((value): value is string => typeof value === "string" && value.length > 0).join("\n");
