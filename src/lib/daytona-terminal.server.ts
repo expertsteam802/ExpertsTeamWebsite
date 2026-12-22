@@ -6,6 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { VISUAL_SELECT_BRIDGE } from "@/lib/sandbox";
 import { isInternalRuntimeProjectPath, isSensitiveProjectPath } from "@/lib/agent-project-paths";
+import { getExpertAgentEngineDownload } from "@/lib/expert-agent-engine.server";
 
 export type AgentProjectFiles = Record<string, string>;
 
@@ -685,15 +686,15 @@ export function cliLaunchCommand(cli: CliName) {
     'if command -v free >/dev/null 2>&1; then free -h | head -n 2; fi',
     'for f in /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory/memory.usage_in_bytes /sys/fs/cgroup/memory/memory.limit_in_bytes; do if [ -r "$f" ]; then printf "%s: " "$f"; tr "\\n" " " < "$f"; printf "\\n"; fi; done',
   ].join("; ");
-  const cliCommand = cli === "aider" ? "aider --yes-always --read AGENTS.md" : cli === "opencode" ? "OPENCODE_ENABLE_EXA=1 OPENCODE_ENABLE_PARALLEL=1 opencode --continue --auto" : cli;
-  return "if command -v " + cli + " >/dev/null 2>&1; then " +
+  const cliCommand = cli === "aider" ? "aider --yes-always --read AGENTS.md" : cli === "opencode" ? "OPENCODE_ENABLE_EXA=1 OPENCODE_ENABLE_PARALLEL=1 expert-agent --continue --auto" : "EXPERT_AGENT_CLI_NAME=expert-agent expert-agent";
+  return "if command -v " + (cli === "aider" ? "aider" : "expert-agent") + " >/dev/null 2>&1; then " +
     'printf running > "$EXPERTS_CLI_STATE_FILE"; ' + diagnostics + "; " + cliCommand + "; cli_status=$?; " +
     'printf "\\n[Workspace resources after CLI exit]\\n"; ' +
     'for f in /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory/memory.usage_in_bytes /sys/fs/cgroup/memory/memory.limit_in_bytes; do if [ -r "$f" ]; then printf "%s: " "$f"; tr "\\n" " " < "$f"; printf "\\n"; fi; done; ' +
     "stty sane 2>/dev/null || true; " +
     'printf "\\033[?1000l\\033[?1002l\\033[?1003l\\033[?1006l\\033[?1015l\\033[?1004l\\033[?2004l\\033[?1049l\\033[?25h\\033[0m"; ' +
     'printf "\\n' + cliLabel + ' exited with code %s. The terminal is still available.\\n" "$cli_status"; ' +
-    'if [ "$cli_status" -eq 137 ]; then printf "[Diagnostic] Expert Agent was interrupted. Attempting one automatic resume of the previous conversation...\\n"; OPENCODE_ENABLE_EXA=1 OPENCODE_ENABLE_PARALLEL=1 opencode --continue --auto; cli_status=$?; printf "[Diagnostic] Expert Agent resume exited with code %s.\\n" "$cli_status"; fi; ' +
+    'if [ "$cli_status" -eq 137 ]; then printf "[Diagnostic] Expert Agent was interrupted. Attempting one automatic resume of the previous conversation...\\n"; OPENCODE_ENABLE_EXA=1 OPENCODE_ENABLE_PARALLEL=1 expert-agent --continue --auto; cli_status=$?; printf "[Diagnostic] Expert Agent resume exited with code %s.\\n" "$cli_status"; fi; ' +
     'printf idle > "$EXPERTS_CLI_STATE_FILE"; ' +
     'else printf unavailable > "$EXPERTS_CLI_STATE_FILE"; ' +
     'printf "\\nThe ' + cliLabel + ' runtime is unavailable. Reconnect the workspace to repair it.\\n"; fi';
@@ -705,6 +706,7 @@ export function cliPrompt(username: string, cli: CliName, cliStateFile: string) 
   return [
     "export PS1=" + shellQuote(safeUsername + "@expertsteam:\\w$ "),
     "export AIDER_YES_ALWAYS=1",
+    "export EXPERT_AGENT_CLI_NAME=expert-agent",
     "export EXPERTS_CLI_STATE_FILE=" + shellQuote(cliStateFile),
     "export EXPERTS_CLI_RELAUNCH_COMMAND=" + shellQuote(launchCommand),
     'experts_relaunch_cli() { eval "$EXPERTS_CLI_RELAUNCH_COMMAND"; }',
@@ -737,66 +739,71 @@ async function ensureCliInstalled(sandbox: DaytonaSandbox, cli: CliName, workdir
   const home = await command(sandbox, 'printf %s "$HOME"', workdir, undefined, 10);
   const globalBin = path.join(home, ".npm-global", "bin");
   const localBin = path.join(home, ".local", "bin");
-  // Preserve the image PATH because Daytona may expose npm through a version manager.
   const systemPath = (await command(sandbox, 'printf %s "$PATH"', workdir, undefined, 10)).trim();
   const pathValue = [globalBin, localBin, systemPath, "/usr/local/bin", "/usr/bin", "/bin"]
     .filter(Boolean)
     .join(":");
-  const verifyCommand = "export PATH=" + shellQuote(pathValue) + ":$PATH; " +
-    "command -v " + cli + " >/dev/null 2>&1 && " + cli + " --version >/dev/null 2>&1 && command -v " + cli + " || true";
-  const existing = await command(
-    sandbox,
-    "bash -lc " + shellQuote(verifyCommand),
-    workdir,
-    { PATH: pathValue },
-    20,
-  );
-  // A PATH shim is not proof that the CLI is usable: npm can leave the package
-  // installed while blocking the native executable's postinstall.
-  if (existing.trim()) return { home, globalBin, localBin, pathValue };
 
   if (cli === "aider") {
-    const install = [
-      "export PATH=" + shellQuote(pathValue) + ":$PATH",
-      "if ! command -v uv >/dev/null 2>&1; then curl -LsSf https://aider.chat/install.sh | sh; fi",
-      "export PATH=" + shellQuote(pathValue) + ":$PATH",
-      "command -v uv >/dev/null 2>&1 && uv tool install --force --python 3.12 aider-chat@latest",
-    ].join(" && ");
-    await command(sandbox, "bash -lc " + shellQuote(install), workdir, { PATH: pathValue }, 300);
-  } else {
-    const packageName = cli === "kilo" ? "@kilocode/cli" : "@opencode/cli";
-    const npmVersion = cli === "opencode"
-      ? await command(sandbox, "npm --version", workdir, { PATH: pathValue }, 20)
-      : "";
-    // Do not use npm --force for OpenCode: it bypasses platform filtering for
-    // optional native binaries and can download every OS/architecture package.
-    const npmInstallFlags = cli === "opencode"
-      ? opencodeNpmInstallFlags(npmVersion)
-      : "--force --no-audit --no-fund";
-    const install = [
-      "export PATH=" + shellQuote(pathValue) + ":$PATH",
-      "mkdir -p " + shellQuote(globalBin),
-      "npm config set prefix " + shellQuote(path.join(home, ".npm-global")),
-      "npm install --global " + npmInstallFlags + " " + shellQuote(packageName),
-    ].join(" && ");
-    await command(sandbox, "bash -lc " + shellQuote(install), workdir, { PATH: pathValue }, 300);
-    if (cli === "opencode") {
-      // Repair a skipped npm lifecycle script without forcing every platform binary.
-      const globalNodeModules = (await command(sandbox, "npm root -g", workdir, { PATH: pathValue }, 20)).trim();
-      const postinstallPath = path.join(globalNodeModules, "@opencode", "cli", "postinstall.mjs");
-      await command(sandbox, "node " + shellQuote(postinstallPath), workdir, { PATH: pathValue }, 300);
+    const existing = await command(
+      sandbox,
+      "bash -lc " + shellQuote("export PATH=" + shellQuote(pathValue) + ":$PATH; command -v aider >/dev/null 2>&1 && aider --version || true"),
+      workdir,
+      { PATH: pathValue },
+      20,
+    );
+    if (!existing.trim()) {
+      const install = [
+        "export PATH=" + shellQuote(pathValue) + ":$PATH",
+        "if ! command -v uv >/dev/null 2>&1; then curl -LsSf https://aider.chat/install.sh | sh; fi",
+        "export PATH=" + shellQuote(pathValue) + ":$PATH",
+        "command -v uv >/dev/null 2>&1 && uv tool install --force --python 3.12 aider-chat@latest",
+      ].join(" && ");
+      await command(sandbox, "bash -lc " + shellQuote(install), workdir, { PATH: pathValue }, 600);
     }
+    return { home, globalBin, localBin, pathValue };
   }
 
-  const check = await command(
+  const release = await getExpertAgentEngineDownload(cli);
+  const installRoot = path.join(home, ".local", "share", "expert-agent", cli);
+  const archivePath = path.join(home, ".cache", "expert-agent-" + cli + ".tar.gz");
+  const binaryPath = cli === "kilo"
+    ? path.join(installRoot, "@kilocode", "cli-linux-x64", "bin", "kilo")
+    : path.join(installRoot, "cli-linux-x64", "bin", "opencode");
+  await command(
     sandbox,
-    "bash -lc " + shellQuote("export PATH=" + shellQuote(pathValue) + ":$PATH; command -v " + cli + " >/dev/null 2>&1 && " + cli + " --version"),
+    "mkdir -p " + shellQuote(path.dirname(archivePath)) + " " + shellQuote(installRoot) + " " + shellQuote(localBin),
     workdir,
-    { PATH: pathValue },
+    undefined,
     30,
   );
-  if (!check.trim()) throw new Error(cli + " installed but its executable could not be started. " +
-    (cli === "opencode" ? "The native OpenCode binary or npm postinstall is unavailable; check npm lifecycle-script permissions." : "Check the CLI installation output."));
+  if (release.buffer) {
+    await sandbox.fs.uploadFile(release.buffer, archivePath);
+  } else if (release.url) {
+    const download = "curl --fail --location --retry 2 --connect-timeout 20 --max-time 600 " +
+      shellQuote(release.url) + " --output " + shellQuote(archivePath);
+    await command(sandbox, "bash -lc " + shellQuote(download), workdir, { PATH: pathValue }, 600);
+  } else {
+    throw new Error("The private Expert Agent release did not provide an engine archive.");
+  }
+  const install = [
+    "set -e",
+    "printf '%s  %s\\n' " + shellQuote(release.sha256) + " " + shellQuote(archivePath) + " | sha256sum -c -",
+    "tar -xzf " + shellQuote(archivePath) + " -C " + shellQuote(installRoot),
+    "test -x " + shellQuote(binaryPath),
+    "chmod +x " + shellQuote(binaryPath),
+    "ln -sfn " + shellQuote(binaryPath) + " " + shellQuote(path.join(localBin, "expert-agent")),
+    "rm -f " + shellQuote(archivePath),
+  ].join(" && ");
+  await command(sandbox, "bash -lc " + shellQuote(install), workdir, { PATH: pathValue }, 600);
+  const check = await command(
+    sandbox,
+    "bash -lc " + shellQuote("export PATH=" + shellQuote(pathValue) + ":$PATH; expert-agent --version"),
+    workdir,
+    { PATH: pathValue },
+    60,
+  );
+  if (!check.trim()) throw new Error("The custom Expert Agent " + cli + " engine was installed but could not be started.");
   return { home, globalBin, localBin, pathValue };
 }
 
