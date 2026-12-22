@@ -6,7 +6,7 @@ The Plugin Center stores per-user connections, permissions, and audit logs. OAut
 
 Set these as server-only environment variables on the production host. Never expose OAuth client secrets, service-role keys, or user API keys with a `VITE_` prefix.
 
-- `APP_URL=https://expertsteam.giize.com`
+- `APP_URL=https://expertsteam.us.ci`
 - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (or the existing supported Supabase secret-key variable)
 - Optional OAuth credentials if you prefer OAuth over personal/access tokens: `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`, `SUPABASE_OAUTH_CLIENT_ID` and `SUPABASE_OAUTH_CLIENT_SECRET`, plus `VERCEL_INTEGRATION_SLUG`, `VERCEL_INTEGRATION_CLIENT_ID`, and `VERCEL_INTEGRATION_CLIENT_SECRET`; Netlify OAuth uses `NETLIFY_OAUTH_CLIENT_ID` and `NETLIFY_OAUTH_CLIENT_SECRET`.
 - Google Drive OAuth: `GOOGLE_DRIVE_OAUTH_CLIENT_ID` and `GOOGLE_DRIVE_OAUTH_CLIENT_SECRET`.
@@ -21,8 +21,8 @@ You can connect GitHub, Supabase, and Vercel from Plugin Center using personal/a
 
 Register an OAuth App in GitHub Developer Settings:
 
-- Homepage URL: `https://expertsteam.giize.com`
-- Authorization callback URL: `https://expertsteam.giize.com/api/plugins/github/callback`
+- Homepage URL: `https://expertsteam.us.ci`
+- Authorization callback URL: `https://expertsteam.us.ci/api/plugins/github/callback`
 - Requested scopes: `repo workflow delete_repo admin:repo_hook read:org read:user user:email`
 
 The `repo` scope enables private repository access. The additional scopes enable workflow access, repository hook management, organization reads, and the repository deletion action exposed by the permission system. Reauthorize the app after changing scopes.
@@ -31,7 +31,7 @@ The `repo` scope enables private repository access. The additional scopes enable
 
 Register an OAuth application in the Supabase organization that owns the ExpertsTeam integration. Set its redirect URI to:
 
-`https://expertsteam.giize.com/api/plugins/supabase/callback`
+`https://expertsteam.us.ci/api/plugins/supabase/callback`
 
 The integration uses Supabase's authorization-code + PKCE flow. Configure the Management API scopes required for project/organization reads and database read/write operations, including `database:read` and `database:write` for the SQL actions. Add deletion scopes only if you intend to enable project deletion.
 
@@ -39,7 +39,7 @@ The integration uses Supabase's authorization-code + PKCE flow. Configure the Ma
 
 Create a Vercel integration and register this callback URL:
 
-`https://expertsteam.giize.com/api/plugins/vercel/callback`
+`https://expertsteam.us.ci/api/plugins/vercel/callback`
 
 In the Vercel Integration Console, enable these API scopes with the listed access levels:
 
@@ -57,7 +57,7 @@ Vercel now deprecates long-lived integration access tokens. ExpertsTeam stores t
 
 Register a Netlify OAuth application in Netlify user settings and configure this exact redirect URI:
 
-`https://expertsteam.giize.com/api/plugins/netlify/callback`
+`https://expertsteam.us.ci/api/plugins/netlify/callback`
 
 Set the resulting client ID and secret as `NETLIFY_OAUTH_CLIENT_ID` and `NETLIFY_OAUTH_CLIENT_SECRET` in the production server environment. The callback receives the OAuth access token in the URL fragment, forwards it to the server over HTTPS, validates the account against Netlify, and stores it in Supabase Vault.
 
@@ -65,7 +65,7 @@ Set the resulting client ID and secret as `NETLIFY_OAUTH_CLIENT_ID` and `NETLIFY
 
 Create an OAuth 2.0 Client ID of type **Web application** in Google Cloud Console and enable the Google Drive API. Add this exact authorized redirect URI:
 
-`https://expertsteam.giize.com/api/plugins/google_drive/callback`
+`https://expertsteam.us.ci/api/plugins/google_drive/callback`
 
 Configure the OAuth consent screen and add the ExpertsTeam account as a test user while the app is in Testing. The app requests `openid`, `email`, `profile`, and the narrow `https://www.googleapis.com/auth/drive.file` scope. This lets ExpertsTeam create and manage files it creates or files explicitly opened/shared with it; it does not grant access to the entire Drive. Offline access is requested so the backend can refresh access tokens. Keep the OAuth client secret server-side.
 
@@ -124,7 +124,7 @@ DevStudio supports two distinct Netlify paths:
 2. Open [User settings → Applications → OAuth applications](https://app.netlify.com/user/applications#oauth).
 3. Create an OAuth application named **ExpertsTeam**.
 4. Set its callback URL to exactly:
-   `https://expertsteam.giize.com/api/plugins/netlify/callback`
+   `https://expertsteam.us.ci/api/plugins/netlify/callback`
 5. Copy the generated **Client ID** and **Client Secret**.
 6. In the Vercel project hosting ExpertsTeam, open **Settings → Environment Variables** and add:
    - `NETLIFY_OAUTH_CLIENT_ID` = OAuth Client ID
