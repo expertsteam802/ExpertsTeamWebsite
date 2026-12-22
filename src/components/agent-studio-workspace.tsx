@@ -29,7 +29,8 @@ import { WorkspaceControls, type WorkspaceModal } from "@/components/WorkspaceCo
 import { FitAddon } from "@xterm/addon-fit";
 import { baseProjectSlug } from "@/lib/agent-project-slug";
 import { normalizeTerminalInput } from "@/lib/terminal-input";
-import { getPluginCenterData } from "@/lib/plugin-center.functions";\nimport { beginInstaBoxPluginOAuth } from "@/lib/plugin-oauth.functions";
+import { getPluginCenterData } from "@/lib/plugin-center.functions";
+import { beginInstaBoxPluginOAuth } from "@/lib/plugin-oauth.functions";
 import "@xterm/xterm/css/xterm.css";
 
 type ProjectFiles = Record<string, string>;
@@ -280,7 +281,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     staleTime: 15_000,
     refetchOnWindowFocus: true,
   });
-  const instaboxConnected = (instaboxConnectionQuery.data?.connections ?? []).some((connection: any) => connection.provider === "instabox" && connection.status === "connected");\n  const connectInstaBox = async () => { try { const result = await beginInstaBoxOAuth({ data: { projectId } }); window.location.assign(result.url); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not start InstaBox connection."); } };
+  const instaboxConnected = (instaboxConnectionQuery.data?.connections ?? []).some((connection: any) => connection.provider === "instabox" && connection.status === "connected");
+  const connectInstaBox = async () => { try { const result = await beginInstaBoxOAuth({ data: { projectId } }); window.location.assign(result.url); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not start InstaBox connection."); } };
   const [files, setFiles] = useState<ProjectFiles>({});
   const [binaryAssets, setBinaryAssets] = useState<Record<string, Uint8Array>>({});
   const [activePath, setActivePath] = useState("");
