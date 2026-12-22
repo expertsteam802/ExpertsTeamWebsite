@@ -246,7 +246,7 @@ async function installCli(token: string, machineId: string, cli: "kilo" | "openc
     const archive = await fetchExpertAgentBinary("opencode");
     const archivePath = ".experts-agent-opencode-linux-x64.tar.gz";
     await writeFiles(token, machineId, [{ filePath: archivePath, bytes: archive }]);
-    const installDir = "$HOME/.local/share/expert-agent/opencode";
+    const installDir = path.join(WORKDIR, ".local/share/expert-agent/opencode");
     await execMachine(token, machineId,
       "export PATH=" + pathEnv + "; mkdir -p " + shellQuote(installDir) + " \"$HOME/.local/bin\"" +
       " && tar -xzf " + shellQuote(path.join(WORKDIR, archivePath)) + " -C " + shellQuote(installDir) +
