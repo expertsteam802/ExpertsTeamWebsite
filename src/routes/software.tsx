@@ -28,7 +28,7 @@ export const Route = createFileRoute("/software")({
         content: "Tell ExpertsTeam what your business needs. Request a custom software project and receive a clear delivery plan.",
       },
     ],
-    links: [{ rel: "canonical", href: "https://expertsteam.giize.com/software" }],
+    links: [{ rel: "canonical", href: "https://expertsteam.us.ci/software" }],
   }),
   component: SoftwareRequestPage,
 });
