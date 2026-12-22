@@ -196,9 +196,6 @@ async function writeFiles(token: string, machineId: string, entries: Array<{ fil
     while (queue.length) {
       const entry = queue.shift();
       if (!entry) return;
-      if (entry.bytes.byteLength > 10 * 1024 * 1024) {
-        throw new Error("InstaBox direct file uploads are limited to 10 MiB per file: " + entry.filePath);
-      }
       const endpoint = API + "/v1/machines/" + encodeURIComponent(machineId) +
         "/files?path=" + encodeURIComponent(path.join(WORKDIR, entry.filePath));
       const response = await fetch(endpoint, {
@@ -460,16 +457,20 @@ export async function readInstaBoxTerminalFiles(userId: string, projectId: strin
   const seen = new Set<string>();
   const walk = async (directory: string, depth: number): Promise<void> => {
     if (depth > 16) return;
-    const listing = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/files?path=" + encodeURIComponent(directory));
-    const listingData = readObject(listing.data);
-    const entries = Array.isArray(listing.files) ? listing.files : Array.isArray(listing.entries) ? listing.entries : Array.isArray(listingData.files) ? listingData.files as unknown[] : [];
-    for (const item of entries) {
+    let cursor = "";
+    do {
+      const query = new URLSearchParams({ path: directory, depth: "1", limit: "1000" });
+      if (cursor) query.set("cursor", cursor);
+      const listing = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/files?" + query.toString());
+      const listingData = readObject(listing.data);
+      const entries = Array.isArray(listing.files) ? listing.files : Array.isArray(listing.entries) ? listing.entries : Array.isArray(listingData.files) ? listingData.files as unknown[] : [];
+      for (const item of entries) {
       const row = readObject(item);
       const rawPath = String(row.path ?? row.name ?? "");
       if (!rawPath) continue;
       const fullPath = rawPath.startsWith("/") ? rawPath : path.join(directory, rawPath);
       const relative = fullPath.startsWith(WORKDIR + "/") ? fullPath.slice(WORKDIR.length + 1) : "";
-      if (!relative || !safeRelativePath(relative) || isInternalRuntimeProjectPath(relative) || seen.has(relative)) continue;
+      if (!relative || !safeRelativePath(relative) || isInternalRuntimeProjectPath(relative) || seen.has(relative) || row.type === "symlink" || row.isSymlink === true) continue;
       seen.add(relative);
       if (row.type === "dir" || row.type === "directory" || row.isDirectory === true || row.is_dir === true || row.isDir === true) {
         await walk(fullPath, depth + 1);
@@ -491,7 +492,9 @@ export async function readInstaBoxTerminalFiles(userId: string, projectId: strin
       } else {
         files[relative] = bytes.toString("utf8");
       }
-    }
+      }
+      cursor = String(listing.next_cursor ?? listing.nextCursor ?? "");
+    } while (cursor);
   };
   await walk(WORKDIR, 0);
   await refreshInstaBoxTerminalSession(userId, projectId, machineId);
