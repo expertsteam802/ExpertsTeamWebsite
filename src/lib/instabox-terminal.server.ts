@@ -840,7 +840,7 @@ export async function cleanupExpiredInstaBoxTerminalSessions() {
   const db = adminClient();
   const { data: sessions, error } = await db.from("instabox_terminal_sessions")
     .select("user_id,project_id,machine_id")
-    .in("status", ["starting", "running", "error"])
+    .in("status", ["starting", "running", "stopped", "error", "deleting"])
     .lte("expires_at", new Date().toISOString())
     .order("expires_at", { ascending: true })
     .limit(50);
@@ -854,8 +854,8 @@ export async function cleanupExpiredInstaBoxTerminalSessions() {
     const machineId = String(row.machine_id ?? "");
     if (!userId || !projectId || !machineId) continue;
     try {
-      const result = await stopInstaBoxTerminalSession(userId, projectId, machineId);
-      results.push({ machineId, deleted: false, ...(result.stopped ? {} : { error: "Machine was not stopped." }) });
+      const result = await deleteInstaBoxTerminalSession(userId, projectId, machineId);
+      results.push({ machineId, deleted: result.deleted });
     } catch (error) {
       results.push({ machineId, deleted: false, error: error instanceof Error ? error.message : String(error) });
       console.error("[InstaBox] Expired machine cleanup failed:", machineId, error);
