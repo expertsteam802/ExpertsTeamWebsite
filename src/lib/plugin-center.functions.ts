@@ -279,6 +279,22 @@ export const executePluginAction = createServerFn({ method: "POST" })
       }
     } else if (connection.provider === "supabase") {
       const api = "https://api.supabase.com/v1";
+      let linkedProjectRef: string | null = null;
+      const projectScopedActions = new Set(["security.audit", "schemas.read", "sql.read", "sql.write", "tables.create", "tables.alter", "tables.drop"]);
+      if (projectScopedActions.has(data.action)) {
+        if (!data.projectId) throw new Error("Attach a Supabase project to this DevStudio project before running database actions.");
+        const { data: projectLink, error: projectLinkError } = await supabaseAdmin
+          .from("project_supabase_links")
+          .select("supabase_project_ref,plugin_connection_id")
+          .eq("project_id", data.projectId)
+          .eq("user_id", context.userId)
+          .maybeSingle();
+        if (projectLinkError) throw new Error("Could not verify the Supabase project attachment.");
+        if (!projectLink || projectLink.plugin_connection_id !== data.connectionId) {
+          throw new Error("This Supabase account is not the account attached to the selected DevStudio project.");
+        }
+        linkedProjectRef = String(projectLink.supabase_project_ref);
+      }
       if (tokenPayload.expires_at && Number(tokenPayload.expires_at) < Date.now() + 60000 && typeof tokenPayload.refresh_token === "string") {
         const clientId = process.env["SUPABASE_OAUTH_CLIENT_ID"];
         const clientSecret = process.env["SUPABASE_OAUTH_CLIENT_SECRET"];
@@ -308,6 +324,7 @@ export const executePluginAction = createServerFn({ method: "POST" })
         result = await checkedJson(api + "/projects", token);
       } else if (data.action === "security.audit") {
         const ref = readString(payload, "projectRef", 64);
+        if (linkedProjectRef && ref !== linkedProjectRef) throw new Error("Supabase actions are restricted to the project attached to this DevStudio project.");
         const [advisor, rls] = await Promise.all([
           checkedJson(api + "/projects/" + encodeURIComponent(ref) + "/advisors/security?lint_type=sql", token),
           checkedJson(api + "/projects/" + encodeURIComponent(ref) + "/database/query/read-only", token, {
@@ -320,6 +337,7 @@ export const executePluginAction = createServerFn({ method: "POST" })
         resource = ref;
       } else if (data.action === "schemas.read" || data.action === "sql.read" || data.action === "sql.write" || data.action === "tables.create" || data.action === "tables.alter" || data.action === "tables.drop") {
         const ref = readString(payload, "projectRef", 64);
+        if (linkedProjectRef && ref !== linkedProjectRef) throw new Error("Supabase actions are restricted to the project attached to this DevStudio project.");
         const sql = data.action === "schemas.read"
           ? "select table_schema, table_name, column_name, data_type from information_schema.columns where table_schema not in ('pg_catalog','information_schema') order by table_schema,table_name,ordinal_position limit 500"
           : readString(payload, "sql", 50000);
