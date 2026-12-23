@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { isSensitiveProjectPath } from "./agent-project-paths";
+import { isInternalRuntimeProjectPath, isSensitiveProjectPath } from "./agent-project-paths";
 import test from "node:test";
 import { Script } from "node:vm";
 import { spawnSync } from "node:child_process";
@@ -189,6 +189,22 @@ test("CLI prompt records running versus idle state and exposes a one-shot relaun
   assert.match(prompt, /DEBUG/);
   const syntax = spawnSync("bash", ["-n"], { input: prompt, encoding: "utf8" });
   assert.equal(syntax.status, 0, syntax.stderr);
+});
+
+test("Expert Agent terminal receives project-scoped usage sync credentials", () => {
+  const prompt = cliPrompt("ExpertsTeam", "kilo", "/data/home/.experts-terminal-cli-state", {
+    projectId: "123e4567-e89b-12d3-a456-426614174000",
+    accessToken: "terminal-session-token",
+    apiBaseUrl: "https://expertsteam.giize.com",
+    sessionId: "123e4567-e89b-12d3-a456-426614174001",
+  });
+  assert.match(prompt, /EXPERT_AGENT_PROJECT_ID='123e4567-e89b-12d3-a456-426614174000'/);
+  assert.match(prompt, /EXPERT_AGENT_ACCESS_TOKEN='terminal-session-token'/);
+  assert.match(prompt, /EXPERT_AGENT_USAGE_API_BASE_URL='https:\/\/expertsteam\.giize\.com'/);
+  assert.match(prompt, /EXPERT_AGENT_LEDGER_DIR=\/data\/home\/\.expert-agent\/usage/);
+  const syntax = spawnSync("bash", ["-n"], { input: prompt, encoding: "utf8" });
+  assert.equal(syntax.status, 0, syntax.stderr);
+  assert.equal(isInternalRuntimeProjectPath(".expert-agent/usage/ledger.jsonl"), true);
 });
 
 test("PTY bridge relaunches the CLI only after the persistent shell reaches its idle prompt", () => {
