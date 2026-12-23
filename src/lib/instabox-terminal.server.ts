@@ -15,6 +15,7 @@ import {
   terminalBridgeSource,
   type AgentProjectBinaryAsset,
 } from "@/lib/daytona-terminal.server";
+import { isInstaBoxMachineNotFoundError } from "./instabox-terminal.utils";
 
 const API = "https://api.instabox.sh";
 const WORKDIR = "/data/home";
@@ -750,16 +751,12 @@ export async function startInstaBoxProjectTerminal(
 
 async function deleteInstaBoxMachineAndWait(token: string, machineId: string) {
   const endpoint = "/v1/machines/" + encodeURIComponent(machineId);
-  const isMissingMachine = (error: unknown) => {
-    const message = error instanceof Error ? error.message : String(error);
-    return /InstaBox API 404(?: \\[[^\\]]+\\])?:.*(?:machine[_ ]not found|not found)/i.test(message);
-  };
   let current: JsonRecord;
   try {
     const response = await apiRequest(token, endpoint);
     current = readObject(response.machine ?? response);
   } catch (error) {
-    if (isMissingMachine(error)) return { deleted: true, alreadyGone: true };
+    if (isInstaBoxMachineNotFoundError(error)) return { deleted: true, alreadyGone: true };
     throw error;
   }
 
@@ -811,7 +808,7 @@ async function deleteInstaBoxMachineAndWait(token: string, machineId: string) {
           throw new Error("InstaBox machine " + machineId + " remains in state '" + state + "' after its delete operation.");
         }
       } catch (error) {
-        if (isMissingMachine(error)) return { deleted: true };
+        if (isInstaBoxMachineNotFoundError(error)) return { deleted: true };
         throw error;
       }
       await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -859,7 +856,7 @@ export async function deleteInstaBoxTerminalSession(userId: string, projectId: s
       providerMachine = readObject(response.machine ?? response);
     } catch (lookupError) {
       const message = lookupError instanceof Error ? lookupError.message : String(lookupError);
-      if (/InstaBox API 404 .*machine not found|InstaBox API 404 .*not found/i.test(message)) {
+      if (isInstaBoxMachineNotFoundError(lookupError)) {
         return { stopped: true, deleted: true, alreadyGone: true };
       }
       throw lookupError;
