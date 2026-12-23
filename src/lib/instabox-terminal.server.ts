@@ -881,25 +881,25 @@ export async function cleanupExpiredInstaBoxTerminalSessions() {
     .in("status", ["starting", "running", "stopped", "error", "deleting"])
     .lte("expires_at", new Date().toISOString())
     .order("expires_at", { ascending: true })
-    .limit(50);
+    .limit(5);
   if (error) throw new Error("Could not list expired InstaBox sessions: " + error.message);
 
-  const results: Array<{ machineId: string; deleted: boolean; error?: string }> = [];
-  for (const item of Array.isArray(sessions) ? sessions : []) {
+  const rows = Array.isArray(sessions) ? sessions : [];
+  const results = await Promise.all(rows.map(async (item) => {
     const row = readObject(item);
     const userId = String(row.user_id ?? "");
     const projectId = String(row.project_id ?? "");
     const machineId = String(row.machine_id ?? "");
-    if (!userId || !projectId || !machineId) continue;
+    if (!userId || !projectId || !machineId) return null;
     try {
       const result = await deleteInstaBoxTerminalSession(userId, projectId, machineId);
-      results.push({ machineId, deleted: result.deleted });
+      return { machineId, deleted: result.deleted };
     } catch (error) {
-      results.push({ machineId, deleted: false, error: error instanceof Error ? error.message : String(error) });
       console.error("[InstaBox] Expired machine cleanup failed:", machineId, error);
+      return { machineId, deleted: false, error: error instanceof Error ? error.message : String(error) };
     }
-  }
-  return { scanned: Array.isArray(sessions) ? sessions.length : 0, results };
+  }));
+  return { scanned: rows.length, results: results.filter((result): result is NonNullable<typeof result> => result !== null) };
 }
 
 export async function touchInstaBoxTerminalSession(userId: string, projectId: string, machineId: string) {
