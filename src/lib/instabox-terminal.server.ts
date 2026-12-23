@@ -536,7 +536,7 @@ export async function startInstaBoxProjectTerminal(
     await writeFiles(token, machineId, bridgeFiles);
     await Promise.all([
       cliInstall,
-      execMachine(token, machineId, "cd " + shellQuote(BRIDGE_DIR) + " && (node -e 'require(\\"ws\\")' >/dev/null 2>&1 || npm install --omit=optional --prefer-offline --no-audit --no-fund)", undefined, 180),
+      execMachine(token, machineId, "cd " + shellQuote(BRIDGE_DIR) + " && (node -e 'require(\"ws\")' >/dev/null 2>&1 || npm install --omit=optional --prefer-offline --no-audit --no-fund)", undefined, 180),
     ]);
     await execMachine(token, machineId, "cd " + shellQuote(BRIDGE_DIR) + " && nohup node server.cjs > server.log 2>&1 < /dev/null &", {
       TERMINAL_TOKEN: terminalToken,
