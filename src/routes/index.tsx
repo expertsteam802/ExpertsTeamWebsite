@@ -254,41 +254,32 @@ function Index() {
       </section>
 
       <section className="border-y border-border/60 bg-surface/40">
-        <div className="mx-auto grid max-w-7xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-2 lg:items-center lg:px-8 lg:py-20">
-          <div>
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+          <div className="max-w-2xl">
             <span className="text-xs font-semibold tracking-[0.22em] text-primary">
-              A SIMPLE WAY TO START
+              THE EXPERTSTEAM ECOSYSTEM
             </span>
-            <h2 className="mt-3 max-w-xl font-display text-3xl font-bold sm:text-4xl">
-              You bring the idea. We give you room to build.
+            <h2 className="mt-3 font-display text-3xl font-bold sm:text-4xl">
+              One company. Many ways to move forward.
             </h2>
-            <p className="mt-4 max-w-xl text-sm leading-7 text-muted-foreground sm:text-base">
-              No need to know every technical step before you begin. Start with what you want to
-              make, review the changes, and shape the result as you go.
+            <p className="mt-4 text-sm leading-7 text-muted-foreground sm:text-base">
+              Learn new skills, meet people, discover useful digital content and build your ideas.
+              Explore the parts of ExpertsTeam that help you learn, create and connect.
             </p>
-            <Link to="/devstudio" className="mt-7 inline-flex">
-              <Button size="lg" className="group">
-                Try DevStudio{" "}
-                <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
-              </Button>
-            </Link>
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="mt-9 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { icon: MessageCircle, title: "Tell us", text: "Explain what you want to create." },
-              {
-                icon: Layers3,
-                title: "Shape it",
-                text: "Review the changes and guide the result.",
-              },
-              { icon: Rocket, title: "Launch it", text: "Preview, refine and keep ownership." },
-            ].map((step, index) => (
-              <div key={step.title} className="rounded-2xl border border-border bg-card p-5">
-                <span className="text-xs font-semibold text-primary">STEP 0{index + 1}</span>
-                <step.icon className="my-5 h-6 w-6 text-primary" />
-                <h3 className="font-display font-semibold">{step.title}</h3>
-                <p className="mt-2 text-xs leading-5 text-muted-foreground">{step.text}</p>
-              </div>
+              { icon: GraduationCap, title: "Learning", text: "Practical lessons and coding resources.", to: "/learn" },
+              { icon: Users, title: "Community", text: "Share ideas and learn with others.", to: "/community" },
+              { icon: Gamepad2, title: "Games & downloads", text: "Explore games, apps and useful files.", to: "/entertainment" },
+              { icon: Sparkles, title: "DevStudio", text: "Build and improve software projects.", to: "/devstudio" },
+            ].map((item) => (
+              <Link key={item.title} to={item.to} className="group rounded-2xl border border-border bg-card p-5 transition-all hover:-translate-y-1 hover:border-primary/40 hover:glow-panel">
+                <item.icon className="h-6 w-6 text-primary" />
+                <h3 className="mt-4 font-display text-base font-semibold">{item.title}</h3>
+                <p className="mt-2 text-xs leading-5 text-muted-foreground">{item.text}</p>
+                <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-primary">Explore <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" /></span>
+              </Link>
             ))}
           </div>
         </div>
