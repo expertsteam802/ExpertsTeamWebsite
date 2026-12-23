@@ -792,27 +792,13 @@ async function ensureCliInstalled(sandbox: DaytonaSandbox, cli: CliName, workdir
       workdir, { PATH: pathValue }, 20);
   } else {
     const packageName = "@kilocode/cli";
-    const npmVersion = cli === "opencode"
-      ? await command(sandbox, "npm --version", workdir, { PATH: pathValue }, 20)
-      : "";
-    // Do not use npm --force for OpenCode: it bypasses platform filtering for
-    // optional native binaries and can download every OS/architecture package.
-    const npmInstallFlags = cli === "opencode"
-      ? opencodeNpmInstallFlags(npmVersion)
-      : "--force --no-audit --no-fund";
     const install = [
       "export PATH=" + shellQuote(pathValue) + ":$PATH",
       "mkdir -p " + shellQuote(globalBin),
       "npm config set prefix " + shellQuote(path.join(home, ".npm-global")),
-      "npm install --global " + npmInstallFlags + " " + shellQuote(packageName),
+      "npm install --global --force --no-audit --no-fund " + shellQuote(packageName),
     ].join(" && ");
     await command(sandbox, "bash -lc " + shellQuote(install), workdir, { PATH: pathValue }, 300);
-    if (cli === "opencode") {
-      // Repair a skipped npm lifecycle script without forcing every platform binary.
-      const globalNodeModules = (await command(sandbox, "npm root -g", workdir, { PATH: pathValue }, 20)).trim();
-      const postinstallPath = path.join(globalNodeModules, "@opencode", "cli", "postinstall.mjs");
-      await command(sandbox, "node " + shellQuote(postinstallPath), workdir, { PATH: pathValue }, 300);
-    }
   }
 
   const check = await command(
