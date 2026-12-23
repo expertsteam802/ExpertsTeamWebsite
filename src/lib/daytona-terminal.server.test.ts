@@ -192,6 +192,9 @@ test("managed CLI instructions explicitly authorize public ExpertsTeam and Commu
   assert.match(instructions, /not expected to appear as shell environment variables/);
   assert.match(instructions, /do not stop after writing supabase\/schema\.sql/);
   assert.match(instructions, /do not send the customer to SQL Editor as the default workaround/);
+  assert.match(instructions, /DevStudio action bridge/);
+  assert.match(instructions, /supabase tables create/);
+  assert.match(instructions, /vercel deploy/);
 });
 
 test("CLI prompt records running versus idle state and exposes a one-shot relaunch", () => {
