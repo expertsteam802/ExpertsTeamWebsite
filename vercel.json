@@ -292,8 +292,7 @@
     "instabox-terminal-cleanup": {
       "path": "/api/cron/instabox-cleanup",
       "schedule": "*/15 * * * *",
-      "requestMethod": "GET",
-      "jitter": 15
+      "requestMethod": "GET"
     }
   }
 }
