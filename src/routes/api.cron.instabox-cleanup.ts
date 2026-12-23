@@ -5,6 +5,9 @@ export const Route = createFileRoute("/api/cron/instabox-cleanup")({
   server: {
     handlers: {
       GET: async ({ request }) => {
+        if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production") {
+          return Response.json({ ok: true, skipped: true, reason: "production-only cleanup" }, { headers: { "Cache-Control": "no-store" } });
+        }
         const secret = process.env.CRON_SECRET?.trim();
         const authorization = request.headers.get("authorization") ?? "";
         if (!secret || authorization !== "Bearer " + secret) {
