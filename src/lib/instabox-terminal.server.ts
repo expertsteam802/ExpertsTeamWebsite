@@ -382,50 +382,64 @@ async function waitForMachine(
   }
   if (machineId) onMachineId?.(machineId);
 
-  // Lifecycle API calls return 202 with an operation. A machine ID alone does
-  // not mean its VM has booted; wait for the operation and then confirm state.
-  let operationStatus = "";
+  // A lifecycle operation is authoritative: wait for its documented state
+  // field (also accept status for older API responses) before looking up the VM.
+  let operationState = "";
   if (operationId) {
-    for (let attempt = 0; attempt < 180; attempt += 1) {
+    for (let attempt = 0; attempt < 300; attempt += 1) {
       const result = await apiRequest(token, "/v1/operations/" + encodeURIComponent(operationId));
       const op = readObject(result.operation ?? result);
       const operationResult = readObject(op.result);
-      machineId = machineId || String(op.machineId ?? op.machine_id ?? operationResult.machineId ?? operationResult.machine_id ?? "");
+      const operationMachine = readObject(op.machine);
+      machineId = machineId || String(
+        op.machineId ?? op.machine_id ?? operationResult.machineId ?? operationResult.machine_id ??
+        operationMachine.id ?? "",
+      );
       if (machineId) onMachineId?.(machineId);
-      operationStatus = String(op.status ?? "").toLowerCase();
-      if (["failed", "error", "cancelled"].includes(operationStatus)) {
-        const reason = String(op.error ?? op.message ?? operationResult.error ?? "No provider error details were returned.");
-        throw new Error("InstaBox machine creation failed (operation " + operationStatus + "): " + reason);
+      operationState = String(op.state ?? op.status ?? op.phase ?? "").toLowerCase();
+      if (["failed", "error", "cancelled", "canceled"].includes(operationState)) {
+        const errorObject = readObject(op.error);
+        const reason = String(errorObject.message ?? op.error ?? op.message ?? operationResult.error ?? "No provider error details were returned.");
+        throw new Error("InstaBox machine creation failed (operation " + operationState + "): " + reason);
       }
-      if (["succeeded", "success", "completed", "done"].includes(operationStatus) && machineId) break;
+      if (["succeeded", "success", "completed", "done"].includes(operationState) && machineId) break;
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
-    if (!["succeeded", "success", "completed", "done"].includes(operationStatus) || !machineId) {
-      throw new Error("InstaBox machine creation did not finish within 180 seconds. Check the machine operation in InstaBox.");
+    if (!["succeeded", "success", "completed", "done"].includes(operationState) || !machineId) {
+      throw new Error("InstaBox machine creation did not finish within 300 seconds. Check the machine operation in InstaBox.");
     }
   }
 
   if (!machineId) throw new Error("InstaBox completed machine creation without returning a machine ID.");
 
-  // Do not run file uploads, exec, or CLI installation against a VM that is
-  // still creating/starting. Confirm the machine itself is Running and ready.
+  // The operation may finish just before the machine becomes visible to GET.
+  // Treat only a machine-not-found 404 as transient during this readiness window.
   let lastState = "unknown";
   let lastError = "";
+  let lastLookupError = "";
   for (let attempt = 0; attempt < 180; attempt += 1) {
-    const result = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId));
-    const current = readObject(result.machine ?? result);
-    lastState = String(current.state ?? "unknown").toLowerCase();
-    lastError = String(current.lastError ?? current.last_error ?? current.error ?? "");
-    if (lastState === "running" && current.ready !== false) return machineId;
-    if (["error", "failed", "deleted", "deleting", "stopped"].includes(lastState)) {
-      throw new Error("InstaBox machine did not reach Running state (state: " + lastState + ")." +
-        (lastError ? " Provider detail: " + lastError : "") +
-        " Check the machine's InstaBox logs and create/start operation.");
+    try {
+      const result = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId));
+      const current = readObject(result.machine ?? result);
+      lastState = String(current.state ?? "unknown").toLowerCase();
+      lastError = String(current.lastError ?? current.last_error ?? current.error ?? "");
+      lastLookupError = "";
+      if (lastState === "running" && current.ready !== false) return machineId;
+      if (["error", "failed", "deleted", "deleting", "stopped"].includes(lastState)) {
+        throw new Error("InstaBox machine did not reach Running state (state: " + lastState + ")." +
+          (lastError ? " Provider detail: " + lastError : "") +
+          " Check the machine's InstaBox logs and create/start operation.");
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/InstaBox API 404 \\[not_found\\]: machine not found/i.test(message)) throw error;
+      lastLookupError = message;
     }
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
   throw new Error("InstaBox machine is still not ready after 180 seconds (last state: " + lastState + ")." +
     (lastError ? " Provider detail: " + lastError : "") +
+    (lastLookupError ? " Last lookup: " + lastLookupError : "") +
     " No CLI installation was attempted.");
 }
 
