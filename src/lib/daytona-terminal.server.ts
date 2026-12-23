@@ -1230,7 +1230,7 @@ export async function publishDaytonaProject(
 export type AgentProjectBinaryAsset = { filePath: string; buffer: Buffer; mimeType: string; sha256: string };
 const EXPERT_AGENT_RELEASE_API = "https://api.github.com/repos/expertsteam802/Expert-Agent/releases/latest";
 
-export async function fetchExpertAgentBinary(engine: "opencode"): Promise<Buffer> {
+export async function fetchExpertAgentBinary(engine: "opencode" | "kilo"): Promise<Buffer> {
   const releaseResponse = await fetch(EXPERT_AGENT_RELEASE_API, {
     headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
     signal: AbortSignal.timeout(20_000),
