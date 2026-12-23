@@ -111,7 +111,6 @@ export function SiteHeader() {
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   active ? activeClass : idleClass,
-                  item.key === "plans" && !active && "border-primary/20 bg-primary/10 text-primary",
                 )}
               >
                 <item.icon className="h-3.5 w-3.5" />
@@ -227,11 +226,7 @@ export function SiteHeader() {
                 )}
               >
                 <item.icon className="h-4 w-4" />
-                {item.key === "plans"
-                  ? "Pricing"
-                  : item.key === "learn"
-                    ? "Learning"
-                    : getNavLabel(item.key, item.label)}
+{item.key === "learn" ? "Learning" : getNavLabel(item.key, item.label)}
               </Link>
             );
           })}
