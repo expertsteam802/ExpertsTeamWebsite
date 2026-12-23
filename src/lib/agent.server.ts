@@ -26,6 +26,7 @@ type AgentInput = {
   }[] | undefined;
   pluginTools?: Array<{ connectionId: string; provider: string; displayName: string; actions: string[]; projectContext?: Record<string, unknown> }> | undefined;
   executePluginAction?: ((input: { connectionId: string; action: string; payload: Record<string, unknown> }) => Promise<unknown>) | undefined;
+  saveEnvironmentVariable?: ((input: { key: string; value: string }) => Promise<{ saved: true; key: string }>) | undefined;
   executeDeployment?: (() => Promise<unknown>) | undefined;
 };
 
@@ -51,7 +52,7 @@ DEFAULT VISUAL STANDARD: Deliver premium, high-impact, highly polished UI with d
 CLI HANDOFF: Create or maintain a root AGENTS.md for the customer's CLI tools. Document the framework and scripts actually found, verified preview/terminal/deployment behavior, connected integrations, environment-variable NAMES only, coding conventions, and validation commands. Mark unknown facts as unknown. Do not put secrets in this file.
 
 Your output must be a valid JSON object with this exact shape:
-{"message":"short summary","commands":[{"tool":"list_files","prefix":"src/"},{"tool":"read_file","path":"src/App.tsx"},{"tool":"search_files","query":"TODO"},{"tool":"write_file","path":"src/App.tsx","content":"full content"},{"tool":"delete_file","path":"old-file.ts"},{"tool":"deploy_project"}],"files":{"path":"full file content",...},"complete":true}
+{"message":"short summary","commands":[{"tool":"list_files","prefix":"src/"},{"tool":"read_file","path":"src/App.tsx"},{"tool":"search_files","query":"TODO"},{"tool":"write_file","path":"src/App.tsx","content":"full content"},{"tool":"delete_file","path":"old-file.ts"},{"tool":"set_environment_variable","key":"PAYMENTS_SECRET_KEY","value":"actual-value"},{"tool":"deploy_project"}],"files":{"path":"full file content",...},"complete":true}
 
 Rules:
 - Prefer modern, real-world app structure over tiny single-file demos when the request needs it.
@@ -215,6 +216,7 @@ export type AgentCommand =
   | { tool: "write_file"; path: string; content: string }
   | { tool: "delete_file"; path: string }
   | { tool: "plugin_action"; connectionId: string; action: string; payload: Record<string, unknown> }
+  | { tool: "set_environment_variable"; key: string; value: string }
   | { tool: "deploy_project" };
 
 function parseAgentFiles(text: string): {
@@ -233,11 +235,17 @@ function parseAgentFiles(text: string): {
     const files: Record<string, string | null> = {};
     const commands = Array.isArray(parsed.commands) ? parsed.commands.slice(0, 12) : [];
     for (const command of commands) {
-      if (!command || typeof command !== "object" || !["list_files", "read_file", "search_files", "write_file", "delete_file", "plugin_action", "deploy_project"].includes(command.tool)) {
+      if (!command || typeof command !== "object" || !["list_files", "read_file", "search_files", "write_file", "delete_file", "plugin_action", "set_environment_variable", "deploy_project"].includes(command.tool)) {
         throw new Error("Invalid agent tool command.");
       }
       if (command.tool === "plugin_action" && (typeof command.connectionId !== "string" || !/^[0-9a-f-]{36}$/i.test(command.connectionId) || typeof command.action !== "string" || command.action.length > 80 || !command.payload || typeof command.payload !== "object" || Array.isArray(command.payload))) {
         throw new Error("Invalid Agent plugin action command.");
+      }
+      if (command.tool === "set_environment_variable" && (typeof command.key !== "string" || !/^[A-Z][A-Z0-9_]{0,127}$/.test(command.key) || typeof command.value !== "string" || command.value.length < 1 || Buffer.byteLength(command.value, "utf8") > 32_768)) {
+        throw new Error("Invalid Agent environment variable command.");
+      }
+      if (command.tool === "set_environment_variable" && ((command.key.startsWith("VITE_") || command.key.startsWith("NEXT_PUBLIC_")) && !["VITE_SUPABASE_URL", "VITE_SUPABASE_PUBLISHABLE_KEY", "VITE_SUPABASE_ANON_KEY", "NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "NEXT_PUBLIC_SUPABASE_ANON_KEY"].includes(command.key))) {
+        throw new Error("Agent cannot expose an unapproved variable to browser code.");
       }
       const commandPath = (command as { path?: string }).path;
       if (typeof commandPath === "string" && (!isSafeProjectPath(commandPath) || isSensitiveProjectPath(commandPath))) {
@@ -266,7 +274,7 @@ function parseAgentFiles(text: string): {
       complete: parsed.complete === true,
     };
   } catch (error) {
-    if (error instanceof Error && /Invalid.*file path|Invalid content|Invalid agent tool command|Invalid Agent plugin action/.test(error.message))
+    if (error instanceof Error && /Invalid.*file path|Invalid content|Invalid agent tool command|Invalid Agent plugin action|Invalid Agent environment variable|Agent cannot expose/.test(error.message))
       throw error;
     return { files: recoverCompleteFiles(text), commands: [], complete: false };
   }
@@ -474,7 +482,7 @@ export async function runAgent(
       "Smart Processing rules:\n" +
       "- Work in resumable batches of no more than " + maxFilesPerRound + " complete file(s) per response.\n" +
       '- Return JSON: {"message":"...","commands":[{"tool":"read_file","path":"src/App.tsx"}],"files":{"path":"full file content"},"complete":false}.\n' +
-      "- Use the available list_files/read_file/search_files/write_file/delete_file commands for targeted repository operations. Review tool results from prior rounds before continuing.\\n" +
+      "- Use the available list_files/read_file/search_files/write_file/delete_file commands for targeted repository operations. Review tool results from prior rounds before continuing.\\n- You also have set_environment_variable for project secrets/configuration. Use it to securely save or update a project variable through ExpertsTeam; never write secrets into source files, .env files, AGENTS.md, logs, or chat. Command shape: {"tool":"set_environment_variable","key":"PAYMENTS_SECRET_KEY","value":"actual-value"}. The server encrypts the value and returns only the variable name/status, never the value. Use only credentials explicitly supplied by the user or obtained through an authorized connected integration; never invent credentials. For browser-exposed variables, only the approved Supabase URL/publishable-key names are accepted. Do not ask users to open Vercel or manually configure its environment variables. If a credential is unavailable through a connected service or secure project settings, ask for it through ExpertsTeam, not Vercel.\\n" +
       "- If a command changes files, do not also return a duplicate full-file write unless needed to correct it.\\n" +
       "- Set complete:true only after all necessary files have been supplied across continuation rounds.\n" +
       "- Never intentionally truncate a file. Finish the current file, stop, and set complete:false if output budget is low.\n" +
@@ -535,13 +543,28 @@ export async function runAgent(
       }
       if (parsed.commands.length) {
         const pluginCommands = parsed.commands.filter((command) => command.tool === "plugin_action");
+        const environmentCommands = parsed.commands.filter((command) => command.tool === "set_environment_variable");
         const deployCommands = parsed.commands.filter((command) => command.tool === "deploy_project");
-        const localCommands = parsed.commands.filter((command) => command.tool !== "plugin_action" && command.tool !== "deploy_project") as Exclude<AgentCommand, { tool: "plugin_action" | "deploy_project" }>[];
+        const localCommands = parsed.commands.filter((command) => command.tool !== "plugin_action" && command.tool !== "set_environment_variable" && command.tool !== "deploy_project") as Exclude<AgentCommand, { tool: "plugin_action" | "set_environment_variable" | "deploy_project" }>[];
         const commandResult = executeAgentCommands(workingFiles, localCommands, lockedFilePaths);
         for (const [path, content] of Object.entries(commandResult.changedFiles)) {
           completedFiles[path] = content;
           if (content === null) delete workingFiles[path];
           else workingFiles[path] = content;
+        }
+        for (const command of environmentCommands) {
+          if (command.tool !== "set_environment_variable") continue;
+          if (!projectId || !saveEnvironmentVariable) {
+            commandResult.results.push("set_environment_variable blocked: this request has no saved project or secure environment writer.");
+            continue;
+          }
+          try {
+            const saved = await saveEnvironmentVariable({ key: command.key, value: command.value });
+            commandResult.results.push("set_environment_variable succeeded: securely saved " + saved.key + ". Value withheld.");
+            executedPluginAction = true;
+          } catch (error) {
+            commandResult.results.push("set_environment_variable failed for " + command.key + ": " + (error instanceof Error ? error.message : String(error)));
+          }
         }
         for (const command of deployCommands) {
           if (command.tool !== "deploy_project") continue;
