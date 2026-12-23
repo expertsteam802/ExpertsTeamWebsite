@@ -429,7 +429,7 @@ async function waitForMachine(
   let operationState = "";
   let lastOperationLookupError = "";
   if (operationId) {
-    for (let attempt = 0; attempt < 300; attempt += 1) {
+    for (let attempt = 0; attempt < 180; attempt += 1) {
       try {
         const result = await apiRequest(token, "/v1/operations/" + encodeURIComponent(operationId));
         const opData = readObject(result.data);
@@ -476,7 +476,7 @@ async function waitForMachine(
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
     if (!successStates.includes(operationState)) {
-      throw new Error("InstaBox machine creation did not finish within 300 seconds." +
+      throw new Error("InstaBox machine creation did not finish within 180 seconds." +
         (lastOperationLookupError ? " Operation lookup: " + lastOperationLookupError : "") +
         " The automatic resolver checked the machine list using its launch label; inspect the InstaBox create operation.");
     }
