@@ -287,5 +287,13 @@
       "source": "/favicon.ico",
       "destination": "/favicon.svg?v=20261222-1"
     }
-  ]
+  ],
+  "schedules": {
+    "instabox-terminal-cleanup": {
+      "path": "/api/cron/instabox-cleanup",
+      "schedule": "*/15 * * * *",
+      "requestMethod": "GET",
+      "jitter": 15
+    }
+  }
 }
