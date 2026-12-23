@@ -133,9 +133,9 @@ test("DevStudio terminal action client is valid JavaScript and uses only the sco
   const source = terminalActionClientSource();
   assert.doesNotThrow(() => new Script(source));
   assert.match(source, /EXPERT_AGENT_ACCESS_TOKEN/);
-  assert.match(source, /api\\/devstudio\\/terminal\\/actions/);
-  assert.match(source, /supabase\\.sql\\.write/);
-  assert.match(source, /vercel\\.deploy/);
+  assert.match(source, /api\/devstudio\/terminal\/actions/);
+  assert.match(source, /supabase\.sql\.write/);
+  assert.match(source, /vercel\.deploy/);
   assert.doesNotMatch(source, /SUPABASE_SERVICE_ROLE_KEY|DATABASE_URL/);
 });
 
