@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Activity, Check, Github, HardDrive, LockKeyhole, Plug, ShieldCheck, Triangle, Globe, Terminal } from "lucide-react";
+import { Activity, Check, Github, LockKeyhole, Plug, ShieldCheck, Triangle, Globe, Terminal } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
@@ -12,7 +12,7 @@ import { PluginAccessTokenSettings } from "@/components/plugin-access-token-sett
 import { useAuth } from "@/hooks/use-auth";
 import { Card } from "@/components/ui/card";
 import { getPluginCenterData, revokePluginConnection, updatePluginPermissions } from "@/lib/plugin-center.functions";
-import { beginGitHubPluginOAuth, beginGoogleDrivePluginOAuth, beginInstaBoxPluginOAuth, beginNetlifyPluginOAuth, beginSupabasePluginOAuth, beginVercelPluginOAuth } from "@/lib/plugin-oauth.functions";
+import { beginGitHubPluginOAuth, beginInstaBoxPluginOAuth, beginNetlifyPluginOAuth, beginSupabasePluginOAuth, beginVercelPluginOAuth } from "@/lib/plugin-oauth.functions";
 
 type PluginConnection = {
   id: string;
@@ -101,7 +101,6 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
   const beginGithub = useServerFn(beginGitHubPluginOAuth);
   const beginSupabase = useServerFn(beginSupabasePluginOAuth);
   const beginVercel = useServerFn(beginVercelPluginOAuth);
-  const beginGoogleDrive = useServerFn(beginGoogleDrivePluginOAuth);
   const beginNetlify = useServerFn(beginNetlifyPluginOAuth);
   const beginInstaBox = useServerFn(beginInstaBoxPluginOAuth);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -125,11 +124,6 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
     onSuccess: (result) => window.location.assign(result.url),
     onError: (error: Error) => toast.error(error.message),
   });
-  const googleDriveOAuth = useMutation({
-    mutationFn: () => beginGoogleDrive({ data: {} }),
-    onSuccess: (result) => window.location.assign(result.url),
-    onError: (error: Error) => toast.error(error.message),
-  });
   const supabaseOAuth = useMutation({
     mutationFn: () => beginSupabase({ data: oauthProject }),
     onSuccess: (result) => window.location.assign(result.url),
@@ -146,7 +140,7 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
     onError: (error: Error) => toast.error(error.message),
   });
 
-  const connections = (query.data?.connections ?? []) as PluginConnection[];
+  const connections = ((query.data?.connections ?? []) as PluginConnection[]).filter((connection) => connection.provider !== "google_drive");
   const catalog = query.data?.catalog ?? [];
   const audit = query.data?.audit ?? [];
   useEffect(() => {
@@ -154,7 +148,7 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
     const error = params.get("plugin_error");
     const connected = params.get("plugin_connected");
     if (error) { toast.error(error); params.delete("plugin_error"); window.history.replaceState({}, "", window.location.pathname + (params.size ? "?" + params.toString() : "")); }
-    else if (connected) { toast.success(connected === "github" ? "GitHub connected successfully" : connected === "vercel" ? "Vercel connected successfully" : connected === "netlify" ? "Netlify connected successfully"  : connected === "google_drive" ? "Google Drive connected successfully" : connected === "instabox" ? "InstaBox connected successfully" : "Supabase Management connected successfully"); params.delete("plugin_connected"); window.history.replaceState({}, "", window.location.pathname + (params.size ? "?" + params.toString() : "")); }
+    else if (connected) { toast.success(connected === "github" ? "GitHub connected successfully" : connected === "vercel" ? "Vercel connected successfully" : connected === "netlify" ? "Netlify connected successfully"  : connected === "instabox" ? "InstaBox connected successfully" : "Supabase Management connected successfully"); params.delete("plugin_connected"); window.history.replaceState({}, "", window.location.pathname + (params.size ? "?" + params.toString() : "")); }
   }, []);
   const permissions = query.data?.permissions ?? [];
 
@@ -210,10 +204,10 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
 
       <div className="flex min-h-0 flex-1 gap-3">
         <nav aria-label="Connection categories" className="flex w-[116px] shrink-0 flex-col gap-1 border-r border-border/70 pr-2">
-          {([{id:"workspace",label:"Workspace",hint:"Terminal"},{id:"deploy",label:"Deploy",hint:"Hosting"},{id:"code",label:"GitHub",hint:"Source"},{id:"backend",label:"Supabase",hint:"Database"},{id:"storage",label:"Storage",hint:"Drive"},{id:"access",label:"Access",hint:"Keys"}] as const).map((item) => <button key={item.id} type="button" onClick={() => setActiveTab(item.id)} className={`rounded-lg px-2.5 py-2 text-left transition ${activeTab === item.id ? "bg-primary/15 text-primary ring-1 ring-primary/25" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"}`}><span className="block text-xs font-semibold">{item.label}</span><span className="block text-[9px] opacity-70">{item.hint}</span></button>)}
+          {([{id:"workspace",label:"Workspace",hint:"Terminal"},{id:"deploy",label:"Deploy",hint:"Hosting"},{id:"code",label:"GitHub",hint:"Source"},{id:"backend",label:"Supabase",hint:"Database"},{id:"storage",label:"Storage",hint:"Files"},{id:"access",label:"Access",hint:"Keys"}] as const).map((item) => <button key={item.id} type="button" onClick={() => setActiveTab(item.id)} className={`rounded-lg px-2.5 py-2 text-left transition ${activeTab === item.id ? "bg-primary/15 text-primary ring-1 ring-primary/25" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"}`}><span className="block text-xs font-semibold">{item.label}</span><span className="block text-[9px] opacity-70">{item.hint}</span></button>)}
         </nav>
         <div className="min-w-0 flex-1">
-          <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-semibold">{({workspace:"Workspace",deploy:"Deploy platforms",code:"Source control",backend:"Database",storage:"File storage",access:"Credentials & access"} as const)[activeTab]}</h3><span className="text-[10px] text-muted-foreground">Select a service</span></div>
+          <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-semibold">{({workspace:"Workspace",deploy:"Deploy platforms",code:"Source control",backend:"Database",storage:"Storage",access:"Credentials & access"} as const)[activeTab]}</h3><span className="text-[10px] text-muted-foreground">Select a service</span></div>
           <div className="grid gap-3 md:grid-cols-2">
         <Card className={`gap-3 border-primary/40 p-4 ${activeTab === "workspace" ? "" : "hidden"}`}>
           <div className="flex items-center gap-3"><Terminal className="h-6 w-6 text-primary" /><div><h3 className="font-semibold">InstaBox</h3><p className="text-xs text-muted-foreground">DevStudio terminal workspace</p></div></div>
@@ -234,11 +228,6 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
           <div className="flex items-center gap-3"><Github className="h-6 w-6" /><div><h3 className="font-semibold">Git & GitHub</h3><p className="text-xs text-muted-foreground">Git identity, repositories, branches, commits and pull requests</p></div></div>
           <p className="text-xs text-muted-foreground">Sync repositories, branches and commits.</p>
           <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">OAuth authorization</span><Button size="sm" variant="outline" disabled={githubOAuth.isPending} onClick={() => githubOAuth.mutate()}>{githubOAuth.isPending ? "Redirecting…" : "Connect GitHub"}</Button></div>
-        </Card>
-        <Card className={`gap-3 p-4 ${activeTab === "storage" ? "" : "hidden"}`}>
-          <div className="flex items-center gap-3"><HardDrive className="h-6 w-6 text-primary" /><div><h3 className="font-semibold">Google Drive</h3><p className="text-xs text-muted-foreground">ExpertsTeam media and file storage</p></div></div>
-          <p className="text-xs text-muted-foreground">Private media and project file storage.</p>
-          <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">Google OAuth · Drive file access</span><Button size="sm" variant="outline" disabled={googleDriveOAuth.isPending} onClick={() => googleDriveOAuth.mutate()}>{googleDriveOAuth.isPending ? "Redirecting…" : "Connect Google Drive"}</Button></div>
         </Card>
         <Card className={`gap-3 p-4 ${activeTab === "backend" ? "" : "hidden"}`}>
           <div className="flex items-center gap-3"><ShieldCheck className="h-6 w-6 text-emerald-500" /><div><h3 className="font-semibold">Supabase Management</h3><p className="text-xs text-muted-foreground">Organizations, projects, database and Edge Functions</p></div></div>
