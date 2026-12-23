@@ -59,7 +59,9 @@ export const Route = createFileRoute("/api/agent/terminal/disconnect")({
           .eq("machine_id", machineId)
           .maybeSingle();
         if (sessionError) return Response.json({ error: "Could not verify terminal ownership." }, { status: 503 });
-        if (!session) return Response.json({ ok: true, alreadyDisconnected: true });
+        // The server-side delete helper also verifies immutable user/project labels
+        // when a database row was lost, so an orphaned machine can still be removed.
+        void session;
 
         try {
           const result = await deleteInstaBoxTerminalSession(auth.user.id, projectId, machineId);
