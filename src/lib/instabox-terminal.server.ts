@@ -555,120 +555,57 @@ export async function startInstaBoxProjectTerminal(
   const connection = await pluginConnection(userId);
   if (!connection) throw new Error("Connect InstaBox in Connections to start using DevStudio Terminal and Agent. Authorize your own InstaBox workspace, then return to this project and launch Agent.");
   const token = await refreshInstaBoxAccessToken(userId);
-  // InstaBox Free allows one machine. Reuse this project's machine, but never
-  // trust a database ID until the provider confirms that it still exists.
+  // DevStudio uses disposable machines: remove every machine previously assigned
+  // to this user before creating a fresh one, including machines whose DB row was lost.
   const db = adminClient();
   const userHash = createHash("sha256").update(userId).digest("hex").slice(0, 16);
   const projectHash = createHash("sha256").update(projectId).digest("hex").slice(0, 16);
   const { data: previousSessions, error: previousError } = await db.from("instabox_terminal_sessions")
-    .select("project_id,machine_id,machine_name,status").eq("user_id", userId)
-    .in("status", ["starting", "running", "stopped", "error"]);
+    .select("project_id,machine_id,status").eq("user_id", userId)
+    .in("status", ["starting", "running", "stopped", "error", "deleting"]);
   if (previousError) throw new Error("Could not check previous InstaBox sessions: " + previousError.message);
-  const sessions = Array.isArray(previousSessions) ? previousSessions.map(readObject) : [];
-  let reusable = sessions.find((row) =>
-    row.project_id === projectId && typeof row.machine_id === "string" && row.status !== "error",
-  ) ?? null;
-  let hasSessionRow = Boolean(reusable);
+
+  const deletedMachineIds = new Set<string>();
+  for (const item of Array.isArray(previousSessions) ? previousSessions : []) {
+    const row = readObject(item);
+    const oldProjectId = String(row.project_id ?? "");
+    const oldMachineId = String(row.machine_id ?? "");
+    if (!oldProjectId || !oldMachineId || deletedMachineIds.has(oldMachineId)) continue;
+    await deleteInstaBoxTerminalSession(userId, oldProjectId, oldMachineId);
+    deletedMachineIds.add(oldMachineId);
+  }
+
+  // Also find orphaned provider machines when a prior request died before saving
+  // its machine ID to the database. Match the user-owned metadata label exactly.
+  const machineQuery = new URLSearchParams({ metadata: "user_hash:" + userHash });
+  const listed = await apiRequest(token, "/v1/machines?" + machineQuery.toString());
+  const listedData = readObject(listed.data);
+  const providerMachines = Array.isArray(listed.machines) ? listed.machines :
+    Array.isArray(listedData.machines) ? listedData.machines :
+    Array.isArray(listed.data) ? listed.data : [];
+  for (const item of providerMachines) {
+    const machine = readObject(item);
+    const metadata = readObject(machine.metadata);
+    const orphanId = String(machine.id ?? machine.machineId ?? machine.machine_id ?? "");
+    if (!orphanId || metadata.user_hash !== userHash || deletedMachineIds.has(orphanId)) continue;
+    await deleteInstaBoxMachineAndWait(token, orphanId);
+    deletedMachineIds.add(orphanId);
+  }
+
+  // Confirm the one-machine slot is clear before starting a new allocation.
+  const remaining = await apiRequest(token, "/v1/machines?" + machineQuery.toString());
+  const remainingData = readObject(remaining.data);
+  const remainingMachines = Array.isArray(remaining.machines) ? remaining.machines :
+    Array.isArray(remainingData.machines) ? remainingData.machines :
+    Array.isArray(remaining.data) ? remaining.data : [];
+  if (remainingMachines.some((item) => readObject(readObject(item).metadata).user_hash === userHash)) {
+    throw new Error("An earlier InstaBox machine is still being deleted. DevStudio will not create another machine until the old one is gone.");
+  }
+  const reusable = null;
+  const hasSessionRow = false;
   let existingMachine: JsonRecord | null = null;
-  let machineId = reusable ? String(reusable.machine_id) : "";
+  let machineId = "";
 
-  if (reusable && machineId) {
-    try {
-      const current = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId));
-      existingMachine = readObject(current.machine ?? current);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (!/InstaBox API 404 .*machine not found/i.test(message)) throw error;
-    }
-
-    // Recover a machine created by an earlier launch whose ID was never saved.
-    // InstaBox documents metadata as searchable labels; both labels must match.
-    if (!existingMachine) {
-      existingMachine = await findInstaBoxMachineByProject(token, userHash, projectHash);
-    }
-    if (existingMachine) {
-      const recoveredId = String(existingMachine.id ?? existingMachine.machineId ?? existingMachine.machine_id ?? "");
-      if (recoveredId) {
-        if (recoveredId !== machineId) {
-          const { error: repairError } = await db.from("instabox_terminal_sessions")
-            .update({ machine_id: recoveredId }).eq("user_id", userId).eq("project_id", projectId)
-            .eq("machine_id", machineId);
-          if (repairError) throw new Error("Found the existing InstaBox machine but could not repair its saved ID: " + repairError.message);
-        }
-        machineId = recoveredId;
-      }
-    } else {
-      // A stale session row must not block a fresh machine creation.
-      const { error: staleError } = await db.from("instabox_terminal_sessions")
-        .update({ status: "deleted", deleted_at: new Date().toISOString(), terminal_url: "", terminal_token: "" })
-        .eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId);
-      if (staleError) throw new Error("Could not clear a stale InstaBox machine reference: " + staleError.message);
-      reusable = null;
-      hasSessionRow = false;
-      machineId = "";
-    }
-  }
-
-  // A previous create can succeed at InstaBox while the app loses its response
-  // before it stores the ID. Search the stable user/project labels before creating.
-  if (!existingMachine) {
-    existingMachine = await findInstaBoxMachineByProject(token, userHash, projectHash);
-    if (existingMachine) {
-      machineId = String(existingMachine.id ?? existingMachine.machineId ?? existingMachine.machine_id ?? "");
-      const matchingSession = sessions.find((row) =>
-        row.project_id === projectId && String(row.machine_id ?? "") === machineId,
-      ) ?? null;
-      reusable = matchingSession;
-      hasSessionRow = Boolean(matchingSession);
-    }
-  }
-
-  if (existingMachine && machineId) {
-    const providerState = String(existingMachine.state ?? "").toLowerCase();
-    if (["error", "failed", "deleting", "deleted"].includes(providerState)) {
-      if (!["deleting", "deleted"].includes(providerState)) {
-        await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId), {
-          method: "DELETE",
-        }, true, machineId).catch((error) => {
-          const message = error instanceof Error ? error.message : String(error);
-          if (!/InstaBox API 404 .*machine not found/i.test(message)) throw error;
-        });
-      }
-      let gone = false;
-      for (let attempt = 0; attempt < 60; attempt += 1) {
-        try {
-          await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId));
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          if (/InstaBox API 404 .*machine not found/i.test(message)) {
-            gone = true;
-            break;
-          }
-          throw error;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-      }
-      if (!gone) throw new Error("InstaBox is still deleting the previous failed machine; automatic recovery will not create a duplicate.");
-      if (hasSessionRow) {
-        await db.from("instabox_terminal_sessions").update({
-          status: "deleted", deleted_at: new Date().toISOString(), terminal_url: "", terminal_token: "",
-        }).eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId);
-      }
-      existingMachine = null;
-      reusable = null;
-      hasSessionRow = false;
-      machineId = "";
-    }
-  }
-
-  for (const previous of sessions) {
-    const previousProjectId = String(previous.project_id ?? "");
-    const previousMachineId = String(previous.machine_id ?? "");
-    if (!previousProjectId || !previousMachineId || previousMachineId === machineId) continue;
-    await deleteInstaBoxTerminalSession(userId, previousProjectId, previousMachineId);
-  }
-
-  const reusedMachine = Boolean(existingMachine && machineId);
   const machineName = reusedMachine
     ? String(existingMachine?.name ?? reusable?.machine_name ?? ("et-" + machineId))
     : ("et-" + createHash("sha256").update(userId + ":" + projectId + ":" + randomUUID()).digest("hex").slice(0, 24)).slice(0, 32);
@@ -842,52 +779,59 @@ export async function startInstaBoxProjectTerminal(
   }
 }
 
-export async function stopInstaBoxTerminalSession(userId: string, projectId: string, machineId: string) {
-  const db = adminClient();
-  const { data: session, error } = await db.from("instabox_terminal_sessions")
-    .select("machine_id,terminal_token").eq("user_id", userId).eq("project_id", projectId)
-    .eq("machine_id", machineId).in("status", ["starting", "running", "stopped", "error"]).maybeSingle();
-  if (error) throw new Error("Could not verify InstaBox session ownership: " + error.message);
-  if (!session) return { stopped: true, reused: true };
-  const sessionRow = readObject(session);
-  if (typeof sessionRow.terminal_token === "string" && sessionRow.terminal_token) {
-    await checkpointInstaBoxUsageLedger(userId, projectId, machineId);
+async function deleteInstaBoxMachineAndWait(token: string, machineId: string) {
+  const endpoint = "/v1/machines/" + encodeURIComponent(machineId);
+  try {
+    const current = await apiRequest(token, endpoint);
+    const state = String(readObject(current.machine ?? current).state ?? "").toLowerCase();
+    if (!["deleting", "deleted"].includes(state)) {
+      await apiRequest(token, endpoint, { method: "DELETE" }, true, machineId);
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!/InstaBox API 404 .*machine not found|InstaBox API 404 .*not found/i.test(message)) return { deleted: true, alreadyGone: true };
+    throw error;
   }
-  const token = await refreshInstaBoxAccessToken(userId);
-  await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/stop", { method: "POST", body: JSON.stringify({}) }, true);
-  const { error: updateError } = await db.from("instabox_terminal_sessions")
-    .update({ status: "stopped", terminal_url: "", terminal_token: "", last_activity_at: new Date().toISOString() })
-    .eq("machine_id", machineId).eq("user_id", userId);
-  if (updateError) throw new Error("Machine stopped, but its DevStudio session state could not be saved: " + updateError.message);
-  return { stopped: true, reused: true };
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    try {
+      const current = await apiRequest(token, endpoint);
+      const state = String(readObject(current.machine ?? current).state ?? "").toLowerCase();
+      if (state === "deleted") return { deleted: true };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (/InstaBox API 404 .*machine not found|InstaBox API 404 .*not found/i.test(message)) return { deleted: true };
+      throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  throw new Error("InstaBox has not finished deleting machine " + machineId + ". DevStudio will wait rather than create a second machine.");
+}
+
+export async function stopInstaBoxTerminalSession(userId: string, projectId: string, machineId: string) {
+  return deleteInstaBoxTerminalSession(userId, projectId, machineId);
 }
 
 export async function deleteInstaBoxTerminalSession(userId: string, projectId: string, machineId: string) {
   const db = adminClient();
   const { data: session, error } = await db.from("instabox_terminal_sessions")
     .select("machine_id,terminal_token").eq("user_id", userId).eq("project_id", projectId)
-    .eq("machine_id", machineId).in("status", ["starting", "running", "error"]).maybeSingle();
+    .eq("machine_id", machineId).in("status", ["starting", "running", "stopped", "error", "deleting"]).maybeSingle();
   if (error) throw new Error("Could not verify InstaBox session ownership: " + error.message);
-  if (!session) return { stopped: true, deleted: false };
-  const sessionRow = readObject(session);
-  if (typeof sessionRow.terminal_token === "string" && sessionRow.terminal_token) {
-    // Preserve any events that have not reached the server before the provider destroys the machine.
-    await checkpointInstaBoxUsageLedger(userId, projectId, machineId);
-  }
-  await db.from("instabox_terminal_sessions").update({ status: "deleting" })
-    .eq("machine_id", machineId).eq("user_id", userId);
-  try {
-    const token = await refreshInstaBoxAccessToken(userId);
-    await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId), { method: "DELETE" }, true, machineId);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (!/404|not found|does not exist/i.test(message)) {
-      await db.from("instabox_terminal_sessions").update({ status: "error" }).eq("machine_id", machineId).eq("user_id", userId);
-      throw error;
+  if (session) {
+    const sessionRow = readObject(session);
+    if (typeof sessionRow.terminal_token === "string" && sessionRow.terminal_token) {
+      await checkpointInstaBoxUsageLedger(userId, projectId, machineId);
     }
+    const { error: markError } = await db.from("instabox_terminal_sessions").update({ status: "deleting" })
+      .eq("machine_id", machineId).eq("user_id", userId);
+    if (markError) throw new Error("Could not mark InstaBox machine for deletion: " + markError.message);
   }
-  await db.from("instabox_terminal_sessions").update({ status: "deleted", deleted_at: new Date().toISOString(), terminal_url: "", terminal_token: "" })
-    .eq("machine_id", machineId).eq("user_id", userId);
+  const token = await refreshInstaBoxAccessToken(userId);
+  await deleteInstaBoxMachineAndWait(token, machineId);
+  const { error: updateError } = await db.from("instabox_terminal_sessions").update({
+    status: "deleted", deleted_at: new Date().toISOString(), terminal_url: "", terminal_token: "",
+  }).eq("machine_id", machineId).eq("user_id", userId);
+  if (updateError) throw new Error("InstaBox machine was deleted, but its DevStudio session state could not be saved: " + updateError.message);
   return { stopped: true, deleted: true };
 }
 
