@@ -571,7 +571,7 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
         "NEXT_PUBLIC_SUPABASE_ANON_KEY",
       ]);
       const syncResult = await vercelRequestForConnection<{
-        failed?: Array<{ key?: string; error?: { message?: string; code?: string } }>;
+        failed?: Array<{ key?: string; error?: { key?: string; message?: string; code?: string } }>;
       }>(
         environmentUrl + "?upsert=true" + (teamId ? "&teamId=" + encodeURIComponent(teamId) : ""),
         token,
@@ -597,7 +597,9 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
       );
       if (Array.isArray(syncResult.failed) && syncResult.failed.length) {
         const failures = syncResult.failed.map((item) => {
-          const key = typeof item.key === "string" ? item.key : "unknown variable";
+          const key = typeof item.key === "string"
+            ? item.key
+            : typeof item.error?.key === "string" ? item.error.key : "unknown variable";
           const message = typeof item.error?.message === "string" ? item.error.message : "provider rejected this variable";
           return key + ": " + message;
         });
