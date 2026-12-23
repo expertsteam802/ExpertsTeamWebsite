@@ -219,10 +219,16 @@ async function checkpointInstaBoxUsageLedger(userId: string, projectId: string, 
   ]);
   if (!ledgerText) return { checkpointed: 0 };
 
-  const parseLines = (value: string, label: string) => value.split("\\n").filter(Boolean).map((line, index) => {
-    try { return JSON.parse(line) as Record<string, unknown>; }
-    catch { throw new Error("The " + label + " contains a corrupt record at line " + (index + 1) + "; refusing to delete the machine."); }
-  });
+  const parseLines = (value: string, label: string) => {
+    const lines = value.split("\\n").filter(Boolean);
+    return lines.flatMap((line, index) => {
+      try { return [JSON.parse(line) as Record<string, unknown>]; }
+      catch {
+        if (index === lines.length - 1 && !value.endsWith("\\n")) return [];
+        throw new Error("The " + label + " contains a corrupt record at line " + (index + 1) + "; refusing to delete the machine.");
+      }
+    });
+  };
   const records = parseLines(ledgerText, "local usage ledger");
   const acknowledgements = ackText ? parseLines(ackText, "usage acknowledgement log") : [];
   const acknowledged = new Set(acknowledgements.flatMap((row) =>
