@@ -309,10 +309,10 @@ async function installCli(token: string, machineId: string, cli: "kilo" | "openc
   const pathEnv = "$HOME/.npm-global/bin:$HOME/.local/bin:$PATH";
   if (cli === "aider") {
     const existing = await execMachine(token, machineId,
-      "export PATH=" + pathEnv + "; command -v aider >/dev/null 2>&1 && aider --version >/dev/null 2>&1 && printf ready || true", undefined, 15).catch(() => "");
+      "export PATH=" + pathEnv + "; command -v aider >/dev/null 2>&1 && printf ready || true", undefined, 15).catch(() => "");
     if (existing.trim()) return;
     await execMachine(token, machineId,
-      "export PATH=" + pathEnv + "; if ! command -v uv >/dev/null 2>&1; then curl -LsSf https://aider.chat/install.sh | sh; fi; export PATH=" + pathEnv + "; uv tool install --force --python 3.12 aider-chat@latest",
+      "export PATH=" + pathEnv + "; if ! command -v uv >/dev/null 2>&1; then curl -LsSf https://aider.chat/install.sh | sh; fi; export PATH=" + pathEnv + "; uv tool install --python 3.12 aider-chat@latest",
       undefined, 600);
     return;
   }
@@ -448,6 +448,21 @@ async function waitForMachine(
           throw new Error("InstaBox machine creation failed (operation " + operationState + "): " + reason);
         }
         if (successStates.includes(operationState)) break;
+        // The provider can mark the machine Running before its create operation
+        // reaches a terminal success state. Treat the machine resource as the
+        // readiness source of truth instead of waiting out the full operation poll.
+        if (machineId && attempt % 2 === 0) {
+          const machineResult = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId)).catch(() => null);
+          if (machineResult) {
+            const current = readObject(machineResult.machine ?? machineResult);
+            const runtime = readObject(current.runtime);
+            const machineState = String(current.state ?? "").toLowerCase();
+            if (machineState === "running" && current.ready !== false && runtime.ready !== false) {
+              operationState = "succeeded";
+              break;
+            }
+          }
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (!/InstaBox API 404 .*operation not found/i.test(message)) throw error;
