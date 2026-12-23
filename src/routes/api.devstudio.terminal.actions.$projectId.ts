@@ -69,7 +69,7 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
           let result: unknown;
           if (parsed.data.action === "devstudio.health") {
             const { data: link, error: linkError } = await db.from("project_supabase_links")
-              .select("supabase_project_ref")
+              .select("supabase_project_ref,plugin_connection_id")
               .eq("project_id", projectId.data)
               .eq("user_id", session.user_id)
               .maybeSingle();
@@ -78,8 +78,9 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
               authenticated: true,
               projectId: projectId.data,
               terminalSession: "active",
-              supabaseAttached: Boolean(link?.supabase_project_ref),
-              availableActions: ["devstudio.health", "supabase.schemas.read", "supabase.sql.read", "supabase.sql.write", "supabase.tables.create", "supabase.tables.alter", "vercel.deploy"],
+              supabaseAttached: Boolean(link?.supabase_project_ref && link?.plugin_connection_id),
+              supportedActions: ["devstudio.health", "supabase.schemas.read", "supabase.sql.read", "supabase.sql.write", "supabase.tables.create", "supabase.tables.alter", "vercel.deploy"],
+              note: "Provider connections and action permissions are checked separately for each request.",
             };
           } else if (parsed.data.action === "vercel.deploy") {
             const workspaceSnapshot = await readInstaBoxTerminalFiles(session.user_id, projectId.data, session.machine_id);
