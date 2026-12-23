@@ -221,11 +221,11 @@ async function checkpointInstaBoxUsageLedger(userId: string, projectId: string, 
   if (!ledgerText) return { checkpointed: 0 };
 
   const parseLines = (value: string, label: string) => {
-    const lines = value.split("\\n").filter(Boolean);
+    const lines = value.split("\n").filter(Boolean);
     return lines.flatMap((line, index) => {
       try { return [JSON.parse(line) as Record<string, unknown>]; }
       catch {
-        if (index === lines.length - 1 && !value.endsWith("\\n")) return [];
+        if (index === lines.length - 1 && !value.endsWith("\n")) return [];
         throw new Error("The " + label + " contains a corrupt record at line " + (index + 1) + "; refusing to delete the machine.");
       }
     });
