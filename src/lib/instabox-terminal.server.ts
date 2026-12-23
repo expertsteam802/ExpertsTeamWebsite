@@ -528,7 +528,7 @@ async function waitForMachine(
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      if (!/InstaBox API 404 .*machine not found/i.test(message)) throw error;
+      if (!isInstaBoxMachineNotFoundError(error)) throw error;
       lastLookupError = message;
       if (launchId && attempt % 5 === 0) {
         const recovered = await findInstaBoxMachineByLaunchId(token, launchId).catch(() => "");
