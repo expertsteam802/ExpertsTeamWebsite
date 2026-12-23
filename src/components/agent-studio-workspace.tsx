@@ -2121,7 +2121,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         <aside ref={chatTerminalPanel} style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[50vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0B0F17] max-lg:!w-full lg:min-w-[340px] lg:flex`}>
           <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
             <span className="flex items-center gap-2 text-[15px] font-bold uppercase tracking-[0.08em] text-[#F1F5F9]"><TerminalSquare size={18} className="text-[#60A5FA]"/> EXPERT AGENT</span>
-            <span className={`rounded-full border px-2 py-1 text-[9px] ${terminalConnected ? "border-[#10B981]/25 bg-[#10B981]/10 text-[#6EE7B7]" : terminalError ? "border-rose-500/25 bg-rose-500/10 text-rose-300" : "border-[#1E293B] bg-[#0B0F17] text-[#94A3B8]"}`}>{terminalConnected ? "Connected" : terminalError ? "Unavailable" : agentLaunchRequested ? "Starting" : "Not launched"}</span>
+            <div className="flex items-center gap-2">
+              {agentLaunchRequested && <button type="button" onClick={() => { setAgentLaunchRequested(false); setTerminalConnected(false); setTerminalError(false); setAgentLaunchProgress(0); setAgentLaunchStage("Stopped"); setTerminalStartupSeconds(0); setAgentSandboxName(null); }} className="rounded-md border border-rose-500/30 px-2 py-1 text-[10px] font-semibold text-rose-300 transition hover:bg-rose-500/10">Stop Agent</button>}
+              <span className={`rounded-full border px-2 py-1 text-[9px] ${terminalConnected ? "border-[#10B981]/25 bg-[#10B981]/10 text-[#6EE7B7]" : terminalError ? "border-rose-500/25 bg-rose-500/10 text-rose-300" : "border-[#1E293B] bg-[#0B0F17] text-[#94A3B8]"}`}>{terminalConnected ? "Connected" : terminalError ? "Unavailable" : agentLaunchRequested ? "Starting" : "Not launched"}</span>
+            </div>
           </div>
           <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 text-[10px] text-[#94A3B8]">
             <span>InstaBox machine · disposable session</span>
