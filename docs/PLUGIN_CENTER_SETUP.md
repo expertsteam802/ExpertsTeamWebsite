@@ -77,6 +77,21 @@ Configure the OAuth consent screen and add the ExpertsTeam account as a test use
 - Vercel: `/api/plugins/vercel/callback`
 - Netlify: `/api/plugins/netlify/callback`
 
+## DevStudio Agent Supabase management workflow
+
+When a Supabase Management connection is attached to a Studio project, the Agent receives that exact project's reference, name, URL, and only the actions enabled for that connection/project in Plugin Center. It must use the attached project rather than guessing a project or using ExpertsTeam's internal database.
+
+For data-backed builds, the Agent is instructed to:
+- inspect the existing schema and RLS policies before proposing changes;
+- make minimal, data-preserving schema changes using enabled Management API actions;
+- configure application runtime with the attached project's URL and publishable key only;
+- review RLS and create ownership/role-scoped policies rather than disabling RLS;
+- verify schema changes and data writes by reading the affected objects back;
+- stop when the project is not attached, the connection is disconnected, or the required permission is disabled;
+- require explicit approval for destructive or irreversible actions.
+
+This is an Agent workflow contract, not proof of a successful live database operation. A deployment/release must still pass build checks and a real test against a user-owned Supabase project before this integration is considered production-verified. The user must connect Supabase, attach a project to the Studio project, and enable the required read/write actions in Plugin Center. OAuth connection alone does not grant the Agent unrestricted database access.
+
 ## What the foundation now provides
 
 - GitHub account/repository listing, private repository creation, importing an existing repository into a new Studio project, and manual push/pull synchronization with stale-snapshot protection.
