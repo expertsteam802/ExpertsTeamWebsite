@@ -28,6 +28,19 @@ interface RuntimeState {
   previewProjectId: string | null;
   previewGeneration: number;
   previewResult: { url: string; runtime: WebContainer; ports: BrowserPreviewPort[] } | null;
+  independentShells?: Map<string, IndependentShell>;
+}
+interface IndependentShell {
+  process: WebContainerProcess;
+  writer: WritableStreamDefaultWriter<string>;
+  subscribers: Map<number, (chunk: string) => void>;
+  nextSubscriberId: number;
+  interactive: boolean;
+  interactiveReady: Promise<void>;
+  resolveInteractive: () => void;
+  rejectInteractive: (error: Error) => void;
+  handshakeBuffer: string;
+  closed: boolean;
 }
 
 const createRuntimeState = (): RuntimeState => ({
@@ -163,6 +176,13 @@ export function resetBrowserRuntime() {
   runtimeState.devProcess = null;
   runtimeState.installProcess = null;
   runtimeState.shellProcess = null;
+  runtimeState.independentShells?.forEach((shell) => {
+    shell.closed = true;
+    shell.process.kill();
+    try { shell.writer.releaseLock(); } catch { /* already released */ }
+  });
+  runtimeState.independentShells?.clear();
+  runtimeState.independentShells = undefined;
   const runtimeWithShell = runtimeState as RuntimeState & { independentShell?: { process?: WebContainerProcess; closed?: boolean } | null };
   runtimeWithShell.independentShell?.process?.kill();
   if (runtimeWithShell.independentShell) runtimeWithShell.independentShell.closed = true;
@@ -1046,25 +1066,12 @@ export async function openIndependentBrowserTerminal(
   cwd?: string,
 ) {
   const runtime = await getBrowserRuntime();
-  type PersistentShell = {
-    process: WebContainerProcess;
-    writer: WritableStreamDefaultWriter<string>;
-    subscribers: Map<number, (chunk: string) => void>;
-    nextSubscriberId: number;
-    interactive: boolean;
-    interactiveReady: Promise<void>;
-    resolveInteractive: () => void;
-    rejectInteractive: (error: Error) => void;
-    handshakeBuffer: string;
-    closed: boolean;
-  };
-  // Keep the browser CLI process in the module-level runtime store. React
-  // panel remounts and route reattachments detach the renderer, not the shell.
-  const runtimeWithShell = runtimeState as RuntimeState & { independentShell?: PersistentShell | null };
-  let shell = runtimeWithShell.independentShell ?? null;
+  const shellKey = cwd || runtime.workdir;
+  const shells = runtimeState.independentShells ?? (runtimeState.independentShells = new Map<string, IndependentShell>());
+  let shell = shells.get(shellKey) ?? null;
   if (!shell || shell.closed) {
     const process = await runtime.spawn("/bin/jsh", ["--osc"], {
-      ...(cwd ? { cwd } : {}),
+      cwd: shellKey,
       terminal: { cols: dimensions.cols || 80, rows: dimensions.rows || 15 },
     });
     const writer = process.input.getWriter();
@@ -1072,19 +1079,17 @@ export async function openIndependentBrowserTerminal(
     let rejectInteractive!: (error: Error) => void;
     const interactiveReady = new Promise<void>((resolve, reject) => { resolveInteractive = resolve; rejectInteractive = reject; });
     shell = {
-      process,
-      writer,
-      subscribers: new Map(),
-      nextSubscriberId: 1,
-      interactive: false,
-      interactiveReady,
-      resolveInteractive,
-      rejectInteractive,
-      handshakeBuffer: "",
-      closed: false,
+      process, writer, subscribers: new Map(), nextSubscriberId: 1,
+      interactive: false, interactiveReady, resolveInteractive, rejectInteractive,
+      handshakeBuffer: "", closed: false,
     };
-    runtimeWithShell.independentShell = shell;
+    shells.set(shellKey, shell);
     const activeShell = shell;
+    const releaseShell = () => {
+      activeShell.closed = true;
+      if (shells.get(shellKey) === activeShell) shells.delete(shellKey);
+      try { activeShell.writer.releaseLock(); } catch { /* already released */ }
+    };
     void (async () => {
       const reader = process.output.getReader();
       try {
@@ -1094,7 +1099,7 @@ export async function openIndependentBrowserTerminal(
           if (!value) continue;
           if (!activeShell.interactive) {
             activeShell.handshakeBuffer = (activeShell.handshakeBuffer + value).slice(-128);
-            if (/\x1b\]654;interactive\x07/.test(activeShell.handshakeBuffer)) {
+            if (/\\x1b\\]654;interactive\\x07/.test(activeShell.handshakeBuffer)) {
               activeShell.interactive = true;
               activeShell.resolveInteractive();
               activeShell.handshakeBuffer = "";
@@ -1106,16 +1111,12 @@ export async function openIndependentBrowserTerminal(
         // The browser shell exited or its output stream was closed.
       } finally {
         if (!activeShell.interactive) activeShell.rejectInteractive(new Error("The browser shell exited before becoming interactive."));
-        activeShell.closed = true;
-        if (runtimeWithShell.independentShell === activeShell) runtimeWithShell.independentShell = null;
-        try { activeShell.writer.releaseLock(); } catch { /* already released */ }
+        releaseShell();
       }
     })();
     void process.exit.then((code) => {
       if (!activeShell.interactive) activeShell.rejectInteractive(new Error("The browser shell exited before becoming interactive (code " + code + ")."));
-      activeShell.closed = true;
-      if (runtimeWithShell.independentShell === activeShell) runtimeWithShell.independentShell = null;
-      try { activeShell.writer.releaseLock(); } catch { /* already released */ }
+      releaseShell();
     });
   } else {
     shell.process.resize({ cols: dimensions.cols || 80, rows: dimensions.rows || 15 });
@@ -1134,7 +1135,8 @@ export async function openIndependentBrowserTerminal(
     if (!activeShell.interactive) {
       activeShell.closed = true;
       activeShell.process.kill();
-      if (runtimeWithShell.independentShell === activeShell) runtimeWithShell.independentShell = null;
+      if (shells.get(shellKey) === activeShell) shells.delete(shellKey);
+      try { activeShell.writer.releaseLock(); } catch { /* already released */ }
     }
     throw error;
   } finally {
@@ -1143,6 +1145,7 @@ export async function openIndependentBrowserTerminal(
 
   const subscriberId = activeShell.nextSubscriberId++;
   activeShell.subscribers.set(subscriberId, onOutput);
+  const detach = () => { activeShell.subscribers.delete(subscriberId); };
   return {
     write: (value: string) => {
       if (activeShell.interactive && !activeShell.closed) void activeShell.writer.write(value);
@@ -1151,9 +1154,17 @@ export async function openIndependentBrowserTerminal(
       if (!activeShell.closed) activeShell.process.resize(next);
     },
     isAlive: () => !activeShell.closed,
-    // Detach this terminal renderer only. The shell and CLI remain alive for
-    // a later renderer to reattach to the same in-memory WebContainer process.
-    close: () => { activeShell.subscribers.delete(subscriberId); },
+    // Detach preserves the shell for tab switches and later renderer attachment.
+    close: detach,
+    // Destroy only when the last renderer releases this project shell.
+    destroy: () => {
+      detach();
+      if (activeShell.subscribers.size > 0 || activeShell.closed) return;
+      activeShell.closed = true;
+      if (shells.get(shellKey) === activeShell) shells.delete(shellKey);
+      activeShell.process.kill();
+      try { activeShell.writer.releaseLock(); } catch { /* already released */ }
+    },
   };
 }
 
