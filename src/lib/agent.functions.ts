@@ -1790,12 +1790,12 @@ export const deleteAgentProjectTerminals = createServerFn({ method: "POST" })
       .select("machine_id").eq("user_id", context.userId).eq("project_id", data.projectId)
       .in("status", ["starting", "running", "error"]);
     if (instaboxSessionError) throw new Error("Could not inspect InstaBox sessions for project cleanup: " + instaboxSessionError.message);
-    const instaboxResults: Array<{ machineId: string; deleted: boolean; error?: string }> = [];
+    const instaboxResults: Array<{ machineId: string; stopped: boolean; error?: string }> = [];
     const { stopInstaBoxTerminalSession } = await import("./instabox-terminal.server");
     for (const session of instaboxSessions ?? []) {
       try {
         const result = await stopInstaBoxTerminalSession(context.userId, data.projectId, session.machine_id);
-        instaboxResults.push({ machineId: session.machine_id, deleted: result.deleted });
+        instaboxResults.push({ machineId: session.machine_id, stopped: result.stopped });
       } catch (error) {
         instaboxResults.push({ machineId: session.machine_id, deleted: false, error: String(error) });
       }
