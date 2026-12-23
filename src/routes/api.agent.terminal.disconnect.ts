@@ -13,7 +13,7 @@ export const Route = createFileRoute("/api/agent/terminal/disconnect")({
     handlers: {
       POST: async ({ request }) => {
         const authorization = request.headers.get("authorization") ?? "";
-        const bearer = /^Bearer\\s+(.+)$/i.exec(authorization)?.[1]?.trim() ?? "";
+        const bearer = /^Bearer\s+(.+)$/i.exec(authorization)?.[1]?.trim() ?? "";
         if (!bearer) return Response.json({ error: "Sign in to disconnect the terminal." }, { status: 401 });
 
         const { data: auth, error: authError } = await supabaseAdmin.auth.getUser(bearer);
