@@ -200,6 +200,69 @@ async function execMachine(token: string, machineId: string, cmd: string, env?: 
   return output;
 }
 
+async function readMachineTextFile(token: string, machineId: string, relativePath: string): Promise<string | null> {
+  const filePath = path.join(WORKDIR, relativePath);
+  const response = await fetch(
+    API + "/v1/machines/" + encodeURIComponent(machineId) + "/files/content?path=" + encodeURIComponent(filePath),
+    { headers: { Authorization: "Bearer " + token, Accept: "application/octet-stream" }, signal: AbortSignal.timeout(30_000) },
+  );
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error("Could not checkpoint the Expert Agent usage ledger (HTTP " + response.status + ").");
+  return Buffer.from(await response.arrayBuffer()).toString("utf8");
+}
+
+async function checkpointInstaBoxUsageLedger(userId: string, projectId: string, machineId: string, terminalToken: string) {
+  const providerToken = await refreshInstaBoxAccessToken(userId);
+  const [ledgerText, ackText] = await Promise.all([
+    readMachineTextFile(providerToken, machineId, ".expert-agent/usage/ledger.jsonl"),
+    readMachineTextFile(providerToken, machineId, ".expert-agent/usage/acknowledged.jsonl"),
+  ]);
+  if (!ledgerText) return { checkpointed: 0 };
+
+  const parseLines = (value: string, label: string) => value.split("\\n").filter(Boolean).map((line, index) => {
+    try { return JSON.parse(line) as Record<string, unknown>; }
+    catch { throw new Error("The " + label + " contains a corrupt record at line " + (index + 1) + "; refusing to delete the machine."); }
+  });
+  const records = parseLines(ledgerText, "local usage ledger");
+  const acknowledgements = ackText ? parseLines(ackText, "usage acknowledgement log") : [];
+  const acknowledged = new Set(acknowledgements.flatMap((row) =>
+    row.type === "ack" && Array.isArray(row.eventIds) ? row.eventIds.filter((id): id is string => typeof id === "string") : [],
+  ));
+  const pending = records.filter((row) =>
+    row.type === "usage" && typeof row.eventId === "string" && !acknowledged.has(row.eventId),
+  );
+  if (!pending.length) return { checkpointed: 0 };
+
+  const rows = pending.map((row) => {
+    const tokens = row.tokens && typeof row.tokens === "object" ? row.tokens as Record<string, unknown> : {};
+    const number = (value: unknown) => Number.isFinite(Number(value)) ? Math.max(0, Math.trunc(Number(value))) : 0;
+    if (row.projectId !== projectId || typeof row.eventId !== "string" || typeof row.sessionId !== "string") {
+      throw new Error("The local usage ledger contains an event for another project or an invalid identity; refusing to delete the machine.");
+    }
+    return {
+      project_id: projectId,
+      user_id: userId,
+      event_id: row.eventId,
+      session_id: row.sessionId,
+      provider: String(row.provider ?? "unknown").slice(0, 120),
+      model: String(row.model ?? "unknown").slice(0, 240),
+      input_tokens: number(tokens.input),
+      output_tokens: number(tokens.output),
+      reasoning_tokens: number(tokens.reasoning),
+      cache_read_tokens: number(tokens.cacheRead),
+      cache_write_tokens: number(tokens.cacheWrite),
+      provider_reported_cost_usd: row.providerReportedCostUsd == null ? null : Math.max(0, Number(row.providerReportedCostUsd) || 0),
+      occurred_at: typeof row.occurredAt === "string" ? row.occurredAt : new Date().toISOString(),
+    };
+  });
+
+  const db = adminClient() as any;
+  const { error } = await db.from("devstudio_project_usage_events")
+    .upsert(rows, { onConflict: "project_id,event_id", ignoreDuplicates: true });
+  if (error) throw new Error("Could not checkpoint pending usage before deleting the InstaBox machine: " + error.message);
+  return { checkpointed: rows.length };
+}
+
 async function writeFiles(token: string, machineId: string, entries: Array<{ filePath: string; bytes: Buffer }>) {
   const valid = entries.filter((entry) => safeRelativePath(entry.filePath));
   const directories = [...new Set(valid.map((entry) => path.dirname(path.join(WORKDIR, entry.filePath))))];
