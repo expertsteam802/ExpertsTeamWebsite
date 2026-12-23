@@ -5,6 +5,8 @@
 **Branch:** `main`  
 **Product:** ExpertsTeam DevStudio
 
+> **Historical snapshot:** This audit predates the current terminal runtime. Its Daytona CLI-session references are superseded: Expert Agent now uses a disposable InstaBox machine, while the separate Terminal tab uses a browser-based WebContainer shell. Follow the current `AGENTS.md` and implementation for runtime behavior.
+
 ## Executive assessment
 
 DevStudio already has a substantial coding-workspace foundation: a multi-round agent, planning/chat/build modes, Kilo Gateway, Daytona CLI sessions, browser WebContainer previews, framework detection, code editing, project-file persistence, GitHub sync/import, Supabase connections, deployment integrations, encrypted project environment variables, project checkpoints, and creator-level workspace access.
