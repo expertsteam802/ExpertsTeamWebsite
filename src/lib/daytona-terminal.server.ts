@@ -661,7 +661,7 @@ export function mergeOpenCodeV2CliConfig(existing: string | null) {
 export function kiloCliPermissions() {
   return {
     "$schema": "https://app.kilo.ai/config.json",
-    // Full CLI tool access inside this user's isolated Daytona workspace.
+    // Full CLI tool access inside this user's isolated InstaBox workspace.
     permission: "allow",
     // Kilo CLI otherwise limits web search to the Kilo provider.
     web_search: true,
