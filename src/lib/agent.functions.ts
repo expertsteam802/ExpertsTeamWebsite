@@ -247,7 +247,7 @@ export const runCodingAgent = createServerFn({ method: "POST" })
       executePluginAction: async (input: { connectionId: string; action: string; payload: Record<string, unknown> }) =>
         executePluginAction({ data: { ...input, projectId: data.projectId, approved: false } }),
       executeDeployment: async () => {
-        const explicitDeployIntent = /\\b(deploy|publish|go\\s+live|put\\s+(?:it|this|the\\s+app)\\s+live|launch\\s+(?:it|this|the\\s+app)\\s+publicly)\\b/i.test(data.prompt);
+        const explicitDeployIntent = /\b(deploy|publish|go\s+live|put\s+(?:it|this|the\s+app)\s+live|launch\s+(?:it|this|the\s+app)\s+publicly)\b/i.test(data.prompt);
         if (!explicitDeployIntent) throw new Error("Deployment requires an explicit publish/deploy request from the user.");
         if (!data.projectId) throw new Error("Save this project in DevStudio before deploying it.");
         return deployProjectToVercel({ data: { projectId: data.projectId } });
