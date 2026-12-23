@@ -26,23 +26,23 @@ import { resolvePublishedAppHost } from "@/lib/deployment.functions";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "ExpertsTeam Technologies | Digital Products, Software & Community" },
+      { title: "ExpertsTeam Technologies | Software Development & Digital Products" },
       {
         name: "description",
-        content: "Explore digital products, software solutions, learning resources, community spaces, games, apps and creative tools from ExpertsTeam Technologies.",
+        content: "ExpertsTeam Technologies builds custom software, websites, business systems and digital products, alongside learning resources and community experiences.",
       },
-      { property: "og:title", content: "ExpertsTeam Technologies — Digital Products & Software" },
+      { property: "og:title", content: "ExpertsTeam Technologies | Software Solutions & Digital Products" },
       {
         property: "og:description",
         content:
-          "Discover digital products, software services, learning resources, games, apps and a community built to help people learn, create and connect.",
+          "Explore custom software development, digital products, technology services and the ExpertsTeam learning and creator ecosystem.",
       },
       { property: "og:url", content: appUrl("/") },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: "ExpertsTeam Technologies — Learn, Create & Connect" },
+      { name: "twitter:title", content: "ExpertsTeam Technologies | Digital Products & Software" },
       {
         name: "twitter:description",
-        content: "Explore software, digital products, learning resources, games, apps and community spaces from ExpertsTeam Technologies.",
+        content: "Discover software solutions, digital products, learning resources and community experiences from ExpertsTeam Technologies.",
       },
       { property: "og:image", content: appUrl("/experts-team-brand.svg?v=20261121-3") },
       { name: "twitter:image", content: appUrl("/experts-team-brand.svg?v=20261121-3") },
@@ -56,30 +56,30 @@ const CAPABILITIES = [
   {
     icon: Code2,
     number: "01",
-    title: "Learn by building.",
-    body: "Follow practical coding lessons and turn what you learn into real projects.",
-    tag: "LEARN TO CODE",
+    title: "Software solutions that move work forward.",
+    body: "Plan and build websites, business systems, dashboards and custom applications around real needs.",
+    tag: "SOFTWARE DEVELOPMENT",
   },
   {
     icon: Gamepad2,
     number: "02",
-    title: "Discover free downloads.",
-    body: "Find games, apps, tools and useful files shared for the community.",
-    tag: "GAMES, APPS & FILES",
+    title: "Explore digital products.",
+    body: "Discover practical digital tools, apps, games and resources from the ExpertsTeam ecosystem.",
+    tag: "DIGITAL PRODUCTS",
   },
   {
     icon: Users,
     number: "03",
-    title: "Grow with creators.",
-    body: "Ask questions, share your work and find helpful answers in the ExpertsTeam community.",
-    tag: "COMMUNITY",
+    title: "Learn and connect.",
+    body: "Build skills with practical learning resources and connect with a community of learners and creators.",
+    tag: "LEARNING & COMMUNITY",
   },
   {
     icon: WandSparkles,
     number: "04",
     title: "Build with DevStudio.",
-    body: "Get AI help when you need to plan, code, test or improve a project.",
-    tag: "DEVSTUDIO",
+    body: "DevStudio is an ExpertsTeam product for planning, building, testing and improving software projects.",
+    tag: "DEVELOPMENT PRODUCT",
   },
 ];
 
@@ -140,15 +140,13 @@ function Index() {
 
             <div className="space-y-5">
               <h1 className="max-w-3xl font-display text-5xl font-bold leading-[1.04] tracking-tight sm:text-6xl lg:text-7xl">
-                Learn it.
+                Building digital solutions
                 <br />
-                <span className="brand-text">Code it.</span>
-                <br />
-                Play. Create. Share.
+                <span className="brand-text">for a connected world.</span>
+
               </h1>
               <p className="max-w-xl text-base leading-8 text-muted-foreground sm:text-lg">
-                Learn coding, build apps, play games, find free downloads and connect with creators.
-                DevStudio is one of the tools here when you need a hand.
+                ExpertsTeam Technologies designs and builds software, digital products and online experiences for people, businesses and communities. Explore our services, products and learning ecosystem.
               </p>
             </div>
 
@@ -159,13 +157,13 @@ function Index() {
                   className="group h-12 w-full px-6 text-sm font-semibold sm:w-auto"
                 >
                   <Compass className="mr-2 h-4 w-4" />
-                  Explore ExpertsTeam
+                  Discover our products
                   <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
                 </Button>
               </Link>
               <Link to="/software">
                 <Button size="lg" variant="outline" className="h-12 w-full px-6 text-sm font-semibold sm:w-auto">
-                  Request software <ArrowRight className="ml-2 h-4 w-4" />
+                  Explore our services <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
               </Link>
               <Link to="/devstudio">
