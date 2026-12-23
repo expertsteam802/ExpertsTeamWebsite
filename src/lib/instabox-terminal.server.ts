@@ -892,11 +892,26 @@ export async function refreshInstaBoxTerminalSession(userId: string, projectId: 
     }
     if (!healthy) throw new Error("The InstaBox machine is running, but its terminal bridge could not be restored. Check .experts-terminal-bridge/server.log.");
   }
+  // Private InstaBox port URLs contain a provider token. Rotate it on every
+  // reconnect so a stale browser URL cannot keep failing WebSocket handshakes.
+  const published = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/ports", {
+    method: "POST", body: JSON.stringify({ port: PORT, access: "private", rotateToken: true }),
+  }, true);
+  const portInfo = readObject(published.port);
+  const tokenUrl = String(published.tokenUrl ?? published.token_url ?? portInfo.tokenUrl ?? portInfo.token_url ?? "");
+  if (!tokenUrl) throw new Error("InstaBox did not return a refreshed private terminal port URL.");
+  const terminalUrl = new URL(tokenUrl);
+  terminalUrl.protocol = "wss:";
+  terminalUrl.pathname = "/terminal";
   const { error: updateError } = await db.from("instabox_terminal_sessions")
-    .update({ last_activity_at: new Date().toISOString(), expires_at: new Date(Date.now() + SESSION_IDLE_TIMEOUT_SECONDS * 1000).toISOString() })
+    .update({
+      terminal_url: terminalUrl.toString(),
+      last_activity_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + SESSION_IDLE_TIMEOUT_SECONDS * 1000).toISOString(),
+    })
     .eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId).eq("status", "running");
   if (updateError) throw new Error("Could not refresh InstaBox session activity: " + updateError.message);
-  return { ok: true, url: String(session.terminal_url ?? ""), token: terminalToken };
+  return { ok: true, url: terminalUrl.toString(), token: terminalToken };
 }
 
 export async function writeInstaBoxTerminalFiles(userId: string, projectId: string, machineId: string, files: Record<string, string>, binaryAssets: AgentProjectBinaryAsset[] = [], deletePaths: string[] = []) {
