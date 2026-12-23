@@ -635,9 +635,9 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
       const missingVariables = envEntries.filter(([key]) => !remoteRows.some((row) => {
         if (!row || typeof row !== "object") return false;
         const item = row as { key?: unknown; target?: unknown };
+        const targets = Array.isArray(item.target) ? item.target : [];
         return item.key === key &&
-          Array.isArray(item.target) &&
-          ["production", "preview", "development"].every((target) => item.target?.includes(target));
+          ["production", "preview", "development"].every((target) => targets.includes(target));
       })).map(([key]) => key);
       if (missingVariables.length) {
         throw new Error("Vercel environment-variable verification failed for: " + missingVariables.join(", ") + ". Deployment was not started.");
