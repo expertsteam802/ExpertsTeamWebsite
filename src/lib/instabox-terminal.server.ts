@@ -433,6 +433,20 @@ async function waitForMachine(
         const message = error instanceof Error ? error.message : String(error);
         if (!/InstaBox API 404 .*operation not found/i.test(message)) throw error;
         lastOperationLookupError = message;
+        // If the operation record is temporarily unavailable, the machine
+        // endpoint is an independent source of truth. A ready Running machine
+        // proves creation completed, so don't wait out the full operation timeout.
+        if (machineId) {
+          const machineResult = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId)).catch(() => null);
+          if (machineResult) {
+            const current = readObject(machineResult.machine ?? machineResult);
+            const state = String(current.state ?? "").toLowerCase();
+            if (state === "running" && current.ready !== false) {
+              operationState = "succeeded";
+              break;
+            }
+          }
+        }
       }
       if (!machineId && launchId && attempt % 3 === 0) {
         machineId = await findInstaBoxMachineByLaunchId(token, launchId).catch(() => "");
