@@ -305,7 +305,9 @@ test("ExpertAI platform guidance directs users to embedded preview controls, nev
   assert.match(EXPERTS_AGENT_BEHAVIOR_GUIDE, /Reload preview button/);
   assert.match(EXPERTS_AGENT_BEHAVIOR_GUIDE, /Start preview/);
   assert.match(EXPERTS_AGENT_BEHAVIOR_GUIDE, /Never tell the user to open localhost/i);
-  assert.match(EXPERTS_AGENT_BEHAVIOR_CONFIG.runtime.daytona, /separate persistent agent terminal/i);
+  assert.match(EXPERTS_AGENT_BEHAVIOR_CONFIG.runtime.instabox, /disposable Expert Agent CLI machine/i);
+  assert.match(EXPERTS_AGENT_BEHAVIOR_CONFIG.environment.terminal, /InstaBox/i);
+  assert.match(EXPERTS_AGENT_BEHAVIOR_CONFIG.environment.terminal, /browser-based WebContainer shell/i);
 });
 
 
