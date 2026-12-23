@@ -196,7 +196,7 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
             aria-modal="true"
             aria-labelledby="connection-panel-title"
             tabIndex={-1}
-            className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-border bg-background p-4 shadow-2xl sm:max-h-[calc(100dvh-3rem)] sm:p-6"
+            className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl overflow-y-auto overscroll-contain rounded-2xl border border-border bg-background p-4 shadow-2xl sm:max-h-[calc(100dvh-3rem)] sm:p-6"
           >
             <div className="sticky top-0 z-10 -mx-1 mb-4 flex items-center justify-between gap-3 border-b border-border bg-background/95 px-1 pb-3 backdrop-blur">
               <h2 id="connection-panel-title" className="text-lg font-semibold">{connectionPanel === "ai" ? "Connect your own API" : connectionPanel === "github" ? "Connect GitHub token" : "Connect Supabase token"}</h2>
