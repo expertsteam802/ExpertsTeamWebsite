@@ -202,7 +202,7 @@ test("Expert Agent terminal receives project-scoped usage sync credentials", () 
   });
   assert.match(prompt, /EXPERT_AGENT_PROJECT_ID='123e4567-e89b-12d3-a456-426614174000'/);
   assert.match(prompt, /EXPERT_AGENT_ACCESS_TOKEN='terminal-session-token'/);
-  assert.match(prompt, /EXPERT_AGENT_USAGE_API_BASE_URL='https:\/\/expertsteam\.giize\.com'/);
+  assert.match(prompt, /EXPERT_AGENT_USAGE_API_BASE_URL='https:\/\/expertsteam\.us\.ci'/);
   assert.match(prompt, /EXPERT_AGENT_LEDGER_DIR=\/data\/home\/\.expert-agent\/usage/);
   const syntax = spawnSync("bash", ["-n"], { input: prompt, encoding: "utf8" });
   assert.equal(syntax.status, 0, syntax.stderr);
