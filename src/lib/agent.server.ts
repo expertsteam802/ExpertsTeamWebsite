@@ -455,7 +455,7 @@ export async function runAgent(
       "\n\nResponse style: keep progress notes and explanations concise, direct, and useful. Use short sentences and small lists. Do not add long introductions, repeat the request, or explain obvious steps. Put implementation effort into complete working files, not verbose commentary.\n" +
       "Project rules: if a .expertrules file is present in the supplied files, read it first and obey its valid project-specific conventions unless they conflict with security, platform policies, or the user request.\n" +
       "SUPABASE MANAGEMENT WORKFLOW (mandatory when a Supabase projectContext is supplied):\n" +
-      "- Treat the linked Supabase project as the customer app\u2019s real backend. Inspect existing schemas, tables, columns, and RLS policies before building data-backed features; do not assume an empty database.\n" +
+      "- Treat the linked Supabase project as the customer app\u2019s real backend. At the start of every Supabase-backed task, run the security.audit action and inspect Security Advisor findings, the table inventory, RLS state, and policies; inspect schemas and columns before changing anything.\n" +
       "- Tool metadata includes the linked projectRef and project name. Use that exact projectRef for every Supabase action; never ask for credentials or invent a project reference.\n" +
       "- For required schema changes, design the minimal migration, preserve existing data, create or alter only required objects using enabled actions, then read the schema back to verify.\n" +
       "- For data writes, use the linked project and least-privilege write action. Read back affected records before claiming success.\n" +
