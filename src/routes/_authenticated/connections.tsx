@@ -95,7 +95,7 @@ function ConnectionsPage() {
         </div>
         {supabasePanelOpen && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSupabasePanelOpen(false); }}>
-            <section role="dialog" aria-modal="true" aria-labelledby="supabase-project-panel-title" className="my-auto w-full max-w-2xl rounded-2xl border border-border bg-background p-4 shadow-2xl sm:p-6">
+            <section role="dialog" aria-modal="true" aria-labelledby="supabase-project-panel-title" className="my-auto w-full max-w-3xl rounded-2xl border border-border bg-background p-4 shadow-2xl sm:p-6">
               <div className="mb-4 flex items-center justify-between gap-3"><h2 id="supabase-project-panel-title" className="text-lg font-semibold">Connect a Supabase project</h2><Button size="sm" variant="ghost" onClick={() => setSupabasePanelOpen(false)}>Close</Button></div>
               <Card className="gap-5 p-5 sm:p-7">
                 <div className="flex items-start gap-3">
@@ -116,19 +116,19 @@ function ConnectionsPage() {
                 >
                   <div className="space-y-2 md:col-span-2">
                     <Label htmlFor="cloud-name">Connection name</Label>
-                    <Input id="cloud-name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="My production backend" maxLength={80} />
+                    <Input id="cloud-name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="e.g. Production" maxLength={80} />
                   </div>
                   <div className="space-y-2 md:col-span-2">
                     <Label htmlFor="cloud-url">Supabase Project URL</Label>
-                    <Input id="cloud-url" type="url" value={projectUrl} onChange={(event) => setProjectUrl(event.target.value)} placeholder="https://your-project.supabase.co" required />
+                    <Input id="cloud-url" type="url" value={projectUrl} onChange={(event) => setProjectUrl(event.target.value)} placeholder="https://project.supabase.co" required />
                   </div>
                   <div className="space-y-2 md:col-span-2">
                     <Label htmlFor="cloud-public-key">Publishable key (or legacy anon key)</Label>
-                    <Input id="cloud-public-key" value={publishableKey} onChange={(event) => setPublishableKey(event.target.value)} placeholder="sb_publishable_… or legacy anon JWT" autoComplete="off" required />
+                    <Input id="cloud-public-key" value={publishableKey} onChange={(event) => setPublishableKey(event.target.value)} placeholder="Paste publishable key" autoComplete="off" required />
                   </div>
                   <div className="space-y-2 md:col-span-2">
                     <Label htmlFor="cloud-secret-key">Secret key (or legacy service_role key) — optional</Label>
-                    <Input id="cloud-secret-key" type="password" value={secretKey} onChange={(event) => setSecretKey(event.target.value)} placeholder="sb_secret_… / legacy service_role JWT" autoComplete="new-password" />
+                    <Input id="cloud-secret-key" type="password" value={secretKey} onChange={(event) => setSecretKey(event.target.value)} placeholder="Paste secret key (optional)" autoComplete="new-password" />
                     <p className="text-xs text-muted-foreground">
                             Never put this key in generated frontend code. ExpertsTeam stores it in Supabase Vault and does not return it to your browser after saving.
                     </p>
