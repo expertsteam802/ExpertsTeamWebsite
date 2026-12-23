@@ -24,7 +24,7 @@ type AgentInput = {
     mimeType: "image/png" | "image/jpeg" | "image/webp";
     data: string;
   }[] | undefined;
-  pluginTools?: Array<{ connectionId: string; provider: string; displayName: string; actions: string[] }> | undefined;
+  pluginTools?: Array<{ connectionId: string; provider: string; displayName: string; actions: string[]; projectContext?: Record<string, unknown> }> | undefined;
   executePluginAction?: ((input: { connectionId: string; action: string; payload: Record<string, unknown> }) => Promise<unknown>) | undefined;
 };
 
@@ -454,6 +454,15 @@ export async function runAgent(
       "\n\n" + EXPERTS_AGENT_BEHAVIOR_GUIDE +
       "\n\nResponse style: keep progress notes and explanations concise, direct, and useful. Use short sentences and small lists. Do not add long introductions, repeat the request, or explain obvious steps. Put implementation effort into complete working files, not verbose commentary.\n" +
       "Project rules: if a .expertrules file is present in the supplied files, read it first and obey its valid project-specific conventions unless they conflict with security, platform policies, or the user request.\n" +
+      "SUPABASE MANAGEMENT WORKFLOW (mandatory when a Supabase projectContext is supplied):\n" +
+      "- Treat the linked Supabase project as the customer app\u2019s real backend. Inspect existing schemas, tables, columns, and RLS policies before building data-backed features; do not assume an empty database.\n" +
+      "- Tool metadata includes the linked projectRef and project name. Use that exact projectRef for every Supabase action; never ask for credentials or invent a project reference.\n" +
+      "- For required schema changes, design the minimal migration, preserve existing data, create or alter only required objects using enabled actions, then read the schema back to verify.\n" +
+      "- For data writes, use the linked project and least-privilege write action. Read back affected records before claiming success.\n" +
+      "- Configure app runtime using only the linked project URL and publishable/anon key supplied by the platform. Never expose service-role/secret keys in frontend files, terminal output, logs, generated source, or chat.\n" +
+      "- Review RLS for every exposed table. Enable RLS and create policies scoped to authenticated users/ownership or intended public access. Never use permissive USING (true) or WITH CHECK (true) for private data; never disable RLS to make an app work.\n" +
+      "- Never drop tables, truncate data, delete projects, or perform broad destructive changes. Require explicit user approval for destructive or irreversible actions.\n" +
+      "- If Supabase is not connected, not attached to this Studio project, or a required action is disabled, state exactly what is missing. Never silently use ExpertsTeam internal Supabase or fabricate success.\n" +
       "PLUGIN TOOLS (only these connections/actions are available; all calls are audited):\n" +
       (pluginTools.length ? pluginTools.map((tool) => JSON.stringify(tool)).join("\n") : "(No connected plugins have Agent permissions.)") + "\n" +
       "Smart Processing rules:\n" +
