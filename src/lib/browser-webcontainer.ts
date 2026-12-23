@@ -893,113 +893,66 @@ const binaryRuntimeExtension = /\.(?:png|jpe?g|gif|webp|ico|pdf|zip|gz|tar|woff2
 export async function watchBrowserProject(onFileChange: (path: string, contents: string | null) => void) {
   const runtime = await getBrowserRuntime();
   const rootPath = runtime.workdir;
-  const directoryWatchers = new Map<string, { close: () => void }>();
-  type BrowserFsWatchCallback = (event: string, filename: string | Uint8Array | null) => void;
-  const watchFs = runtime.fs.watch as unknown as (
-    path: string,
-    optionsOrListener: { recursive?: boolean } | BrowserFsWatchCallback,
-    listener?: BrowserFsWatchCallback,
-  ) => { close: () => void };
-  const closeWatcher = (watcher: unknown) => {
-    const close = (watcher as { close?: unknown } | null)?.close;
-    if (typeof close === "function") close.call(watcher);
-  };
   let closed = false;
+  let scanning = false;
 
-  let handleChange: (watchPath: string, event: string, filename: unknown) => void = () => {};
-
-  async function refreshDirectoryWatchers(): Promise<void> {
-    if (closed) return;
-    let entries: Awaited<ReturnType<typeof runtime.fs.readdir>>;
-    try {
-      entries = await runtime.fs.readdir(rootPath, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    const currentDirectories = new Set<string>();
-    for (const entry of entries) {
-      const rawName = typeof entry.name === "string"
-        ? entry.name
-        : new TextDecoder().decode(entry.name);
-      if (!entry.isDirectory() || ignoredRuntimeDirectories.has(rawName)) continue;
-      currentDirectories.add(rawName);
-      if (directoryWatchers.has(rawName)) continue;
-      const watcher = watchFs(rootPath + "/" + rawName, { recursive: true }, (event, filename) => {
-        handleChange(rawName, event, filename);
-      }) as unknown as { close: () => void };
-      directoryWatchers.set(rawName, watcher);
-    }
-    for (const [name, watcher] of directoryWatchers) {
-      if (currentDirectories.has(name)) continue;
-      closeWatcher(watcher);
-      directoryWatchers.delete(name);
-    }
-  }
-
-  handleChange = (watchPath: string, event: string, filename: unknown) => {
-    if (closed || filename == null) return;
-    const rawPath = String(filename).replace(/\\/g, "/").replace(/^\/+/, "");
-    const relativePath = watchPath
-      ? watchPath.replace(/^\/+/, "") + "/" + rawPath
-      : rawPath;
-    let path: string;
-    try {
-      path = normalizePath(relativePath);
-    } catch {
-      return;
-    }
-
-    // Avoid recursively watching node_modules/build output. This is important
-    // on low-memory machines because dependency trees can contain thousands
-    // of directories and files.
-    const segments = path.split("/");
-    const fileName = segments[segments.length - 1] ?? "";
-    if (segments.some((part) => ignoredRuntimeDirectories.has(part)) || ignoredRuntimeFiles.test(fileName) || binaryRuntimeExtension.test(fileName)) {
-      return;
-    }
-
-    if (watchPath === "" && event === "rename") {
-      const changedDirectoryPath = rootPath + "/" + path;
-      void runtime.fs.readdir(changedDirectoryPath, { withFileTypes: true }).then(() => {
-        if (closed || directoryWatchers.has(path)) return;
-        const watcher = watchFs(changedDirectoryPath, { recursive: true }, (nestedEvent, nestedFilename) => {
-          handleChange(path, nestedEvent, nestedFilename);
-        }) as unknown as { close: () => void };
-        directoryWatchers.set(path, watcher);
-      }).catch(() => {
-        const watcher = directoryWatchers.get(path);
-        if (watcher) {
-          closeWatcher(watcher);
-          directoryWatchers.delete(path);
+  // WebContainer's fs.watch currently can throw from its internal watcher
+  // registry (_watchers) in some credentialless browser runtimes. Polling the
+  // in-memory filesystem is a safe fallback and keeps terminal edits syncing.
+  const scan = async () => {
+    if (closed || scanning) return;
+    scanning = true;
+    const seen = new Set<string>();
+    const visit = async (directory: string, relative: string): Promise<void> => {
+      if (closed) return;
+      let entries: Awaited<ReturnType<typeof runtime.fs.readdir>>;
+      try {
+        entries = await runtime.fs.readdir(directory, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        if (closed) return;
+        const name = typeof entry.name === "string" ? entry.name : new TextDecoder().decode(entry.name);
+        if (!name || ignoredRuntimeDirectories.has(name)) continue;
+        const relativePath = relative ? relative + "/" + name : name;
+        const baseName = relativePath.split("/").pop() ?? name;
+        if (ignoredRuntimeFiles.test(baseName) || binaryRuntimeExtension.test(baseName)) continue;
+        const absolutePath = directory + "/" + name;
+        if (entry.isDirectory()) {
+          await visit(absolutePath, relativePath);
+          continue;
         }
-      });
-    }
+        if (!entry.isFile()) continue;
+        seen.add(relativePath);
+        try {
+          const contents = await runtime.fs.readFile(absolutePath, "utf-8");
+          const textContents = typeof contents === "string" ? contents : new TextDecoder().decode(contents);
+          if (runtimeState.lastSyncedFiles.get(relativePath) !== textContents) {
+            runtimeState.lastSyncedFiles.set(relativePath, textContents);
+            onFileChange(relativePath, textContents);
+          }
+        } catch { /* A file can disappear while the scan is in progress. */ }
+      }
+    };
 
-    const readFile = runtime.fs.readFile as unknown as (filePath: string, encoding: "utf-8") => Promise<string | Uint8Array>;
-    void readFile(rootPath + "/" + path, "utf-8").then((contents) => {
-      const textContents = typeof contents === "string" ? contents : new TextDecoder().decode(contents);
-      if (runtimeState.lastSyncedFiles.get(path) === textContents) return;
-      runtimeState.lastSyncedFiles.set(path, textContents);
-      onFileChange(path, textContents);
-    }).catch(() => {
-      if (!runtimeState.lastSyncedFiles.has(path)) return;
-      runtimeState.lastSyncedFiles.delete(path);
-      onFileChange(path, null);
-    });
+    try {
+      await visit(rootPath, "");
+      for (const path of [...runtimeState.lastSyncedFiles.keys()]) {
+        if (seen.has(path) || path.startsWith(".") || path.split("/").some((part) => ignoredRuntimeDirectories.has(part))) continue;
+        runtimeState.lastSyncedFiles.delete(path);
+        onFileChange(path, null);
+      }
+    } finally {
+      scanning = false;
+    }
   };
 
-  // Watch root-level files without recursively subscribing to dependency
-  // folders, then attach recursive watchers only to real project directories.
-  const rootWatcher = watchFs(rootPath, (event, filename) => {
-    handleChange("", event, filename);
-  }) as unknown as { close: () => void };
-  await refreshDirectoryWatchers();
-
+  await scan();
+  const timer = window.setInterval(() => { void scan(); }, 2000);
   return () => {
     closed = true;
-    closeWatcher(rootWatcher);
-    for (const watcher of directoryWatchers.values()) closeWatcher(watcher);
-    directoryWatchers.clear();
+    window.clearInterval(timer);
   };
 }
 export async function openBrowserTerminal(
