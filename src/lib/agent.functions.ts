@@ -1359,16 +1359,21 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     const cli = data.cli ?? defaultCli;
     if (!enabledClis.includes(cli)) throw new Error("This coding CLI is not enabled by the administrator.");
 
-    // A connected user's own InstaBox workspace is the full coding runtime.
-    // Users without InstaBox keep the existing free browser shell in the Terminal tab.
-    const instabox = await import("./instabox-terminal.server");
-    return instabo    // InstaBox is the required runtime for DevStudio Agent and Terminal.
+    // InstaBox is the required runtime for DevStudio Agent and Terminal.
     // Users must connect their own InstaBox account before starting a session.
     const instabox = await import("./instabox-terminal.server");
     return instabox.startInstaBoxProjectTerminal(
       context.userId, data.projectId, files, data.username ?? "ExpertsTeam",
       cli as "kilo" | "opencode" | "aider", binaryAssets,
-    );es: z.record(z.string(), z.string()).refine((files) => Object.keys(files).length <= 500, "Too many files to sync."),
+    );
+  });
+
+export const pushAgentTerminalFiles = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({
+    projectId: z.string().uuid(),
+    sandboxName: z.string().min(20).max(80),
+    files: z.record(z.string(), z.string()).refine((files) => Object.keys(files).length <= 500, "Too many files to sync."),
     deletePaths: z.array(z.string().min(1).max(500)).max(500).default([]),
   }).parse(input))
   .handler(async ({ data, context }) => {
