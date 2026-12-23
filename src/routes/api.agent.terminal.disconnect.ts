@@ -51,18 +51,6 @@ export const Route = createFileRoute("/api/agent/terminal/disconnect")({
           if (!allowed) return Response.json({ error: "Project not found or access denied." }, { status: 404 });
         }
 
-        const { data: session, error: sessionError } = await supabaseAdmin
-          .from("instabox_terminal_sessions")
-          .select("machine_id")
-          .eq("user_id", auth.user.id)
-          .eq("project_id", projectId)
-          .eq("machine_id", machineId)
-          .maybeSingle();
-        if (sessionError) return Response.json({ error: "Could not verify terminal ownership." }, { status: 503 });
-        // The server-side delete helper also verifies immutable user/project labels
-        // when a database row was lost, so an orphaned machine can still be removed.
-        void session;
-
         try {
           const result = await deleteInstaBoxTerminalSession(auth.user.id, projectId, machineId);
           return Response.json({ ok: true, deleted: result.deleted });
