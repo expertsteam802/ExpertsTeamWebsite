@@ -110,12 +110,15 @@ export const revokePluginConnection = createServerFn({ method: "POST" })
         .select("project_id,machine_id").eq("user_id", context.userId)
         .in("status", ["starting", "running", "stopped", "error", "deleting"]);
       if (sessionError) throw new Error("Could not inspect InstaBox machines before disconnecting: " + sessionError.message);
-      const { deleteInstaBoxTerminalSession } = await import("@/lib/instabox-terminal.server");
+      const { deleteInstaBoxTerminalSession, deleteOrphanedInstaBoxMachinesForUser } = await import("@/lib/instabox-terminal.server");
       for (const session of sessions ?? []) {
         // Do not revoke the OAuth credentials while any machine is still alive:
         // deletion needs the provider token and must be confirmed first.
         await deleteInstaBoxTerminalSession(context.userId, session.project_id, session.machine_id);
       }
+      // Also remove provider machines left behind by requests that died before
+      // their machine IDs were recorded in the session table.
+      await deleteOrphanedInstaBoxMachinesForUser(context.userId);
     }
     const { data: removed, error } = await supabaseAdmin.rpc("delete_user_plugin_connection", {
       p_connection_id: data.connectionId,
