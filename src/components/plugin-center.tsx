@@ -105,6 +105,7 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
   const beginNetlify = useServerFn(beginNetlifyPluginOAuth);
   const beginInstaBox = useServerFn(beginInstaBoxPluginOAuth);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"workspace" | "deploy" | "code" | "backend" | "storage" | "access">("workspace");
   const oauthProject = projectId ? { projectId } : {};
   const instaboxOAuth = useMutation({ mutationFn: () => beginInstaBox({ data: oauthProject }), onSuccess: (result) => window.location.assign(result.url), onError: (error: Error) => toast.error(error.message) });
   const [connectionPanel, setConnectionPanel] = useState<"ai" | "github" | "supabase" | null>(null);
@@ -173,16 +174,12 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
 
   return (
     <section className="space-y-5">
-      <div className="flex items-center gap-3">
-        <div className="rounded-2xl bg-primary/15 p-3 text-primary"><Plug className="h-6 w-6" /></div>
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[.18em] text-primary">Developer connections</p>
-          <h2 className="font-display text-2xl font-bold">DevStudio connections</h2>
-          <p className="text-sm text-muted-foreground">Connect GitHub, Git, Supabase and your terminal workspace for development.</p>
-        </div>
+      <div className="flex items-center justify-between gap-3">
+        <div><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-primary">Connections</p><h2 className="text-lg font-semibold">Connect your tools</h2></div>
+        <span className="rounded-full border border-border px-2.5 py-1 text-[10px] text-muted-foreground">{connections.filter((item) => item.status === "connected").length} active</span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border/70 bg-card/60 p-3">
+      <div className={`flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/60 p-3 ${activeTab === "access" ? "" : "hidden"}`}>
         <span className="mr-auto px-2 text-xs font-medium text-muted-foreground">Personal connections</span>
         <Button size="sm" variant="outline" onClick={() => setConnectionPanel("ai")}>Connect own API</Button>
         <Button size="sm" variant="outline" onClick={() => setConnectionPanel("github")}>GitHub token</Button>
@@ -211,40 +208,48 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
         document.body
       )}
 
-      <div className="grid gap-3 md:grid-cols-2">
-        <Card className="gap-3 border-primary/40 p-5">
+      <div className="flex min-h-0 flex-1 gap-3">
+        <nav aria-label="Connection categories" className="flex w-[116px] shrink-0 flex-col gap-1 border-r border-border/70 pr-2">
+          {([{id:"workspace",label:"Workspace",hint:"Terminal"},{id:"deploy",label:"Deploy",hint:"Hosting"},{id:"code",label:"GitHub",hint:"Source"},{id:"backend",label:"Supabase",hint:"Database"},{id:"storage",label:"Storage",hint:"Drive"},{id:"access",label:"Access",hint:"Keys"}] as const).map((item) => <button key={item.id} type="button" onClick={() => setActiveTab(item.id)} className={`rounded-lg px-2.5 py-2 text-left transition ${activeTab === item.id ? "bg-primary/15 text-primary ring-1 ring-primary/25" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"}`}><span className="block text-xs font-semibold">{item.label}</span><span className="block text-[9px] opacity-70">{item.hint}</span></button>)}
+        </nav>
+        <div className="min-w-0 flex-1">
+          <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-semibold">{({workspace:"Workspace",deploy:"Deploy platforms",code:"Source control",backend:"Database",storage:"File storage",access:"Credentials & access"} as const)[activeTab]}</h3><span className="text-[10px] text-muted-foreground">Select a service</span></div>
+          <div className="grid gap-3 md:grid-cols-2">
+        <Card className={`gap-3 border-primary/40 p-4 ${activeTab === "workspace" ? "" : "hidden"}`}>
           <div className="flex items-center gap-3"><Terminal className="h-6 w-6 text-primary" /><div><h3 className="font-semibold">InstaBox</h3><p className="text-xs text-muted-foreground">DevStudio terminal workspace</p></div></div>
           <p className="text-xs text-muted-foreground">Connect your InstaBox workspace to use the interactive Terminal and Expert Agent. DevStudio stops the workspace when you disconnect and can reuse it when you return.</p>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">Workspace OAuth · machine access</span><Button size="sm" variant="default" disabled={instaboxOAuth.isPending} onClick={() => instaboxOAuth.mutate()}>{instaboxOAuth.isPending ? "Redirecting…" : connections.some((connection) => connection.provider === "instabox" && connection.status === "connected") ? "Reconnect InstaBox" : "Connect InstaBox"}</Button></div>
         </Card>
-        <Card className="gap-3 p-5">
+        <Card className={`gap-3 p-4 ${activeTab === "deploy" ? "" : "hidden"}`}>
           <div className="flex items-center gap-3"><Triangle className="h-6 w-6" /><div><h3 className="font-semibold">Vercel</h3><p className="text-xs text-muted-foreground">Your projects and production deployments</p></div></div>
           <p className="text-xs text-muted-foreground">Authorize your Vercel account to deploy saved Studio projects to your own vercel.app domains.</p>
           <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">OAuth integration</span><Button size="sm" variant="outline" disabled={vercelOAuth.isPending} onClick={() => vercelOAuth.mutate()}>{vercelOAuth.isPending ? "Redirecting…" : "Connect Vercel"}</Button></div>
         </Card>
-        <Card className="gap-3 p-5">
+        <Card className={`gap-3 p-4 ${activeTab === "deploy" ? "" : "hidden"}`}>
           <div className="flex items-center gap-3"><Globe className="h-6 w-6 text-emerald-500" /><div><h3 className="font-semibold">Netlify</h3><p className="text-xs text-muted-foreground">Your sites and static deployments</p></div></div>
           <p className="text-xs text-muted-foreground">Authorize your Netlify account to publish static build output from your Studio projects to your own Netlify sites.</p>
           <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">Netlify OAuth</span><Button size="sm" variant="outline" disabled={netlifyOAuth.isPending} onClick={() => netlifyOAuth.mutate()}>{netlifyOAuth.isPending ? "Redirecting…" : "Connect Netlify"}</Button></div>
         </Card>
-        <Card className="gap-3 p-5">
+        <Card className={`gap-3 p-4 ${activeTab === "code" ? "" : "hidden"}`}>
           <div className="flex items-center gap-3"><Github className="h-6 w-6" /><div><h3 className="font-semibold">Git & GitHub</h3><p className="text-xs text-muted-foreground">Git identity, repositories, branches, commits and pull requests</p></div></div>
           <p className="text-xs text-muted-foreground">Connect GitHub once to authorize repository access and Git operations inside your DevStudio workspace. Credentials stay server-side and are never written into project files.</p>
           <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">OAuth authorization</span><Button size="sm" variant="outline" disabled={githubOAuth.isPending} onClick={() => githubOAuth.mutate()}>{githubOAuth.isPending ? "Redirecting…" : "Connect GitHub"}</Button></div>
         </Card>
-        <Card className="gap-3 p-5">
+        <Card className={`gap-3 p-4 ${activeTab === "storage" ? "" : "hidden"}`}>
           <div className="flex items-center gap-3"><HardDrive className="h-6 w-6 text-primary" /><div><h3 className="font-semibold">Google Drive</h3><p className="text-xs text-muted-foreground">ExpertsTeam media and file storage</p></div></div>
           <p className="text-xs text-muted-foreground">Connect the dedicated ExpertsTeam Google account. Drive files stay private; OAuth credentials are stored in Supabase Vault. This connection step does not move or delete existing files.</p>
           <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">Google OAuth · Drive file access</span><Button size="sm" variant="outline" disabled={googleDriveOAuth.isPending} onClick={() => googleDriveOAuth.mutate()}>{googleDriveOAuth.isPending ? "Redirecting…" : "Connect Google Drive"}</Button></div>
         </Card>
-        <Card className="gap-3 p-5">
+        <Card className={`gap-3 p-4 ${activeTab === "backend" ? "" : "hidden"}`}>
           <div className="flex items-center gap-3"><ShieldCheck className="h-6 w-6 text-emerald-500" /><div><h3 className="font-semibold">Supabase Management</h3><p className="text-xs text-muted-foreground">Organizations, projects, database and Edge Functions</p></div></div>
           <p className="text-xs text-muted-foreground">Use Supabase's official OAuth integration to authorize management actions without asking users to paste personal access tokens.</p>
           <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">OAuth authorization</span><Button size="sm" variant="outline" disabled={supabaseOAuth.isPending} onClick={() => supabaseOAuth.mutate()}>{supabaseOAuth.isPending ? "Redirecting…" : "Connect Supabase"}</Button></div>
         </Card>
       </div>
+        </div>
+      </div>
 
-      <Card className="gap-3 p-5">
+      <Card className={`gap-3 p-5 ${activeTab === "access" ? "" : "hidden"}`}>
         <div className="flex items-center justify-between gap-2"><div className="flex items-center gap-2"><LockKeyhole className="h-5 w-5 text-primary" /><h3 className="font-semibold">Connected plugins & permissions</h3></div><span className="text-xs text-muted-foreground">{connections.filter((connection) => connection.status === "connected").length} active</span></div>
         {query.isLoading ? <p className="text-sm text-muted-foreground">Loading plugin connections…</p> : query.isError ? <p className="text-sm text-destructive">Could not load plugin permissions. Refresh and try again.</p> : connections.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border p-6 text-center"><Plug className="mx-auto h-7 w-7 text-muted-foreground" /><p className="mt-2 text-sm font-medium">No OAuth plugins connected yet</p><p className="mt-1 text-xs text-muted-foreground">Your existing Supabase project-key connection is shown separately below. OAuth account connections appear here after authorization is configured.</p></div>
@@ -260,7 +265,7 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
           </div>;
         })}
       </Card>
-      <Card className="gap-3 p-5">
+      <Card className={`gap-3 p-5 ${activeTab === "access" ? "" : "hidden"}`}>
         <div className="flex items-center gap-2"><Activity className="h-5 w-5 text-primary" /><h3 className="font-semibold">Recent plugin activity</h3></div>
         {audit.length === 0 ? <p className="text-xs text-muted-foreground">No plugin actions have been recorded yet.</p> : <div className="divide-y divide-border">
           {audit.map((entry: any) => <div key={entry.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
