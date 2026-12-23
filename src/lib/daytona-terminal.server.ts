@@ -1288,7 +1288,7 @@ export function buildExpertsCliInstructions(sourceFiles: AgentProjectFiles): str
     "- Actual package scripts:",
     scripts,
     "- Preview: supported front-end apps use the embedded browser-based WebContainer preview. Do not direct the customer to internal localhost ports.",
-    "- Terminal: this CLI runs in a separate Daytona-backed project workspace. Terminal connection does not imply preview readiness.",
+    "- Terminal: this CLI runs in a separate project workspace. Terminal connection does not imply preview readiness.",
     "- Persistence: ExpertsTeam synchronizes project source files. Confirm sync/readback before claiming a change is saved. Customer application data needs a customer-authorized backend.",
     "- Session continuity: read .experts-terminal-session.md before acting. When resuming an interrupted OpenCode task, preserve and continue the previous conversation instead of starting over.",
     "- Web research: use Kilo-native websearch and webfetch for current documentation, technical issues, APIs, and facts when Kilo account access is available. No separate Exa or Parallel API key is provided. If native search is unavailable, use free public sources and state the limitation; never invent citations.",
