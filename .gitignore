@@ -36,3 +36,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# DevStudio backend-only agent tooling (provisioned at runtime; never commit)
+.expertdevstudio/
+.agents/
+.claude/
+.cua-driver/
