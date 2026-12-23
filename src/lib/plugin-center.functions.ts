@@ -9,7 +9,7 @@ import { getVercelAccessToken } from "@/lib/vercel-token.server";
 const PROVIDER_ACTIONS: Record<string, string[]> = {
   github: ["repositories.read", "files.read", "files.write", "branches.create", "pull_requests.read", "pull_requests.create", "issues.read", "issues.create", "repositories.delete"],
   vercel: ["projects.read", "deployments.read", "domains.read", "domains.manage"],
-  supabase: ["organizations.read", "projects.read", "schemas.read", "sql.read", "sql.write", "tables.create", "tables.alter", "tables.drop", "projects.delete"],
+  supabase: ["organizations.read", "projects.read", "schemas.read", "security.audit", "sql.read", "sql.write", "tables.create", "tables.alter", "tables.drop", "projects.delete"],
 };
 
 const DESTRUCTIVE_ACTIONS = new Set([
@@ -306,6 +306,18 @@ export const executePluginAction = createServerFn({ method: "POST" })
         result = await checkedJson(api + "/organizations", token);
       } else if (data.action === "projects.read") {
         result = await checkedJson(api + "/projects", token);
+      } else if (data.action === "security.audit") {
+        const ref = readString(payload, "projectRef", 64);
+        const [advisor, rls] = await Promise.all([
+          checkedJson(api + "/projects/" + encodeURIComponent(ref) + "/advisors/security?lint_type=sql", token),
+          checkedJson(api + "/projects/" + encodeURIComponent(ref) + "/database/query/read-only", token, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ query: "select n.nspname as schema_name,c.relname as table_name,c.relrowsecurity as rls_enabled,c.relforcerowsecurity as rls_forced,coalesce(json_agg(json_build_object('name',p.polname,'command',case p.polcmd when 'r' then 'SELECT' when 'a' then 'INSERT' when 'w' then 'UPDATE' when 'd' then 'DELETE' when '*' then 'ALL' else p.polcmd::text end,'roles',array(select case when r.role_oid=0 then 'public' else pg_get_userbyid(r.role_oid) end from unnest(p.polroles) as r(role_oid)),'using',pg_get_expr(p.polqual,p.polrelid),'with_check',pg_get_expr(p.polwithcheck,p.polrelid))) filter(where p.oid is not null),'[]'::json) as policies from pg_class c join pg_namespace n on n.oid=c.relnamespace left join pg_policy p on p.polrelid=c.oid where n.nspname not in ('pg_catalog','information_schema') and c.relkind in ('r','p') and c.relpersistence<>'t' group by n.nspname,c.relname,c.relrowsecurity,c.relforcerowsecurity order by n.nspname,c.relname limit 500" }),
+          }),
+        ]);
+        result = { projectRef: ref, advisor, rls };
+        resource = ref;
       } else if (data.action === "schemas.read" || data.action === "sql.read" || data.action === "sql.write" || data.action === "tables.create" || data.action === "tables.alter" || data.action === "tables.drop") {
         const ref = readString(payload, "projectRef", 64);
         const sql = data.action === "schemas.read"
