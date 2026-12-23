@@ -157,7 +157,9 @@ export const runCodingAgent = createServerFn({ method: "POST" })
     const userRoles = await getUserRoles(context.supabase, context.userId);
     const isAdmin = userRoles.has("admin");
     const userProvider = await loadUserAiProvider(context.userId);
-    if (data.projectId) await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    const projectOwnerUserId = data.projectId
+      ? await assertProjectOwnership(context.supabase, data.projectId, context.userId)
+      : null;
     const [{ data: pluginConnections, error: pluginConnectionError }, { data: pluginPermissions, error: pluginPermissionError }] = await Promise.all([
       context.supabase.from("user_plugin_connections")
         .select("id,provider,display_name,status")
@@ -246,6 +248,21 @@ export const runCodingAgent = createServerFn({ method: "POST" })
       pluginTools,
       executePluginAction: async (input: { connectionId: string; action: string; payload: Record<string, unknown> }) =>
         executePluginAction({ data: { ...input, projectId: data.projectId, approved: false } }),
+      saveEnvironmentVariable: async (input: { key: string; value: string }) => {
+        if (!data.projectId || !projectOwnerUserId) throw new Error("Save this project before adding environment variables.");
+        const [{ saveProjectEnvironmentVariable }, { supabaseAdmin }] = await Promise.all([
+          import("./project-secrets.server"),
+          import("@/integrations/supabase/client.server"),
+        ]);
+        await saveProjectEnvironmentVariable(
+          supabaseAdmin as unknown as Parameters<typeof saveProjectEnvironmentVariable>[0],
+          projectOwnerUserId,
+          data.projectId,
+          input.key,
+          input.value,
+        );
+        return { saved: true as const, key: input.key };
+      },
       executeDeployment: async () => {
         const explicitDeployIntent = /\b(deploy|publish|go\s+live|put\s+(?:it|this|the\s+app)\s+live|launch\s+(?:it|this|the\s+app)\s+publicly)\b/i.test(data.prompt);
         if (!explicitDeployIntent) throw new Error("Deployment requires an explicit publish/deploy request from the user.");
