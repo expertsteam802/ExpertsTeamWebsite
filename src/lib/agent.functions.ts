@@ -1797,7 +1797,7 @@ export const deleteAgentProjectTerminals = createServerFn({ method: "POST" })
         const result = await stopInstaBoxTerminalSession(context.userId, data.projectId, session.machine_id);
         instaboxResults.push({ machineId: session.machine_id, stopped: result.stopped });
       } catch (error) {
-        instaboxResults.push({ machineId: session.machine_id, deleted: false, error: String(error) });
+        instaboxResults.push({ machineId: session.machine_id, stopped: false, error: String(error) });
       }
     }
     const { deleteDaytonaProjectTerminals } = await import("./daytona-terminal.server");
@@ -1823,7 +1823,7 @@ export const deleteAgentProjectTerminals = createServerFn({ method: "POST" })
       failures: results.flatMap((result) => result.failures.map((failure) => ({ ...failure, accountId: result.accountId }))),
       skippedAccounts: (["daytona1", "daytona2"] as const).filter((accountId) => !accounts.some(([configured]) => configured === accountId)),
       instaboxStoppedCount: instaboxResults.filter((item) => item.stopped).length,
-      instaboxFailures: instaboxResults.filter((item) => !item.deleted),
+      instaboxFailures: instaboxResults.filter((item) => !item.stopped),
     };
   });
 
