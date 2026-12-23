@@ -561,23 +561,74 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
       throw new Error("Vercel supports up to 100 environment variables per deployment request. Remove unused project variables first.");
     }
     if (envEntries.length) {
-      await vercelRequestForConnection<unknown>(
-        "https://api.vercel.com/v10/projects/" + encodeURIComponent(vercelProjectId) + "/env?upsert=true" +
-          (teamId ? "&teamId=" + encodeURIComponent(teamId) : ""),
+      const environmentUrl = "https://api.vercel.com/v10/projects/" + encodeURIComponent(vercelProjectId) + "/env";
+      const publicBuildKeys = new Set([
+        "VITE_SUPABASE_URL",
+        "VITE_SUPABASE_PUBLISHABLE_KEY",
+        "VITE_SUPABASE_ANON_KEY",
+        "NEXT_PUBLIC_SUPABASE_URL",
+        "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+        "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+      ]);
+      const syncResult = await vercelRequestForConnection<{
+        failed?: Array<{ key?: string; error?: { message?: string; code?: string } }>;
+      }>(
+        environmentUrl + "?upsert=true" + (teamId ? "&teamId=" + encodeURIComponent(teamId) : ""),
         token,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(envEntries.map(([key, value]) => ({
-            key,
-            value,
-            type: "encrypted",
-            target: ["production", "preview", "development"],
-          }))),
+          body: JSON.stringify(envEntries.map(([key, value]) => {
+            const isPublicBuildValue = publicBuildKeys.has(key);
+            return {
+              key,
+              value,
+              // Vercel's current API distinguishes write-only Secret values
+              // from readable Config values. Treat every non-public variable
+              // as a Secret; only the narrow Supabase client allowlist is Config.
+              type: isPublicBuildValue ? "encrypted" : "sensitive",
+              visibility: isPublicBuildValue ? "config" : "secret",
+              target: ["production", "preview", "development"],
+            };
+          })),
         },
         "sync project environment variables",
         context.userId, connection.id,
       );
+      if (Array.isArray(syncResult.failed) && syncResult.failed.length) {
+        const failures = syncResult.failed.map((item) => {
+          const key = typeof item.key === "string" ? item.key : "unknown variable";
+          const message = typeof item.error?.message === "string" ? item.error.message : "provider rejected this variable";
+          return key + ": " + message;
+        });
+        throw new Error("Vercel did not accept every project environment variable: " + failures.join("; "));
+      }
+
+      // Confirm the provider has each configured key in all three built-in
+      // environments before creating a deployment. Never request/decrypt values.
+      const remoteEnvironment = await vercelRequestForConnection<unknown>(
+        environmentUrl + (teamId ? "?teamId=" + encodeURIComponent(teamId) : ""),
+        token,
+        { method: "GET" },
+        "verify project environment variables",
+        context.userId, connection.id,
+      );
+      const remoteRows = Array.isArray(remoteEnvironment)
+        ? remoteEnvironment
+        : remoteEnvironment && typeof remoteEnvironment === "object" &&
+            Array.isArray((remoteEnvironment as Record<string, unknown>).envs)
+          ? (remoteEnvironment as { envs: unknown[] }).envs
+          : [];
+      const missingVariables = envEntries.filter(([key]) => !remoteRows.some((row) => {
+        if (!row || typeof row !== "object") return false;
+        const item = row as { key?: unknown; target?: unknown };
+        return item.key === key &&
+          Array.isArray(item.target) &&
+          ["production", "preview", "development"].every((target) => item.target?.includes(target));
+      })).map(([key]) => key);
+      if (missingVariables.length) {
+        throw new Error("Vercel environment-variable verification failed for: " + missingVariables.join(", ") + ". Deployment was not started.");
+      }
     }
 
     let uploadedFiles: Array<{ file: string; sha: string; size: number }>;
