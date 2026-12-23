@@ -875,6 +875,38 @@ export async function deleteInstaBoxTerminalSession(userId: string, projectId: s
   return { stopped: true, deleted: true };
 }
 
+export async function deleteOrphanedInstaBoxMachinesForUser(userId: string) {
+  const token = await refreshInstaBoxAccessToken(userId);
+  const userHash = createHash("sha256").update(userId).digest("hex").slice(0, 16);
+  const query = new URLSearchParams({ metadata: "user_hash:" + userHash });
+  const listed = await apiRequest(token, "/v1/machines?" + query.toString());
+  const listedData = readObject(listed.data);
+  const machines = Array.isArray(listed.machines) ? listed.machines :
+    Array.isArray(listedData.machines) ? listedData.machines :
+    Array.isArray(listed.data) ? listed.data : [];
+  const owned = machines.flatMap((item) => {
+    const machine = readObject(item);
+    const metadata = readObject(machine.metadata);
+    const machineId = String(machine.id ?? machine.machineId ?? machine.machine_id ?? "");
+    return machineId && metadata.user_hash === userHash && metadata.managed_by === "expertsteam-devstudio"
+      ? [machineId] : [];
+  });
+  const results = await Promise.all(owned.map(async (machineId) => {
+    try {
+      await deleteInstaBoxMachineAndWait(token, machineId);
+      return { machineId, deleted: true };
+    } catch (error) {
+      console.error("[InstaBox] Orphan machine cleanup failed:", machineId, error);
+      return { machineId, deleted: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  }));
+  const failed = results.filter((result) => !result.deleted);
+  if (failed.length) {
+    throw new Error("Could not delete every orphaned InstaBox machine: " + failed.map((result) => result.machineId).join(", "));
+  }
+  return { scanned: owned.length, deleted: results.length };
+}
+
 export async function cleanupExpiredInstaBoxTerminalSessions() {
   const db = adminClient();
   const { data: sessions, error } = await db.from("instabox_terminal_sessions")
