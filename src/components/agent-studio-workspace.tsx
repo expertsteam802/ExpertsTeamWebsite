@@ -1519,7 +1519,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let pagehideCleanupStarted = false;
     let pageExitAccessToken = "";
     const authStateSubscription = supabase.auth.onAuthStateChange((_event, authSession) => {
-      pageExitAccessToken = authSession?.access_token ?? "";
+      // Keep the last usable JWT through SIGNED_OUT so pagehide can still request
+      // cleanup during a logout/navigation transition.
+      if (authSession?.access_token) pageExitAccessToken = authSession.access_token;
     }).data.subscription;
     void supabase.auth.getSession().then(({ data }) => {
       pageExitAccessToken = data.session?.access_token ?? pageExitAccessToken;
