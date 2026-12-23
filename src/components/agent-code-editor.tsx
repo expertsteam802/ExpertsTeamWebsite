@@ -90,7 +90,7 @@ export function AgentCodeEditor({ projectId }: { projectId: string }) {
         return parts.slice(0, -1).map((_, index) => parts.slice(0, index + 1).join("/"));
       }),
     ));
-    setCollapsedFolders(initialFolders);
+    setCollapsedFolders(initialFolders.filter((folder) => !firstPath.startsWith(folder + "/")));
   }, [projectQuery.data, projectId]);
   useEffect(() => {
     if (!cloudFiles || !user || !projectQuery.data) return;
@@ -127,6 +127,8 @@ export function AgentCodeEditor({ projectId }: { projectId: string }) {
   const openFile = useCallback((path: string) => {
     setActivePath(path);
     setOpenPaths((current) => current.includes(path) ? current : [...current, path]);
+    const parentFolders = path.split("/").slice(0, -1).map((_, index, parts) => parts.slice(0, index + 1).join("/"));
+    setCollapsedFolders((current) => current.filter((folder) => !parentFolders.includes(folder)));
   }, []);
 
   const updateActiveFile = useCallback((value: string) => {
