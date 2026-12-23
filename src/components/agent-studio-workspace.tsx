@@ -892,7 +892,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [agentSandboxName, files, filesReady, projectId, terminalConnected]);
+  }, [agentSandboxName, files, filesReady, projectId, terminalConnected, touchAgentTerminalServer]);
 
   // Retry transient browser-worker failures without asking the user to reload.
   // The saved project snapshot is already persisted before the runtime boots.
@@ -1473,7 +1473,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       window.clearInterval(syncInterval);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [agentSandboxName, filesReady, hydratedFilesKey, isCreator, projectId, projectQuery.data, terminalConnected, user?.id, workspaceOwnerId]);
+  }, [agentSandboxName, filesReady, hydratedFilesKey, isCreator, projectId, projectQuery.data, terminalConnected, touchAgentTerminalServer, user?.id, workspaceOwnerId]);
 
   const projectLoaded = Boolean(projectQuery.data);
 
@@ -1978,7 +1978,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       setTerminalConnected(false);
       terminal.dispose();
     };
-  }, [projectId, profile?.username, filesReady, projectLoaded, agentLaunchRequested, stopAgentTerminalServer, workspaceOwnerId, isCreator]);
+  }, [projectId, profile?.username, filesReady, projectLoaded, agentLaunchRequested, stopAgentTerminalServer, touchAgentTerminalServer, workspaceOwnerId, isCreator]);
 
   // The right-side Terminal tab is a separate, free WebContainer shell.
   useEffect(() => {
