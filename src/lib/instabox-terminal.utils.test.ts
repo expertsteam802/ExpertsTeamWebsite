@@ -9,6 +9,10 @@ test("recognizes InstaBox machine_not_found provider errors", () => {
   );
 });
 
+test("recognizes the machine_not_found code even when the provider message is generic", () => {
+  assert.equal(isInstaBoxMachineNotFoundError("InstaBox API 404 [machine_not_found]: No machine with that id"), true);
+});
+
 test("recognizes plain machine-not-found responses", () => {
   assert.equal(isInstaBoxMachineNotFoundError("InstaBox API 404: machine not found"), true);
 });
