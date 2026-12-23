@@ -453,6 +453,11 @@ export async function startInstaBoxProjectTerminal(
   let machineId = reusedMachine ? String(reusable.machine_id) : "";
   try {
     if (reusedMachine) {
+      // Older machines may still carry the previous 24h delete deadline.
+      // Cancel it so this retained machine survives future disconnects.
+      await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId), {
+        method: "PATCH", body: JSON.stringify({ cancelScheduled: true }),
+      }, true);
       if (reusable.status === "stopped") {
         const started = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/start", { method: "POST", body: JSON.stringify({}) }, true);
         machineId = await waitForMachine(token, { ...started, machineId }, (resolvedMachineId) => { machineId = resolvedMachineId; });
