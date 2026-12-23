@@ -699,12 +699,25 @@ export function cliLaunchCommand(cli: CliName) {
     'printf "\\nThe ' + cliLabel + ' runtime is unavailable. Reconnect the workspace to repair it.\\n"; fi';
 }
 
-export function cliPrompt(username: string, cli: CliName, cliStateFile: string) {
+export function cliPrompt(
+  username: string,
+  cli: CliName,
+  cliStateFile: string,
+  usage?: { projectId: string; accessToken: string; apiBaseUrl: string; sessionId: string },
+) {
   const safeUsername = username.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 39) || "ExpertsTeam";
   const launchCommand = cliLaunchCommand(cli);
   return [
     "export PS1=" + shellQuote(safeUsername + "@expertsteam:\\w$ "),
     "export AIDER_YES_ALWAYS=1",
+    ...(usage ? [
+      "export EXPERT_AGENT_PROJECT_ID=" + shellQuote(usage.projectId),
+      "export EXPERT_AGENT_SESSION_ID=" + shellQuote(usage.sessionId),
+      "export EXPERT_AGENT_ACCESS_TOKEN=" + shellQuote(usage.accessToken),
+      "export EXPERT_AGENT_USAGE_API_BASE_URL=" + shellQuote(usage.apiBaseUrl),
+      "export EXPERT_AGENT_PROJECT_DIR=/data/home",
+      "export EXPERT_AGENT_LEDGER_DIR=/data/home/.expert-agent/usage",
+    ] : []),
     "export EXPERTS_CLI_STATE_FILE=" + shellQuote(cliStateFile),
     "export EXPERTS_CLI_RELAUNCH_COMMAND=" + shellQuote(launchCommand),
     'experts_relaunch_cli() { eval "$EXPERTS_CLI_RELAUNCH_COMMAND"; }',
