@@ -31,18 +31,21 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
         try {
           const token = bearerToken(request);
           if (!token) return Response.json({ ok: false, error: "Missing terminal session credential." }, { status: 401 });
-          const length = Number(request.headers.get("content-length") ?? 0);
-          if (length > 60_000) return Response.json({ ok: false, error: "Action request is too large." }, { status: 413 });
+          const projectId = z.string().uuid().safeParse(params.projectId);
+          if (!projectId.success) return Response.json({ ok: false, error: "Invalid project scope." }, { status: 400 });
           let raw: unknown;
-          try { raw = await request.json(); }
-          catch { return Response.json({ ok: false, error: "Invalid action request JSON." }, { status: 400 }); }
+          try {
+            const body = await request.text();
+            if (Buffer.byteLength(body, "utf8") > 60_000) return Response.json({ ok: false, error: "Action request is too large." }, { status: 413 });
+            raw = JSON.parse(body);
+          } catch { return Response.json({ ok: false, error: "Invalid action request JSON." }, { status: 400 }); }
           const parsed = actionSchema.safeParse(raw);
           if (!parsed.success) return Response.json({ ok: false, error: "Unsupported or invalid DevStudio action." }, { status: 400 });
 
           const db = supabaseAdmin as any;
           const { data: sessions, error: sessionError } = await db.from("instabox_terminal_sessions")
             .select("user_id,project_id,machine_id,terminal_token")
-            .eq("project_id", params.projectId)
+            .eq("project_id", projectId.data)
             .eq("status", "running")
             .gt("expires_at", new Date().toISOString());
           if (sessionError) throw new Error("Could not validate the terminal session.");
@@ -55,16 +58,16 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
           const { error: activityError } = await db.from("instabox_terminal_sessions").update({
             last_activity_at: now.toISOString(),
             expires_at: new Date(now.getTime() + 10 * 60 * 1000).toISOString(),
-          }).eq("user_id", session.user_id).eq("project_id", params.projectId).eq("machine_id", session.machine_id).eq("status", "running");
+          }).eq("user_id", session.user_id).eq("project_id", projectId.data).eq("machine_id", session.machine_id).eq("status", "running");
           if (activityError) throw new Error("Could not refresh the terminal session.");
 
           let result: unknown;
           if (parsed.data.action === "vercel.deploy") {
-            result = await deployProjectToVercelForTerminal(session.user_id, params.projectId);
+            result = await deployProjectToVercelForTerminal(session.user_id, projectId.data);
           } else {
             const { data: link, error: linkError } = await db.from("project_supabase_links")
               .select("supabase_project_ref,plugin_connection_id")
-              .eq("project_id", params.projectId)
+              .eq("project_id", projectId.data)
               .eq("user_id", session.user_id)
               .maybeSingle();
             if (linkError) throw new Error("Could not inspect the attached Supabase project.");
@@ -75,7 +78,7 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
               : parsed.data.action === "supabase.sql.write" ? "sql.write" : "schemas.read";
             result = await executePluginActionForTerminal({
               connectionId: link.plugin_connection_id,
-              projectId: params.projectId,
+              projectId: projectId.data,
               action,
               payload: {
                 projectRef: link.supabase_project_ref,
