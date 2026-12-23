@@ -610,6 +610,7 @@ export async function startInstaBoxProjectTerminal(
       body: JSON.stringify({
         name: machineName,
         templateId: "agent-browser",
+        deleteAfterSeconds: PROVIDER_DELETE_AFTER_SECONDS,
         metadata: {
           managed_by: "expertsteam-devstudio",
           user_hash: userHash,
@@ -749,30 +750,73 @@ export async function startInstaBoxProjectTerminal(
 
 async function deleteInstaBoxMachineAndWait(token: string, machineId: string) {
   const endpoint = "/v1/machines/" + encodeURIComponent(machineId);
-  try {
-    const current = await apiRequest(token, endpoint);
-    const state = String(readObject(current.machine ?? current).state ?? "").toLowerCase();
-    if (!["deleting", "deleted"].includes(state)) {
-      await apiRequest(token, endpoint, { method: "DELETE" }, true, machineId);
-    }
-  } catch (error) {
+  const isMissingMachine = (error: unknown) => {
     const message = error instanceof Error ? error.message : String(error);
-    if (/InstaBox API 404 .*machine not found|InstaBox API 404 .*not found/i.test(message)) return { deleted: true, alreadyGone: true };
+    return /InstaBox API 404(?: \\[[^\\]]+\\])?:.*(?:machine[_ ]not found|not found)/i.test(message);
+  };
+  let current: JsonRecord;
+  try {
+    const response = await apiRequest(token, endpoint);
+    current = readObject(response.machine ?? response);
+  } catch (error) {
+    if (isMissingMachine(error)) return { deleted: true, alreadyGone: true };
     throw error;
   }
-  for (let attempt = 0; attempt < 120; attempt += 1) {
-    try {
-      const current = await apiRequest(token, endpoint);
-      const state = String(readObject(current.machine ?? current).state ?? "").toLowerCase();
-      if (state === "deleted") return { deleted: true };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (/InstaBox API 404 .*machine not found|InstaBox API 404 .*not found/i.test(message)) return { deleted: true };
-      throw error;
+
+  const currentState = String(current.state ?? "").toLowerCase();
+  if (currentState !== "deleted") {
+    let operationId = "";
+    if (currentState !== "deleting") {
+      // InstaBox lifecycle endpoints return an asynchronous operation. A 202
+      // response is not proof of deletion; retain and poll its operation ID.
+      const response = await apiRequest(token, endpoint, { method: "DELETE" }, true, machineId);
+      const data = readObject(response.data);
+      const operation = readObject(response.operation ?? data.operation ?? response.result ?? response);
+      operationId = String(
+        response.operationId ?? response.operation_id ?? data.operationId ?? data.operation_id ??
+        operation.id ?? (typeof response.id === "string" && response.id.startsWith("op_") ? response.id : ""),
+      );
     }
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+
+    if (operationId) {
+      let operationState = "";
+      for (let attempt = 0; attempt < 300; attempt += 1) {
+        const response = await apiRequest(token, "/v1/operations/" + encodeURIComponent(operationId));
+        const data = readObject(response.data);
+        const operation = readObject(response.operation ?? data.operation ?? response);
+        operationState = String(operation.state ?? operation.status ?? operation.phase ?? "").toLowerCase();
+        if (["failed", "error", "cancelled", "canceled"].includes(operationState)) {
+          const detail = readObject(operation.error);
+          throw new Error("InstaBox machine deletion failed (" + operationState + "): " +
+            String(detail.message ?? operation.error ?? operation.message ?? "No provider error details were returned."));
+        }
+        if (["succeeded", "success", "completed", "done"].includes(operationState)) break;
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+      if (!["succeeded", "success", "completed", "done"].includes(operationState)) {
+        throw new Error("InstaBox deletion operation " + operationId + " did not finish within 300 seconds. DevStudio will not create a replacement machine.");
+      }
+    }
+
+    // Confirm the resource itself is gone. Do not rely only on an accepted
+    // DELETE request or a transient "deleting" state.
+    for (let attempt = 0; attempt < 90; attempt += 1) {
+      try {
+        const response = await apiRequest(token, endpoint);
+        const machine = readObject(response.machine ?? response);
+        const state = String(machine.state ?? "").toLowerCase();
+        if (state === "deleted") return { deleted: true };
+        if (state && state !== "deleting") {
+          throw new Error("InstaBox machine " + machineId + " remains in state '" + state + "' after its delete operation.");
+        }
+      } catch (error) {
+        if (isMissingMachine(error)) return { deleted: true };
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
   }
-  throw new Error("InstaBox has not finished deleting machine " + machineId + ". DevStudio will wait rather than create a second machine.");
+  throw new Error("InstaBox has not confirmed deletion of machine " + machineId + ". DevStudio will wait rather than create another machine.");
 }
 
 export async function stopInstaBoxTerminalSession(userId: string, projectId: string, machineId: string) {
@@ -789,7 +833,17 @@ export async function deleteInstaBoxTerminalSession(userId: string, projectId: s
   if (session) {
     const sessionRow = readObject(session);
     if (typeof sessionRow.terminal_token === "string" && sessionRow.terminal_token) {
-      await checkpointInstaBoxUsageLedger(userId, projectId, machineId);
+      try {
+        await checkpointInstaBoxUsageLedger(userId, projectId, machineId);
+      } catch (checkpointError) {
+        // Usage reconciliation must never strand a billable provider machine.
+        // Record the failure for operators, then continue with deletion.
+        console.error("[InstaBox] Usage checkpoint failed; continuing machine deletion:", {
+          machineId,
+          projectId,
+          error: checkpointError instanceof Error ? checkpointError.message : String(checkpointError),
+        });
+      }
     }
     const { error: markError } = await db.from("instabox_terminal_sessions").update({ status: "deleting" })
       .eq("machine_id", machineId).eq("user_id", userId);
