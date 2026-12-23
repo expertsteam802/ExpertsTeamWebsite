@@ -339,8 +339,24 @@ async function installCli(token: string, machineId: string, cli: "kilo" | "openc
       undefined, 30);
     return;
   }
+  if (cli === "kilo") {
+    const archive = await fetchExpertAgentBinary("kilo");
+    const archivePath = ".experts-agent-kilo-linux-x64.tar.gz";
+    await writeFiles(token, machineId, [{ filePath: archivePath, bytes: archive }]);
+    const installDir = path.join(WORKDIR, ".local/share/expert-agent/kilo");
+    await execMachine(token, machineId,
+      "export PATH=" + pathEnv + "; mkdir -p " + shellQuote(installDir) + " \"$HOME/.local/bin\"" +
+      " && tar -xzf " + shellQuote(path.join(WORKDIR, archivePath)) + " -C " + shellQuote(installDir) +
+      " && executable=$(find " + shellQuote(installDir) + " -type f -name kilo -perm /111 -print -quit)" +
+      " && test -n \"$executable\" && ln -sfn \"$executable\" \"$HOME/.local/bin/kilo\" && ln -sfn \"$executable\" \"$HOME/.local/bin/expert-agent\"",
+      undefined, 180);
+    await execMachine(token, machineId,
+      "export PATH=" + pathEnv + "; kilo --help >/dev/null && printf 'Expert Agent Kilo engine verified.\\n'",
+      undefined, 30);
+    return;
+  }
   const packageName = "@kilocode/cli";
-  const npmVersion = cli === "opencode" ? (await execMachine(token, machineId, "npm --version", undefined, 20)).trim() : "";
+  const npmVersion = "";
   const installFlags = cli === "opencode" ? opencodeNpmInstallFlags(npmVersion) : "--force --no-audit --no-fund";
   await execMachine(token, machineId,
     "export PATH=" + pathEnv + "; npm config set prefix \"$HOME/.npm-global\"; npm install --global " + installFlags + " " + shellQuote(packageName),
