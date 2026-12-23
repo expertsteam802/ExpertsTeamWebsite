@@ -65,6 +65,7 @@ export function SupabaseDatabasePanel({
   const [migrationOpen, setMigrationOpen] = useState(false);
   const [migrationPrompt, setMigrationPrompt] = useState("");
   const [migrationSql, setMigrationSql] = useState("");
+  const [sqlDialogTitle, setSqlDialogTitle] = useState("Run SQL");
   const [migrationGenerating, setMigrationGenerating] = useState(false);
   const [migrationApplying, setMigrationApplying] = useState(false);
   const [seedOpen, setSeedOpen] = useState(false);
@@ -358,12 +359,12 @@ export function SupabaseDatabasePanel({
     <>
     <Dialog open={migrationOpen} onOpenChange={setMigrationOpen}>
       <DialogContent className="max-w-3xl border-slate-700 bg-[#0b1320] text-white">
-        <DialogHeader><DialogTitle>AI SQL Migration</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{sqlDialogTitle}</DialogTitle></DialogHeader>
         <Input value={migrationPrompt} onChange={(event) => setMigrationPrompt(event.target.value)} placeholder="Describe tables, relationships, and access policies to create…" className="border-slate-700 bg-[#080e19] text-white" />
         <div className="flex justify-end"><Button size="sm" onClick={() => void generateMigration()} disabled={!migrationPrompt.trim() || migrationGenerating || !projectId}>{migrationGenerating ? "Generating…" : "Generate SQL"}</Button></div>
         <Textarea value={migrationSql} onChange={(event) => setMigrationSql(event.target.value)} rows={14} placeholder="Generated PostgreSQL migration appears here for review…" className="border-slate-700 bg-[#080e19] font-mono text-[10px] text-white" />
-        <p className="text-[9px] leading-4 text-slate-500">Only CREATE TABLE, CREATE INDEX, CREATE POLICY, CREATE TYPE, safe ALTER TABLE, and COMMENT statements are accepted. Destructive SQL is blocked. You must confirm before applying.</p>
-        <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setMigrationOpen(false)}>Cancel</Button><Button onClick={() => void applyMigration()} disabled={!migrationSql.trim() || migrationApplying}>{migrationApplying ? "Applying…" : "Apply migration"}</Button></div>
+        <p className="text-[9px] leading-4 text-slate-500">Run reviewed SQL directly against the selected Supabase project. Currently allowed: CREATE TABLE, CREATE INDEX, CREATE POLICY, CREATE TYPE, safe ALTER TABLE, and COMMENT statements. Destructive SQL and permissive public policies are blocked. Confirm before execution.</p>
+        <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setMigrationOpen(false)}>Cancel</Button><Button onClick={() => void applyMigration()} disabled={!migrationSql.trim() || migrationApplying}>{migrationApplying ? "Running…" : "Run SQL"}</Button></div>
       </DialogContent>
     </Dialog>
     <Dialog open={seedOpen} onOpenChange={setSeedOpen}>
@@ -402,7 +403,8 @@ export function SupabaseDatabasePanel({
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Tables · {tables.length}</span>
                 <div className="flex items-center gap-1">
-                  <Button size="sm" variant="outline" className="h-7 border-slate-700 px-2 text-[9px]" onClick={() => { setMigrationPrompt(""); setMigrationSql(""); setMigrationOpen(true); }}>SQL Migration</Button>
+                  <Button size="sm" variant="outline" className="h-7 border-slate-700 px-2 text-[9px]" onClick={() => { setSqlDialogTitle("Run SQL"); setMigrationPrompt(""); setMigrationSql(""); setMigrationOpen(true); }}>Run SQL</Button>
+                  <Button size="sm" variant="outline" className="h-7 border-cyan-500/40 px-2 text-[9px] text-cyan-200 hover:bg-cyan-500/10" onClick={() => { setSqlDialogTitle("Create table"); setMigrationPrompt(""); setMigrationSql("CREATE TABLE IF NOT EXISTS public.new_table (\n  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),\n  created_at timestamptz NOT NULL DEFAULT now()\n);"); setMigrationOpen(true); }}><Plus className="mr-1 h-3 w-3" />Create table</Button>
                   <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => void loadTables()} disabled={busy}><RefreshCw className="h-3 w-3" /></Button>
                 </div>
               </div>
