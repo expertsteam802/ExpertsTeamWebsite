@@ -169,7 +169,7 @@ export const runCodingAgent = createServerFn({ method: "POST" })
     if (pluginConnectionError || pluginPermissionError) {
       throw new Error("Could not load your Agent plugin permissions.");
     }
-    const pluginTools = (pluginConnections ?? []).flatMap((connection) => {
+    const pluginTools: Array<{ connectionId: string; provider: string; displayName: string; actions: string[]; projectContext?: Record<string, unknown> }> = (pluginConnections ?? []).flatMap((connection) => {
       const permission = (pluginPermissions ?? []).find((row) => row.connection_id === connection.id && row.project_id === data.projectId)
         ?? (pluginPermissions ?? []).find((row) => row.connection_id === connection.id && row.project_id === null);
       const actions = Array.isArray(permission?.actions) ? permission.actions.filter((action): action is string => typeof action === "string") : [];
