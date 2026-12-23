@@ -70,6 +70,53 @@ const PUBLIC_BUILD_KEYS = new Set([
   "NEXT_PUBLIC_SUPABASE_ANON_KEY",
 ]);
 
+const RESERVED_ENVIRONMENT_KEYS = new Set([
+  "NODE_ENV", "PORT", "HOST", "HOME", "PATH", "CI",
+]);
+
+/** Validate keys before they enter encrypted project storage or a browser build. */
+export function assertSafeProjectEnvironmentKey(key: string): void {
+  if (!/^[A-Z][A-Z0-9_]{0,127}$/.test(key)) {
+    throw new Error("Environment variable names must use uppercase letters, numbers, and underscores.");
+  }
+  if (RESERVED_ENVIRONMENT_KEYS.has(key) || key.startsWith("VERCEL_")) {
+    throw new Error("That environment variable name is reserved by the runtime or hosting provider.");
+  }
+  if ((key.startsWith("VITE_") || key.startsWith("NEXT_PUBLIC_")) && !PUBLIC_BUILD_KEYS.has(key)) {
+    throw new Error("Only the approved public Supabase URL and publishable-key variables may use browser-exposed prefixes.");
+  }
+}
+
+/** Save an Agent/UI supplied value as authenticated project ciphertext. */
+export async function saveProjectEnvironmentVariable(
+  supabase: { from: (table: string) => any }, // eslint-disable-line @typescript-eslint/no-explicit-any
+  userId: string,
+  projectId: string,
+  key: string,
+  value: string,
+): Promise<void> {
+  assertSafeProjectEnvironmentKey(key);
+  if (typeof value !== "string" || value.length < 1 || Buffer.byteLength(value, "utf8") > 32_768) {
+    throw new Error("Environment variable values must be between 1 byte and 32 KB.");
+  }
+  const { error } = await supabase.from("agent_project_env_vars").upsert({
+    project_id: projectId,
+    user_id: userId,
+    key,
+    ...encryptProjectSecret(value),
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "project_id,user_id,key" });
+  if (error) throw new Error("Could not securely save the environment variable: " + error.message);
+}
+
+  "VITE_SUPABASE_URL",
+  "VITE_SUPABASE_PUBLISHABLE_KEY",
+  "VITE_SUPABASE_ANON_KEY",
+  "NEXT_PUBLIC_SUPABASE_URL",
+  "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+  "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+]);
+
 /** Only explicitly approved public configuration is passed to browser builds. */
 export async function loadProjectPublicEnvironment(
   supabase: { from: (table: string) => any }, // eslint-disable-line @typescript-eslint/no-explicit-any
