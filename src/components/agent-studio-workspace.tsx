@@ -1540,6 +1540,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         keepalive: true,
         headers: { Authorization: "Bearer " + pageExitAccessToken, "Content-Type": "application/json" },
         body: JSON.stringify({ projectId, machineId }),
+      }).then((response) => {
+        if (!response.ok) throw new Error("Terminal cleanup returned HTTP " + response.status);
       }).catch((error) => console.warn("[Agent Studio] Keepalive terminal cleanup request failed:", error));
       return true;
     };
