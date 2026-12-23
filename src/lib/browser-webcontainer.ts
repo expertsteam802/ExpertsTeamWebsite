@@ -11,7 +11,6 @@ interface RuntimeState {
   lastSyncedFiles: Map<string, string | Uint8Array>;
   devProcess: WebContainerProcess | null;
   installProcess: WebContainerProcess | null;
-  shellProcess: WebContainerProcess | null;
   syncQueue: Promise<void>;
   publishLocked: boolean;
   pendingSync: { projectId: string; files: BrowserProjectFiles } | null;
@@ -50,7 +49,6 @@ const createRuntimeState = (): RuntimeState => ({
   lastSyncedFiles: new Map<string, string | Uint8Array>(),
   devProcess: null,
   installProcess: null,
-  shellProcess: null,
   syncQueue: Promise.resolve(),
   publishLocked: false,
   pendingSync: null,
@@ -172,10 +170,8 @@ export function resetBrowserRuntime() {
   runtimeState.previewPortUnsubscribe = null;
   runtimeState.devProcess?.kill();
   runtimeState.installProcess?.kill();
-  runtimeState.shellProcess?.kill();
   runtimeState.devProcess = null;
   runtimeState.installProcess = null;
-  runtimeState.shellProcess = null;
   runtimeState.independentShells?.forEach((shell) => {
     shell.closed = true;
     shell.process.kill();
@@ -975,91 +971,6 @@ export async function watchBrowserProject(onFileChange: (path: string, contents:
     window.clearInterval(timer);
   };
 }
-export async function openBrowserTerminal(
-  onOutput: (chunk: string) => void,
-  dimensions: { cols: number; rows: number },
-) {
-  const runtime = await getBrowserRuntime();
-  runtimeState.shellProcess?.kill();
-  const process = await runtime.spawn("/bin/jsh", ["--osc"], {
-    terminal: {
-      cols: dimensions.cols || 80,
-      rows: dimensions.rows || 15,
-    },
-  });
-  runtimeState.shellProcess = process;
-
-  const writer = process.input.getWriter();
-  const reader = process.output.getReader();
-  let interactive = false;
-  let handshakeBuffer = "";
-  let resolveInteractive!: () => void;
-  let rejectInteractive!: (error: Error) => void;
-  const interactiveReady = new Promise<void>((resolve, reject) => {
-    resolveInteractive = resolve;
-    rejectInteractive = reject;
-  });
-
-  void (async () => {
-    try {
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        if (!value) continue;
-
-        // OSC sequences may be split across WebContainer output chunks.
-        // Keep a short tail until Bolt's JSH interactive marker is complete.
-        if (!interactive) {
-          handshakeBuffer = (handshakeBuffer + value).slice(-128);
-          if (/\x1b\]654;interactive\x07/.test(handshakeBuffer)) {
-            interactive = true;
-            resolveInteractive();
-            handshakeBuffer = "";
-          }
-        }
-        onOutput(value);
-      }
-    } catch {
-      // Shell closed.
-    }
-  })();
-  void process.exit.then((code) => {
-    if (!interactive) rejectInteractive(new Error("The browser shell exited before becoming interactive (code " + code + ")."));
-  });
-
-  let handshakeTimer: number | undefined;
-  try {
-    await Promise.race([
-      interactiveReady,
-      new Promise<never>((_, reject) => {
-        handshakeTimer = window.setTimeout(
-          () => reject(new Error("The browser shell did not enter interactive mode.")),
-          15000,
-        );
-      }),
-    ]);
-  } catch (error) {
-    process.kill();
-    if (runtimeState.shellProcess === process) runtimeState.shellProcess = null;
-    try { writer.releaseLock(); } catch { /* already released */ }
-    throw error;
-  } finally {
-    if (handshakeTimer !== undefined) window.clearTimeout(handshakeTimer);
-  }
-
-  return {
-    write: (value: string) => {
-      if (interactive) void writer.write(value);
-    },
-    resize: (next: { cols: number; rows: number }) => { if (runtimeState.shellProcess === process) process.resize(next); },
-    close: () => {
-      process.kill();
-      if (runtimeState.shellProcess === process) runtimeState.shellProcess = null;
-      try { writer.releaseLock(); } catch { /* already released */ }
-    },
-  };
-}
-
 export async function openIndependentBrowserTerminal(
   onOutput: (chunk: string) => void,
   dimensions: { cols: number; rows: number },
