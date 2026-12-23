@@ -431,36 +431,53 @@ export async function startInstaBoxProjectTerminal(
   const connection = await pluginConnection(userId);
   if (!connection) throw new Error("Connect InstaBox in Connections to start using DevStudio Terminal and Agent. Authorize your own InstaBox workspace, then return to this project and launch Agent.");
   const token = await refreshInstaBoxAccessToken(userId);
-  // The free InstaBox workspace allows one machine. Remove any previous DevStudio
-  // machine before allocating the next project session for this same account.
+  // InstaBox Free allows one machine. Reuse this project's stopped machine
+  // instead of allocating another sandbox on every reconnect.
   const db = adminClient();
   const { data: previousSessions, error: previousError } = await db.from("instabox_terminal_sessions")
-    .select("project_id,machine_id").eq("user_id", userId).in("status", ["starting", "running", "error"]);
+    .select("project_id,machine_id,status").eq("user_id", userId)
+    .in("status", ["starting", "running", "stopped", "error"]);
   if (previousError) throw new Error("Could not check previous InstaBox sessions: " + previousError.message);
-  for (const item of Array.isArray(previousSessions) ? previousSessions : []) {
-    const previous = readObject(item);
+  const sessions = Array.isArray(previousSessions) ? previousSessions.map(readObject) : [];
+  const reusable = sessions.find((row) => row.project_id === projectId && typeof row.machine_id === "string");
+  for (const previous of sessions) {
     const previousProjectId = String(previous.project_id ?? "");
     const previousMachineId = String(previous.machine_id ?? "");
-    if (previousProjectId && previousMachineId) await deleteInstaBoxTerminalSession(userId, previousProjectId, previousMachineId);
+    if (!previousProjectId || !previousMachineId || (reusable && previousMachineId === reusable.machine_id)) continue;
+    await deleteInstaBoxTerminalSession(userId, previousProjectId, previousMachineId);
   }
-  const machineName = ("et-" + createHash("sha256").update(userId + ":" + projectId + ":" + randomUUID()).digest("hex").slice(0, 24)).slice(0, 32);
-  const userHash = createHash("sha256").update(userId).digest("hex").slice(0, 16);
-  const projectHash = createHash("sha256").update(projectId).digest("hex").slice(0, 16);
-  let machineId = "";
+  const reusedMachine = Boolean(reusable);
+  const machineName = reusedMachine
+    ? String(reusable.machine_name ?? ("et-" + String(reusable.machine_id)))
+    : ("et-" + createHash("sha256").update(userId + ":" + projectId + ":" + randomUUID()).digest("hex").slice(0, 24)).slice(0, 32);
+  let machineId = reusedMachine ? String(reusable.machine_id) : "";
   try {
-    const created = await apiRequest(token, "/v1/machines", {
-      method: "POST",
-      body: JSON.stringify({
-        name: machineName,
-        templateId: "agent-browser",
-        metadata: { managed_by: "expertsteam-devstudio", user_hash: userHash, project_hash: projectHash },
-        deleteAfterSeconds: PROVIDER_DELETE_AFTER_SECONDS,
-      }),
-    }, true);
-    machineId = String(created.machineId ?? created.machine_id ?? readObject(created.machine).id ?? readObject(created.operation).machineId ?? readObject(created.operation).machine_id ?? "");
-    machineId = await waitForMachine(token, { ...created, machineId }, (resolvedMachineId) => {
-      machineId = resolvedMachineId;
-    });
+    if (reusedMachine) {
+      if (reusable.status === "stopped") {
+        const started = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/start", { method: "POST", body: JSON.stringify({}) }, true);
+        machineId = await waitForMachine(token, { ...started, machineId }, (resolvedMachineId) => { machineId = resolvedMachineId; });
+      } else {
+        const current = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId));
+        const state = String(current.state ?? readObject(current.machine).state ?? "");
+        if (state !== "running") {
+          const started = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/start", { method: "POST", body: JSON.stringify({}) }, true);
+          machineId = await waitForMachine(token, { ...started, machineId }, (resolvedMachineId) => { machineId = resolvedMachineId; });
+        }
+      }
+    } else {
+      const userHash = createHash("sha256").update(userId).digest("hex").slice(0, 16);
+      const projectHash = createHash("sha256").update(projectId).digest("hex").slice(0, 16);
+      const created = await apiRequest(token, "/v1/machines", {
+        method: "POST",
+        body: JSON.stringify({
+          name: machineName,
+          templateId: "agent-browser",
+          metadata: { managed_by: "expertsteam-devstudio", user_hash: userHash, project_hash: projectHash },
+        }),
+      }, true);
+      machineId = String(created.machineId ?? created.machine_id ?? readObject(created.machine).id ?? readObject(created.operation).machineId ?? readObject(created.operation).machine_id ?? "");
+      machineId = await waitForMachine(token, { ...created, machineId }, (resolvedMachineId) => { machineId = resolvedMachineId; });
+    }
     const workdir = WORKDIR;
     const cliFiles = Object.fromEntries(Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveProjectPath(filePath) && !isInternalRuntimeProjectPath(filePath)));
     if (!Object.keys(cliFiles).length) throw new Error("This project has no safe source files to open in the terminal.");
@@ -530,13 +547,16 @@ export async function startInstaBoxProjectTerminal(
     terminalUrl.protocol = "wss:";
     terminalUrl.pathname = "/terminal";
     const db = adminClient();
-    const { error: sessionError } = await db.from("instabox_terminal_sessions").insert({
+    const sessionValues = {
       user_id: userId, project_id: projectId, machine_id: machineId, machine_name: machineName,
       status: "running", last_activity_at: new Date().toISOString(),
       expires_at: new Date(Date.now() + SESSION_IDLE_TIMEOUT_SECONDS * 1000).toISOString(),
       terminal_url: terminalUrl.toString(), terminal_token: terminalToken,
-    });
-    if (sessionError) throw new Error("Could not register the temporary InstaBox session: " + sessionError.message);
+    };
+    const sessionWrite = reusedMachine
+      ? await db.from("instabox_terminal_sessions").update(sessionValues).eq("machine_id", machineId).eq("user_id", userId)
+      : await db.from("instabox_terminal_sessions").insert(sessionValues);
+    if (sessionWrite.error) throw new Error("Could not register the InstaBox session: " + sessionWrite.error.message);
     return {
       sandboxName: "instabox:" + machineId, url: terminalUrl.toString(), token: terminalToken,
       toolkitStatus: "skipped" as const, cli, provider: "instabox" as const,
@@ -585,6 +605,26 @@ export async function startInstaBoxProjectTerminal(
     }
     throw originalError;
   }
+}
+
+export async function stopInstaBoxTerminalSession(userId: string, projectId: string, machineId: string) {
+  const db = adminClient();
+  const { data: session, error } = await db.from("instabox_terminal_sessions")
+    .select("machine_id,terminal_token").eq("user_id", userId).eq("project_id", projectId)
+    .eq("machine_id", machineId).in("status", ["starting", "running", "error"]).maybeSingle();
+  if (error) throw new Error("Could not verify InstaBox session ownership: " + error.message);
+  if (!session) return { stopped: true, reused: true };
+  const sessionRow = readObject(session);
+  if (typeof sessionRow.terminal_token === "string" && sessionRow.terminal_token) {
+    await checkpointInstaBoxUsageLedger(userId, projectId, machineId);
+  }
+  const token = await refreshInstaBoxAccessToken(userId);
+  await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/stop", { method: "POST", body: JSON.stringify({}) }, true);
+  const { error: updateError } = await db.from("instabox_terminal_sessions")
+    .update({ status: "stopped", terminal_url: "", terminal_token: "", last_activity_at: new Date().toISOString() })
+    .eq("machine_id", machineId).eq("user_id", userId);
+  if (updateError) throw new Error("Machine stopped, but its DevStudio session state could not be saved: " + updateError.message);
+  return { stopped: true, reused: true };
 }
 
 export async function deleteInstaBoxTerminalSession(userId: string, projectId: string, machineId: string) {
