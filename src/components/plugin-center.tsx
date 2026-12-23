@@ -217,32 +217,32 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
           <div className="grid gap-3 md:grid-cols-2">
         <Card className={`gap-3 border-primary/40 p-4 ${activeTab === "workspace" ? "" : "hidden"}`}>
           <div className="flex items-center gap-3"><Terminal className="h-6 w-6 text-primary" /><div><h3 className="font-semibold">InstaBox</h3><p className="text-xs text-muted-foreground">DevStudio terminal workspace</p></div></div>
-          <p className="text-xs text-muted-foreground">Connect your InstaBox workspace to use the interactive Terminal and Expert Agent. DevStudio stops the workspace when you disconnect and can reuse it when you return.</p>
+          <p className="text-xs text-muted-foreground">Runs your Agent and project terminal.</p>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">Workspace OAuth · machine access</span><Button size="sm" variant="default" disabled={instaboxOAuth.isPending} onClick={() => instaboxOAuth.mutate()}>{instaboxOAuth.isPending ? "Redirecting…" : connections.some((connection) => connection.provider === "instabox" && connection.status === "connected") ? "Reconnect InstaBox" : "Connect InstaBox"}</Button></div>
         </Card>
         <Card className={`gap-3 p-4 ${activeTab === "deploy" ? "" : "hidden"}`}>
           <div className="flex items-center gap-3"><Triangle className="h-6 w-6" /><div><h3 className="font-semibold">Vercel</h3><p className="text-xs text-muted-foreground">Your projects and production deployments</p></div></div>
-          <p className="text-xs text-muted-foreground">Authorize your Vercel account to deploy saved Studio projects to your own vercel.app domains.</p>
+          <p className="text-xs text-muted-foreground">Deploy to your Vercel account.</p>
           <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">OAuth integration</span><Button size="sm" variant="outline" disabled={vercelOAuth.isPending} onClick={() => vercelOAuth.mutate()}>{vercelOAuth.isPending ? "Redirecting…" : "Connect Vercel"}</Button></div>
         </Card>
         <Card className={`gap-3 p-4 ${activeTab === "deploy" ? "" : "hidden"}`}>
           <div className="flex items-center gap-3"><Globe className="h-6 w-6 text-emerald-500" /><div><h3 className="font-semibold">Netlify</h3><p className="text-xs text-muted-foreground">Your sites and static deployments</p></div></div>
-          <p className="text-xs text-muted-foreground">Authorize your Netlify account to publish static build output from your Studio projects to your own Netlify sites.</p>
+          <p className="text-xs text-muted-foreground">Publish static sites with Netlify.</p>
           <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">Netlify OAuth</span><Button size="sm" variant="outline" disabled={netlifyOAuth.isPending} onClick={() => netlifyOAuth.mutate()}>{netlifyOAuth.isPending ? "Redirecting…" : "Connect Netlify"}</Button></div>
         </Card>
         <Card className={`gap-3 p-4 ${activeTab === "code" ? "" : "hidden"}`}>
           <div className="flex items-center gap-3"><Github className="h-6 w-6" /><div><h3 className="font-semibold">Git & GitHub</h3><p className="text-xs text-muted-foreground">Git identity, repositories, branches, commits and pull requests</p></div></div>
-          <p className="text-xs text-muted-foreground">Connect GitHub once to authorize repository access and Git operations inside your DevStudio workspace. Credentials stay server-side and are never written into project files.</p>
+          <p className="text-xs text-muted-foreground">Sync repositories, branches and commits.</p>
           <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">OAuth authorization</span><Button size="sm" variant="outline" disabled={githubOAuth.isPending} onClick={() => githubOAuth.mutate()}>{githubOAuth.isPending ? "Redirecting…" : "Connect GitHub"}</Button></div>
         </Card>
         <Card className={`gap-3 p-4 ${activeTab === "storage" ? "" : "hidden"}`}>
           <div className="flex items-center gap-3"><HardDrive className="h-6 w-6 text-primary" /><div><h3 className="font-semibold">Google Drive</h3><p className="text-xs text-muted-foreground">ExpertsTeam media and file storage</p></div></div>
-          <p className="text-xs text-muted-foreground">Connect the dedicated ExpertsTeam Google account. Drive files stay private; OAuth credentials are stored in Supabase Vault. This connection step does not move or delete existing files.</p>
+          <p className="text-xs text-muted-foreground">Private media and project file storage.</p>
           <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">Google OAuth · Drive file access</span><Button size="sm" variant="outline" disabled={googleDriveOAuth.isPending} onClick={() => googleDriveOAuth.mutate()}>{googleDriveOAuth.isPending ? "Redirecting…" : "Connect Google Drive"}</Button></div>
         </Card>
         <Card className={`gap-3 p-4 ${activeTab === "backend" ? "" : "hidden"}`}>
           <div className="flex items-center gap-3"><ShieldCheck className="h-6 w-6 text-emerald-500" /><div><h3 className="font-semibold">Supabase Management</h3><p className="text-xs text-muted-foreground">Organizations, projects, database and Edge Functions</p></div></div>
-          <p className="text-xs text-muted-foreground">Use Supabase's official OAuth integration to authorize management actions without asking users to paste personal access tokens.</p>
+          <p className="text-xs text-muted-foreground">Manage projects, databases and Edge Functions.</p>
           <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">OAuth authorization</span><Button size="sm" variant="outline" disabled={supabaseOAuth.isPending} onClick={() => supabaseOAuth.mutate()}>{supabaseOAuth.isPending ? "Redirecting…" : "Connect Supabase"}</Button></div>
         </Card>
       </div>
