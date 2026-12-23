@@ -163,10 +163,10 @@ async function checkedJson(url: string, token: string, init: RequestInit = {}, g
   return body;
 }
 
-export const executePluginAction = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .validator((input: unknown) => pluginActionInput.parse(input))
-  .handler(async ({ data, context }) => {
+async function executePluginActionCore(
+  data: z.infer<typeof pluginActionInput>,
+  context: { supabase: any; userId: string },
+) {
     const db = context.supabase as any;
     const { data: connection, error: connectionError } = await db.from("user_plugin_connections")
       .select("id,provider,display_name,status").eq("id", data.connectionId).eq("user_id", context.userId).maybeSingle();
@@ -421,4 +421,19 @@ export const executePluginAction = createServerFn({ method: "POST" })
     await db.from("user_plugin_connections").update({ last_used_at: new Date().toISOString() })
       .eq("id", data.connectionId).eq("user_id", context.userId);
     return { ok: true, result };
-  });
+}
+
+export async function executePluginActionForTerminal(
+  input: z.infer<typeof pluginActionInput>,
+  userId: string,
+) {
+  const data = pluginActionInput.parse(input);
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  return executePluginActionCore(data, { supabase: supabaseAdmin, userId });
+}
+
+export const executePluginAction = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => pluginActionInput.parse(input))
+  .handler(async ({ data, context }) => executePluginActionCore(data, context));
+;
