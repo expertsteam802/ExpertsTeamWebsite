@@ -1689,12 +1689,29 @@ html.platform-flat-ui .et-messages-workspace .et-message-bubble-incoming {
   text-rendering: optimizeLegibility;
 }
 .expert-terminal-host .xterm-viewport {
-  scrollbar-color: rgba(96, 165, 250, .38) transparent;
+  overflow-y: scroll !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain;
+  scrollbar-width: auto;
+  scrollbar-color: rgba(96, 165, 250, .62) rgba(30, 41, 59, .55);
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+}
+.expert-terminal-host .xterm-viewport::-webkit-scrollbar {
+  width: 11px;
+}
+.expert-terminal-host .xterm-viewport::-webkit-scrollbar-track {
+  background: rgba(30, 41, 59, .55);
+  border-left: 1px solid rgba(148, 163, 184, .12);
 }
 .expert-terminal-host .xterm-viewport::-webkit-scrollbar-thumb {
-  background: rgba(96, 165, 250, .32);
+  min-height: 32px;
+  background: rgba(96, 165, 250, .62);
   border: 2px solid #0B0F17;
   border-radius: 8px;
+}
+.expert-terminal-host .xterm-viewport::-webkit-scrollbar-thumb:hover {
+  background: rgba(96, 165, 250, .9);
 }
 .expert-agent-shell {
   --agent-bg: #0B0F17;
