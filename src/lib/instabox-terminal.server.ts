@@ -552,7 +552,7 @@ export async function startInstaBoxProjectTerminal(
       "node -e " + shellQuote('fetch("http://127.0.0.1:' + PORT + '/health").then(async r=>{if(!r.ok||(await r.text()).trim()!=="ok")process.exit(1)}).catch(()=>process.exit(1))'),
       undefined, 20);
     const published = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/ports", {
-      method: "POST", body: JSON.stringify({ port: PORT, access: "private" }),
+      method: "POST", body: JSON.stringify({ port: PORT, access: "private", rotateToken: true }),
     }, true);
     const portInfo = readObject(published.port);
     const tokenUrl = String(published.tokenUrl ?? published.token_url ?? portInfo.tokenUrl ?? portInfo.token_url ?? "");
