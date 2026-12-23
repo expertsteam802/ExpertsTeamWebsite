@@ -902,6 +902,20 @@ export async function cleanupExpiredInstaBoxTerminalSessions() {
   return { scanned: Array.isArray(sessions) ? sessions.length : 0, results };
 }
 
+export async function touchInstaBoxTerminalSession(userId: string, projectId: string, machineId: string) {
+  const now = new Date().toISOString();
+  const { data, error } = await adminClient().from("instabox_terminal_sessions")
+    .update({
+      last_activity_at: now,
+      expires_at: new Date(Date.now() + SESSION_IDLE_TIMEOUT_SECONDS * 1000).toISOString(),
+    })
+    .eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId).eq("status", "running")
+    .select("machine_id").maybeSingle();
+  if (error) throw new Error("Could not record InstaBox terminal activity: " + error.message);
+  if (!data) throw new Error("This InstaBox terminal session has expired or is no longer available.");
+  return { ok: true };
+}
+
 export async function refreshInstaBoxTerminalSession(userId: string, projectId: string, machineId: string) {
   const db = adminClient();
   const { data, error } = await db.from("instabox_terminal_sessions")
@@ -982,7 +996,7 @@ export async function writeInstaBoxTerminalFiles(userId: string, projectId: stri
   if (safeDeletes.length) {
     await execMachine(token, machineId, "rm -f -- " + safeDeletes.map((filePath) => shellQuote(path.join(WORKDIR, filePath))).join(" "));
   }
-  await refreshInstaBoxTerminalSession(userId, projectId, machineId);
+  await touchInstaBoxTerminalSession(userId, projectId, machineId);
   return { ok: true };
 }
 
@@ -1043,6 +1057,5 @@ export async function readInstaBoxTerminalFiles(userId: string, projectId: strin
     } while (cursor);
   };
   await walk(WORKDIR, 0);
-  await refreshInstaBoxTerminalSession(userId, projectId, machineId);
   return { files, binaryAssets };
 }
