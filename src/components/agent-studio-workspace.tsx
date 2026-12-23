@@ -1995,6 +1995,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     // Start once on first entry. The host stays mounted while hidden so the
     // shell and its command process survive tab changes.
     if (tab !== "terminal" || !browserTerminalHost.current || browserTerminalStartedRef.current) return;
+    browserTerminalDisposeRef.current?.();
     browserTerminalStartedRef.current = true;
     const terminal = new Terminal({ cursorBlink: true, convertEol: true, fontSize: 12, lineHeight: 1.12, fontFamily: "\"JetBrains Mono\", \"SFMono-Regular\", Consolas, monospace", theme: { background: "#0B0F17", foreground: "#E2E8F0", cursor: "#60A5FA", cursorAccent: "#0B0F17", selectionBackground: "#3B82F666", black: "#111827", red: "#F87171", green: "#10B981", yellow: "#F59E0B", blue: "#3B82F6", magenta: "#60A5FA", cyan: "#38BDF8", white: "#E2E8F0", brightBlack: "#64748B", brightRed: "#FCA5A5", brightGreen: "#6EE7B7", brightYellow: "#FCD34D", brightBlue: "#93C5FD", brightMagenta: "#BFDBFE", brightCyan: "#7DD3FC", brightWhite: "#F8FAFC" } });
     const fit = new FitAddon();
@@ -2026,7 +2027,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       terminal.onResize(session.resize);
       terminal.writeln("\r\n\x1b[90mProject terminal connected.\x1b[0m");
     })().catch((error) => {
-      if (!disposed) terminal.writeln("\r\n\x1b[31m" + (error instanceof Error ? error.message : "Could not start terminal.") + "\x1b[0m");
+      if (!disposed) {
+        terminal.writeln("\r\n\x1b[31m" + (error instanceof Error ? error.message : "Could not start terminal.") + "\x1b[0m");
+        browserTerminalStartedRef.current = false;
+      }
     });
     let fitFrame = 0;
     const observer = new ResizeObserver(() => {
