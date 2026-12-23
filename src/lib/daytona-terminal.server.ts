@@ -432,6 +432,63 @@ export function terminalBridgeEnvironment(token: string, workdir: string, pathVa
   };
 }
 
+export function terminalActionClientSource() {
+  return String.raw`const fs = require("node:fs");
+const path = require("node:path");
+const { randomUUID } = require("node:crypto");
+
+function readOption(args, name) {
+  const index = args.indexOf(name);
+  return index >= 0 ? args[index + 1] : undefined;
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const projectId = process.env.EXPERT_AGENT_PROJECT_ID;
+  const token = process.env.EXPERT_AGENT_ACCESS_TOKEN;
+  const baseUrl = process.env.EXPERT_AGENT_USAGE_API_BASE_URL;
+  if (!projectId || !token || !baseUrl) throw new Error("This workspace has no active DevStudio action session. Reconnect the terminal.");
+  let action;
+  let payload = {};
+  if (args[0] === "supabase" && args[1] === "sql" && ["read", "write"].includes(args[2])) {
+    action = "supabase.sql." + args[2];
+    const file = readOption(args, "--file");
+    const inlineSql = readOption(args, "--sql");
+    const sql = file ? fs.readFileSync(path.resolve(process.cwd(), file), "utf8") : inlineSql;
+    if (!sql || !sql.trim()) throw new Error("Provide SQL with --file <path> or --sql <statement>.");
+    payload.sql = sql;
+  } else if (args[0] === "supabase" && args[1] === "schemas") {
+    action = "supabase.schemas.read";
+  } else if (args[0] === "vercel" && args[1] === "deploy") {
+    action = "vercel.deploy";
+  } else {
+    throw new Error("Usage: node .experts-terminal-bridge/action.cjs supabase sql <read|write> --file <path> | supabase schemas | vercel deploy");
+  }
+  const requestId = randomUUID();
+  const url = baseUrl.replace(/\\/$/, "") + "/api/devstudio/terminal/actions/" + encodeURIComponent(projectId);
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ ...payload, action, requestId }),
+    signal: AbortSignal.timeout(120000),
+  });
+  const text = await response.text();
+  let result;
+  try { result = text ? JSON.parse(text) : {}; } catch { result = { error: text.slice(0, 2000) }; }
+  if (!response.ok || result.ok !== true) {
+    const message = typeof result.error === "string" ? result.error : "DevStudio action failed (HTTP " + response.status + ").";
+    throw new Error(message);
+  }
+  process.stdout.write(JSON.stringify(result, null, 2) + "\\n");
+}
+
+main().catch((error) => {
+  process.stderr.write("DevStudio action failed: " + (error instanceof Error ? error.message : String(error)) + "\\n");
+  process.exitCode = 1;
+});
+`;
+}
+
 export function terminalBridgeSource(workdir: string, bridgeDir: string) {
   const ttyFile = path.join(workdir, ".experts-terminal-tty");
   const cliStateFile = path.join(workdir, ".experts-terminal-cli-state");
@@ -1297,6 +1354,7 @@ export function buildExpertsCliInstructions(sourceFiles: AgentProjectFiles): str
     "- Community/site boundary: public pages are readable; private messages, private accounts, moderation/admin controls, and other users' non-public data require an explicitly connected and authorized integration. Never claim access you do not have.",
     "- Integrations: Supabase, GitHub, Vercel and Netlify are not assumed connected. Inspect project files and connection state; never invent credentials or connection status. A Supabase connection authorized in DevStudio is server-side and is not expected to appear as shell environment variables. Never ask the customer to provide SUPABASE_URL, service-role keys, database URLs, or paste SQL into the dashboard when a DevStudio connection is attached.",
     "- Supabase execution: when the customer asks to create, update, or apply database schema/data, do not stop after writing supabase/schema.sql or a migration file. First verify whether this DevStudio project has an attached, authorized Supabase Management connection and whether the required database actions are exposed to this CLI session. If exposed, inspect the target schema and security state, apply the minimal safe SQL directly to the exact linked project, then read back and verify the result. Preserve existing data and require explicit approval for destructive operations. If the authenticated integration is not exposed to this CLI session, state that precise platform limitation; do not claim the database is unconnected merely because shell env vars are absent, and do not send the customer to SQL Editor as the default workaround.",
+    "- DevStudio action bridge: this terminal has a private, project-scoped action client at .experts-terminal-bridge/action.cjs. Use it instead of asking for provider credentials or using a dashboard manually. Read SQL schema with `node .experts-terminal-bridge/action.cjs supabase schemas`; run read-only SQL with `node .experts-terminal-bridge/action.cjs supabase sql read --file <path>`; apply normal safe SQL with `node .experts-terminal-bridge/action.cjs supabase sql write --file <path>`; deploy the current saved project with `node .experts-terminal-bridge/action.cjs vercel deploy` only after the user explicitly asks to deploy/publish/go live. The bridge returns structured JSON from DevStudio. After writes, read back and verify. DELETE/TRUNCATE and separately gated DDL remain blocked unless the platform obtains explicit approval. Do not call a successful local file write a database write or deployment.",
     "- Deployment: preview, saved files and production deployment are separate. Claim deployment only after provider confirmation and a public URL.",
     "- Environment variable names documented in example templates: " + (uniqueEnvNames.join(", ") || "Unknown; inspect safe example templates. Never read or expose .env values."),
     "- Never expose secrets, service-role keys, tokens, or private credentials. Never commit .env files.",
