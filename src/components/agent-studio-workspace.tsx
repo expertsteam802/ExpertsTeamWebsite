@@ -12,7 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { loadProjectBinaryAssets, loadProjectFiles, saveProjectFiles } from "@/lib/project-files";
 import { uploadViaDriveChunks } from "@/lib/upload";
 import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles, pushAgentTerminalFiles, refreshAgentTerminal, touchAgentTerminal, stopAgentTerminal } from "@/lib/agent.functions";
-import { getBrowserRuntime, resetBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, beginBrowserProjectPublish, watchBrowserProject, getBrowserPreviewDiagnostics, subscribeBrowserPreviewDiagnostics, clearBrowserPreviewDiagnostics, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
+import { getBrowserRuntime, resetBrowserRuntime, isGeneratedVitePreviewManifest, openIndependentBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, beginBrowserProjectPublish, watchBrowserProject, getBrowserPreviewDiagnostics, subscribeBrowserPreviewDiagnostics, clearBrowserPreviewDiagnostics, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
 import type { BrowserPreviewDiagnostic } from "@/lib/preview-diagnostics";
 import CodeMirror from "@uiw/react-codemirror";
 import { oneDark } from "@codemirror/theme-one-dark";
@@ -1997,7 +1997,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     // Start once on first entry. The host stays mounted while hidden so the
     // shell and its command process survive tab changes.
     if (tab !== "terminal" || !browserTerminalHost.current || browserTerminalStartedRef.current) return;
-    browserTerminalDisposeRef.current?.();
     browserTerminalStartedRef.current = true;
     const terminal = new Terminal({ cursorBlink: true, convertEol: true, fontSize: 12, lineHeight: 1.12, fontFamily: "\"JetBrains Mono\", \"SFMono-Regular\", Consolas, monospace", theme: { background: "#0B0F17", foreground: "#E2E8F0", cursor: "#60A5FA", cursorAccent: "#0B0F17", selectionBackground: "#3B82F666", black: "#111827", red: "#F87171", green: "#10B981", yellow: "#F59E0B", blue: "#3B82F6", magenta: "#60A5FA", cyan: "#38BDF8", white: "#E2E8F0", brightBlack: "#64748B", brightRed: "#FCA5A5", brightGreen: "#6EE7B7", brightYellow: "#FCD34D", brightBlue: "#93C5FD", brightMagenta: "#BFDBFE", brightCyan: "#7DD3FC", brightWhite: "#F8FAFC" } });
     const fit = new FitAddon();
@@ -2006,6 +2005,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     fit.fit();
     let disposed = false;
     let closeSession: (() => void) | null = null;
+    let destroySession: (() => void) | null = null;
     // Write terminal output immediately so local PTY echo is not gated on a
     // future animation frame. xterm handles asynchronous parsing internally.
     // Forward PTY frames directly to xterm. xterm already serializes its
@@ -2019,12 +2019,18 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     terminal.writeln("\x1b[90mStarting project terminal…\x1b[0m");
     void (async () => {
       // Keep the terminal tab visible while the selected project is synchronized.
+      const runtime = await getBrowserRuntime();
       await syncBrowserProject(projectId, withVisualInspector({ ...latestFilesRef.current, ...latestBinaryAssetsRef.current }));
       if (disposed) return;
-      const session = await openBrowserTerminal(queueTerminalOutput, { cols: terminal.cols, rows: terminal.rows });
-      if (disposed) { session.close(); return; }
+      const session = await openIndependentBrowserTerminal(
+        queueTerminalOutput,
+        { cols: terminal.cols, rows: terminal.rows },
+        runtime.workdir,
+      );
+      if (disposed) { session.destroy(); return; }
       terminalSessionRef.current = session;
       closeSession = session.close;
+      destroySession = session.destroy;
       terminal.onData(session.write);
       terminal.onResize(session.resize);
       terminal.writeln("\r\n\x1b[90mProject terminal connected.\x1b[0m");
@@ -2051,7 +2057,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       disposed = true;
       observer.disconnect();
       if (fitFrame) window.cancelAnimationFrame(fitFrame);
-      closeSession?.();
+      destroySession?.();
+      closeSession = null;
+      destroySession = null;
       terminalSessionRef.current = null;
       browserTerminalRef.current = null;
       terminal.dispose();
