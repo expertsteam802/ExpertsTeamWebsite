@@ -238,6 +238,39 @@ export const attachOwnSupabaseProject = createServerFn({ method: "POST" })
       throw new Error("Database connection saved, but project link failed: " + linkError.message);
     }
 
+    // Attaching a Supabase project is explicit consent for DevStudio Agent
+    // access to that database. Seed least-privilege permissions once without
+    // overwriting any permission choices the user has already saved.
+    const defaultSupabaseActions = [
+      "organizations.read", "projects.read", "schemas.read", "sql.read",
+      "sql.write", "tables.create", "tables.alter",
+    ];
+    const { data: existingPermissions, error: permissionLookupError } = await supabaseAdmin
+      .from("user_plugin_permissions")
+      .select("id")
+      .eq("user_id", context.userId)
+      .eq("connection_id", connection.id)
+      .eq("project_id", data.projectId)
+      .maybeSingle();
+    if (permissionLookupError) {
+      throw new Error("Supabase is linked, but Agent permissions could not be checked: " + permissionLookupError.message);
+    }
+    if (!existingPermissions) {
+      const { error: permissionSaveError } = await supabaseAdmin
+        .from("user_plugin_permissions")
+        .insert({
+          user_id: context.userId,
+          connection_id: connection.id,
+          project_id: data.projectId,
+          actions: defaultSupabaseActions,
+          require_approval_for: [],
+          updated_at: new Date().toISOString(),
+        });
+      if (permissionSaveError) {
+        throw new Error("Supabase is linked, but DevStudio Agent permissions could not be initialized: " + permissionSaveError.message);
+      }
+    }
+
     const envValues = {
       VITE_SUPABASE_URL: projectUrl,
       VITE_SUPABASE_PUBLISHABLE_KEY: publishableKey,
