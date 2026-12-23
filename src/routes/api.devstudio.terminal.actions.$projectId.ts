@@ -18,7 +18,7 @@ const actionSchema = z.discriminatedUnion("action", [
 ]);
 
 function bearerToken(request: Request) {
-  const match = /^Bearer\\s+(.+)$/i.exec(request.headers.get("authorization") ?? "");
+  const match = /^Bearer\s+(.+)$/i.exec(request.headers.get("authorization") ?? "");
   return match?.[1]?.trim() ?? "";
 }
 
