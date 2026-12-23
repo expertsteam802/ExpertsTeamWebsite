@@ -764,6 +764,7 @@ async function deleteInstaBoxMachineAndWait(token: string, machineId: string) {
   }
 
   const currentState = String(current.state ?? "").toLowerCase();
+  if (currentState === "deleted") return { deleted: true, alreadyGone: true };
   if (currentState !== "deleted") {
     let operationId = "";
     if (currentState !== "deleting") {
@@ -800,7 +801,7 @@ async function deleteInstaBoxMachineAndWait(token: string, machineId: string) {
 
     // Confirm the resource itself is gone. Do not rely only on an accepted
     // DELETE request or a transient "deleting" state.
-    for (let attempt = 0; attempt < 90; attempt += 1) {
+    for (let attempt = 0; attempt < 300; attempt += 1) {
       try {
         const response = await apiRequest(token, endpoint);
         const machine = readObject(response.machine ?? response);
