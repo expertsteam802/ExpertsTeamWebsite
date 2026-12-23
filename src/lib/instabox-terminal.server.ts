@@ -13,6 +13,7 @@ import {
   mergeOpenCodeV2CliConfig,
   opencodeNpmInstallFlags,
   terminalBridgeSource,
+  terminalActionClientSource,
   type AgentProjectBinaryAsset,
 } from "@/lib/daytona-terminal.server";
 import { isInstaBoxMachineNotFoundError } from "./instabox-terminal.utils";
@@ -664,6 +665,7 @@ export async function startInstaBoxProjectTerminal(
       { filePath: ".config/opencode/themes/devstudio-blue.json", bytes: Buffer.from(openCodeTheme) },
       { filePath: ".experts-terminal-bridge/package.json", bytes: Buffer.from(JSON.stringify({ private: true, type: "commonjs", dependencies: { ws: "^8.18.3" } })) },
       { filePath: ".experts-terminal-bridge/server.cjs", bytes: Buffer.from(terminalBridgeSource(WORKDIR, BRIDGE_DIR)) },
+      { filePath: ".experts-terminal-bridge/action.cjs", bytes: Buffer.from(terminalActionClientSource()) },
       { filePath: ".experts-terminal-bridge/prompt.rc", bytes: Buffer.from(cliPrompt(
         username,
         cli,
