@@ -2004,7 +2004,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     terminal.open(browserTerminalHost.current);
     fit.fit();
     let disposed = false;
-    let closeSession: (() => void) | null = null;
     let destroySession: (() => void) | null = null;
     // Write terminal output immediately so local PTY echo is not gated on a
     // future animation frame. xterm handles asynchronous parsing internally.
@@ -2029,7 +2028,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       );
       if (disposed) { session.destroy(); return; }
       terminalSessionRef.current = session;
-      closeSession = session.close;
       destroySession = session.destroy;
       terminal.onData(session.write);
       terminal.onResize(session.resize);
@@ -2058,7 +2056,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       observer.disconnect();
       if (fitFrame) window.cancelAnimationFrame(fitFrame);
       destroySession?.();
-      closeSession = null;
       destroySession = null;
       terminalSessionRef.current = null;
       browserTerminalRef.current = null;
