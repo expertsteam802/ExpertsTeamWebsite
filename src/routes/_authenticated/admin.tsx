@@ -871,39 +871,60 @@ function AdminPage() {
 
   return (
     <PageShell>
-      <section className="hero-surface border-b border-border/60 px-4 py-8 sm:py-10">
-        <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-primary">
-              <ShieldAlert className="h-4 w-4" /> Owner workspace
-            </div>
-            <h1 className="font-display text-3xl font-bold sm:text-4xl">
-              <span className="brand-text">Admin</span> control center
-            </h1>
-            <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-              One place to manage your community, members, requests, payments and platform settings.
-            </p>
-          </div>
-          <Button
-            variant="outline"
-            onClick={() => void queryClient.invalidateQueries({ queryKey: ["admin"] })}
-          >
-            <RefreshCw className="mr-2 h-4 w-4" /> Refresh overview
-          </Button>
-        </div>
-      </section>
-
-      <section className="mx-auto w-full max-w-none px-4 py-6 sm:px-6 sm:py-8 xl:px-8">
-        <Tabs defaultValue="overview">
-          <div className="grid gap-6 lg:grid-cols-[248px_minmax(0,1fr)]">
-            <aside className="h-fit rounded-2xl border border-border/70 bg-card/70 p-3 shadow-sm lg:sticky lg:top-24">
-              <p className="px-3 pb-3 pt-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                Workspace menu
+      <section className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
+        <div className="relative overflow-hidden rounded-3xl border border-amber-300/20 bg-gradient-to-br from-slate-950 via-blue-950 to-slate-950 p-7 text-white shadow-2xl sm:p-9">
+          <div className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full bg-cyan-400/15 blur-3xl" />
+          <div className="relative flex flex-wrap items-start justify-between gap-5">
+            <div>
+              <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-amber-200/25 bg-amber-200/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[.2em] text-amber-100">
+                <ShieldAlert className="h-3.5 w-3.5" /> Admin workspace
+              </div>
+              <h1 className="font-display text-3xl font-bold sm:text-4xl">Admin control room</h1>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-blue-100/75">
+                Manage members, moderation, content, payments and platform operations.
               </p>
-              <TabsList className="flex h-auto w-full flex-col items-stretch justify-start gap-1 rounded-xl bg-transparent p-0">
+            </div>
+            <Button
+              variant="outline"
+              className="border-white/20 bg-white/5 text-white hover:bg-white/10 hover:text-white"
+              onClick={() => void queryClient.invalidateQueries({ queryKey: ["admin"] })}
+            >
+              <RefreshCw className="mr-2 h-4 w-4" /> Refresh data
+            </Button>
+          </div>
+          <div className="relative mt-6 flex flex-wrap gap-5 border-t border-white/10 pt-4 text-xs text-blue-100/70">
+            <span>Signed in as <strong className="text-white">{user?.email}</strong></span>
+            <span>{members?.length ?? 0} members</span>
+            <span>{contactMessages.filter((item) => !item.read_at).length} unread messages</span>
+            <span>{contentReports.filter((item) => item.status === "open").length} open reports</span>
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Card className="p-4">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground"><Users className="h-4 w-4" /> Members</div>
+            <p className="mt-2 text-2xl font-semibold tabular-nums">{members?.length ?? "—"}</p>
+          </Card>
+          <Card className="p-4">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground"><Inbox className="h-4 w-4" /> Unread messages</div>
+            <p className="mt-2 text-2xl font-semibold tabular-nums">{contactMessages.filter((item) => !item.read_at).length}</p>
+          </Card>
+          <Card className="p-4">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground"><Flag className="h-4 w-4" /> Open reports</div>
+            <p className="mt-2 text-2xl font-semibold tabular-nums">{contentReports.filter((item) => item.status === "open").length}</p>
+          </Card>
+        </div>
+
+        <Tabs defaultValue="overview">
+          <div className="grid gap-5">
+            <div className="h-fit rounded-2xl border border-border/70 bg-card/70 p-3 shadow-sm">
+              <p className="px-3 pb-3 pt-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                Admin workspace
+              </p>
+              <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl bg-transparent p-0 sm:grid-cols-3 xl:grid-cols-5">
                 <TabsTrigger
                   value="overview"
-                  className="w-full justify-start gap-3 rounded-xl px-3 py-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
+                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
                 >
                   <LayoutDashboard className="h-4 w-4" /> Overview
                 </TabsTrigger>
@@ -1006,7 +1027,7 @@ function AdminPage() {
                   <Database className="h-4 w-4" /> System health
                 </TabsTrigger>
               </TabsList>
-              <div className="mt-4 rounded-xl bg-secondary/60 p-3">
+              <div className="mt-3 rounded-xl bg-secondary/60 p-3">
                 <div className="flex items-center gap-2 text-xs font-medium">
                   <span className="h-2 w-2 rounded-full bg-emerald-500" /> Admin access active
                 </div>
@@ -1014,7 +1035,7 @@ function AdminPage() {
                   Sensitive controls are protected by your account role and database policies.
                 </p>
               </div>
-            </aside>
+            </div>
             <div className="min-w-0">
               <TabsContent value="overview" className="mt-0 space-y-6">
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
