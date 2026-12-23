@@ -1601,7 +1601,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           .then((refreshed) => {
             if (!disposed && session === activeSession) {
               activeSession.url = refreshed.url;
-              activeSession.token = refreshed.token;
+              if ("token" in refreshed && typeof refreshed.token === "string") activeSession.token = refreshed.token;
               connectSocket();
             }
           })
@@ -1760,8 +1760,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         ) return;
         void refreshAgentTerminal({ data: { projectId, sandboxName: activeSession.sandboxName } })
           .then((refreshed) => {
-            if (!disposed && session === activeSession) activeSession.url = refreshed.url;
-              activeSession.token = refreshed.token;
+            if (!disposed && session === activeSession) {
+              activeSession.url = refreshed.url;
+              if ("token" in refreshed && typeof refreshed.token === "string") activeSession.token = refreshed.token;
+            }
           })
           .catch((error) => {
             if (disposed || session !== activeSession) return;
@@ -1854,7 +1856,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           .then((refreshed) => {
             if (!disposed && session === activeSession && socket?.readyState !== WebSocket.OPEN) {
               activeSession.url = refreshed.url;
-              activeSession.token = refreshed.token;
+              if ("token" in refreshed && typeof refreshed.token === "string") activeSession.token = refreshed.token;
               connectSocket();
             }
           })
