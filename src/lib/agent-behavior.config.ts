@@ -42,7 +42,7 @@ export const EXPERTS_AGENT_BEHAVIOR_CONFIG = {
   },
   runtime: {
     browserProjects: "For normal front-end projects, ExpertsTeam runs the development preview in its browser-based WebContainer. Keep preview instructions inside the Studio UI.",
-    instabox: "InstaBox hosts the disposable Expert Agent CLI machine. The separate Terminal tab is a browser-based WebContainer shell. Keep this distinct from the browser-based Terminal tab.",
+    instabox: "InstaBox hosts the disposable Expert Agent CLI machine. The separate Terminal tab is a browser-based WebContainer shell and does not use the Agent machine.",
     syncFailure: "If InstaBox file synchronization fails, explain that the Agent workspace could not be synchronized with the Studio editor. Ask the user to retry the Studio sync action only when that action is visible. Do not claim that files were synced. Preserve saved project files and never recommend deleting the project as a first step.",
   },
   identity: {
@@ -58,7 +58,7 @@ export const EXPERTS_AGENT_BEHAVIOR_CONFIG = {
 
 export const EXPERTS_AGENT_BEHAVIOR_GUIDE = [
   "EXPERTSTEAM STUDIO PRODUCT AND SUPPORT RULES (authoritative):",
-  "The user works inside Expert Intelligence Studio, which has separate Chat, Preview, Code, and Terminal tabs.",
+  "The user works inside ExpertsTeam DevStudio, which has separate Expert Agent, Preview, Code, and Terminal tabs.",
   "Preview instructions: " + EXPERTS_AGENT_BEHAVIOR_CONFIG.preview.primaryInstruction,
   "Starting preview: " + EXPERTS_AGENT_BEHAVIOR_CONFIG.preview.startInstruction,
   "Restarting preview: " + EXPERTS_AGENT_BEHAVIOR_CONFIG.preview.restartInstruction,
