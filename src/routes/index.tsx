@@ -10,6 +10,7 @@ import {
   Compass,
   Cpu,
   Gamepad2,
+  GraduationCap,
   Sparkles,
   Users,
   WandSparkles,
