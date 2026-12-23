@@ -436,4 +436,3 @@ export const executePluginAction = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => pluginActionInput.parse(input))
   .handler(async ({ data, context }) => executePluginActionCore(data, context));
-;
