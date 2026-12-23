@@ -406,7 +406,7 @@ async function deployProjectToVercelCore(
       });
       if (driveAssets.handled) {
         for (const asset of driveAssets.assets) {
-          if (isInternalRuntimeProjectPath(asset.filePath)) continue;
+          if (isInternalRuntimeProjectPath(asset.filePath) || isSensitiveProjectPath(asset.filePath)) continue;
           const normalizedPath = asset.filePath.replace(/^\.\//, "").replace(/\\/g, "/");
           if (!normalizedPath || normalizedPath.startsWith("/") || normalizedPath.split("/").some((part) => !part || part === "." || part === "..")) continue;
           deploymentFileMap.set(normalizedPath, {
