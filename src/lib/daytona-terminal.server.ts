@@ -457,12 +457,19 @@ async function main() {
     const sql = file ? fs.readFileSync(path.resolve(process.cwd(), file), "utf8") : inlineSql;
     if (!sql || !sql.trim()) throw new Error("Provide SQL with --file <path> or --sql <statement>.");
     payload.sql = sql;
+  } else if (args[0] === "supabase" && args[1] === "tables" && ["create", "alter", "drop"].includes(args[2])) {
+    action = "supabase.tables." + args[2];
+    const file = readOption(args, "--file");
+    const inlineSql = readOption(args, "--sql");
+    const sql = file ? fs.readFileSync(path.resolve(process.cwd(), file), "utf8") : inlineSql;
+    if (!sql || !sql.trim()) throw new Error("Provide one SQL statement with --file <path> or --sql <statement>.");
+    payload.sql = sql;
   } else if (args[0] === "supabase" && args[1] === "schemas") {
     action = "supabase.schemas.read";
   } else if (args[0] === "vercel" && args[1] === "deploy") {
     action = "vercel.deploy";
   } else {
-    throw new Error("Usage: node .experts-terminal-bridge/action.cjs supabase sql <read|write> --file <path> | supabase schemas | vercel deploy");
+    throw new Error("Usage: node .experts-terminal-bridge/action.cjs supabase sql <read|write> --file <path> | supabase tables <create|alter|drop> --file <path> | supabase schemas | vercel deploy");
   }
   const requestId = randomUUID();
   const url = baseUrl.replace(/\/$/, "") + "/api/devstudio/terminal/actions/" + encodeURIComponent(projectId);
