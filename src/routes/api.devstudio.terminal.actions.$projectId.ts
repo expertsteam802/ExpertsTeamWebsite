@@ -1,0 +1,97 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { timingSafeEqual } from "node:crypto";
+import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { executePluginActionForTerminal } from "@/lib/plugin-center.functions";
+import { deployProjectToVercelForTerminal } from "@/lib/vercel-deploy.functions";
+
+const actionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("supabase.sql.read"), sql: z.string().trim().min(1).max(50_000), requestId: z.string().uuid() }),
+  z.object({ action: z.literal("supabase.sql.write"), sql: z.string().trim().min(1).max(50_000), requestId: z.string().uuid() }),
+  z.object({ action: z.literal("supabase.schemas.read"), requestId: z.string().uuid() }),
+  z.object({ action: z.literal("vercel.deploy"), requestId: z.string().uuid() }),
+]);
+
+function bearerToken(request: Request) {
+  const match = /^Bearer\\s+(.+)$/i.exec(request.headers.get("authorization") ?? "");
+  return match?.[1]?.trim() ?? "";
+}
+
+function sameSecret(left: string, right: string) {
+  const a = Buffer.from(left);
+  const b = Buffer.from(right);
+  return a.length === b.length && a.length > 0 && timingSafeEqual(a, b);
+}
+
+export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId")({
+  server: {
+    handlers: {
+      POST: async ({ request, params }) => {
+        try {
+          const token = bearerToken(request);
+          if (!token) return Response.json({ ok: false, error: "Missing terminal session credential." }, { status: 401 });
+          const length = Number(request.headers.get("content-length") ?? 0);
+          if (length > 60_000) return Response.json({ ok: false, error: "Action request is too large." }, { status: 413 });
+          let raw: unknown;
+          try { raw = await request.json(); }
+          catch { return Response.json({ ok: false, error: "Invalid action request JSON." }, { status: 400 }); }
+          const parsed = actionSchema.safeParse(raw);
+          if (!parsed.success) return Response.json({ ok: false, error: "Unsupported or invalid DevStudio action." }, { status: 400 });
+
+          const db = supabaseAdmin as any;
+          const { data: sessions, error: sessionError } = await db.from("instabox_terminal_sessions")
+            .select("user_id,project_id,machine_id,terminal_token")
+            .eq("project_id", params.projectId)
+            .eq("status", "running")
+            .gt("expires_at", new Date().toISOString());
+          if (sessionError) throw new Error("Could not validate the terminal session.");
+          const session = (Array.isArray(sessions) ? sessions : []).find((row: any) =>
+            typeof row.terminal_token === "string" && sameSecret(row.terminal_token, token),
+          );
+          if (!session) return Response.json({ ok: false, error: "Terminal session expired or unauthorized." }, { status: 401 });
+
+          const now = new Date();
+          const { error: activityError } = await db.from("instabox_terminal_sessions").update({
+            last_activity_at: now.toISOString(),
+            expires_at: new Date(now.getTime() + 10 * 60 * 1000).toISOString(),
+          }).eq("user_id", session.user_id).eq("project_id", params.projectId).eq("machine_id", session.machine_id).eq("status", "running");
+          if (activityError) throw new Error("Could not refresh the terminal session.");
+
+          let result: unknown;
+          if (parsed.data.action === "vercel.deploy") {
+            result = await deployProjectToVercelForTerminal(session.user_id, params.projectId);
+          } else {
+            const { data: link, error: linkError } = await db.from("project_supabase_links")
+              .select("supabase_project_ref,plugin_connection_id")
+              .eq("project_id", params.projectId)
+              .eq("user_id", session.user_id)
+              .maybeSingle();
+            if (linkError) throw new Error("Could not inspect the attached Supabase project.");
+            if (!link?.plugin_connection_id || !link?.supabase_project_ref) {
+              throw new Error("No Supabase project is attached to this DevStudio project.");
+            }
+            const action = parsed.data.action === "supabase.sql.read" ? "sql.read"
+              : parsed.data.action === "supabase.sql.write" ? "sql.write" : "schemas.read";
+            result = await executePluginActionForTerminal({
+              connectionId: link.plugin_connection_id,
+              projectId: params.projectId,
+              action,
+              payload: {
+                projectRef: link.supabase_project_ref,
+                ...(parsed.data.action === "supabase.schemas.read" ? {} : { sql: parsed.data.sql }),
+              },
+              approved: false,
+            }, session.user_id);
+          }
+          return Response.json({ ok: true, requestId: parsed.data.requestId, action: parsed.data.action, result });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "DevStudio action failed.";
+          const status = /requires explicit user approval|not permitted|not attached|not connected|permission/i.test(message) ? 403 : 502;
+          console.error("[DevStudio terminal action]", { error: message });
+          return Response.json({ ok: false, error: message }, { status });
+        }
+      },
+    },
+  },
+});
