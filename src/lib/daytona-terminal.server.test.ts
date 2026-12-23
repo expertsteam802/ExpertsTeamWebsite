@@ -97,7 +97,9 @@ test("PTY bridge coalesces rapid resize events and acknowledges applied PTY dime
   assert.match(source, /pendingResize = \{ cols, rows \}/);
   assert.match(source, /resizeRevision/);
   assert.match(source, /type: "resize-ack"/);
-  assert.match(source, /pkill", \["-WINCH", "-t"/);
+  assert.match(source, /spawn\("stty", \["-F", ttyPath, "rows"/);
+  assert.match(source, /attempt < 40/);
+  assert.doesNotMatch(source, /spawn\("pkill"/);
 });
 
 
