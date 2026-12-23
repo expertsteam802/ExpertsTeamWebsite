@@ -817,7 +817,8 @@ export async function deleteInstaBoxTerminalSession(userId: string, projectId: s
     .select("machine_id,terminal_token").eq("user_id", userId).eq("project_id", projectId)
     .eq("machine_id", machineId).in("status", ["starting", "running", "stopped", "error", "deleting"]).maybeSingle();
   if (error) throw new Error("Could not verify InstaBox session ownership: " + error.message);
-  if (session) {
+  if (!session) return { stopped: true, deleted: false };
+  {
     const sessionRow = readObject(session);
     if (typeof sessionRow.terminal_token === "string" && sessionRow.terminal_token) {
       await checkpointInstaBoxUsageLedger(userId, projectId, machineId);
