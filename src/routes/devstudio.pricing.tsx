@@ -2,7 +2,6 @@ import { appUrl } from "@/lib/app-url";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Check, CreditCard, ShieldCheck, Smartphone, Sparkles, Zap } from "lucide-react";
 
-import { PageShell } from "@/components/layout/page-shell";
 import { StudioPlanCheckoutButton } from "@/components/studio-plan-checkout";
 import { FlutterwavePaymentReturn } from "@/components/flutterwave-payment-return";
 import { Button } from "@/components/ui/button";
