@@ -1585,7 +1585,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     const scheduleTerminalReconnect = () => {
       const activeSession = session;
       if (disposed || recreatingSession || activeSession?.provider !== "instabox") return;
-      if (reconnectAttempts >= 8) {
+      if (reconnectAttempts >= 20) {
         setTerminalError(true);
         terminal.writeln("\r\n\x1b[31mTerminal could not reconnect after several attempts. Reopen the project or check your workspace connection.\x1b[0m");
         return;
@@ -1601,6 +1601,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           .then((refreshed) => {
             if (!disposed && session === activeSession) {
               activeSession.url = refreshed.url;
+              activeSession.token = refreshed.token;
               connectSocket();
             }
           })
@@ -1680,7 +1681,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             });
           }
         };
-        nextSocket.onerror = () => { if (!disposed && session === activeSession && socket === nextSocket) setTerminalConnected(false); };
+        nextSocket.onerror = () => {
+          if (disposed || session !== activeSession || socket !== nextSocket) return;
+          setTerminalConnected(false);
+          // Ensure a failed WebSocket handshake reaches onclose and schedules recovery.
+          try { nextSocket.close(); } catch { /* The browser may already have closed it. */ }
+        };
         nextSocket.onclose = () => {
           const wasCurrentSocket = socket === nextSocket;
           connecting = false;
@@ -1755,6 +1761,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         void refreshAgentTerminal({ data: { projectId, sandboxName: activeSession.sandboxName } })
           .then((refreshed) => {
             if (!disposed && session === activeSession) activeSession.url = refreshed.url;
+              activeSession.token = refreshed.token;
           })
           .catch((error) => {
             if (disposed || session !== activeSession) return;
@@ -1847,6 +1854,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           .then((refreshed) => {
             if (!disposed && session === activeSession && socket?.readyState !== WebSocket.OPEN) {
               activeSession.url = refreshed.url;
+              activeSession.token = refreshed.token;
               connectSocket();
             }
           })

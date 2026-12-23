@@ -16,7 +16,7 @@ export const Route = createFileRoute("/devstudio/pricing")({
       { property: "og:title", content: "DevStudio Plans | ExpertsTeam" },
       { property: "og:description", content: "Free, Starter and Pro plans for building and shipping software with ExpertsTeam." },
     ],
-    links: [{ rel: "canonical", href: appUrl("/pricing") }],
+    links: [{ rel: "canonical", href: appUrl("/devstudio/pricing") }],
   }),
   component: PricingPage,
 });
@@ -126,7 +126,7 @@ function PricingPage() {
           <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
           <p>USD amounts are rounded reference conversions. Rwanda checkout charges the exact local price shown in RWF. Plans last 30 days and do not auto-renew; renew when you choose. Payment is activated only after Flutterwave verifies the transaction.</p>
         </div>
-      </main>
-    </div>
+      </div>
+    </main>
   );
 }

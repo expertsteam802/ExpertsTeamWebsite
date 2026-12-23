@@ -374,12 +374,12 @@ function RootContent() {
       {!isPublishedApp && currentPathname !== "/chat" && currentPathname !== "/devstudio" && !currentPathname.startsWith("/studio/") && (
         <Link
           to="/chat"
-          aria-label="Open Expert Intelligence Chat"
-          title="Chat with Expert Intelligence"
+          aria-label="Open ExpertsTeam Chat"
+          title="Chat with ExpertsTeam"
           className="fixed bottom-6 right-5 z-40 inline-flex h-12 items-center justify-center gap-2 rounded-full border border-primary/40 bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-xl shadow-primary/20 transition-all hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:bottom-7 sm:right-7"
         >
           <Bot className="h-5 w-5 shrink-0" />
-          <span>Chat with Expert Intelligence</span>
+          <span>Chat with ExpertsTeam</span>
         </Link>
       )}
     </>

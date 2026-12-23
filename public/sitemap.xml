@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <!-- ExpertsTeam main result and primary public sections -->
   <url><loc>https://expertsteam.us.ci/</loc></url>
   <url><loc>https://expertsteam.us.ci/about</loc></url>
   <url><loc>https://expertsteam.us.ci/software</loc></url>
   <url><loc>https://expertsteam.us.ci/explore</loc></url>
   <url><loc>https://expertsteam.us.ci/learn</loc></url>
   <url><loc>https://expertsteam.us.ci/community</loc></url>
+  <url><loc>https://expertsteam.us.ci/entertainment</loc></url>
   <url><loc>https://expertsteam.us.ci/videos</loc></url>
-  <url><loc>https://expertsteam.us.ci/pricing</loc></url>
+  <url><loc>https://expertsteam.us.ci/showcase</loc></url>
 </urlset>

@@ -7,16 +7,16 @@ import { Card } from "@/components/ui/card";
 export const Route = createFileRoute("/about")({
   head: () => ({
     meta: [
-      { title: "About ExpertsTeam Technologies | Our Company & Platform" },
+      { title: "About ExpertsTeam Technologies | Software & Digital Products" },
       {
         name: "description",
         content:
-          "Learn about ExpertsTeam Technologies, a technology company creating digital products, software solutions and online experiences across learning, community and creative tools.",
+          "Meet ExpertsTeam Technologies: a technology company creating custom software, websites, business systems and digital products, with learning and community experiences.",
       },
       { property: "og:title", content: "About ExpertsTeam Technologies" },
       {
         property: "og:description",
-        content: "A technology company building digital products, software solutions and online experiences.",
+        content: "Our company, software services, digital products and technology ecosystem.",
       },
     ],
     links: [{ rel: "canonical", href: appUrl("/about") }],
@@ -27,52 +27,61 @@ export const Route = createFileRoute("/about")({
 function AboutPage() {
   return (
     <PageShell>
-      <main className="mx-auto max-w-4xl px-4 py-12 sm:py-16">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">Who we are</p>
-        <h1 className="mt-3 font-display text-4xl font-bold tracking-tight sm:text-5xl">
-          Technology is better when we build together.
-        </h1>
-        <p className="mt-5 max-w-2xl text-lg leading-8 text-muted-foreground">
-          ExpertsTeam Technologies is a technology company and digital platform bringing together
-          useful products, software solutions, learning resources, community spaces and creative
-          tools. We build practical online experiences that help people learn, solve problems,
-          connect and create.
-        </p>
-        <div className="mt-9 grid gap-4 sm:grid-cols-2">
+      <main className="mx-auto max-w-5xl px-4 py-12 sm:py-16">
+        <section className="max-w-3xl">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">About the company</p>
+          <h1 className="mt-3 font-display text-4xl font-bold tracking-tight sm:text-5xl">
+            Technology that moves ideas forward.
+          </h1>
+          <p className="mt-5 text-lg leading-8 text-muted-foreground">
+            ExpertsTeam Technologies is a technology company focused on building useful digital
+            products, custom software and connected online experiences. We bring together software
+            development, practical technology resources, learning and community in one growing
+            ecosystem.
+          </p>
+        </section>
+        <section className="mt-10 grid gap-4 sm:grid-cols-2" aria-label="What ExpertsTeam does">
           <Card className="p-6">
-            <h2 className="font-display text-xl font-semibold">Learn by doing</h2>
+            <h2 className="font-display text-xl font-semibold">Software solutions</h2>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              Explore lessons, videos and practical resources designed to help you build real
-              skills.
+              Websites, business systems, dashboards and custom applications designed around
+              real requirements and workflows.
             </p>
           </Card>
           <Card className="p-6">
-            <h2 className="font-display text-xl font-semibold">Share what you make</h2>
+            <h2 className="font-display text-xl font-semibold">Digital products</h2>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              Discover community projects, exchange ideas and publish apps you create.
+              Practical online tools and products that make it easier to create, work, learn and share.
             </p>
           </Card>
           <Card className="p-6">
-            <h2 className="font-display text-xl font-semibold">Build with code</h2>
+            <h2 className="font-display text-xl font-semibold">Learning and resources</h2>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              Use the browser workspace, editable project files, live previews and isolated sandbox
-              tools. Expert Intelligence helps members plan, generate, edit and improve projects.
+              Tutorials, coding lessons, videos and useful downloads that support continuous
+              learning and hands-on progress.
             </p>
           </Card>
           <Card className="p-6">
-            <h2 className="font-display text-xl font-semibold">Get help</h2>
+            <h2 className="font-display text-xl font-semibold">Community and collaboration</h2>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              Ask questions, share solutions and connect with other learners and creators.
+              A place for learners and creators to exchange ideas, ask questions and share projects.
             </p>
           </Card>
-        </div>
+        </section>
+        <section className="mt-10 rounded-2xl border border-border bg-card p-6 sm:p-8">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">Our product ecosystem</p>
+          <h2 className="mt-2 font-display text-2xl font-bold">Products built under ExpertsTeam</h2>
+          <p className="mt-3 max-w-3xl text-sm leading-7 text-muted-foreground">
+            DevStudio is one of the products developed by ExpertsTeam Technologies. It provides
+            an integrated environment for creating and improving software projects. It sits
+            alongside our wider software services, learning resources, community and digital
+            products—not in place of the company itself.
+          </p>
+        </section>
         <div className="mt-10 flex flex-wrap gap-4 text-sm">
-          <Link to="/explore" className="font-semibold text-primary hover:underline">
-            Explore the platform
-          </Link>
-          <Link to="/contact" className="font-semibold text-primary hover:underline">
-            Contact the team
-          </Link>
+          <Link to="/software" className="font-semibold text-primary hover:underline">Explore software services</Link>
+          <Link to="/explore" className="font-semibold text-primary hover:underline">Discover our products</Link>
+          <Link to="/contact" className="font-semibold text-primary hover:underline">Contact the team</Link>
         </div>
       </main>
     </PageShell>
