@@ -411,7 +411,9 @@ async function waitForMachine(
   const operation = readObject(created.operation ?? data.operation ?? created.result);
   const machine = readObject(created.machine ?? data.machine ?? operation.machine);
   const operationIsRoot = typeof created.id === "string" &&
-    Boolean(created.machineId || created.machine_id || created.type || created.state || created.phase);
+    (created.id.startsWith("op_") || Boolean(
+      created.machineId || created.machine_id || created.type || created.state || created.status || created.phase,
+    ));
   let machineId = String(
     created.machineId ?? created.machine_id ?? data.machineId ?? data.machine_id ??
     machine.id ?? operation.machineId ?? operation.machine_id ?? "",
@@ -458,7 +460,8 @@ async function waitForMachine(
           if (machineResult) {
             const current = readObject(machineResult.machine ?? machineResult);
             const state = String(current.state ?? "").toLowerCase();
-            if (state === "running" && current.ready !== false) {
+            const runtime = readObject(current.runtime);
+            if (state === "running" && current.ready !== false && runtime.ready !== false) {
               operationState = "succeeded";
               break;
             }
@@ -497,10 +500,11 @@ async function waitForMachine(
     try {
       const result = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId));
       const current = readObject(result.machine ?? result);
+      const runtime = readObject(current.runtime);
       lastState = String(current.state ?? "unknown").toLowerCase();
       lastError = String(current.lastError ?? current.last_error ?? current.error ?? "");
       lastLookupError = "";
-      if (lastState === "running" && current.ready !== false) return machineId;
+      if (lastState === "running" && current.ready !== false && runtime.ready !== false) return machineId;
       if (["error", "failed", "deleted", "deleting", "stopped"].includes(lastState)) {
         throw new Error("InstaBox machine did not reach Running state (state: " + lastState + ")." +
           (lastError ? " Provider detail: " + lastError : "") +
