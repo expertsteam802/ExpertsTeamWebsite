@@ -9,6 +9,9 @@ import { deployProjectToVercelForTerminal } from "@/lib/vercel-deploy.functions"
 const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("supabase.sql.read"), sql: z.string().trim().min(1).max(50_000), requestId: z.string().uuid() }),
   z.object({ action: z.literal("supabase.sql.write"), sql: z.string().trim().min(1).max(50_000), requestId: z.string().uuid() }),
+  z.object({ action: z.literal("supabase.tables.create"), sql: z.string().trim().min(1).max(50_000), requestId: z.string().uuid() }),
+  z.object({ action: z.literal("supabase.tables.alter"), sql: z.string().trim().min(1).max(50_000), requestId: z.string().uuid() }),
+  z.object({ action: z.literal("supabase.tables.drop"), sql: z.string().trim().min(1).max(50_000), requestId: z.string().uuid() }),
   z.object({ action: z.literal("supabase.schemas.read"), requestId: z.string().uuid() }),
   z.object({ action: z.literal("vercel.deploy"), requestId: z.string().uuid() }),
 ]);
@@ -75,7 +78,10 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
               throw new Error("No Supabase project is attached to this DevStudio project.");
             }
             const action = parsed.data.action === "supabase.sql.read" ? "sql.read"
-              : parsed.data.action === "supabase.sql.write" ? "sql.write" : "schemas.read";
+              : parsed.data.action === "supabase.sql.write" ? "sql.write"
+                : parsed.data.action === "supabase.tables.create" ? "tables.create"
+                  : parsed.data.action === "supabase.tables.alter" ? "tables.alter"
+                    : parsed.data.action === "supabase.tables.drop" ? "tables.drop" : "schemas.read";
             result = await executePluginActionForTerminal({
               connectionId: link.plugin_connection_id,
               projectId: projectId.data,
