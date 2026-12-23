@@ -104,7 +104,7 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
   const beginNetlify = useServerFn(beginNetlifyPluginOAuth);
   const beginInstaBox = useServerFn(beginInstaBoxPluginOAuth);
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"workspace" | "deploy" | "code" | "backend" | "storage" | "access">("workspace");
+  const [activeTab, setActiveTab] = useState<"workspace" | "deploy" | "code" | "backend" | "access">("workspace");
   const oauthProject = projectId ? { projectId } : {};
   const instaboxOAuth = useMutation({ mutationFn: () => beginInstaBox({ data: oauthProject }), onSuccess: (result) => window.location.assign(result.url), onError: (error: Error) => toast.error(error.message) });
   const [connectionPanel, setConnectionPanel] = useState<"ai" | "github" | "supabase" | null>(null);
@@ -204,10 +204,10 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
 
       <div className="flex min-h-0 flex-1 gap-3">
         <nav aria-label="Connection categories" className="flex w-[116px] shrink-0 flex-col gap-1 border-r border-border/70 pr-2">
-          {([{id:"workspace",label:"Workspace",hint:"Terminal"},{id:"deploy",label:"Deploy",hint:"Hosting"},{id:"code",label:"GitHub",hint:"Source"},{id:"backend",label:"Supabase",hint:"Database"},{id:"storage",label:"Storage",hint:"Files"},{id:"access",label:"Access",hint:"Keys"}] as const).map((item) => <button key={item.id} type="button" onClick={() => setActiveTab(item.id)} className={`rounded-lg px-2.5 py-2 text-left transition ${activeTab === item.id ? "bg-primary/15 text-primary ring-1 ring-primary/25" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"}`}><span className="block text-xs font-semibold">{item.label}</span><span className="block text-[9px] opacity-70">{item.hint}</span></button>)}
+          {([{id:"workspace",label:"Workspace",hint:"Terminal"},{id:"deploy",label:"Deploy",hint:"Hosting"},{id:"code",label:"GitHub",hint:"Source"},{id:"backend",label:"Supabase",hint:"Database"},{id:"access",label:"Access",hint:"Keys"}] as const).map((item) => <button key={item.id} type="button" onClick={() => setActiveTab(item.id)} className={`rounded-lg px-2.5 py-2 text-left transition ${activeTab === item.id ? "bg-primary/15 text-primary ring-1 ring-primary/25" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"}`}><span className="block text-xs font-semibold">{item.label}</span><span className="block text-[9px] opacity-70">{item.hint}</span></button>)}
         </nav>
         <div className="min-w-0 flex-1">
-          <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-semibold">{({workspace:"Workspace",deploy:"Deploy platforms",code:"Source control",backend:"Database",storage:"Storage",access:"Credentials & access"} as const)[activeTab]}</h3><span className="text-[10px] text-muted-foreground">Select a service</span></div>
+          <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-semibold">{({workspace:"Workspace",deploy:"Deploy platforms",code:"Source control",backend:"Database",access:"Credentials & access"} as const)[activeTab]}</h3><span className="text-[10px] text-muted-foreground">Select a service</span></div>
           <div className="grid gap-3 md:grid-cols-2">
         <Card className={`gap-3 border-primary/40 p-4 ${activeTab === "workspace" ? "" : "hidden"}`}>
           <div className="flex items-center gap-3"><Terminal className="h-6 w-6 text-primary" /><div><h3 className="font-semibold">InstaBox</h3><p className="text-xs text-muted-foreground">DevStudio terminal workspace</p></div></div>
