@@ -1074,6 +1074,7 @@ export async function openIndependentBrowserTerminal(
       }
     },
     isAlive: () => !activeShell.closed,
+    exit: activeShell.process.exit,
     // Detach preserves the shell for tab switches and later renderer attachment.
     close: detach,
     // Destroy only when the last renderer releases this project shell.
