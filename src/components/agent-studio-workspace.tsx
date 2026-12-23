@@ -430,8 +430,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       const savedChatWidth = Number(window.localStorage.getItem("experts-studio-chat-width-manual:" + projectId));
       const legacyChatWidth = Number(window.localStorage.getItem("experts-studio-chat-width:" + projectId));
       const manualWidth = Number.isFinite(savedChatWidth) && savedChatWidth >= 260 ? savedChatWidth : (Number.isFinite(legacyChatWidth) && legacyChatWidth >= 260 && legacyChatWidth !== 360 ? legacyChatWidth : 0);
-      if (manualWidth) setChatPanelWidth(Math.max(320, Math.min(manualWidth, 360, Math.floor(window.innerWidth * 0.36))));
-      else setChatPanelWidth(Math.max(320, Math.min(360, Math.floor(window.innerWidth * 0.36))));
+      const balancedWidth = Math.floor(window.innerWidth * 0.49);
+      if (manualWidth) setChatPanelWidth(Math.max(340, Math.min(manualWidth, Math.floor(window.innerWidth * 0.50))));
+      else setChatPanelWidth(Math.max(340, balancedWidth));
       const savedExplorerWidth = Number(window.localStorage.getItem("experts-studio-explorer-width:" + projectId));
       if (Number.isFinite(savedExplorerWidth) && savedExplorerWidth >= 160) setExplorerPanelWidth(Math.max(160, Math.min(400, savedExplorerWidth)));
     } catch { /* storage may be unavailable in private browsing */ }
@@ -1546,7 +1547,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       // Animate from the stable 340px rail to the saved/current width.
       // A saved manual width must not suppress the entrance animation.
       if (chatResizeStart.current) return;
-      const targetWidth = Math.max(320, Math.min(400, Number.parseFloat(panel.style.width) || Math.floor(window.innerWidth * 0.36)));
+      const targetWidth = Math.max(340, Math.min(Math.floor(window.innerWidth * 0.50), Number.parseFloat(panel.style.width) || Math.floor(window.innerWidth * 0.49)));
       const currentWidth = panel.getBoundingClientRect().width;
       const startWidth = Math.min(currentWidth, 340);
       if (Math.abs(targetWidth - startWidth) < 2) {
@@ -2071,7 +2072,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           }
           setSaveStatus("saved");
         }} onPublish={() => void publishProject()} publishing={publishing} publishedUrl={publishedUrl} onFocusChat={() => { setMobilePane("chat"); chatTerminalHost.current?.scrollIntoView({ block: "nearest" }); }} modal={workspaceModal} onModalChange={setWorkspaceModal}/>
-        <aside ref={chatTerminalPanel} style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[36vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0B0F17] max-lg:!w-full lg:min-w-[320px] lg:flex`}>
+        <aside ref={chatTerminalPanel} style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[50vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0B0F17] max-lg:!w-full lg:min-w-[340px] lg:flex`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
             <span className="flex items-center gap-2 text-xs font-semibold tracking-wide text-[#E5EDF9]"><TerminalSquare size={14} className="text-[#60A5FA]"/> Expert Agent</span>
             <span className={`rounded-full border px-2 py-1 text-[9px] ${terminalConnected ? "border-[#10B981]/25 bg-[#10B981]/10 text-[#6EE7B7]" : terminalError ? "border-rose-500/25 bg-rose-500/10 text-rose-300" : "border-[#1E293B] bg-[#0B0F17] text-[#94A3B8]"}`}>{terminalConnected ? "Connected" : terminalError ? "Unavailable" : agentLaunchRequested ? "Starting" : "Not launched"}</span>
