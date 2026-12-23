@@ -5,17 +5,12 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect } from "react";
 import {
   ArrowRight,
-  Bot,
   Braces,
   Code2,
   Compass,
   Cpu,
   Gamepad2,
-  Layers3,
-  MessageCircle,
-  Rocket,
   Sparkles,
-  TerminalSquare,
   Users,
   WandSparkles,
 } from "lucide-react";
