@@ -395,7 +395,7 @@ async function deployProjectToVercelCore(
     // fonts, and game data files are included in the deployment.
     if (workspaceSnapshot) {
       for (const asset of workspaceSnapshot.binaryAssets) {
-        if (isInternalRuntimeProjectPath(asset.filePath)) continue;
+        if (isInternalRuntimeProjectPath(asset.filePath) || isSensitiveProjectPath(asset.filePath)) continue;
         const normalizedPath = asset.filePath.replace(/^\.\//, "").replace(/\\/g, "/");
         if (!normalizedPath || normalizedPath.startsWith("/") || normalizedPath.split("/").some((part) => !part || part === "." || part === "..")) continue;
         deploymentFileMap.set(normalizedPath, { file: normalizedPath, bytes: Buffer.from(asset.buffer) });
