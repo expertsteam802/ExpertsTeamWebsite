@@ -378,7 +378,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [agentLaunchRequested, terminalConnected, terminalError]);
-  const [agentSandboxName, setDaytonaSandboxName] = useState<string | null>(null);
+  const [agentSandboxName, setAgentSandboxName] = useState<string | null>(null);
   const lastInstaBoxEditorFilesRef = useRef<{ sandboxName: string; files: Record<string, string> } | null>(null);
   const hydratedRef = useRef("");
   const persistedFilesRef = useRef<ProjectFiles | null>(null);
@@ -1820,7 +1820,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           });
           if (disposed) return;
           session = replacement;
-          setDaytonaSandboxName(replacement.sandboxName);
+          setAgentSandboxName(replacement.sandboxName);
           reconnectAttempts = 0;
           retryDelay = 1000;
           connectedBefore = false;
@@ -1934,7 +1934,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       session = startedSession;
       setAgentLaunchProgress(82);
       setAgentLaunchStage("4/5 · CONNECT");
-      setDaytonaSandboxName(startedSession.sandboxName);
+      setAgentSandboxName(startedSession.sandboxName);
       connectSocket();
     })().catch((error) => {
       connecting = false;
