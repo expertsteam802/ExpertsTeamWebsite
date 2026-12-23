@@ -179,6 +179,9 @@ test("managed CLI instructions explicitly authorize public ExpertsTeam and Commu
   assert.match(instructions, /Kilo-native websearch and webfetch/);
   assert.match(instructions, /Public repository research/);
   assert.match(instructions, /free public sources/);
+  assert.match(instructions, /not expected to appear as shell environment variables/);
+  assert.match(instructions, /do not stop after writing supabase\/schema\.sql/);
+  assert.match(instructions, /do not send the customer to SQL Editor as the default workaround/);
 });
 
 test("CLI prompt records running versus idle state and exposes a one-shot relaunch", () => {
