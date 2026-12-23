@@ -465,7 +465,7 @@ async function main() {
     throw new Error("Usage: node .experts-terminal-bridge/action.cjs supabase sql <read|write> --file <path> | supabase schemas | vercel deploy");
   }
   const requestId = randomUUID();
-  const url = baseUrl.replace(/\\/$/, "") + "/api/devstudio/terminal/actions/" + encodeURIComponent(projectId);
+  const url = baseUrl.replace(/\/$/, "") + "/api/devstudio/terminal/actions/" + encodeURIComponent(projectId);
   const response = await fetch(url, {
     method: "POST",
     headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json" },
@@ -479,7 +479,7 @@ async function main() {
     const message = typeof result.error === "string" ? result.error : "DevStudio action failed (HTTP " + response.status + ").";
     throw new Error(message);
   }
-  process.stdout.write(JSON.stringify(result, null, 2) + "\\n");
+  process.stdout.write(JSON.stringify(result, null, 2) + "\n");
 }
 
 main().catch((error) => {
