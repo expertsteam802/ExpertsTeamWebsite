@@ -72,11 +72,11 @@ export function BoltPreviewPanel({ previewUrl, previewHtml = "", previewPorts, s
   };
   const widths:Record<Viewport,string>={desktop:"w-full",tablet:"w-[768px] max-w-full",mobile:"w-[390px] max-w-full"};
   return <section className="flex h-full min-h-0 min-w-0 w-full max-w-full flex-1 flex-col overflow-hidden bg-[#070B14]">
-    <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-[#1E293B] bg-[#0D1322] px-3 py-1.5">
+    <div className="flex min-h-11 min-w-0 shrink-0 flex-nowrap items-center gap-1.5 overflow-hidden border-b border-[#1E293B] bg-[#0D1322] px-2 py-1.5">
       <button type="button" aria-label="Reload preview" onClick={()=>{setFrameLoaded(false);setReloadKey(v=>v+1);}} disabled={!frameUrl&&!previewHtml} className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-[#CBD5E1] hover:bg-white/[0.07] disabled:opacity-40"><RefreshCw size={14}/></button>
-      <div className="flex h-8 min-w-[120px] flex-1 items-center gap-2 rounded-md border border-[#1E293B] bg-[#070B14] px-3 text-[11px]">
+      <div className="flex h-8 min-w-0 flex-1 basis-0 items-center gap-2 overflow-hidden rounded-md border border-[#1E293B] bg-[#070B14] px-2.5 text-[11px]">
         <Globe size={13} className="shrink-0 text-[#94A3B8]"/>
-        <input aria-label="Preview URL" value={address} disabled={Boolean(previewHtml)} onChange={e=>setAddress(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")navigate();}} placeholder="Preview URL" className="min-w-0 flex-1 bg-transparent text-[#E2E8F0] outline-none placeholder:text-[#94A3B8]"/>
+        <input aria-label="Preview URL" value={address} disabled={Boolean(previewHtml)} onChange={e=>setAddress(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")navigate();}} placeholder="Preview URL" className="block min-w-0 w-full flex-1 truncate border-0 bg-transparent p-0 text-[#E2E8F0] outline-none ring-0 focus:outline-none focus:ring-0 placeholder:text-[#94A3B8]"/>
       </div>
       {previewPorts.filter(p=>p.ready).length>1&&<select aria-label="Preview port" value={selectedPreviewPort??""} onChange={e=>onSelectPort(Number(e.target.value))} className="h-8 max-w-24 rounded-md border border-[#1E293B] bg-[#070B14] px-2 text-[10px] text-[#CBD5E1]">{previewPorts.filter(p=>p.ready).map(p=><option key={p.port} value={p.port}>Port {p.port}</option>)}</select>}
       <div className="flex items-center gap-0.5 rounded-md border border-[#1E293B] bg-[#070B14] p-0.5">
