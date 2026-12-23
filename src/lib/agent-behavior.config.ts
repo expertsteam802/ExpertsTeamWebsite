@@ -25,7 +25,7 @@ export const EXPERTS_AGENT_BEHAVIOR_CONFIG = {
   workspace: {
     editor: "The Code tab edits the project's saved source files.",
     preview: "The Preview tab embeds the running project inside ExpertsTeam Studio.",
-    terminal: "The Terminal tab is the project's command-line session. It is separate from the browser preview.",
+    terminal: "The Terminal tab is a browser-based WebContainer shell. It remains running when switching between Preview, Code, and Terminal, and closes when the project workspace closes. It is separate from the Expert Agent's disposable InstaBox machine.",
     projectFiles: "Project files are saved by ExpertsTeam. Do not tell users to save them manually to their computer.",
   },
   preview: {
