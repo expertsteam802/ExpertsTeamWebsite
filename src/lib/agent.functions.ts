@@ -10,6 +10,7 @@ import { executePluginAction } from "@/lib/plugin-center.functions";
 import { assertProjectOwnership, getUserRoles } from "@/lib/agent-project-access.server";
 import { parseProjectDependencyLockfile, mapOsvAdvisories } from "@/lib/project-dependency-advisories";
 import { loadProjectFilesFromGitHub } from "@/lib/github-import.functions";
+import { deployProjectToVercel } from "@/lib/vercel-deploy.functions";
 function getAgentErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   if (error && typeof error === "object" && "message" in error) {
@@ -245,6 +246,12 @@ export const runCodingAgent = createServerFn({ method: "POST" })
       pluginTools,
       executePluginAction: async (input: { connectionId: string; action: string; payload: Record<string, unknown> }) =>
         executePluginAction({ data: { ...input, projectId: data.projectId, approved: false } }),
+      executeDeployment: async () => {
+        const explicitDeployIntent = /\\b(deploy|publish|go\\s+live|put\\s+(?:it|this|the\\s+app)\\s+live|launch\\s+(?:it|this|the\\s+app)\\s+publicly)\\b/i.test(data.prompt);
+        if (!explicitDeployIntent) throw new Error("Deployment requires an explicit publish/deploy request from the user.");
+        if (!data.projectId) throw new Error("Save this project in DevStudio before deploying it.");
+        return deployProjectToVercel({ data: { projectId: data.projectId } });
+      },
     };
     const { runAgent, runAgentPlan, runAgentChat } = await import("./agent.server");
     const result = data.mode === "plan"
