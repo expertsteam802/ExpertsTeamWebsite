@@ -197,7 +197,7 @@ test("Expert Agent terminal receives project-scoped usage sync credentials", () 
   const prompt = cliPrompt("ExpertsTeam", "kilo", "/data/home/.experts-terminal-cli-state", {
     projectId: "123e4567-e89b-12d3-a456-426614174000",
     accessToken: "terminal-session-token",
-    apiBaseUrl: "https://expertsteam.giize.com",
+    apiBaseUrl: "https://expertsteam.us.ci",
     sessionId: "123e4567-e89b-12d3-a456-426614174001",
   });
   assert.match(prompt, /EXPERT_AGENT_PROJECT_ID='123e4567-e89b-12d3-a456-426614174000'/);
