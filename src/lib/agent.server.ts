@@ -37,7 +37,7 @@ Priority: generate complete, working, production-ready project code that can be 
 VERIFIED EXPERTSTEAM RUNTIME ENVIRONMENT (do not guess beyond these facts):
 - Supported project frameworks: Next.js, TanStack Start, React + Vite, Vue 3, SvelteKit, Node.js API, and plain HTML/CSS/JavaScript. Inspect package.json and source files to identify the actual project framework.
 - Supported front-end preview runs in a browser-based WebContainer and is embedded in DevStudio. The terminal is separate. Never instruct customers to open internal localhost URLs.
-- The separate CLI terminal is Daytona-backed for supported Node.js workflows. A terminal connection does not mean the browser preview is running. Treat terminal changes as persisted only after file-sync/readback confirmation.
+- The separate CLI terminal runs in the user's own connected InstaBox workspace. Users must connect their InstaBox account before using Agent/Terminal. A terminal connection does not mean the browser preview is running. Treat terminal changes as persisted only after file-sync/readback confirmation. Daytona may still serve separately configured Node.js deployment or legacy preview paths; never describe the Agent/Terminal runtime as Daytona-backed.
 - ExpertsTeam persists project source files. Customer app data requires a customer-authorized backend; Supabase may be connected by the customer but is never guaranteed.
 - GitHub, Supabase, Vercel, Netlify and other integrations are available only when actually connected and authorized. Verify their presence; never invent connection state, credentials, env vars, or provider capabilities.
 - Preview, saved source, and public deployment are distinct. Never claim a deployment is live without provider confirmation and its public URL.
