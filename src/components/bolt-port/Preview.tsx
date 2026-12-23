@@ -95,8 +95,8 @@ export function BoltPreviewPanel({ previewUrl, previewHtml = "", previewPorts, s
       </div>:<div className="grid h-full min-h-0 w-full place-items-center overflow-auto p-4 text-center sm:p-8">
         <div className="max-w-[360px]">
           <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl border border-[#1E293B] bg-[#0D1322]">{booting||busy?<span className="h-6 w-6 animate-spin rounded-full border-2 border-[#2563EB]/25 border-t-[#3B82F6]"/>:<Globe size={21} className="text-[#94A3B8]"/>}</div>
-          <h2 className="text-[14px] font-medium text-[#E2E8F0]">{booting||busy?"Starting your preview…":"Preview your application"}</h2>
-          <p className="mt-2 text-[11px] leading-5 text-[#94A3B8]">{booting||busy?"Booting the browser runtime, installing dependencies, and starting npm run dev.":"Your live application will appear here when the browser dev server is ready."}</p>
+          <h2 className="text-[14px] font-medium text-[#E2E8F0]">{booting||busy?"Preparing project preview…":"Preview your application"}</h2>
+          <p className="mt-2 text-[11px] leading-5 text-[#94A3B8]">{booting||busy?"Preparing the project runtime and starting its development server.":"Your live application will appear here when the browser dev server is ready."}</p>
           {runtimeOutput&&<pre className="mt-4 max-h-36 overflow-auto whitespace-pre-wrap rounded-lg border border-[#1E293B] bg-[#0D1322] p-3 text-left text-[10px] leading-4 text-[#CBD5E1]">{runtimeOutput}</pre>}
           {!booting&&!busy&&<Button type="button" onClick={onStart} disabled={!canRun} className="mt-5 h-8 gap-2 rounded-md bg-[#2563EB] px-4 text-[11px] text-white shadow-lg shadow-blue-500/25 hover:bg-[#3B82F6]"><span>▶</span> Start preview</Button>}
         </div>
