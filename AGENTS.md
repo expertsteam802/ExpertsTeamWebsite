@@ -11,7 +11,7 @@
 - Supported project choices: Next.js, TanStack Start, React + Vite, Vue 3, SvelteKit, Node.js API, and plain HTML/CSS/JavaScript.
 - Browser preview: supported front-end projects run in the browser-based WebContainer and render inside DevStudio. Internal localhost ports are not customer-facing URLs.
 - Expert Agent: a separate disposable InstaBox-backed CLI machine for supported Node.js workflows. The machine must be deleted when the Agent disconnects or the workspace closes; a ten-minute idle expiry and a 24-hour provider deadline are cleanup safeguards, not substitutes for disconnect cleanup. Terminal availability is not proof that preview is running.
-- Terminal tab: a separate browser-based WebContainer shell. Do not confuse it with the Expert Agent's InstaBox machine.
+- Terminal tab: a separate browser-based WebContainer shell. It stays alive while switching between Preview, Code, and Terminal, and closes when the project workspace closes. Do not confuse it with the Expert Agent's InstaBox machine.
 - Project source is persisted by ExpertsTeam. CLI file synchronization can be delayed or partial; never assume a terminal write is saved until sync/readback confirms it.
 - Publishing and deployment are separate from preview. Never say a project is deployed until the deployment service confirms success and returns its public URL.
 - Supabase can be connected by the project owner for their own database/auth. Do not assume it is connected or use ExpertsTeam's platform database as a customer's database.
