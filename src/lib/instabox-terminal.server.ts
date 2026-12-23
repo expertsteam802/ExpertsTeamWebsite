@@ -772,7 +772,7 @@ export async function startInstaBoxProjectTerminal(
 
       // Always attempt deletion after diagnostics; never let cleanup mask the
       // original startup failure.
-      await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId), { method: "DELETE" }, true, machineId).catch((cleanupError) =>
+      await deleteInstaBoxMachineAndWait(token, machineId).catch((cleanupError) =>
         console.error("[InstaBox] Failed to clean up a machine after startup failure:", cleanupError));
     }
     throw originalError;
