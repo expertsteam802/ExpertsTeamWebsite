@@ -432,7 +432,7 @@ async function waitForMachine(
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      if (!/InstaBox API 404 \\[not_found\\]: machine not found/i.test(message)) throw error;
+      if (!/InstaBox API 404 .*machine not found/i.test(message)) throw error;
       lastLookupError = message;
     }
     await new Promise((resolve) => setTimeout(resolve, 1000));
