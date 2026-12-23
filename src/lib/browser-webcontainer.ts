@@ -1105,7 +1105,11 @@ export async function openIndependentBrowserTerminal(
               activeShell.handshakeBuffer = "";
             }
           }
-          for (const subscriber of activeShell.subscribers.values()) subscriber(value);
+          for (const subscriber of activeShell.subscribers.values()) {
+            try { subscriber(value); } catch (error) {
+              console.warn("[Agent Studio] Browser terminal output subscriber failed:", error);
+            }
+          }
         }
       } catch {
         // The browser shell exited or its output stream was closed.
@@ -1148,10 +1152,18 @@ export async function openIndependentBrowserTerminal(
   const detach = () => { activeShell.subscribers.delete(subscriberId); };
   return {
     write: (value: string) => {
-      if (activeShell.interactive && !activeShell.closed) void activeShell.writer.write(value);
+      if (activeShell.interactive && !activeShell.closed) {
+        void activeShell.writer.write(value).catch((error) => {
+          if (!activeShell.closed) console.warn("[Agent Studio] Browser terminal input failed:", error);
+        });
+      }
     },
     resize: (next: { cols: number; rows: number }) => {
-      if (!activeShell.closed) activeShell.process.resize(next);
+      if (!activeShell.closed) {
+        try { activeShell.process.resize(next); } catch (error) {
+          if (!activeShell.closed) console.debug("[Agent Studio] Browser terminal resize skipped:", error);
+        }
+      }
     },
     isAlive: () => !activeShell.closed,
     // Detach preserves the shell for tab switches and later renderer attachment.
