@@ -596,8 +596,49 @@ export async function startInstaBoxProjectTerminal(
     existingMachine = await findInstaBoxMachineByProject(token, userHash, projectHash);
     if (existingMachine) {
       machineId = String(existingMachine.id ?? existingMachine.machineId ?? existingMachine.machine_id ?? "");
+      const matchingSession = sessions.find((row) =>
+        row.project_id === projectId && String(row.machine_id ?? "") === machineId,
+      ) ?? null;
+      reusable = matchingSession;
+      hasSessionRow = Boolean(matchingSession);
+    }
+  }
+
+  if (existingMachine && machineId) {
+    const providerState = String(existingMachine.state ?? "").toLowerCase();
+    if (["error", "failed", "deleting", "deleted"].includes(providerState)) {
+      if (!["deleting", "deleted"].includes(providerState)) {
+        await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId), {
+          method: "DELETE",
+        }, true, machineId).catch((error) => {
+          const message = error instanceof Error ? error.message : String(error);
+          if (!/InstaBox API 404 .*machine not found/i.test(message)) throw error;
+        });
+      }
+      let gone = false;
+      for (let attempt = 0; attempt < 60; attempt += 1) {
+        try {
+          await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId));
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          if (/InstaBox API 404 .*machine not found/i.test(message)) {
+            gone = true;
+            break;
+          }
+          throw error;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+      if (!gone) throw new Error("InstaBox is still deleting the previous failed machine; automatic recovery will not create a duplicate.");
+      if (hasSessionRow) {
+        await db.from("instabox_terminal_sessions").update({
+          status: "deleted", deleted_at: new Date().toISOString(), terminal_url: "", terminal_token: "",
+        }).eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId);
+      }
+      existingMachine = null;
       reusable = null;
       hasSessionRow = false;
+      machineId = "";
     }
   }
 
