@@ -175,6 +175,35 @@ export const runCodingAgent = createServerFn({ method: "POST" })
       const actions = Array.isArray(permission?.actions) ? permission.actions.filter((action): action is string => typeof action === "string") : [];
       return actions.length ? [{ connectionId: connection.id, provider: connection.provider, displayName: connection.display_name, actions }] : [];
     });
+    let supabaseProjectContext: Record<string, unknown> | undefined;
+    if (data.projectId) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: linkedSupabaseProject, error: linkedSupabaseError } = await supabaseAdmin
+        .from("project_supabase_links")
+        .select("supabase_project_ref,supabase_project_name,project_url,plugin_connection_id")
+        .eq("project_id", data.projectId)
+        .eq("user_id", context.userId)
+        .maybeSingle();
+      if (linkedSupabaseError) throw new Error("Could not inspect this Studio project's Supabase attachment.");
+      if (linkedSupabaseProject) {
+        const linkedConnection = (pluginConnections ?? []).find((item) => item.id === linkedSupabaseProject.plugin_connection_id && item.provider === "supabase");
+        const linkedPermission = (pluginPermissions ?? []).find((row) => row.connection_id === linkedSupabaseProject.plugin_connection_id && (row.project_id === data.projectId || row.project_id === null));
+        if (!linkedConnection || linkedConnection.status !== "connected") {
+          throw new Error("This Studio project has a Supabase attachment, but its Management connection is disconnected. Reconnect Supabase.");
+        }
+        if (!linkedPermission?.actions?.length) {
+          throw new Error("This Studio project is attached to Supabase, but no Agent permissions are enabled in Plugin Center.");
+        }
+        supabaseProjectContext = {
+          projectRef: linkedSupabaseProject.supabase_project_ref,
+          projectName: linkedSupabaseProject.supabase_project_name,
+          projectUrl: linkedSupabaseProject.project_url,
+          connectionId: linkedSupabaseProject.plugin_connection_id,
+        };
+        const toolIndex = pluginTools.findIndex((item) => item.connectionId === linkedSupabaseProject.plugin_connection_id);
+        if (toolIndex >= 0) pluginTools[toolIndex] = { ...pluginTools[toolIndex], projectContext: supabaseProjectContext };
+      }
+    }
     const creditCost = data.modelTier === "architect" ? 3
       : data.modelTier === "balanced" ? 2 : 1;
     if (!isAdmin && !userProvider && profile.ai_credits < creditCost)
