@@ -279,6 +279,10 @@ async function resolveDeploymentProjectOwner(
 async function deployProjectToVercelCore(
   projectId: string,
   context: { supabase: any; userId: string },
+  workspaceSnapshot?: {
+    files: Record<string, string>;
+    binaryAssets: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }>;
+  },
 ) {
   const data = { projectId };
     const ownerUserId = await resolveDeploymentProjectOwner(context.supabase, context.userId, data.projectId);
@@ -340,7 +344,8 @@ async function deployProjectToVercelCore(
       .replace(/^-+|-+$/g, "")
       .slice(0, 80) || "expertsteam-app";
 
-    let files: Record<string, string> = {};
+    let files: Record<string, string> = workspaceSnapshot?.files ?? {};
+    if (!workspaceSnapshot) {
     // Normal user projects use the platform Drive manifest as their source of
     // truth. Read it before the legacy Supabase tables, otherwise deployments
     // see an empty file tree even while the workspace correctly displays files.
@@ -373,6 +378,7 @@ async function deployProjectToVercelCore(
       const driveFallback = await loadNormalUserProjectFilesFromDrive({ data: { projectId: data.projectId } });
       if (driveFallback.handled && driveFallback.files) files = driveFallback.files;
     }
+    }
 
     assertProjectSecurityPublishable(files);
 
@@ -387,38 +393,47 @@ async function deployProjectToVercelCore(
     // Normal-user binary assets live in platform Drive, not the Supabase
     // Storage bucket. Use the same loader as project restore so images, audio,
     // fonts, and game data files are included in the deployment.
-    const driveAssets = await loadNormalUserProjectBinaryAssetsFromDrive({
-      data: { projectId: data.projectId },
-    });
-    if (driveAssets.handled) {
-      for (const asset of driveAssets.assets) {
+    if (workspaceSnapshot) {
+      for (const asset of workspaceSnapshot.binaryAssets) {
         if (isInternalRuntimeProjectPath(asset.filePath)) continue;
         const normalizedPath = asset.filePath.replace(/^\.\//, "").replace(/\\/g, "/");
         if (!normalizedPath || normalizedPath.startsWith("/") || normalizedPath.split("/").some((part) => !part || part === "." || part === "..")) continue;
-        deploymentFileMap.set(normalizedPath, {
-          file: normalizedPath,
-          bytes: Buffer.from(asset.base64, "base64"),
-        });
+        deploymentFileMap.set(normalizedPath, { file: normalizedPath, bytes: Buffer.from(asset.buffer) });
       }
     } else {
-      const { data: assets, error: assetError } = await context.supabase
-        .from("agent_project_assets")
-        .select("file_path,storage_path")
-        .eq("project_id", data.projectId)
-        .eq("user_id", ownerUserId);
-      if (assetError) throw new Error("Could not load project assets: " + assetError.message);
-      for (const asset of assets ?? []) {
-        if (isInternalRuntimeProjectPath(asset.file_path)) continue;
-        const normalizedPath = asset.file_path.replace(/^\.\//, "").replace(/\\/g, "/");
-        if (!normalizedPath || normalizedPath.startsWith("/") || normalizedPath.split("/").some((part) => !part || part === "." || part === "..")) continue;
-        const { data: blob, error } = await supabaseAdmin.storage
-          .from("builder-project-assets")
-          .download(asset.storage_path);
-        if (error || !blob) throw new Error("Could not load asset " + asset.file_path);
-        deploymentFileMap.set(normalizedPath, {
-          file: normalizedPath,
-          bytes: Buffer.from(await blob.arrayBuffer()),
-        });
+      const driveAssets = await loadNormalUserProjectBinaryAssetsFromDrive({
+        data: { projectId: data.projectId },
+      });
+      if (driveAssets.handled) {
+        for (const asset of driveAssets.assets) {
+          if (isInternalRuntimeProjectPath(asset.filePath)) continue;
+          const normalizedPath = asset.filePath.replace(/^\.\//, "").replace(/\\/g, "/");
+          if (!normalizedPath || normalizedPath.startsWith("/") || normalizedPath.split("/").some((part) => !part || part === "." || part === "..")) continue;
+          deploymentFileMap.set(normalizedPath, {
+            file: normalizedPath,
+            bytes: Buffer.from(asset.base64, "base64"),
+          });
+        }
+      } else {
+        const { data: assets, error: assetError } = await context.supabase
+          .from("agent_project_assets")
+          .select("file_path,storage_path")
+          .eq("project_id", data.projectId)
+          .eq("user_id", ownerUserId);
+        if (assetError) throw new Error("Could not load project assets: " + assetError.message);
+        for (const asset of assets ?? []) {
+          if (isInternalRuntimeProjectPath(asset.file_path)) continue;
+          const normalizedPath = asset.file_path.replace(/^\.\//, "").replace(/\\/g, "/");
+          if (!normalizedPath || normalizedPath.startsWith("/") || normalizedPath.split("/").some((part) => !part || part === "." || part === "..")) continue;
+          const { data: blob, error } = await supabaseAdmin.storage
+            .from("builder-project-assets")
+            .download(asset.storage_path);
+          if (error || !blob) throw new Error("Could not load asset " + asset.file_path);
+          deploymentFileMap.set(normalizedPath, {
+            file: normalizedPath,
+            bytes: Buffer.from(await blob.arrayBuffer()),
+          });
+        }
       }
     }
 
@@ -746,8 +761,15 @@ async function deployProjectToVercelCore(
     };
 }
 
-export async function deployProjectToVercelForTerminal(userId: string, projectId: string) {
-  return deployProjectToVercelCore(projectId, { supabase: supabaseAdmin, userId });
+export async function deployProjectToVercelForTerminal(
+  userId: string,
+  projectId: string,
+  workspaceSnapshot?: {
+    files: Record<string, string>;
+    binaryAssets: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }>;
+  },
+) {
+  return deployProjectToVercelCore(projectId, { supabase: supabaseAdmin, userId }, workspaceSnapshot);
 }
 
 export const deployProjectToVercel = createServerFn({ method: "POST" })
