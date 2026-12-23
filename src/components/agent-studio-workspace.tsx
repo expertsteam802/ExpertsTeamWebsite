@@ -377,7 +377,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [agentLaunchRequested, terminalConnected, terminalError]);
-  const [daytonaSandboxName, setDaytonaSandboxName] = useState<string | null>(null);
+  const [agentSandboxName, setDaytonaSandboxName] = useState<string | null>(null);
   const lastInstaBoxEditorFilesRef = useRef<{ sandboxName: string; files: Record<string, string> } | null>(null);
   const hydratedRef = useRef("");
   const persistedFilesRef = useRef<ProjectFiles | null>(null);
@@ -857,12 +857,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     if (isNodeProject) { autoBootStarted.current = true; return; }
     autoBootStarted.current = true;
     void openPreview();
-  }, [filesReady, projectQuery.data, daytonaSandboxName, files, openPreview]);
+  }, [filesReady, projectQuery.data, agentSandboxName, files, openPreview]);
 
   // Keep the active InstaBox filesystem in sync with editor changes without
   // overwriting unrelated files changed by the coding agent.
   useEffect(() => {
-    const sandboxName = daytonaSandboxName;
+    const sandboxName = agentSandboxName;
     if (!sandboxName?.startsWith("instabox:") || !terminalConnected || !filesReady) {
       if (!terminalConnected) lastInstaBoxEditorFilesRef.current = null;
       return;
@@ -891,7 +891,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [daytonaSandboxName, files, filesReady, projectId, terminalConnected]);
+  }, [agentSandboxName, files, filesReady, projectId, terminalConnected]);
 
   // Retry transient browser-worker failures without asking the user to reload.
   // The saved project snapshot is already persisted before the runtime boots.
@@ -1375,10 +1375,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   };
 
   const syncTerminalFiles = async () => {
-    if (!daytonaSandboxName || !user) return;
+    if (!agentSandboxName || !user) return;
     setBusy(true);
     try {
-      const result = await syncAgentTerminalFiles({ data: { projectId, sandboxName: daytonaSandboxName } });
+      const result = await syncAgentTerminalFiles({ data: { projectId, sandboxName: agentSandboxName } });
       const savedFiles = persistedFilesRef.current ?? latestFilesRef.current;
       const safeFiles = mergeTerminalFilesWithoutClobberingEntryPoint(savedFiles, result.files);
       await saveProjectFiles(projectId, workspaceOwnerId, safeFiles);
@@ -1401,12 +1401,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   };
 
   useEffect(() => {
-    if (!daytonaSandboxName) return;
+    if (!agentSandboxName) return;
     let disposed = false;
     let syncing = false;
     let activitySyncTimer: number | null = null;
     const refresh = () => {
-      void refreshAgentTerminal({ data: { projectId, sandboxName: daytonaSandboxName } })
+      void refreshAgentTerminal({ data: { projectId, sandboxName: agentSandboxName } })
         .catch((error) => { if (!disposed) console.warn("[Agent Studio] InstaBox heartbeat failed:", error); });
     };
     const syncAgentChanges = async () => {
@@ -1418,7 +1418,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         || hydratedFilesKey !== expectedHydrationKey || hydratedRef.current !== expectedHydrationKey) return;
       syncing = true;
       try {
-        const result = await syncAgentTerminalFiles({ data: { projectId, sandboxName: daytonaSandboxName } });
+        const result = await syncAgentTerminalFiles({ data: { projectId, sandboxName: agentSandboxName } });
         if (disposed) return;
         const terminalFiles = result.files;
         if (!Object.keys(terminalFiles).length) {
@@ -1476,7 +1476,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       window.clearInterval(syncInterval);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [daytonaSandboxName, filesReady, hydratedFilesKey, isCreator, projectId, projectQuery.data, terminalConnected, user?.id, workspaceOwnerId]);
+  }, [agentSandboxName, filesReady, hydratedFilesKey, isCreator, projectId, projectQuery.data, terminalConnected, user?.id, workspaceOwnerId]);
 
   const projectLoaded = Boolean(projectQuery.data);
 
@@ -2124,10 +2124,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             <span className={`rounded-full border px-2 py-1 text-[9px] ${terminalConnected ? "border-[#10B981]/25 bg-[#10B981]/10 text-[#6EE7B7]" : terminalError ? "border-rose-500/25 bg-rose-500/10 text-rose-300" : "border-[#1E293B] bg-[#0B0F17] text-[#94A3B8]"}`}>{terminalConnected ? "Connected" : terminalError ? "Unavailable" : agentLaunchRequested ? "Starting" : "Not launched"}</span>
           </div>
           <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 text-[10px] text-[#94A3B8]">
-            <span>DevStudio terminal · persistent workspace</span>
-            {daytonaSandboxName && <button type="button" onClick={() => void syncTerminalFiles()} disabled={busy} className="rounded border border-white/10 px-2 py-1 text-[10px] text-[#CBD5E1] hover:border-blue-400/40 disabled:opacity-50">Sync files</button>}
+            <span>InstaBox machine · disposable session</span>
+            {agentSandboxName && <button type="button" onClick={() => void syncTerminalFiles()} disabled={busy} className="rounded border border-white/10 px-2 py-1 text-[10px] text-[#CBD5E1] hover:border-blue-400/40 disabled:opacity-50">Sync files</button>}
           </div>
-          {!agentLaunchRequested ? <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center"><div className="grid h-12 w-12 place-items-center rounded-xl border border-[#3B82F6]/30 bg-[#3B82F6]/10 text-[#60A5FA]"><TerminalSquare size={22}/></div><div><p className="text-sm font-semibold text-[#E2E8F0]">Connect your workspace</p><p className="mt-1 max-w-[290px] text-xs leading-5 text-[#94A3B8]">Connect your authorized workspace to launch Expert Agent. Your workspace hosts the project terminal and keeps its files available when you reconnect.</p></div><div className="flex flex-wrap justify-center gap-2"><button type="button" disabled={!filesReady} onClick={() => { setMobilePane("workbench"); void openWorkbenchTab("terminal"); }} className="rounded-lg border border-[#334155] bg-[#111827] px-4 py-2 text-xs font-semibold text-[#CBD5E1] hover:border-[#3B82F6]/50 disabled:opacity-50">Open Terminal</button>{instaboxConnectionQuery.isLoading ? <span className="rounded-lg border border-[#1E293B] px-4 py-2 text-xs text-[#94A3B8]">Checking workspace connection…</span> : instaboxConnected ? <button type="button" disabled={!filesReady} onClick={() => { setTerminalError(false); setTerminalStartupSeconds(0); setAgentLaunchProgress(5); setAgentLaunchStage("1/5 · PREP"); setAgentLaunchRequested(true); }} className="rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B82F6] disabled:opacity-50">{filesReady ? "Launch Agent" : "Loading project…"}</button> : <button type="button" onClick={() => void connectInstaBox()} className="inline-flex items-center justify-center rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B82F6]">Connect workspace</button>}</div><p className="max-w-[290px] text-[10px] leading-4 text-[#64748B]">Your project files stay saved in DevStudio. The terminal workspace stops when you disconnect and can be reused when you return.</p></div> : <div ref={chatTerminalHost} className="expert-terminal-host relative min-h-0 flex-1 overflow-hidden p-0 [&_.xterm]:p-2">{!terminalConnected && !terminalError && <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#080D16]/95 p-6 backdrop-blur-sm"><div className="w-full max-w-sm rounded-2xl border border-[#26364D] bg-[linear-gradient(145deg,#121C2B_0%,#0D1420_58%,#0B111B_100%)] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.48)]"><div className="flex items-center gap-2"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#60A5FA] opacity-40 motion-reduce:animate-none"/><span className="relative inline-flex h-2 w-2 rounded-full bg-[#60A5FA]"/></span><span className="text-[9px] font-semibold uppercase tracking-[0.2em] text-[#7FADEB]">EXPERT AGENT · STARTING</span></div><div className="mt-6 flex items-center gap-5"><div className="relative h-[76px] w-[76px] shrink-0" role="progressbar" aria-label="Expert Agent launch progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={agentLaunchProgress}><div className="absolute inset-[-4px] rounded-full border border-[#3B82F6]/20 border-t-[#60A5FA] animate-spin motion-reduce:animate-none"/><div className="absolute inset-0 rounded-full p-[5px]" style={{background: "conic-gradient(#60A5FA " + agentLaunchProgress + "%, #243247 0)"}}><div className="flex h-full w-full items-center justify-center rounded-full border border-[#33465F] bg-[#0D1522]"><span className="text-base font-semibold tabular-nums tracking-tight text-[#EAF3FF]">{agentLaunchProgress}<span className="text-[9px] text-[#8FA6C4]">%</span></span></div></div><span className="absolute right-[1px] top-[8px] h-1.5 w-1.5 rounded-full bg-[#93C5FD] shadow-[0_0_10px_#60A5FA]"/></div><div className="min-w-0 flex-1"><p className="text-sm font-semibold tracking-tight text-[#F1F5F9]">Preparing Expert Agent</p><p className="mt-1 text-[11px] leading-5 text-[#91A2B8]">Connecting your project terminal…</p></div></div><div className="mt-6 border-t border-white/[0.07] pt-4"><div className="flex items-center justify-between gap-3"><span className="min-w-0 truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-[#B8C8DC]">{agentLaunchStage}</span><span className="shrink-0 font-mono text-[10px] tabular-nums text-[#71839B]">{Math.floor(terminalStartupSeconds / 60)}:{String(terminalStartupSeconds % 60).padStart(2, "0")} elapsed</span></div><div className="mt-3 flex items-center gap-1.5" aria-hidden="true"><span className="h-1 flex-1 rounded-full bg-[#60A5FA]"/><span className={agentLaunchProgress >= 25 ? "h-1 flex-1 rounded-full bg-[#60A5FA]" : "h-1 flex-1 rounded-full bg-[#26364D]"}/><span className={agentLaunchProgress >= 50 ? "h-1 flex-1 rounded-full bg-[#60A5FA]" : "h-1 flex-1 rounded-full bg-[#26364D]"}/><span className={agentLaunchProgress >= 75 ? "h-1 flex-1 rounded-full bg-[#60A5FA]" : "h-1 flex-1 rounded-full bg-[#26364D]"}/><span className={agentLaunchProgress >= 100 ? "h-1 flex-1 rounded-full bg-[#60A5FA]" : "h-1 flex-1 rounded-full bg-[#26364D]"}/></div><p className="mt-3 text-[10px] leading-4 text-[#71839B]">Each phase is confirmed by the runtime. The session opens when the terminal handshake completes.</p></div></div></div>}</div>}
+          {!agentLaunchRequested ? <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center"><div className="grid h-12 w-12 place-items-center rounded-xl border border-[#3B82F6]/30 bg-[#3B82F6]/10 text-[#60A5FA]"><TerminalSquare size={22}/></div><div><p className="text-sm font-semibold text-[#E2E8F0]">Connect your workspace</p><p className="mt-1 max-w-[290px] text-xs leading-5 text-[#94A3B8]">Connect your authorized workspace to launch Expert Agent. The machine is deleted when you disconnect; project files remain saved in DevStudio.</p></div><div className="flex flex-wrap justify-center gap-2"><button type="button" disabled={!filesReady} onClick={() => { setMobilePane("workbench"); void openWorkbenchTab("terminal"); }} className="rounded-lg border border-[#334155] bg-[#111827] px-4 py-2 text-xs font-semibold text-[#CBD5E1] hover:border-[#3B82F6]/50 disabled:opacity-50">Open Terminal</button>{instaboxConnectionQuery.isLoading ? <span className="rounded-lg border border-[#1E293B] px-4 py-2 text-xs text-[#94A3B8]">Checking workspace connection…</span> : instaboxConnected ? <button type="button" disabled={!filesReady} onClick={() => { setTerminalError(false); setTerminalStartupSeconds(0); setAgentLaunchProgress(5); setAgentLaunchStage("1/5 · PREP"); setAgentLaunchRequested(true); }} className="rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B82F6] disabled:opacity-50">{filesReady ? "Launch Agent" : "Loading project…"}</button> : <button type="button" onClick={() => void connectInstaBox()} className="inline-flex items-center justify-center rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B82F6]">Connect workspace</button>}</div><p className="max-w-[290px] text-[10px] leading-4 text-[#64748B]">Your project files stay saved in DevStudio. The temporary machine is deleted when you disconnect; a fresh one starts next time.</p></div> : <div ref={chatTerminalHost} className="expert-terminal-host relative min-h-0 flex-1 overflow-hidden p-0 [&_.xterm]:p-2">{!terminalConnected && !terminalError && <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#080D16]/95 p-6 backdrop-blur-sm"><div className="w-full max-w-sm rounded-2xl border border-[#26364D] bg-[linear-gradient(145deg,#121C2B_0%,#0D1420_58%,#0B111B_100%)] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.48)]"><div className="flex items-center gap-2"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#60A5FA] opacity-40 motion-reduce:animate-none"/><span className="relative inline-flex h-2 w-2 rounded-full bg-[#60A5FA]"/></span><span className="text-[9px] font-semibold uppercase tracking-[0.2em] text-[#7FADEB]">EXPERT AGENT · STARTING</span></div><div className="mt-6 flex items-center gap-5"><div className="relative h-[76px] w-[76px] shrink-0" role="progressbar" aria-label="Expert Agent launch progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={agentLaunchProgress}><div className="absolute inset-[-4px] rounded-full border border-[#3B82F6]/20 border-t-[#60A5FA] animate-spin motion-reduce:animate-none"/><div className="absolute inset-0 rounded-full p-[5px]" style={{background: "conic-gradient(#60A5FA " + agentLaunchProgress + "%, #243247 0)"}}><div className="flex h-full w-full items-center justify-center rounded-full border border-[#33465F] bg-[#0D1522]"><span className="text-base font-semibold tabular-nums tracking-tight text-[#EAF3FF]">{agentLaunchProgress}<span className="text-[9px] text-[#8FA6C4]">%</span></span></div></div><span className="absolute right-[1px] top-[8px] h-1.5 w-1.5 rounded-full bg-[#93C5FD] shadow-[0_0_10px_#60A5FA]"/></div><div className="min-w-0 flex-1"><p className="text-sm font-semibold tracking-tight text-[#F1F5F9]">Preparing Expert Agent</p><p className="mt-1 text-[11px] leading-5 text-[#91A2B8]">Connecting your project terminal…</p></div></div><div className="mt-6 border-t border-white/[0.07] pt-4"><div className="flex items-center justify-between gap-3"><span className="min-w-0 truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-[#B8C8DC]">{agentLaunchStage}</span><span className="shrink-0 font-mono text-[10px] tabular-nums text-[#71839B]">{Math.floor(terminalStartupSeconds / 60)}:{String(terminalStartupSeconds % 60).padStart(2, "0")} elapsed</span></div><div className="mt-3 flex items-center gap-1.5" aria-hidden="true"><span className="h-1 flex-1 rounded-full bg-[#60A5FA]"/><span className={agentLaunchProgress >= 25 ? "h-1 flex-1 rounded-full bg-[#60A5FA]" : "h-1 flex-1 rounded-full bg-[#26364D]"}/><span className={agentLaunchProgress >= 50 ? "h-1 flex-1 rounded-full bg-[#60A5FA]" : "h-1 flex-1 rounded-full bg-[#26364D]"}/><span className={agentLaunchProgress >= 75 ? "h-1 flex-1 rounded-full bg-[#60A5FA]" : "h-1 flex-1 rounded-full bg-[#26364D]"}/><span className={agentLaunchProgress >= 100 ? "h-1 flex-1 rounded-full bg-[#60A5FA]" : "h-1 flex-1 rounded-full bg-[#26364D]"}/></div><p className="mt-3 text-[10px] leading-4 text-[#71839B]">Each phase is confirmed by the runtime. The session opens when the terminal handshake completes.</p></div></div></div>}</div>}
         </aside>
         <div role="separator" aria-orientation="vertical" aria-label="Resize chat and workbench panels" className="hidden w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6] lg:block" onPointerDown={(event) => { const panel = chatTerminalPanel.current; const liveWidth = panel?.getBoundingClientRect().width ?? chatPanelWidth; if (panel) { panel.style.width = liveWidth + "px"; setChatPanelWidth(liveWidth); } chatResizeAnimationRef.current?.cancel(); chatResizeAnimationRef.current = null; setIsResizingPanels(true); chatResizeStart.current = { x: event.clientX, width: liveWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!chatResizeStart.current) return; const maxWidth = Math.max(340, Math.floor(window.innerWidth * 0.50)); setChatPanelWidth(Math.max(340, Math.min(maxWidth, chatResizeStart.current.width + event.clientX - chatResizeStart.current.x))); }} onPointerUp={() => { chatResizeStart.current = null; manualChatWidthRef.current = true; try { window.localStorage.setItem("experts-studio-chat-width-manual:" + projectId, String(chatPanelWidth)); } catch { /* storage may be unavailable */ } setIsResizingPanels(false); }} onPointerCancel={() => { chatResizeStart.current = null; setIsResizingPanels(false); }} />
         <section className={`${mobilePane === "workbench" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col bg-[#0B0F17] lg:flex`}>
