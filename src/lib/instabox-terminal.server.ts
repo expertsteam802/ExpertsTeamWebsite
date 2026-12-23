@@ -695,9 +695,7 @@ export async function startInstaBoxProjectTerminal(
       expires_at: new Date(Date.now() + SESSION_IDLE_TIMEOUT_SECONDS * 1000).toISOString(),
       terminal_url: terminalUrl.toString(), terminal_token: terminalToken,
     };
-    const sessionWrite = hasSessionRow
-      ? await db.from("instabox_terminal_sessions").update(sessionValues).eq("machine_id", machineId).eq("user_id", userId)
-      : await db.from("instabox_terminal_sessions").insert(sessionValues);
+    const sessionWrite = await db.from("instabox_terminal_sessions").insert(sessionValues);
     if (sessionWrite.error) throw new Error("Could not register the InstaBox session: " + sessionWrite.error.message);
     return {
       sandboxName: "instabox:" + machineId, url: terminalUrl.toString(), token: terminalToken,
