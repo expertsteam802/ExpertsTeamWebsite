@@ -57,7 +57,7 @@ export function PluginAccessTokenSettings({ initialProvider = "github" }: { init
               className="h-10 rounded-md border border-input bg-background px-3 text-sm"
               value={teamId}
               onChange={(event) => setTeamId(event.target.value)}
-              placeholder="team_… (leave blank for personal account)"
+              placeholder="Team ID (optional)"
             />
           </label>
         )}
@@ -70,7 +70,7 @@ export function PluginAccessTokenSettings({ initialProvider = "github" }: { init
           autoComplete="new-password"
           value={token}
           onChange={(event) => setToken(event.target.value)}
-          placeholder={"Paste your " + (provider === "github" ? "GitHub" : provider === "supabase" ? "Supabase" : "Vercel") + " token"}
+          placeholder="Paste API token"
         />
       </label>
       <div className="flex justify-end">
