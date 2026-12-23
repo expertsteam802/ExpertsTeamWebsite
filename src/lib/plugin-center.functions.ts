@@ -109,13 +109,13 @@ export const revokePluginConnection = createServerFn({ method: "POST" })
       const { data: sessions, error: sessionError } = await adminDb.from("instabox_terminal_sessions")
         .select("project_id,machine_id").eq("user_id", context.userId).in("status", ["starting", "running", "error"]);
       if (sessionError) throw new Error("Could not inspect active InstaBox machines before disconnecting: " + sessionError.message);
-      const { deleteInstaBoxTerminalSession } = await import("@/lib/instabox-terminal.server");
+      const { stopInstaBoxTerminalSession } = await import("@/lib/instabox-terminal.server");
       for (const session of sessions ?? []) {
         try {
-          await deleteInstaBoxTerminalSession(context.userId, session.project_id, session.machine_id);
+          await stopInstaBoxTerminalSession(context.userId, session.project_id, session.machine_id);
         } catch (cleanupError) {
           // The machine has a provider-side delete deadline as a final orphan safeguard.
-          console.warn("[Plugin Center] InstaBox cleanup will fall back to its delete deadline:", cleanupError);
+          console.warn("[Plugin Center] InstaBox cleanup will remain stopped until reconnect:", cleanupError);
         }
       }
     }
