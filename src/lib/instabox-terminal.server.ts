@@ -308,12 +308,18 @@ async function writeFiles(token: string, machineId: string, entries: Array<{ fil
 async function installCli(token: string, machineId: string, cli: "kilo" | "opencode" | "aider") {
   const pathEnv = "$HOME/.npm-global/bin:$HOME/.local/bin:$PATH";
   if (cli === "aider") {
+    const existing = await execMachine(token, machineId,
+      "export PATH=" + pathEnv + "; command -v aider >/dev/null 2>&1 && aider --version >/dev/null 2>&1 && printf ready || true", undefined, 15).catch(() => "");
+    if (existing.trim()) return;
     await execMachine(token, machineId,
       "export PATH=" + pathEnv + "; if ! command -v uv >/dev/null 2>&1; then curl -LsSf https://aider.chat/install.sh | sh; fi; export PATH=" + pathEnv + "; uv tool install --force --python 3.12 aider-chat@latest",
       undefined, 600);
     return;
   }
   if (cli === "opencode") {
+    const existing = await execMachine(token, machineId,
+      "export PATH=" + pathEnv + "; command -v opencode >/dev/null 2>&1 && opencode --version >/dev/null 2>&1 && command -v expert-agent >/dev/null 2>&1 && printf ready || true", undefined, 15).catch(() => "");
+    if (existing.trim()) return;
     const archive = await fetchExpertAgentBinary("opencode");
     const archivePath = ".experts-agent-opencode-linux-x64.tar.gz";
     await writeFiles(token, machineId, [{ filePath: archivePath, bytes: archive }]);
@@ -341,6 +347,9 @@ async function installCli(token: string, machineId: string, cli: "kilo" | "openc
     return;
   }
   if (cli === "kilo") {
+    const existing = await execMachine(token, machineId,
+      "export PATH=" + pathEnv + "; command -v kilo >/dev/null 2>&1 && kilo --version >/dev/null 2>&1 && command -v expert-agent >/dev/null 2>&1 && printf ready || true", undefined, 15).catch(() => "");
+    if (existing.trim()) return;
     const archive = await fetchExpertAgentBinary("kilo");
     const archivePath = ".experts-agent-kilo-linux-x64.tar.gz";
     await writeFiles(token, machineId, [{ filePath: archivePath, bytes: archive }]);
@@ -527,7 +536,7 @@ export async function startInstaBoxProjectTerminal(
     await writeFiles(token, machineId, bridgeFiles);
     await Promise.all([
       cliInstall,
-      execMachine(token, machineId, "cd " + shellQuote(BRIDGE_DIR) + " && npm install --omit=optional --prefer-offline --no-audit --no-fund", undefined, 180),
+      execMachine(token, machineId, "cd " + shellQuote(BRIDGE_DIR) + " && (node -e 'require(\\"ws\\")' >/dev/null 2>&1 || npm install --omit=optional --prefer-offline --no-audit --no-fund)", undefined, 180),
     ]);
     await execMachine(token, machineId, "cd " + shellQuote(BRIDGE_DIR) + " && nohup node server.cjs > server.log 2>&1 < /dev/null &", {
       TERMINAL_TOKEN: terminalToken,
