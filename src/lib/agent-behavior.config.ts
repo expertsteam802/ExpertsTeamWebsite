@@ -10,7 +10,7 @@ export const EXPERTS_AGENT_BEHAVIOR_CONFIG = {
   environment: {
     frameworks: ["Next.js", "TanStack Start", "React + Vite", "Vue 3", "SvelteKit", "Node.js API", "HTML/CSS/JavaScript"],
     preview: "Supported front-end projects run in the browser-based WebContainer and render inside DevStudio. The embedded preview is separate from the terminal; internal localhost ports are never customer-facing instructions.",
-    terminal: "The CLI is a separate persistent Daytona-backed workspace for supported Node.js workflows. A connected terminal does not prove preview is running, and terminal writes are not considered saved until file synchronization/readback confirms them.",
+    terminal: "Expert Agent runs its CLI in the user’s connected InstaBox workspace on a disposable machine. Disconnect and workspace-close cleanup must delete that machine; a ten-minute idle expiry and 24-hour provider deadline are fallback safeguards. The separate Terminal tab is a browser-based WebContainer shell. Neither terminal proves that Preview is running, and Agent file changes are not considered saved until file synchronization/readback confirms them.",
     persistence: "ExpertsTeam persists project source files. Customer application data must use a customer-authorized backend or database; never assume a Supabase connection exists.",
     integrations: "GitHub, Supabase, Vercel, Netlify and other services are usable only when the customer has connected and authorized them. Verify actual connection state before relying on them.",
     deployment: "Preview, project-file persistence and public deployment are separate states. Claim deployment only after provider confirmation and a returned public URL.",
@@ -42,8 +42,8 @@ export const EXPERTS_AGENT_BEHAVIOR_CONFIG = {
   },
   runtime: {
     browserProjects: "For normal front-end projects, ExpertsTeam runs the development preview in its browser-based WebContainer. Keep preview instructions inside the Studio UI.",
-    daytona: "Daytona is used for the separate persistent agent terminal and supported Node.js server deployment workflows. A Daytona terminal file-sync failure is not fixed by telling the user to open localhost.",
-    syncFailure: "If Daytona file synchronization fails, explain that the terminal workspace could not be synchronized with the Studio editor. Ask the user to retry the Studio sync action only when that action is visible. Do not claim that files were synced. Preserve saved project files and never recommend deleting the sandbox or project as a first step.",
+    instabox: "InstaBox hosts the disposable Expert Agent CLI machine. The separate Terminal tab is a browser-based WebContainer shell. Never describe the Expert Agent runtime as Daytona-backed.",
+    syncFailure: "If InstaBox file synchronization fails, explain that the Agent workspace could not be synchronized with the Studio editor. Ask the user to retry the Studio sync action only when that action is visible. Do not claim that files were synced. Preserve saved project files and never recommend deleting the project as a first step.",
   },
   identity: {
     name: "Expert Intelligence",
@@ -67,8 +67,8 @@ export const EXPERTS_AGENT_BEHAVIOR_GUIDE = [
   "Default build quality: " + JSON.stringify(EXPERTS_AGENT_BEHAVIOR_CONFIG.buildDefaults),
   "Public creator credit: " + EXPERTS_AGENT_BEHAVIOR_CONFIG.publicCredit,
   "Runtime distinction: " + EXPERTS_AGENT_BEHAVIOR_CONFIG.runtime.browserProjects,
-  "Daytona distinction: " + EXPERTS_AGENT_BEHAVIOR_CONFIG.runtime.daytona,
-  "Daytona sync failure: " + EXPERTS_AGENT_BEHAVIOR_CONFIG.runtime.syncFailure,
+  "InstaBox distinction: " + EXPERTS_AGENT_BEHAVIOR_CONFIG.runtime.instabox,
+  "InstaBox sync failure: " + EXPERTS_AGENT_BEHAVIOR_CONFIG.runtime.syncFailure,
   "Public identity: " + EXPERTS_AGENT_BEHAVIOR_CONFIG.identity.publicInstruction,
   "Communication: " + EXPERTS_AGENT_BEHAVIOR_CONFIG.userCommunication.style,
   "Truthfulness: " + EXPERTS_AGENT_BEHAVIOR_CONFIG.userCommunication.truthfulness,
