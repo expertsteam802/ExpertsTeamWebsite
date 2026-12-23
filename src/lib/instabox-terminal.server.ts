@@ -355,18 +355,7 @@ async function installCli(token: string, machineId: string, cli: "kilo" | "openc
       undefined, 30);
     return;
   }
-  const packageName = "@kilocode/cli";
-  const npmVersion = "";
-  const installFlags = cli === "opencode" ? opencodeNpmInstallFlags(npmVersion) : "--force --no-audit --no-fund";
-  await execMachine(token, machineId,
-    "export PATH=" + pathEnv + "; npm config set prefix \"$HOME/.npm-global\"; npm install --global " + installFlags + " " + shellQuote(packageName),
-    undefined, 600);
-  if (cli === "opencode") {
-    await execMachine(token, machineId,
-      "export PATH=" + pathEnv + "; node \"$(npm root -g)/@opencode/cli/postinstall.mjs\"",
-      undefined, 300);
-  }
-  await execMachine(token, machineId, "export PATH=" + pathEnv + "; command -v " + cli + " >/dev/null 2>&1 && " + cli + " --version", undefined, 30);
+  throw new Error("Unsupported Expert Agent CLI engine.");
 }
 
 async function waitForMachine(
