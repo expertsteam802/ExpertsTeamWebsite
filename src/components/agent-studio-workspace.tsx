@@ -332,6 +332,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const browserTerminalHost = useRef<HTMLDivElement>(null);
   const chatTerminalRef = useRef<Terminal | null>(null);
   const browserTerminalRef = useRef<Terminal | null>(null);
+  const browserTerminalStartedRef = useRef(false);
+  const browserTerminalDisposeRef = useRef<(() => void) | null>(null);
   const terminalSessionRef = useRef<{ write: (value: string) => void; resize: (size: { cols: number; rows: number }) => void; close: () => void } | null>(null);
   const chatTerminalInputRef = useRef<((value: string) => void) | null>(null);
   const runtimeActiveRef = useRef(false);
@@ -1982,11 +1984,18 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     };
   }, [projectId, profile?.username, filesReady, projectLoaded, agentLaunchRequested, stopAgentTerminalServer, touchAgentTerminalServer, workspaceOwnerId, isCreator]);
 
-  // The right-side Terminal tab is a separate, free WebContainer shell.
+  // Keep the browser shell alive while switching between Preview, Code and Terminal.
+  useEffect(() => () => {
+    browserTerminalDisposeRef.current?.();
+    browserTerminalDisposeRef.current = null;
+    browserTerminalStartedRef.current = false;
+  }, [projectId]);
+
   useEffect(() => {
-    // Do not boot a second shell while the user is only opening the workspace.
-    // The terminal is initialized on first entry to the Terminal tab.
-    if (tab !== "terminal" || !browserTerminalHost.current) return;
+    // Start once on first entry. The host stays mounted while hidden so the
+    // shell and its command process survive tab changes.
+    if (tab !== "terminal" || !browserTerminalHost.current || browserTerminalStartedRef.current) return;
+    browserTerminalStartedRef.current = true;
     const terminal = new Terminal({ cursorBlink: true, convertEol: true, fontSize: 12, lineHeight: 1.12, fontFamily: "\"JetBrains Mono\", \"SFMono-Regular\", Consolas, monospace", theme: { background: "#0B0F17", foreground: "#E2E8F0", cursor: "#60A5FA", cursorAccent: "#0B0F17", selectionBackground: "#3B82F666", black: "#111827", red: "#F87171", green: "#10B981", yellow: "#F59E0B", blue: "#3B82F6", magenta: "#60A5FA", cyan: "#38BDF8", white: "#E2E8F0", brightBlack: "#64748B", brightRed: "#FCA5A5", brightGreen: "#6EE7B7", brightYellow: "#FCD34D", brightBlue: "#93C5FD", brightMagenta: "#BFDBFE", brightCyan: "#7DD3FC", brightWhite: "#F8FAFC" } });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
@@ -2031,7 +2040,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       });
     });
     observer.observe(browserTerminalHost.current);
-    return () => {
+    const dispose = () => {
+      if (disposed) return;
       disposed = true;
       observer.disconnect();
       if (fitFrame) window.cancelAnimationFrame(fitFrame);
@@ -2039,7 +2049,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       terminalSessionRef.current = null;
       browserTerminalRef.current = null;
       terminal.dispose();
+      browserTerminalStartedRef.current = false;
+      browserTerminalDisposeRef.current = null;
     };
+    browserTerminalDisposeRef.current = dispose;
   }, [projectId, filesReady, tab]);
 
   if (authLoading) return <main className="grid h-screen place-items-center bg-[#0B0F17] text-sm text-[#94A3B8]">Restoring your session…</main>;
