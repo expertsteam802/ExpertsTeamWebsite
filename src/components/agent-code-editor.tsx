@@ -84,6 +84,13 @@ export function AgentCodeEditor({ projectId }: { projectId: string }) {
     const firstPath = Object.keys(projectQuery.data.files).sort()[0] ?? "";
     setActivePath(firstPath);
     setOpenPaths(firstPath ? [firstPath] : []);
+    const initialFolders = Array.from(new Set(
+      Object.keys(projectQuery.data.files).flatMap((path) => {
+        const parts = path.split("/");
+        return parts.slice(0, -1).map((_, index) => parts.slice(0, index + 1).join("/"));
+      }),
+    ));
+    setCollapsedFolders(initialFolders);
   }, [projectQuery.data, projectId]);
   useEffect(() => {
     if (!cloudFiles || !user || !projectQuery.data) return;
