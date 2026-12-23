@@ -83,7 +83,7 @@ export function AgentCodeEditor({ projectId }: { projectId: string }) {
     setFiles(projectQuery.data.files);
     const firstPath = Object.keys(projectQuery.data.files).sort()[0] ?? "";
     setActivePath(firstPath);
-    setOpenPaths(Object.keys(projectQuery.data.files).sort().slice(0, 3));
+    setOpenPaths(firstPath ? [firstPath] : []);
   }, [projectQuery.data, projectId]);
   useEffect(() => {
     if (!cloudFiles || !user || !projectQuery.data) return;
@@ -172,9 +172,17 @@ export function AgentCodeEditor({ projectId }: { projectId: string }) {
     URL.revokeObjectURL(url);
   }, [files]);
 
-  const visiblePaths = paths.filter((path) => path.toLowerCase().includes(filter.toLowerCase()));
-  const folderPaths = Array.from(new Set(visiblePaths.flatMap((path) => { const parts = path.split("/"); return parts.slice(0, -1).map((_, index) => parts.slice(0, index + 1).join("/")); }))).sort((a,b)=>a.localeCompare(b));
-  const hiddenByFolder = (path:string) => collapsedFolders.some(folder => path.startsWith(folder + "/"));
+  const isInternalToolingPath = (path: string) => {
+    const first = path.replace(/^\\/+/, "").split("/")[0]?.toLowerCase() ?? "";
+    return [".expertdevstudio", ".agents", ".claude", ".cua-driver"].includes(first);
+  };
+  const visiblePaths = paths.filter((path) => !isInternalToolingPath(path) && path.toLowerCase().includes(filter.toLowerCase()));
+  const folderPaths = Array.from(new Set(visiblePaths.flatMap((path) => {
+    const parts = path.split("/");
+    return parts.slice(0, -1).map((_, index) => parts.slice(0, index + 1).join("/"));
+  }))).sort((a,b)=>a.localeCompare(b));
+  const hiddenByFolder = (path: string) => collapsedFolders.some(folder => path.startsWith(folder + "/"));
+  const visibleFolderPaths = folderPaths.filter(folder => !hiddenByFolder(folder));
   const startPreview = async () => {
     setPreviewBusy(true);
     try {
@@ -278,7 +286,7 @@ export function AgentCodeEditor({ projectId }: { projectId: string }) {
               <Folder size={13} /> Workspace
             </div>
             {visiblePaths.length ? <div className="space-y-0.5">
-              {folderPaths.map(folder=><button key={"dir:"+folder} type="button" onClick={()=>setCollapsedFolders(current=>current.includes(folder)?current.filter(item=>item!==folder):[...current,folder])} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[11px] font-medium text-slate-400 hover:bg-white/5" style={{paddingLeft:12+folder.split("/").length*12}}><Folder size={13} className="text-amber-300/70"/><span className="truncate">{folder.split("/").pop()}</span></button>)}
+              {visibleFolderPaths.map(folder=><button key={"dir:"+folder} type="button" aria-expanded={!collapsedFolders.includes(folder)} onClick={()=>setCollapsedFolders(current=>current.includes(folder)?current.filter(item=>item!==folder):[...current,folder])} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[11px] font-medium text-slate-400 hover:bg-white/5" style={{paddingLeft:12+folder.split("/").length*12}}>{collapsedFolders.includes(folder)?<Folder size={13} className="text-amber-300/70"/>:<FolderOpen size={13} className="text-amber-300/70"/>}<span className="truncate">{folder.split("/").pop()}</span></button>)}
               {visiblePaths.filter(path=>!hiddenByFolder(path)).map(path=>{const Icon=fileIcon(path);const selected=activePath===path;const depth=path.split("/").length-1;return <button key={path} type="button" onClick={()=>openFile(path)} className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${selected?"bg-blue-500/15 text-blue-200":"text-slate-400 hover:bg-white/5 hover:text-slate-200"}`} style={{paddingLeft:12+(depth+1)*12}}><Icon size={13} className={selected?"text-blue-300":"text-slate-500"}/><span className="truncate">{path.split("/").pop()}</span></button>;})}
             </div> : <p className="px-3 py-3 text-xs text-slate-600">No matching files</p>}
           </div>
