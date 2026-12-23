@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { SiteHeader } from "@/components/layout/site-header";
-import { SecondarySidebar } from "@/components/layout/secondary-sidebar";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { useSiteSettings } from "@/hooks/use-site-settings";
 
@@ -20,7 +19,6 @@ export function PageShell({ children, hideFooter = false }: { children: ReactNod
       <div aria-hidden="true" className="et-cinema-atmosphere pointer-events-none absolute inset-0" />
       <SiteHeader />
       <div className="relative z-10 flex min-h-0 flex-1 overflow-hidden">
-        <SecondarySidebar />
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
       {settings.banner_image_url && (
         <div className="relative z-10 shrink-0 overflow-hidden border-b border-border">
