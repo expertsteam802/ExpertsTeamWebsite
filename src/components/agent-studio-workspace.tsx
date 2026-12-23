@@ -440,6 +440,16 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   }, [projectId]);
 
   useEffect(() => {
+    const syncBalancedWorkspaceWidth = () => {
+      if (window.innerWidth >= 1024 && !chatResizeStart.current) {
+        setChatPanelWidth(Math.max(340, Math.floor(window.innerWidth * 0.49)));
+      }
+    };
+    window.addEventListener("resize", syncBalancedWorkspaceWidth);
+    return () => window.removeEventListener("resize", syncBalancedWorkspaceWidth);
+  }, [projectId]);
+
+  useEffect(() => {
     if (!panelSizesLoaded) return;
     try { window.localStorage.setItem("experts-studio-explorer-width:" + projectId, String(explorerPanelWidth)); } catch { /* storage may be unavailable */ }
   }, [explorerPanelWidth, panelSizesLoaded, projectId]);
