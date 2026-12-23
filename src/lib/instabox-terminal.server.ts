@@ -789,7 +789,7 @@ async function deleteInstaBoxMachineAndWait(token: string, machineId: string) {
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (!/InstaBox API 404 .*machine not found|InstaBox API 404 .*not found/i.test(message)) return { deleted: true, alreadyGone: true };
+    if (/InstaBox API 404 .*machine not found|InstaBox API 404 .*not found/i.test(message)) return { deleted: true, alreadyGone: true };
     throw error;
   }
   for (let attempt = 0; attempt < 120; attempt += 1) {
