@@ -1350,10 +1350,6 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
       ? settings.site_branding_settings as Record<string, unknown> : {};
     const terminal = root.terminalSettings && typeof root.terminalSettings === "object" && !Array.isArray(root.terminalSettings)
       ? root.terminalSettings as Record<string, unknown> : {};
-    const configuredIdleTimeout = Number(terminal.idleTimeoutMinutes ?? 30);
-    const idleTimeoutMinutes = Number.isInteger(configuredIdleTimeout) && configuredIdleTimeout >= 0 && configuredIdleTimeout <= 1440
-      ? configuredIdleTimeout : 30;
-
     const configuredClis = Array.isArray(terminal.enabledClis)
       ? terminal.enabledClis.filter((value): value is string => typeof value === "string" && ["kilo", "opencode", "aider"].includes(value))
       : ["kilo", "opencode", "aider"];
@@ -1366,127 +1362,13 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     // A connected user's own InstaBox workspace is the full coding runtime.
     // Users without InstaBox keep the existing free browser shell in the Terminal tab.
     const instabox = await import("./instabox-terminal.server");
+    return instabo    // InstaBox is the required runtime for DevStudio Agent and Terminal.
+    // Users must connect their own InstaBox account before starting a session.
+    const instabox = await import("./instabox-terminal.server");
     return instabox.startInstaBoxProjectTerminal(
       context.userId, data.projectId, files, data.username ?? "ExpertsTeam",
       cli as "kilo" | "opencode" | "aider", binaryAssets,
-    );
-
-    const roleSet = await getUserRoles(context.supabase, context.userId);
-    const roleMap = {
-      creator: roleSet.has("creator"),
-      admin: roleSet.has("admin"),
-      developer: roleSet.has("developer"),
-    };
-    const rank = roleMap.creator ? "creator" : roleMap.admin ? "admin" : roleMap.developer ? "developer" : "member";
-
-    const defaultRouting = {
-      creator: { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1" },
-      admin: { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1" },
-      developer: { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1" },
-      member: { accounts: ["daytona1", "daytona2"], defaultAccount: "daytona1" },
-    };
-    const savedRouting = terminal.rankRouting && typeof terminal.rankRouting === "object" && !Array.isArray(terminal.rankRouting)
-      ? terminal.rankRouting as Record<string, unknown> : {};
-    const rawPolicy: Record<string, unknown> = savedRouting[rank] && typeof savedRouting[rank] === "object" && !Array.isArray(savedRouting[rank])
-      ? savedRouting[rank] as Record<string, unknown> : defaultRouting[rank as keyof typeof defaultRouting];
-    const rawAccounts: unknown[] = Array.isArray(rawPolicy.accounts)
-      ? rawPolicy.accounts as unknown[]
-      : ["daytona1", "daytona2"];
-    const requestedAccounts: Array<"daytona1" | "daytona2"> = rawAccounts.filter(
-      (value: unknown): value is "daytona1" | "daytona2" => value === "daytona1" || value === "daytona2",
-    );
-    const browserEnabled = rawPolicy.browserEnabled === true;
-    const allowedAccounts: Array<"daytona1" | "daytona2"> = requestedAccounts;
-    const requestedProvider = rawPolicy.defaultProvider === "browser" || rawPolicy.defaultProvider === "daytona2"
-      ? rawPolicy.defaultProvider
-      : rawPolicy.defaultProvider === "daytona1"
-        ? "daytona1"
-        : rawPolicy.defaultAccount === "daytona2" ? "daytona2" : "daytona1";
-    const preferred: "daytona1" | "daytona2" = requestedProvider === "daytona2" ? "daytona2" : "daytona1";
-    if (requestedProvider === "browser") {
-      if (!browserEnabled) throw new Error("Browser CLI is disabled for your rank. Ask an administrator to enable it.");
-      throw new Error(
-        "Browser CLI is not available for " + cli + " yet. The WebContainer terminal is a manual shell, not a native CLI runner. OpenCode requires a platform binary and Aider requires Python; use a Daytona account for the selected agent.",
-      );
-    }
-    if (!allowedAccounts.length && !browserEnabled) {
-      throw new Error("Your rank has no terminal provider assigned. Ask an administrator to enable Browser CLI or a Daytona account.");
-    }
-    const accountOrder: Array<"daytona1" | "daytona2"> = [preferred, ...allowedAccounts.filter((account) => account !== preferred)]
-      .filter((account, index, all) => allowedAccounts.includes(account) && all.indexOf(account) === index);
-    const configuredAccounts: Array<"daytona1" | "daytona2"> = accountOrder.filter((account) =>
-      account === "daytona1" ? Boolean(process.env.DAYTONA_API_KEY?.trim()) : Boolean(process.env.DAYTONA_API_KEY_2?.trim()),
-    );
-    if (!configuredAccounts.length) {
-      const detail = "No Daytona account assigned to your rank is configured on the server.";
-      if (browserEnabled) throw new Error(detail + " Browser fallback is enabled but cannot run this native CLI inside WebContainers yet.");
-      throw new Error(detail);
-    }
-
-    const { daytonaTerminalSandboxName, deleteDaytonaProjectTerminal, startDaytonaProjectTerminal } = await import("./daytona-terminal.server");
-    const failures: string[] = [];
-    for (const accountId of configuredAccounts as ("daytona1" | "daytona2")[]) {
-      try {
-        // Every CLI launch gets a unique ephemeral sandbox, including staff ranks.
-        // No role receives a resumable or persistent Daytona workspace.
-        // Remove the old rank-based persistent workspace before opening a fresh session.
-        const legacySandboxName = daytonaTerminalSandboxName(context.userId, data.projectId, accountId);
-        await deleteDaytonaProjectTerminal(legacySandboxName);
-        const sandboxName = daytonaTerminalSandboxName(
-          context.userId,
-          data.projectId,
-          accountId,
-          randomUUID(),
-        );
-        const started = await startDaytonaProjectTerminal(
-          sandboxName,
-          files,
-          data.username ?? "ExpertsTeam",
-          cli as "kilo" | "opencode" | "aider",
-          binaryAssets,
-          undefined,
-          accountId,
-          idleTimeoutMinutes,
-        );
-        return { ...started, provider: "daytona" as const };
-      } catch (error) {
-        failures.push(accountId + ": " + (getAgentErrorMessage(error)));
-      }
-    }
-    const failureDetail = failures.join(" | ");
-    const depletedAccounts = failures
-      .filter((failure) => /organization is suspended.{0,80}depleted credits|depleted credits.{0,80}organization is suspended/i.test(failure))
-      .map((failure) => failure.slice(0, failure.indexOf(":")));
-    if (depletedAccounts.length === configuredAccounts.length) {
-      throw new Error(
-        "Daytona is unavailable: every organization assigned to your rank (" + depletedAccounts.join(", ") +
-        ") is suspended because its credits are depleted. Restore credits and reactivate those Daytona organizations, or assign an operational terminal provider to this rank. This is an account billing/suspension issue, not a container-region or DAYTONA_TARGET configuration problem.",
-      );
-    }
-    if (depletedAccounts.length) {
-      const otherFailures = failures.filter((failure) => !depletedAccounts.some((account) => failure.startsWith(account + ":")));
-      throw new Error(
-        "Some Daytona organizations assigned to your rank are suspended because their credits are depleted (" +
-        depletedAccounts.join(", ") + "). Restore credits to reactivate them. Remaining account errors: " +
-        (otherFailures.join(" | ") || "none") + ".",
-      );
-    }
-    if (browserEnabled) {
-      throw new Error(
-        "All Daytona accounts assigned to your rank failed. " + failureDetail +
-        " The WebContainer terminal is currently a manual shell, not a native runner for " + cli +
-        ". Assign an operational Daytona organization or a supported native CLI runner.",
-      );
-    }
-    throw new Error("All Daytona accounts assigned to your rank failed. " + failureDetail + " Check the specific account errors above; only change container-region settings when Daytona reports a region error.");
-  });
-
-export const pushAgentTerminalFiles = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .validator((input: unknown) => z.object({
-    projectId: z.string().uuid(),
-    sandboxName: z.string().min(20).max(80),
-    files: z.record(z.string(), z.string()).refine((files) => Object.keys(files).length <= 500, "Too many files to sync."),
+    );es: z.record(z.string(), z.string()).refine((files) => Object.keys(files).length <= 500, "Too many files to sync."),
     deletePaths: z.array(z.string().min(1).max(500)).max(500).default([]),
   }).parse(input))
   .handler(async ({ data, context }) => {
