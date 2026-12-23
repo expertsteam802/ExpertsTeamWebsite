@@ -36,6 +36,7 @@ type AdminQuery = PromiseLike<AdminResult> & {
   maybeSingle(): PromiseLike<AdminResult>;
   update(values: Record<string, unknown>): AdminQuery;
   insert(values: Record<string, unknown>): PromiseLike<AdminResult>;
+  upsert(values: Record<string, unknown>[], options?: { onConflict?: string; ignoreDuplicates?: boolean }): PromiseLike<AdminResult>;
 };
 type AdminClient = {
   from(table: string): AdminQuery;
@@ -262,7 +263,7 @@ async function checkpointInstaBoxUsageLedger(userId: string, projectId: string, 
     };
   });
 
-  const db = adminClient() as any;
+  const db = adminClient();
   const { error } = await db.from("devstudio_project_usage_events")
     .upsert(rows, { onConflict: "project_id,event_id", ignoreDuplicates: true });
   if (error) throw new Error("Could not checkpoint pending usage before deleting the InstaBox machine: " + error.message);
