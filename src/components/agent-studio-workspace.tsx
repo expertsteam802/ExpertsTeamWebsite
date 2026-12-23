@@ -311,7 +311,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [isResizingPanels, setIsResizingPanels] = useState(false);
   const [panelSizesLoaded, setPanelSizesLoaded] = useState(false);
   const chatResizeStart = useRef<{ x: number; width: number } | null>(null);
-  const chatResizeAnimationRef = useRef<Animation | null>(null);
   const manualChatWidthRef = useRef(false);
   const explorerResizeStart = useRef<{ x: number; width: number } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -1552,6 +1551,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     window.addEventListener("pagehide", onPageHide);
     let connectedBefore = false;
     let connecting = false;
+    let refreshingSession = false;
     let recreatingSession = false;
     let pendingInput = "";
     let resizeSequence = 0;
@@ -1594,43 +1594,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         console.debug("[Agent Studio] Terminal fit deferred until its panel is visible.", error);
       }
     };
-    const animateChatDividerResize = () => {
-      const panel = chatTerminalPanel.current;
-      if (!panel || disposed) return;
-      // Animate from the stable 340px rail to the saved/current width.
-      // A saved manual width must not suppress the entrance animation.
-      if (chatResizeStart.current) return;
-      const targetWidth = Math.max(340, Math.min(Math.floor(window.innerWidth * 0.50), Number.parseFloat(panel.style.width) || Math.floor(window.innerWidth * 0.49)));
-      const currentWidth = panel.getBoundingClientRect().width;
-      const startWidth = Math.min(currentWidth, 340);
-      if (Math.abs(targetWidth - startWidth) < 2) {
-        setChatPanelWidth(targetWidth);
-        fitTerminal();
-        return;
-      }
-      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
-      if (reduceMotion || typeof panel.animate !== "function") {
-        setChatPanelWidth(targetWidth);
-        window.requestAnimationFrame(fitTerminal);
-        return;
-      }
-      // Animate the actual panel width: the blue resize divider and workbench
-      // move with it while xterm and the connected PTY remain mounted.
-      chatResizeAnimationRef.current?.cancel();
-      const animation = panel.animate(
-        [{ width: startWidth + "px" }, { width: targetWidth + "px" }],
-        { duration: 760, easing: "cubic-bezier(.2,.75,.25,1)", fill: "none" },
-      );
-      chatResizeAnimationRef.current = animation;
-      window.requestAnimationFrame(fitTerminal);
-      animation.finished.then(() => {
-        if (disposed || chatResizeAnimationRef.current !== animation) return;
-        chatResizeAnimationRef.current = null;
-        setChatPanelWidth(targetWidth);
-        fitTerminal();
-        window.requestAnimationFrame(fitTerminal);
-      }).catch(() => { if (chatResizeAnimationRef.current === animation) chatResizeAnimationRef.current = null; });
-    };
     chatTerminalRef.current = terminal;
     terminal.reset();
     terminal.clear();
@@ -1644,13 +1607,14 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         terminal.writeln("\r\n\x1b[31mTerminal could not reconnect after several attempts. Reopen the project or check your workspace connection.\x1b[0m");
         return;
       }
-      if (retryTimer !== null) window.clearTimeout(retryTimer);
+      if (retryTimer !== null || refreshingSession) return;
       const delay = retryDelay;
       reconnectAttempts += 1;
       retryDelay = Math.min(15000, retryDelay * 1.7);
       retryTimer = window.setTimeout(() => {
         retryTimer = null;
-        if (disposed || session !== activeSession) return;
+        if (disposed || session !== activeSession || refreshingSession) return;
+        refreshingSession = true;
         void refreshAgentTerminal({ data: { projectId, sandboxName: activeSession.sandboxName } })
           .then((refreshed) => {
             if (!disposed && session === activeSession) {
@@ -1663,7 +1627,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             if (disposed || session !== activeSession) return;
             console.warn("[Agent Studio] InstaBox reconnect attempt failed:", error);
             void handleInstaBoxRefreshError?.(error, activeSession);
-          });
+          })
+          .finally(() => { refreshingSession = false; });
       }, delay);
     };
 
@@ -1693,15 +1658,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             try { nextSocket.send(pendingInput); pendingInput = ""; }
             catch { forceSocketReconnect(); return; }
           }
-          // Let the CLI mount and paint first; then animate the actual resize
-          // divider one second after connection, with a final PTY fit afterward.
+          // Keep the current panel layout; only fit the PTY without animation.
           fitTerminal();
-          window.setTimeout(() => {
-            if (!disposed && socket === nextSocket) animateChatDividerResize();
-          }, 1000);
-          [160, 420, 850, 1850].forEach((delay) => {
-            window.setTimeout(() => { if (!disposed && socket === nextSocket) fitTerminal(); }, delay);
-          });
         };
         nextSocket.onmessage = (event) => {
           if (disposed || session !== activeSession || socket !== nextSocket) return;
@@ -1769,7 +1727,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     };
     const writeAgentTerminalInput = (value: string) => {
       if (disposed || !value) return;
-      if (socket?.readyState === WebSocket.OPEN && Date.now() - lastPongAt <= 45000) {
+      if (socket?.readyState === WebSocket.OPEN) {
         try { socket.send(value); }
         catch {
           pendingInput = (pendingInput + value).slice(-262144);
@@ -1790,10 +1748,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       heartbeatTimer = window.setInterval(() => {
         const activeSocket = socket;
         if (disposed || activeSocket?.readyState !== WebSocket.OPEN) return;
-        if (Date.now() - lastPongAt > 45000) {
-          forceSocketReconnect();
-          return;
-        }
         try {
           activeSocket.send("\0" + JSON.stringify({ type: "ping", nonce: Date.now() }));
         } catch {
@@ -1875,26 +1829,15 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (document.visibilityState !== "visible" || disposed) return;
       window.requestAnimationFrame(fitTerminal);
       const activeSession = session;
-      if (activeSession?.provider === "instabox") {
-        // Refresh the owned InstaBox terminal session before reconnecting its WebSocket.
-        // Connecting immediately races the asynchronous sandbox start and can
-        // leave the terminal in a reconnect loop with a dead session.
-        if (retryTimer !== null) window.clearTimeout(retryTimer);
-        retryTimer = null;
-        void refreshAgentTerminal({ data: { projectId, sandboxName: activeSession.sandboxName } })
-          .then((refreshed) => {
-            if (!disposed && session === activeSession && socket?.readyState !== WebSocket.OPEN) {
-              activeSession.url = refreshed.url;
-              if ("token" in refreshed && typeof refreshed.token === "string") activeSession.token = refreshed.token;
-              connectSocket();
-            }
-          })
-          .catch((error) => {
-            if (disposed || session !== activeSession) return;
-            console.warn("[Agent Studio] InstaBox session refresh failed:", error);
-            void handleInstaBoxRefreshError?.(error, activeSession);
-          });
-        return;
+      // A healthy socket stays put: visibility changes must not refresh the
+      // provider session or create another connection.
+      if (activeSession?.provider === "instabox"
+        && socket?.readyState !== WebSocket.OPEN
+        && socket?.readyState !== WebSocket.CONNECTING
+        && !connecting
+        && retryTimer === null
+        && !refreshingSession) {
+        scheduleTerminalReconnect();
       }
 
     };
