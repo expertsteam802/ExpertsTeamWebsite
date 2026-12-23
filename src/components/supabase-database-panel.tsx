@@ -66,6 +66,10 @@ export function SupabaseDatabasePanel({
   const [migrationPrompt, setMigrationPrompt] = useState("");
   const [migrationSql, setMigrationSql] = useState("");
   const [sqlDialogTitle, setSqlDialogTitle] = useState("Run SQL");
+  const [createTableOpen, setCreateTableOpen] = useState(false);
+  const [newTableName, setNewTableName] = useState("");
+  const [newColumns, setNewColumns] = useState([{ name: "id", type: "uuid", primary: true, nullable: false, defaultValue: "gen_random_uuid()" }, { name: "created_at", type: "timestamptz", primary: false, nullable: false, defaultValue: "now()" }]);
+  const [creatingTable, setCreatingTable] = useState(false);
   const [migrationGenerating, setMigrationGenerating] = useState(false);
   const [migrationApplying, setMigrationApplying] = useState(false);
   const [seedOpen, setSeedOpen] = useState(false);
@@ -179,6 +183,34 @@ export function SupabaseDatabasePanel({
     } finally {
       setMigrationGenerating(false);
     }
+  }
+
+  async function createTableFromForm() {
+    if (!projectRef) return;
+    const tableName = newTableName.trim();
+    const identifier = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+    if (!identifier.test(tableName)) { toast.error("Use a valid table name (letters, numbers, underscores)."); return; }
+    if (!newColumns.length || newColumns.some((column) => !identifier.test(column.name.trim()))) { toast.error("Every column needs a valid name."); return; }
+    if (newColumns.some((column, index) => newColumns.findIndex((item) => item.name.trim().toLowerCase() === column.name.trim().toLowerCase()) !== index)) { toast.error("Column names must be unique."); return; }
+    if (newColumns.filter((column) => column.primary).length > 1) { toast.error("Choose only one primary key."); return; }
+    const allowedTypes = ["uuid", "text", "varchar(255)", "integer", "bigint", "boolean", "date", "timestamptz", "timestamp", "numeric", "jsonb", "json"];
+    if (newColumns.some((column) => !allowedTypes.includes(column.type))) { toast.error("Choose a supported column type."); return; }
+    const quote = (value: string) => '"' + value.replace(/"/g, '""') + '"';
+    const sql = "CREATE TABLE IF NOT EXISTS public." + quote(tableName) + " (\n" + newColumns.map((column) => {
+      const value = column.defaultValue.trim();
+      const safeDefault = value === "gen_random_uuid()" || value === "now()" || value === "true" || value === "false" || /^-?\d+(\.\d+)?$/.test(value) ? " DEFAULT " + value : "";
+      return "  " + quote(column.name.trim()) + " " + column.type + (column.primary ? " PRIMARY KEY" : "") + (column.nullable || column.primary ? "" : " NOT NULL") + safeDefault;
+    }).join(",\n") + "\n);";
+    if (!window.confirm("Create public." + tableName + " with " + newColumns.length + " columns?")) return;
+    setCreatingTable(true);
+    try {
+      await runDatabase({ data: { operation: "migration", projectRef, sql } });
+      try { await onMigrationApplied(sql); } catch { toast.error("Table created, but its SQL file could not be saved."); }
+      setCreateTableOpen(false); setNewTableName("");
+      setNewColumns([{ name: "id", type: "uuid", primary: true, nullable: false, defaultValue: "gen_random_uuid()" }, { name: "created_at", type: "timestamptz", primary: false, nullable: false, defaultValue: "now()" }]);
+      await loadTables(); toast.success("Table " + tableName + " created.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not create the table."); }
+    finally { setCreatingTable(false); }
   }
 
   async function applyMigration() {
@@ -357,6 +389,22 @@ export function SupabaseDatabasePanel({
 
   return (
     <>
+    <Dialog open={createTableOpen} onOpenChange={setCreateTableOpen}>
+      <DialogContent className="max-w-2xl border-slate-700 bg-[#0b1320] text-white">
+        <DialogHeader><DialogTitle>Create a table</DialogTitle></DialogHeader>
+        <p className="text-xs text-slate-400">Build a database table with this form. No SQL required.</p>
+        <div className="space-y-1"><label className="text-xs text-slate-300">Table name</label><Input value={newTableName} onChange={(event) => setNewTableName(event.target.value)} placeholder="e.g. user_profiles" className="border-slate-700 bg-[#080e19] text-white" /></div>
+        <div className="space-y-2"><div className="flex items-center justify-between"><span className="text-xs font-semibold text-slate-200">Columns</span><Button size="sm" variant="outline" className="h-7 border-slate-700 text-xs" onClick={() => setNewColumns((items) => [...items, { name: "", type: "text", primary: false, nullable: true, defaultValue: "" }])}><Plus className="mr-1 h-3 w-3" />Add column</Button></div>
+          {newColumns.map((column, index) => <div key={index} className="grid grid-cols-1 gap-2 rounded-lg border border-slate-800 bg-[#080e19] p-3 sm:grid-cols-[minmax(0,1fr)_140px_auto]">
+            <Input value={column.name} onChange={(event) => setNewColumns((items) => items.map((item, i) => i === index ? { ...item, name: event.target.value } : item))} placeholder="Column name" className="h-8 border-slate-700 bg-[#0b1320] text-xs text-white" />
+            <select aria-label="Column data type" value={column.type} onChange={(event) => setNewColumns((items) => items.map((item, i) => i === index ? { ...item, type: event.target.value } : item))} className="h-8 rounded-md border border-slate-700 bg-[#0b1320] px-2 text-xs text-white">{["uuid","text","varchar(255)","integer","bigint","boolean","date","timestamptz","timestamp","numeric","jsonb","json"].map((type) => <option key={type} value={type}>{type}</option>)}</select>
+            <div className="flex items-center gap-2 text-[10px] text-slate-400"><label className="flex items-center gap-1"><input type="checkbox" checked={column.primary} onChange={(event) => setNewColumns((items) => items.map((item, i) => i === index ? { ...item, primary: event.target.checked, nullable: false } : { ...item, primary: false }))} />Primary</label><label className="flex items-center gap-1"><input type="checkbox" checked={column.nullable} disabled={column.primary} onChange={(event) => setNewColumns((items) => items.map((item, i) => i === index ? { ...item, nullable: event.target.checked } : item))} />Allow null</label><button type="button" aria-label="Remove column" disabled={newColumns.length === 1} onClick={() => setNewColumns((items) => items.filter((_, i) => i !== index))} className="text-rose-300 disabled:opacity-30"><X className="h-3.5 w-3.5" /></button></div>
+            <Input value={column.defaultValue} onChange={(event) => setNewColumns((items) => items.map((item, i) => i === index ? { ...item, defaultValue: event.target.value } : item))} placeholder="Default value (optional)" className="h-7 border-slate-700 bg-[#0b1320] text-[10px] text-white sm:col-span-3" />
+          </div>)}
+        </div>
+        <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setCreateTableOpen(false)}>Cancel</Button><Button onClick={() => void createTableFromForm()} disabled={!newTableName.trim() || creatingTable}>{creatingTable ? "Creating…" : "Create table"}</Button></div>
+      </DialogContent>
+    </Dialog>
     <Dialog open={migrationOpen} onOpenChange={setMigrationOpen}>
       <DialogContent className="max-w-3xl border-slate-700 bg-[#0b1320] text-white">
         <DialogHeader><DialogTitle>{sqlDialogTitle}</DialogTitle></DialogHeader>
@@ -404,7 +452,7 @@ export function SupabaseDatabasePanel({
                 <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Tables · {tables.length}</span>
                 <div className="flex items-center gap-1">
                   <Button size="sm" variant="outline" className="h-7 border-slate-700 px-2 text-[9px]" onClick={() => { setSqlDialogTitle("Run SQL"); setMigrationPrompt(""); setMigrationSql(""); setMigrationOpen(true); }}>Run SQL</Button>
-                  <Button size="sm" variant="outline" className="h-7 border-cyan-500/40 px-2 text-[9px] text-cyan-200 hover:bg-cyan-500/10" onClick={() => { setSqlDialogTitle("Create table"); setMigrationPrompt(""); setMigrationSql("CREATE TABLE IF NOT EXISTS public.new_table (\n  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),\n  created_at timestamptz NOT NULL DEFAULT now()\n);"); setMigrationOpen(true); }}><Plus className="mr-1 h-3 w-3" />Create table</Button>
+                  <Button size="sm" variant="outline" className="h-7 border-cyan-500/40 px-2 text-[9px] text-cyan-200 hover:bg-cyan-500/10" onClick={() => { setNewTableName(""); setCreateTableOpen(true); }}><Plus className="mr-1 h-3 w-3" />Create table</Button>
                   <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => void loadTables()} disabled={busy}><RefreshCw className="h-3 w-3" /></Button>
                 </div>
               </div>
