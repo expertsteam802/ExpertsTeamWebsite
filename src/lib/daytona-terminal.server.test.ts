@@ -193,8 +193,18 @@ test("managed CLI instructions explicitly authorize public ExpertsTeam and Commu
   assert.match(instructions, /do not stop after writing supabase\/schema\.sql/);
   assert.match(instructions, /do not send the customer to SQL Editor as the default workaround/);
   assert.match(instructions, /DevStudio action bridge/);
+  assert.match(instructions, /devstudio doctor/);
   assert.match(instructions, /supabase tables create/);
   assert.match(instructions, /vercel deploy/);
+});
+
+test("terminal action client is valid JavaScript and exposes the DevStudio doctor handshake", () => {
+  const source = terminalActionClientSource();
+  assert.doesNotThrow(() => new Script(source));
+  assert.match(source, /args\[0\] === "doctor"/);
+  assert.match(source, /devstudio\.health/);
+  assert.match(source, /Authorization: "Bearer " \+ token/);
+  assert.match(source, /\/api\/devstudio\/terminal\/actions\//);
 });
 
 test("CLI prompt records running versus idle state and exposes a one-shot relaunch", () => {
