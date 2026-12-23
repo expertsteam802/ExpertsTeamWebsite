@@ -158,6 +158,29 @@ export const listOwnSupabaseProjects = createServerFn({ method: "GET" })
     }));
   });
 
+export const getOwnSupabaseProjectLink = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
+    const { data: link, error } = await supabaseAdmin
+      .from("project_supabase_links")
+      .select("user_id,supabase_project_ref,supabase_project_name,project_url,updated_at")
+      .eq("project_id", data.projectId)
+      .maybeSingle();
+    if (error) throw new Error("Could not load this project's saved Supabase attachment.");
+    if (!link) return null;
+    if (link.user_id !== context.userId && link.user_id !== ownerUserId) {
+      throw new Error("This Supabase attachment is not authorized for this project.");
+    }
+    return {
+      projectRef: String(link.supabase_project_ref),
+      projectName: String(link.supabase_project_name),
+      projectUrl: String(link.project_url),
+      updatedAt: String(link.updated_at ?? ""),
+    };
+  });
+
 export const attachOwnSupabaseProject = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({
