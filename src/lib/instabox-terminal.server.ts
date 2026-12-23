@@ -578,7 +578,9 @@ export async function startInstaBoxProjectTerminal(
 
   // Also find orphaned provider machines when a prior request died before saving
   // its machine ID to the database. Match the user-owned metadata label exactly.
-  const machineQuery = new URLSearchParams({ metadata: "user_hash:" + userHash });
+  const machineQuery = new URLSearchParams();
+  machineQuery.append("metadata", "user_hash:" + userHash);
+  machineQuery.append("metadata", "managed_by:expertsteam-devstudio");
   const listed = await apiRequest(token, "/v1/machines?" + machineQuery.toString());
   const listedData = readObject(listed.data);
   const providerMachines = Array.isArray(listed.machines) ? listed.machines :
@@ -588,7 +590,7 @@ export async function startInstaBoxProjectTerminal(
     const machine = readObject(item);
     const metadata = readObject(machine.metadata);
     const orphanId = String(machine.id ?? machine.machineId ?? machine.machine_id ?? "");
-    if (!orphanId || metadata.user_hash !== userHash || deletedMachineIds.has(orphanId)) continue;
+    if (!orphanId || metadata.user_hash !== userHash || metadata.managed_by !== "expertsteam-devstudio" || deletedMachineIds.has(orphanId)) continue;
     await deleteInstaBoxMachineAndWait(token, orphanId);
     deletedMachineIds.add(orphanId);
   }
@@ -599,7 +601,10 @@ export async function startInstaBoxProjectTerminal(
   const remainingMachines = Array.isArray(remaining.machines) ? remaining.machines :
     Array.isArray(remainingData.machines) ? remainingData.machines :
     Array.isArray(remaining.data) ? remaining.data : [];
-  if (remainingMachines.some((item) => readObject(readObject(item).metadata).user_hash === userHash)) {
+  if (remainingMachines.some((item) => {
+    const metadata = readObject(readObject(item).metadata);
+    return metadata.user_hash === userHash && metadata.managed_by === "expertsteam-devstudio";
+  })) {
     throw new Error("An earlier InstaBox machine is still being deleted. DevStudio will not create another machine until the old one is gone.");
   }
   let machineId = "";
