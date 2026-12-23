@@ -1359,12 +1359,25 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     const cli = data.cli ?? defaultCli;
     if (!enabledClis.includes(cli)) throw new Error("This coding CLI is not enabled by the administrator.");
 
-    // InstaBox is the required runtime for DevStudio Agent and Terminal.
-    // Users must connect their own InstaBox account before starting a session.
+    // Expert Agent runs in the user's connected InstaBox workspace. The separate Terminal tab uses the browser WebContainer.
     const instabox = await import("./instabox-terminal.server");
     return instabox.startInstaBoxProjectTerminal(
       context.userId, data.projectId, files, data.username ?? "ExpertsTeam",
       cli as "kilo" | "opencode" | "aider", binaryAssets,
+    );
+  });
+
+export const touchAgentTerminal = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({
+    projectId: z.string().uuid(),
+    sandboxName: z.string().min(20).max(80),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    if (!data.sandboxName.startsWith("instabox:")) return { ok: true, skipped: true };
+    return (await import("./instabox-terminal.server")).touchInstaBoxTerminalSession(
+      context.userId, data.projectId, data.sandboxName.slice("instabox:".length),
     );
   });
 
@@ -1482,8 +1495,9 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
       return { files: snapshot.files, binaryAssetCount: safeBinaryAssets.length };
     } catch (error) {
       const reason = getAgentErrorMessage(error);
-      console.error("[Agent Studio] Daytona file sync failed during " + stage + ":", error);
-      throw new Error("Daytona file sync failed while " + stage + ". " + reason);
+      const providerLabel = data.sandboxName.startsWith("instabox:") ? "InstaBox" : "Daytona";
+      console.error("[Agent Studio] " + providerLabel + " file sync failed during " + stage + ":", error);
+      throw new Error(providerLabel + " file sync failed while " + stage + ". " + reason);
     }
   });
 
