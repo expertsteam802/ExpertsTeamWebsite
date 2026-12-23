@@ -370,14 +370,16 @@ async function installCli(token: string, machineId: string, cli: "kilo" | "openc
 }
 
 async function findInstaBoxMachineByLaunchId(token: string, launchId: string): Promise<string> {
-  const query = new URLSearchParams({ metadata: "launch_id:" + launchId });
+  const query = new URLSearchParams();
+  query.append("metadata", "launch_id:" + launchId);
+  query.append("metadata", "managed_by:expertsteam-devstudio");
   const result = await apiRequest(token, "/v1/machines?" + query.toString());
   const candidates = Array.isArray(result.machines) ? result.machines :
     Array.isArray(result.sandboxes) ? result.sandboxes : Array.isArray(result.data) ? result.data : [];
   for (const item of candidates) {
     const candidate = readObject(item);
     const metadata = readObject(candidate.metadata);
-    if (metadata.launch_id === launchId) {
+    if (metadata.launch_id === launchId && metadata.managed_by === "expertsteam-devstudio") {
       const id = String(candidate.id ?? candidate.machineId ?? candidate.machine_id ?? "");
       if (id) return id;
     }
@@ -389,6 +391,7 @@ async function findInstaBoxMachineByProject(token: string, userHash: string, pro
   const query = new URLSearchParams();
   query.append("metadata", "user_hash:" + userHash);
   query.append("metadata", "project_hash:" + projectHash);
+  query.append("metadata", "managed_by:expertsteam-devstudio");
   const result = await apiRequest(token, "/v1/machines?" + query.toString());
   const data = readObject(result.data);
   const candidates = Array.isArray(result.machines) ? result.machines :
@@ -397,7 +400,7 @@ async function findInstaBoxMachineByProject(token: string, userHash: string, pro
   for (const item of candidates) {
     const machine = readObject(item);
     const metadata = readObject(machine.metadata);
-    if (metadata.user_hash === userHash && metadata.project_hash === projectHash) return machine;
+    if (metadata.user_hash === userHash && metadata.project_hash === projectHash && metadata.managed_by === "expertsteam-devstudio") return machine;
   }
   return null;
 }
