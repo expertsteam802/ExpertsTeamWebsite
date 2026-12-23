@@ -311,6 +311,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [panelSizesLoaded, setPanelSizesLoaded] = useState(false);
   const chatResizeStart = useRef<{ x: number; width: number } | null>(null);
   const chatResizeAnimationRef = useRef<Animation | null>(null);
+  const manualChatWidthRef = useRef(false);
   const explorerResizeStart = useRef<{ x: number; width: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [filesReady, setFilesReady] = useState(false);
@@ -430,6 +431,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       const savedChatWidth = Number(window.localStorage.getItem("experts-studio-chat-width-manual:" + projectId));
       const legacyChatWidth = Number(window.localStorage.getItem("experts-studio-chat-width:" + projectId));
       const manualWidth = Number.isFinite(savedChatWidth) && savedChatWidth >= 260 ? savedChatWidth : (Number.isFinite(legacyChatWidth) && legacyChatWidth >= 260 && legacyChatWidth !== 360 ? legacyChatWidth : 0);
+      manualChatWidthRef.current = Boolean(manualWidth);
       const balancedWidth = Math.floor(window.innerWidth * 0.49);
       if (manualWidth) setChatPanelWidth(Math.max(340, Math.min(manualWidth, Math.floor(window.innerWidth * 0.50))));
       else setChatPanelWidth(Math.max(340, balancedWidth));
@@ -442,7 +444,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   useEffect(() => {
     const syncBalancedWorkspaceWidth = () => {
       if (window.innerWidth >= 1024 && !chatResizeStart.current) {
-        setChatPanelWidth(Math.max(340, Math.floor(window.innerWidth * 0.49)));
+        setChatPanelWidth((current) => manualChatWidthRef.current
+          ? Math.max(340, Math.min(current, Math.floor(window.innerWidth * 0.50)))
+          : Math.max(340, Math.floor(window.innerWidth * 0.49)));
       }
     };
     window.addEventListener("resize", syncBalancedWorkspaceWidth);
@@ -1516,6 +1520,34 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let reconnectAttempts = 0;
     type AgentTerminalSession = Awaited<ReturnType<typeof startAgentTerminal>>;
     let session: AgentTerminalSession | null = null;
+    let pagehideCleanupStarted = false;
+    let pageExitAccessToken = "";
+    const authStateSubscription = supabase.auth.onAuthStateChange((_event, authSession) => {
+      pageExitAccessToken = authSession?.access_token ?? "";
+    }).data.subscription;
+    void supabase.auth.getSession().then(({ data }) => {
+      pageExitAccessToken = data.session?.access_token ?? pageExitAccessToken;
+    }).catch((error) => console.warn("[Agent Studio] Could not prepare terminal page-exit authorization:", error));
+    const requestPageExitCleanup = (activeSession: AgentTerminalSession) => {
+      if (activeSession.provider !== "instabox" || !pageExitAccessToken) return false;
+      const machineId = activeSession.sandboxName.startsWith("instabox:")
+        ? activeSession.sandboxName.slice("instabox:".length)
+        : "";
+      if (!machineId) return false;
+      void fetch("/api/agent/terminal/disconnect", {
+        method: "POST",
+        credentials: "same-origin",
+        keepalive: true,
+        headers: { Authorization: "Bearer " + pageExitAccessToken, "Content-Type": "application/json" },
+        body: JSON.stringify({ projectId, machineId }),
+      }).catch((error) => console.warn("[Agent Studio] Keepalive terminal cleanup request failed:", error));
+      return true;
+    };
+    const onPageHide = () => {
+      if (!session || pagehideCleanupStarted) return;
+      pagehideCleanupStarted = requestPageExitCleanup(session);
+    };
+    window.addEventListener("pagehide", onPageHide);
     let connectedBefore = false;
     let connecting = false;
     let recreatingSession = false;
@@ -1911,8 +1943,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (disposed) {
         // The user may leave while InstaBox is still provisioning. Delete the
         // sandbox as soon as the server returns its session identity.
-        void stopAgentTerminalServer({ data: { projectId, sandboxName: startedSession.sandboxName } })
-          .catch((error) => console.warn("[Agent Studio] Late terminal startup cleanup failed:", error));
+        if (!requestPageExitCleanup(startedSession)) {
+          void stopAgentTerminalServer({ data: { projectId, sandboxName: startedSession.sandboxName } })
+            .catch((error) => console.warn("[Agent Studio] Late terminal startup cleanup failed:", error));
+        }
         return;
       }
       session = startedSession;
@@ -1946,6 +1980,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (chatTerminalInputRef.current === writeAgentTerminalInput) chatTerminalInputRef.current = null;
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pageshow", onVisible);
+      window.removeEventListener("pagehide", onPageHide);
+      authStateSubscription.unsubscribe();
       if (retryTimer !== null) window.clearTimeout(retryTimer);
       if (heartbeatTimer !== null) window.clearInterval(heartbeatTimer);
       if (activityRefreshTimer !== null) window.clearInterval(activityRefreshTimer);
@@ -1953,7 +1989,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       observer.disconnect();
       if (fitFrame) window.cancelAnimationFrame(fitFrame);
       socket?.close();
-      if (session?.sandboxName) {
+      if (session?.sandboxName && !pagehideCleanupStarted) {
         void stopAgentTerminalServer({ data: { projectId, sandboxName: session.sandboxName } })
           .catch((error) => console.warn("[Agent Studio] Temporary InstaBox machine cleanup failed:", error));
       }
@@ -2144,7 +2180,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             </div>
           </div>}
           <div className={`${tab === "terminal" ? "flex" : "hidden"} min-h-0 flex-1 flex-col bg-[#0B0F17]`}>
-            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center"><div className="grid h-12 w-12 place-items-center rounded-xl border border-[#3B82F6]/30 bg-[#3B82F6]/10 text-[#60A5FA]"><TerminalSquare size={22}/></div><div><p className="text-sm font-semibold text-[#E2E8F0]">Workspace connection required</p><p className="mt-1 max-w-[320px] text-xs leading-5 text-[#94A3B8]">Connect your authorized workspace to use the DevStudio Terminal and Expert Agent.</p></div><button type="button" onClick={() => void connectInstaBox()} className="inline-flex items-center justify-center rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B82F6]">Connect workspace</button></div>
+            <div ref={browserTerminalHost} className="expert-terminal-host min-h-0 flex-1 overflow-hidden p-0 [&_.xterm]:p-2" aria-label="Project terminal" />
           </div>
         </section>
       </div>
