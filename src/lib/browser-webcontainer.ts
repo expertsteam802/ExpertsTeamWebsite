@@ -178,7 +178,6 @@ export function resetBrowserRuntime() {
     try { shell.writer.releaseLock(); } catch { /* already released */ }
   });
   runtimeState.independentShells?.clear();
-  runtimeState.independentShells = undefined;
   const runtimeWithShell = runtimeState as RuntimeState & { independentShell?: { process?: WebContainerProcess; closed?: boolean } | null };
   runtimeWithShell.independentShell?.process?.kill();
   if (runtimeWithShell.independentShell) runtimeWithShell.independentShell.closed = true;
@@ -427,9 +426,7 @@ export async function syncBrowserProject(
       runtimeState.previewPortUnsubscribe?.();
       runtimeState.previewPortUnsubscribe = null;
       runtimeState.devProcess?.kill();
-      runtimeState.shellProcess?.kill();
       runtimeState.devProcess = null;
-      runtimeState.shellProcess = null;
       await clearRuntimeFiles();
       // Create directories and write distinct files concurrently. Serial FS
       // round-trips made large workspaces take much longer to open.
