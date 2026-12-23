@@ -710,7 +710,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setTab("preview");
     clearBrowserPreviewDiagnostics(projectId);
     setPreviewDiagnostics([]);
-    setRuntimeOutput("Starting the browser preview…");
+    setRuntimeOutput("Preparing project preview…");
     setPreviewUrl("");
     setPreviewHtml("");
     setPreviewPorts([]);
@@ -2017,7 +2017,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           <span className="h-5 w-px bg-[#1E293B]"/>
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#3B82F6] text-[11px] font-black text-white shadow-lg shadow-blue-500/25">E</div>
           <strong className="max-w-[110px] truncate text-[13px] font-medium text-[#F8FAFC] sm:max-w-[240px]">{projectQuery.data.project.name}</strong>
-          <span className="hidden rounded-md border border-[#1E293B] bg-[#0B0F17] px-2 py-1 text-[10px] text-[#CBD5E1] sm:inline">Studio</span>
+          <span className="hidden rounded-md border border-[#1E293B] bg-[#0B0F17] px-2 py-1 text-[10px] text-[#CBD5E1] sm:inline">DevStudio</span>
         </div>
         <div className="flex items-center gap-1.5">
           {!filesReady ? <span className="hidden rounded-md border border-[#1E293B] bg-[#0B0F17] px-2 py-1 text-[10px] font-medium text-[#CBD5E1] sm:inline">Loading files…</span> : saveStatus === "error" ? <span className="hidden rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[10px] font-medium text-rose-300 sm:inline">Save failed</span> : saveStatus === "saving" ? <span className="hidden rounded-md border border-[#1E293B] bg-[#0B0F17] px-2 py-1 text-[10px] font-medium text-[#CBD5E1] sm:inline">Saving changes…</span> : <span className="hidden rounded-md border border-[#10B981]/30 bg-[#10B981]/10 px-2 py-1 text-[10px] font-medium text-[#6EE7B7] sm:inline">✓ Saved</span>}
