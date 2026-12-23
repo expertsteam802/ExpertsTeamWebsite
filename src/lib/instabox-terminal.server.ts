@@ -374,7 +374,9 @@ async function findInstaBoxMachineByLaunchId(token: string, launchId: string): P
   query.append("metadata", "launch_id:" + launchId);
   query.append("metadata", "managed_by:expertsteam-devstudio");
   const result = await apiRequest(token, "/v1/machines?" + query.toString());
+  const data = readObject(result.data);
   const candidates = Array.isArray(result.machines) ? result.machines :
+    Array.isArray(data.machines) ? data.machines :
     Array.isArray(result.sandboxes) ? result.sandboxes : Array.isArray(result.data) ? result.data : [];
   for (const item of candidates) {
     const candidate = readObject(item);
