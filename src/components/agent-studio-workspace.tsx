@@ -11,7 +11,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { loadProjectBinaryAssets, loadProjectFiles, saveProjectFiles } from "@/lib/project-files";
 import { uploadViaDriveChunks } from "@/lib/upload";
-import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles, pushAgentTerminalFiles, refreshAgentTerminal, stopAgentTerminal } from "@/lib/agent.functions";
+import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles, pushAgentTerminalFiles, refreshAgentTerminal, touchAgentTerminal, stopAgentTerminal } from "@/lib/agent.functions";
 import { getBrowserRuntime, resetBrowserRuntime, isGeneratedVitePreviewManifest, openBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, beginBrowserProjectPublish, watchBrowserProject, getBrowserPreviewDiagnostics, subscribeBrowserPreviewDiagnostics, clearBrowserPreviewDiagnostics, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
 import type { BrowserPreviewDiagnostic } from "@/lib/preview-diagnostics";
 import CodeMirror from "@uiw/react-codemirror";
@@ -284,6 +284,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient();
   const deployNodeProject = useServerFn(deployNodeProjectToDaytona);
   const stopAgentTerminalServer = useServerFn(stopAgentTerminal);
+  const touchAgentTerminalServer = useServerFn(touchAgentTerminal);
   const getPluginData = useServerFn(getPluginCenterData);
   const beginInstaBoxOAuth = useServerFn(beginInstaBoxPluginOAuth);
   const [showConnectionsCenter, setShowConnectionsCenter] = useState(false);
@@ -1405,10 +1406,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let disposed = false;
     let syncing = false;
     let activitySyncTimer: number | null = null;
-    const refresh = () => {
-      void refreshAgentTerminal({ data: { projectId, sandboxName: agentSandboxName } })
-        .catch((error) => { if (!disposed) console.warn("[Agent Studio] InstaBox heartbeat failed:", error); });
-    };
+    let lastSyncActivityTouchAt = 0;
     const syncAgentChanges = async () => {
       const expectedHydrationKey = projectQuery.data
         ? `${projectId}:${projectQuery.data.project.updated_at}`
@@ -1431,6 +1429,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         const savedFiles = persistedFilesRef.current ?? latestFilesRef.current;
         const nextFiles = mergeTerminalFilesWithoutClobberingEntryPoint(savedFiles, terminalFiles);
         if (!projectFilesEqual(savedFiles, nextFiles)) {
+          if (Date.now() - lastSyncActivityTouchAt > 60 * 1000) {
+            lastSyncActivityTouchAt = Date.now();
+            void touchAgentTerminalServer({ data: { projectId, sandboxName: agentSandboxName } })
+              .catch((error) => console.warn("[Agent Studio] Could not extend active Agent session:", error));
+          }
           await saveProjectFiles(projectId, workspaceOwnerId, nextFiles);
           if (disposed) return;
           persistedFilesRef.current = nextFiles;
@@ -1455,24 +1458,18 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         void syncAgentChanges();
       }, 750);
     };
-    refresh();
     void syncAgentChanges();
-    const heartbeat = window.setInterval(refresh, 60 * 1000);
-    // A short fallback catches quiet/background CLI writes. Terminal input and
-    // output also trigger a debounced sync, so completed commands save sooner.
-    const syncInterval = window.setInterval(() => {
-      // Catch quiet file writes from agents, formatters and background tasks.
-      void syncAgentChanges();
-    }, 5 * 1000);
+    // Terminal input/output triggers a debounced sync. This slower fallback
+    // catches silent background writes without repeatedly rotating port tokens.
+    const syncInterval = window.setInterval(() => { void syncAgentChanges(); }, 15 * 1000);
     const onTerminalActivity = () => scheduleActivitySync();
-    const onVisible = () => { if (document.visibilityState === "visible") { refresh(); void syncAgentChanges(); } };
+    const onVisible = () => { if (document.visibilityState === "visible") void syncAgentChanges(); };
     window.addEventListener("expersteam-terminal-activity", onTerminalActivity);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       disposed = true;
       if (activitySyncTimer !== null) window.clearTimeout(activitySyncTimer);
       window.removeEventListener("expersteam-terminal-activity", onTerminalActivity);
-      window.clearInterval(heartbeat);
       window.clearInterval(syncInterval);
       document.removeEventListener("visibilitychange", onVisible);
     };
@@ -1513,8 +1510,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let socket: WebSocket | null = null;
     let retryTimer: number | null = null;
     let heartbeatTimer: number | null = null;
-    let activityRefreshTimer: number | null = null;
-    let lastTerminalActivityAt = Date.now();
+    let lastActivityTouchAt = 0;
     let lastPongAt = 0;
     let retryDelay = 1000;
     let reconnectAttempts = 0;
@@ -1554,7 +1550,16 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     let pendingInput = "";
     let resizeSequence = 0;
     let handleInstaBoxRefreshError: ((error: unknown, failedSession: AgentTerminalSession) => Promise<void>) | null = null;
-    const markTerminalActivity = () => { lastTerminalActivityAt = Date.now(); };
+    const markTerminalActivity = () => {
+      const now = Date.now();
+      const activeSession = session;
+      if (now - lastActivityTouchAt < 60 * 1000 || activeSession?.provider !== "instabox") return;
+      lastActivityTouchAt = now;
+      void touchAgentTerminalServer({ data: { projectId, sandboxName: activeSession.sandboxName } })
+        .catch((error) => {
+          if (!disposed) console.warn("[Agent Studio] Could not record active Agent terminal usage:", error);
+        });
+    };
     window.addEventListener("expersteam-terminal-activity", markTerminalActivity);
     // Keep every PTY output frame on xterm's byte-stream path. Never decode
     // each WebSocket frame independently: UTF-8 and terminal control sequences
@@ -1775,9 +1780,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
     const startSocketHeartbeat = () => {
       if (heartbeatTimer !== null) window.clearInterval(heartbeatTimer);
-      if (activityRefreshTimer !== null) window.clearInterval(activityRefreshTimer);
       lastPongAt = Date.now();
-      lastTerminalActivityAt = Date.now();
       heartbeatTimer = window.setInterval(() => {
         const activeSocket = socket;
         if (disposed || activeSocket?.readyState !== WebSocket.OPEN) return;
@@ -1791,29 +1794,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           forceSocketReconnect();
         }
       }, 20000);
-      // InstaBox preview/WebSocket traffic does not reset its idle timer.
-      // Refresh activity through the authenticated server SDK only while the
-      // terminal has produced input or output recently; idle sessions can stop.
-      activityRefreshTimer = window.setInterval(() => {
-        const activeSession = session;
-        if (
-          disposed ||
-          activeSession?.provider !== "instabox" ||
-          Date.now() - lastTerminalActivityAt > 5 * 60 * 1000
-        ) return;
-        void refreshAgentTerminal({ data: { projectId, sandboxName: activeSession.sandboxName } })
-          .then((refreshed) => {
-            if (!disposed && session === activeSession) {
-              activeSession.url = refreshed.url;
-              if ("token" in refreshed && typeof refreshed.token === "string") activeSession.token = refreshed.token;
-            }
-          })
-          .catch((error) => {
-            if (disposed || session !== activeSession) return;
-            console.warn("[Agent Studio] InstaBox activity refresh failed:", error);
-            void handleInstaBoxRefreshError?.(error, activeSession);
-          });
-      }, 5 * 60 * 1000);
     };
 
     handleInstaBoxRefreshError = async (error, failedSession) => {
@@ -1984,7 +1964,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       authStateSubscription.unsubscribe();
       if (retryTimer !== null) window.clearTimeout(retryTimer);
       if (heartbeatTimer !== null) window.clearInterval(heartbeatTimer);
-      if (activityRefreshTimer !== null) window.clearInterval(activityRefreshTimer);
       window.removeEventListener("expersteam-terminal-activity", markTerminalActivity);
       observer.disconnect();
       if (fitFrame) window.cancelAnimationFrame(fitFrame);
