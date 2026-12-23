@@ -3,7 +3,7 @@ import { isInternalRuntimeProjectPath, isSensitiveProjectPath } from "./agent-pr
 import test from "node:test";
 import { Script } from "node:vm";
 import { spawnSync } from "node:child_process";
-import { DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, DAYTONA_FREE_TERMINAL_RESOURCES, DAYTONA_TERMINAL_SESSION_TTL_MINUTES, terminalBridgeSource, terminalBridgeEnvironment, packageInstallEnvironment, packageManagerCredentialPaths, daytonaTerminalSandboxName, isDaytonaProjectTerminalSandboxName, mergeOpenCodeV1Permissions, mergeOpenCodeV1TuiConfig, mergeOpenCodeV2CliConfig, opencodeInstallAllowScriptsFlag, opencodeNpmInstallFlags, cliPrompt, cliLaunchCommand, kiloCliPermissions, buildExpertsCliInstructions } from "./daytona-terminal.server";
+import { DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, DAYTONA_FREE_TERMINAL_RESOURCES, DAYTONA_TERMINAL_SESSION_TTL_MINUTES, terminalBridgeSource, terminalActionClientSource, terminalBridgeEnvironment, packageInstallEnvironment, packageManagerCredentialPaths, daytonaTerminalSandboxName, isDaytonaProjectTerminalSandboxName, mergeOpenCodeV1Permissions, mergeOpenCodeV1TuiConfig, mergeOpenCodeV2CliConfig, opencodeInstallAllowScriptsFlag, opencodeNpmInstallFlags, cliPrompt, cliLaunchCommand, kiloCliPermissions, buildExpertsCliInstructions } from "./daytona-terminal.server";
 
 test("credential files are excluded from coding-agent workspaces but safe env examples remain", () => {
   for (const filePath of [".env", ".env.local", "apps/web/.env.production", ".npmrc", ".netrc", ".yarnrc.yml", ".pnpmrc", "credentials.json", "service-account-key.json", "certs/private.pem", "keys/app.key"]) {
@@ -127,6 +127,16 @@ test("OpenCode V2 writes Enter bindings to the global cli.json schema", () => {
   });
   assert.equal(config?.$schema, "https://opencode.ai/v2/cli.json");
   assert.deepEqual(config?.theme, { name: "devstudio-blue", mode: "dark" });
+});
+
+test("DevStudio terminal action client is valid JavaScript and uses only the scoped platform bridge", () => {
+  const source = terminalActionClientSource();
+  assert.doesNotThrow(() => new Script(source));
+  assert.match(source, /EXPERT_AGENT_ACCESS_TOKEN/);
+  assert.match(source, /api\\/devstudio\\/terminal\\/actions/);
+  assert.match(source, /supabase\\.sql\\.write/);
+  assert.match(source, /vercel\\.deploy/);
+  assert.doesNotMatch(source, /SUPABASE_SERVICE_ROLE_KEY|DATABASE_URL/);
 });
 
 test("generated PTY bridge is valid JavaScript", () => {
