@@ -448,7 +448,7 @@ export async function startInstaBoxProjectTerminal(
     .in("status", ["starting", "running", "stopped", "error"]);
   if (previousError) throw new Error("Could not check previous InstaBox sessions: " + previousError.message);
   const sessions = Array.isArray(previousSessions) ? previousSessions.map(readObject) : [];
-  const reusable = sessions.find((row) => row.project_id === projectId && typeof row.machine_id === "string");
+  const reusable = sessions.find((row) => row.project_id === projectId && typeof row.machine_id === "string") ?? null;
   for (const previous of sessions) {
     const previousProjectId = String(previous.project_id ?? "");
     const previousMachineId = String(previous.machine_id ?? "");
@@ -461,7 +461,7 @@ export async function startInstaBoxProjectTerminal(
     : ("et-" + createHash("sha256").update(userId + ":" + projectId + ":" + randomUUID()).digest("hex").slice(0, 24)).slice(0, 32);
   let machineId = reusedMachine ? String(reusable.machine_id) : "";
   try {
-    if (reusedMachine) {
+    if (reusable) {
       // Older machines may still carry the previous 24h delete deadline.
       // Cancel it so this retained machine survives future disconnects.
       await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId), {
@@ -689,7 +689,7 @@ export async function cleanupExpiredInstaBoxTerminalSessions() {
     if (!userId || !projectId || !machineId) continue;
     try {
       const result = await stopInstaBoxTerminalSession(userId, projectId, machineId);
-      results.push({ machineId, deleted: false, error: result.stopped ? undefined : "Machine was not stopped." });
+      results.push({ machineId, deleted: false, ...(result.stopped ? {} : { error: "Machine was not stopped." }) });
     } catch (error) {
       results.push({ machineId, deleted: false, error: error instanceof Error ? error.message : String(error) });
       console.error("[InstaBox] Expired machine cleanup failed:", machineId, error);
