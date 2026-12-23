@@ -611,7 +611,7 @@ export async function stopInstaBoxTerminalSession(userId: string, projectId: str
   const db = adminClient();
   const { data: session, error } = await db.from("instabox_terminal_sessions")
     .select("machine_id,terminal_token").eq("user_id", userId).eq("project_id", projectId)
-    .eq("machine_id", machineId).in("status", ["starting", "running", "error"]).maybeSingle();
+    .eq("machine_id", machineId).in("status", ["starting", "running", "stopped", "error"]).maybeSingle();
   if (error) throw new Error("Could not verify InstaBox session ownership: " + error.message);
   if (!session) return { stopped: true, reused: true };
   const sessionRow = readObject(session);
@@ -674,8 +674,8 @@ export async function cleanupExpiredInstaBoxTerminalSessions() {
     const machineId = String(row.machine_id ?? "");
     if (!userId || !projectId || !machineId) continue;
     try {
-      const result = await deleteInstaBoxTerminalSession(userId, projectId, machineId);
-      results.push({ machineId, deleted: result.deleted });
+      const result = await stopInstaBoxTerminalSession(userId, projectId, machineId);
+      results.push({ machineId, deleted: false, error: result.stopped ? undefined : "Machine was not stopped." });
     } catch (error) {
       results.push({ machineId, deleted: false, error: error instanceof Error ? error.message : String(error) });
       console.error("[InstaBox] Expired machine cleanup failed:", machineId, error);
