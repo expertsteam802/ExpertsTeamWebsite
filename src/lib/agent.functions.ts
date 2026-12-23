@@ -1675,13 +1675,13 @@ export const deleteAgentProjectTerminals = createServerFn({ method: "POST" })
     const adminDb = supabaseAdmin as any;
     const { data: instaboxSessions, error: instaboxSessionError } = await adminDb.from("instabox_terminal_sessions")
       .select("machine_id").eq("user_id", context.userId).eq("project_id", data.projectId)
-      .in("status", ["starting", "running", "error"]);
+      .in("status", ["starting", "running", "stopped", "error", "deleting"]);
     if (instaboxSessionError) throw new Error("Could not inspect InstaBox sessions for project cleanup: " + instaboxSessionError.message);
     const instaboxResults: Array<{ machineId: string; stopped: boolean; error?: string }> = [];
-    const { stopInstaBoxTerminalSession } = await import("./instabox-terminal.server");
+    const { deleteInstaBoxTerminalSession } = await import("./instabox-terminal.server");
     for (const session of instaboxSessions ?? []) {
       try {
-        const result = await stopInstaBoxTerminalSession(context.userId, data.projectId, session.machine_id);
+        const result = await deleteInstaBoxTerminalSession(context.userId, data.projectId, session.machine_id);
         instaboxResults.push({ machineId: session.machine_id, stopped: result.stopped });
       } catch (error) {
         instaboxResults.push({ machineId: session.machine_id, stopped: false, error: String(error) });
@@ -1709,7 +1709,7 @@ export const deleteAgentProjectTerminals = createServerFn({ method: "POST" })
       deletedCount: results.reduce((total, result) => total + result.deleted, 0),
       failures: results.flatMap((result) => result.failures.map((failure) => ({ ...failure, accountId: result.accountId }))),
       skippedAccounts: (["daytona1", "daytona2"] as const).filter((accountId) => !accounts.some(([configured]) => configured === accountId)),
-      instaboxStoppedCount: instaboxResults.filter((item) => item.stopped).length,
+      instaboxDeletedCount: instaboxResults.filter((item) => item.stopped).length,
       instaboxFailures: instaboxResults.filter((item) => !item.stopped),
     };
   });
