@@ -190,12 +190,22 @@ export const runCodingAgent = createServerFn({ method: "POST" })
       if (linkedSupabaseError) throw new Error("Could not inspect this Studio project's Supabase attachment.");
       if (linkedSupabaseProject) {
         const linkedConnection = (pluginConnections ?? []).find((item) => item.id === linkedSupabaseProject.plugin_connection_id && item.provider === "supabase");
-        const linkedPermission = (pluginPermissions ?? []).find((row) => row.connection_id === linkedSupabaseProject.plugin_connection_id && (row.project_id === data.projectId || row.project_id === null));
+        const linkedPermission = (pluginPermissions ?? []).find((row) => row.connection_id === linkedSupabaseProject.plugin_connection_id && row.project_id === data.projectId)
+          ?? (pluginPermissions ?? []).find((row) => row.connection_id === linkedSupabaseProject.plugin_connection_id && row.project_id === null);
         if (!linkedConnection || linkedConnection.status !== "connected") {
           throw new Error("This Studio project has a Supabase attachment, but its Management connection is disconnected. Reconnect Supabase.");
         }
-        if (!linkedPermission?.actions?.length) {
-          throw new Error("This Studio project is attached to Supabase, but no Agent permissions are enabled in Plugin Center.");
+        const defaultSupabaseActions = [
+          "organizations.read", "projects.read", "schemas.read", "sql.read",
+          "sql.write", "tables.create", "tables.alter",
+        ];
+        // A missing row on an older attachment inherits attachment consent.
+        // An existing row, including an empty one, remains authoritative.
+        const effectiveSupabaseActions = linkedPermission
+          ? (Array.isArray(linkedPermission.actions) ? linkedPermission.actions : [])
+          : defaultSupabaseActions;
+        if (!effectiveSupabaseActions.length) {
+          throw new Error("Supabase Agent access is disabled for this project. Re-enable the required actions in Plugin Center.");
         }
         supabaseProjectContext = {
           projectRef: linkedSupabaseProject.supabase_project_ref,
@@ -204,7 +214,15 @@ export const runCodingAgent = createServerFn({ method: "POST" })
           connectionId: linkedSupabaseProject.plugin_connection_id,
         };
         const toolIndex = pluginTools.findIndex((item) => item.connectionId === linkedSupabaseProject.plugin_connection_id);
-        if (toolIndex >= 0) pluginTools[toolIndex] = { ...pluginTools[toolIndex], projectContext: supabaseProjectContext };
+        const linkedTool = {
+          connectionId: linkedSupabaseProject.plugin_connection_id,
+          provider: "supabase",
+          displayName: linkedConnection.display_name,
+          actions: effectiveSupabaseActions,
+          projectContext: supabaseProjectContext,
+        };
+        if (toolIndex >= 0) pluginTools[toolIndex] = linkedTool;
+        else pluginTools.push(linkedTool);
       }
     }
     const creditCost = data.modelTier === "architect" ? 3
