@@ -926,7 +926,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         setPublishedUrl(publicUrl);
         await queryClient.invalidateQueries({ queryKey: ["agent-project-deployments", projectId] });
         await queryClient.invalidateQueries({ queryKey: ["agent-studio-projects", workspaceOwnerId] });
-        toast.success("Node.js API deployed on Daytona. Its server follows the Admin idle-timeout policy (" + deployed.idleTimeoutMinutes + " minutes).");
+        toast.success("Node.js API deployed successfully. Its server follows the Admin idle-timeout policy (" + deployed.idleTimeoutMinutes + " minutes).");
         return;
       }
       if (!runtimeActiveRef.current) {
