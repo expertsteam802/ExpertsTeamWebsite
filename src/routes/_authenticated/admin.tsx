@@ -142,6 +142,7 @@ function AdminPage() {
   const queryClient = useQueryClient();
   const removeAccount = useServerFn(deleteUserAccount);
   const [form, setForm] = useState<SettingsForm | null>(null);
+  const [activeTab, setActiveTab] = useState("overview");
   const [memberSearch, setMemberSearch] = useState("");
   const [contactSearch, setContactSearch] = useState("");
   const [backgroundUploadPending, setBackgroundUploadPending] = useState(false);
@@ -915,118 +916,74 @@ function AdminPage() {
           </Card>
         </div>
 
-        <Tabs defaultValue="overview">
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
           <div className="grid gap-5">
             <div className="h-fit rounded-2xl border border-border/70 bg-card/70 p-3 shadow-sm">
               <p className="px-3 pb-3 pt-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
                 Admin workspace
               </p>
-              <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl bg-transparent p-0 sm:grid-cols-3 xl:grid-cols-5">
-                <TabsTrigger
-                  value="overview"
-                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
-                >
-                  <LayoutDashboard className="h-4 w-4" /> Overview
+              <div className="grid gap-4">
+                <div>
+                  <p className="px-1 pb-2 text-[10px] font-semibold uppercase tracking-[.18em] text-muted-foreground">Community & accounts</p>
+                  <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl bg-transparent p-0 sm:grid-cols-3 lg:grid-cols-5">
+                    <TabsTrigger value="overview" className="w-full min-w-0 justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary">
+                  <LayoutDashboard className="h-4 w-4 shrink-0" /> <span className="truncate">Overview</span>
                 </TabsTrigger>
-                <TabsTrigger
-                  value="moderation"
-                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
-                >
-                  <Flag className="h-4 w-4" /> Content reports
-                  {contentReports.filter((item) => item.status === "open").length > 0 && (
-                    <span className="ml-auto rounded-full bg-destructive px-2 py-0.5 text-[10px] font-bold text-destructive-foreground">
-                      {contentReports.filter((item) => item.status === "open").length}
-                    </span>
-                  )}
+                    <TabsTrigger value="moderation" className="w-full min-w-0 justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary">
+                  <Flag className="h-4 w-4 shrink-0" /> <span className="truncate">Content reports</span>{contentReports.filter((item) => item.status === "open").length > 0 && <span className="ml-auto rounded-full bg-destructive px-2 py-0.5 text-[10px] font-bold text-destructive-foreground">{contentReports.filter((item) => item.status === "open").length}</span>}
                 </TabsTrigger>
-                <TabsTrigger
-                  value="uploads"
-                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
-                >
-                  <FileDown className="h-4 w-4" /> Upload library
+                    <TabsTrigger value="uploads" className="w-full min-w-0 justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary">
+                  <FileDown className="h-4 w-4 shrink-0" /> <span className="truncate">Upload library</span>
                 </TabsTrigger>
-                <TabsTrigger
-                  value="members"
-                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
-                >
-                  <Users className="h-4 w-4" /> Members & roles
+                    <TabsTrigger value="members" className="w-full min-w-0 justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary">
+                  <Users className="h-4 w-4 shrink-0" /> <span className="truncate">Members & roles</span>
                 </TabsTrigger>
-                <TabsTrigger
-                  value="payments"
-                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
-                >
-                  <CreditCard className="h-4 w-4" /> Payments
-                </TabsTrigger><TabsTrigger
-                  value="developers"
-                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
-                >
-                  <Code2 className="h-4 w-4" /> Developer requests
+                    <TabsTrigger value="payments" className="w-full min-w-0 justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary">
+                  <CreditCard className="h-4 w-4 shrink-0" /> <span className="truncate">Payments</span>
                 </TabsTrigger>
-                <TabsTrigger
-                  value="software-requests"
-                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
-                >
-                  <Code2 className="h-4 w-4" /> Software requests
-                  {softwareRequests.filter((item) => item.status === "pending").length > 0 && (
-                    <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground">
-                      {softwareRequests.filter((item) => item.status === "pending").length}
-                    </span>
-                  )}
+                  </TabsList>
+                </div>
+                <div>
+                  <p className="px-1 pb-2 text-[10px] font-semibold uppercase tracking-[.18em] text-muted-foreground">Requests & engagement</p>
+                  <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl bg-transparent p-0 sm:grid-cols-3 lg:grid-cols-5">
+                    <TabsTrigger value="developers" className="w-full min-w-0 justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary">
+                  <Code2 className="h-4 w-4 shrink-0" /> <span className="truncate">Developer requests</span>
                 </TabsTrigger>
-                <TabsTrigger
-                  value="contact"
-                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
-                >
-                  <Inbox className="h-4 w-4" /> Contact inbox
-                  {contactMessages.filter((item) => !item.read_at).length > 0 && (
-                    <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground">
-                      {contactMessages.filter((item) => !item.read_at).length}
-                    </span>
-                  )}
+                    <TabsTrigger value="software-requests" className="w-full min-w-0 justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary">
+                  <Code2 className="h-4 w-4 shrink-0" /> <span className="truncate">Software requests</span>{softwareRequests.filter((item) => item.status === "pending").length > 0 && <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground">{softwareRequests.filter((item) => item.status === "pending").length}</span>}
                 </TabsTrigger>
-                <TabsTrigger
-                  value="video-analytics"
-                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
-                >
-                  <Video className="h-4 w-4" /> Video analytics
+                    <TabsTrigger value="contact" className="w-full min-w-0 justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary">
+                  <Inbox className="h-4 w-4 shrink-0" /> <span className="truncate">Contact inbox</span>{contactMessages.filter((item) => !item.read_at).length > 0 && <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground">{contactMessages.filter((item) => !item.read_at).length}</span>}
                 </TabsTrigger>
-                <TabsTrigger
-                  value="backups"
-                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
-                >
-                  <HardDrive className="h-4 w-4" /> Database backups
+                    <TabsTrigger value="video-analytics" className="w-full min-w-0 justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary">
+                  <Video className="h-4 w-4 shrink-0" /> <span className="truncate">Video analytics</span>
                 </TabsTrigger>
-                <TabsTrigger
-                  value="sessions"
-                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
-                >
-                  <Activity className="h-4 w-4" /> Activity log
+                    <TabsTrigger value="sessions" className="w-full min-w-0 justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary">
+                  <Activity className="h-4 w-4 shrink-0" /> <span className="truncate">Activity log</span>
                 </TabsTrigger>
-                <TabsTrigger
-                  value="terminal-settings"
-                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
-                >
-                  <Terminal className="h-4 w-4" /> Terminal settings
+                  </TabsList>
+                </div>
+                <div>
+                  <p className="px-1 pb-2 text-[10px] font-semibold uppercase tracking-[.18em] text-muted-foreground">Platform & configuration</p>
+                  <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl bg-transparent p-0 sm:grid-cols-3 lg:grid-cols-5">
+                    <TabsTrigger value="backups" className="w-full min-w-0 justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary">
+                  <HardDrive className="h-4 w-4 shrink-0" /> <span className="truncate">Database backups</span>
                 </TabsTrigger>
-                <TabsTrigger
-                  value="branding"
-                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
-                >
-                  <Settings className="h-4 w-4" /> Site settings
+                    <TabsTrigger value="terminal-settings" className="w-full min-w-0 justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary">
+                  <Terminal className="h-4 w-4 shrink-0" /> <span className="truncate">Terminal settings</span>
                 </TabsTrigger>
-                <TabsTrigger
-                  value="navigation"
-                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
-                >
-                  <Settings className="h-4 w-4" /> Navigation & text
+                    <TabsTrigger value="branding" className="w-full min-w-0 justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary">
+                  <Settings className="h-4 w-4 shrink-0" /> <span className="truncate">Site settings</span>
                 </TabsTrigger>
-                <TabsTrigger
-                  value="system"
-                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
-                >
-                  <Database className="h-4 w-4" /> System health
+                    <TabsTrigger value="navigation" className="w-full min-w-0 justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary">
+                  <Settings className="h-4 w-4 shrink-0" /> <span className="truncate">Navigation & text</span>
                 </TabsTrigger>
-              </TabsList>
+                    <TabsTrigger value="system" className="w-full min-w-0 justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary">
+                  <Database className="h-4 w-4 shrink-0" /> <span className="truncate">System health</span>
+                </TabsTrigger>
+                  </TabsList>
+                </div>
+              </div>
               <div className="mt-3 rounded-xl bg-secondary/60 p-3">
                 <div className="flex items-center gap-2 text-xs font-medium">
                   <span className="h-2 w-2 rounded-full bg-emerald-500" /> Admin access active
@@ -1145,7 +1102,7 @@ function AdminPage() {
                       variant="outline"
                       className="justify-start"
                       onClick={() =>
-                        void queryClient.invalidateQueries({ queryKey: ["admin", "system-status"] })
+                        void queryClient.invalidateQueries({ queryKey: ["admin", "storage-overview"] })
                       }
                     >
                       <HardDrive className="mr-2 h-4 w-4" /> Check system health
@@ -1822,50 +1779,6 @@ function AdminPage() {
                   ) : (
                     <p className="text-sm text-muted-foreground">Loading settings…</p>
                   )}
-                </Card>
-                <Card className="mt-4 max-w-3xl gap-4 p-6">
-                  <div>
-                    <h2 className="font-display text-lg font-semibold">
-                      Expert Intelligence service connections
-                    </h2>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Create API keys with the providers below, then add them in Vercel → Project →
-                      Settings → Environment Variables. Keep every key server-side; never use a
-                      VITE_ prefix.
-                    </p>
-                  </div>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {[
-                      ["Google AI Studio", "https://aistudio.google.com/api-keys"],
-                      ["Groq", "https://console.groq.com/keys"],
-                      ["Mistral Studio", "https://console.mistral.ai/api-keys/"],
-                      ["OpenRouter", "https://openrouter.ai/settings/keys"],
-                      ["Cloudflare Workers AI", "https://dash.cloudflare.com/"],
-                    ].map(([label, url]) => (
-                      <a
-                        key={label}
-                        href={url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="rounded-lg border border-border p-3 text-sm font-medium transition-colors hover:border-primary/50 hover:bg-secondary/50"
-                      >
-                        {label} <span className="ml-1 text-primary">↗</span>
-                      </a>
-                    ))}
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Recommended order is managed automatically. Keep service keys in Vercel
-                    server-side environment variables. Expert Intelligence hides provider details from regular
-                    users.
-                  </p>
-                  <a
-                    href="https://github.com/expertsteam802/ExpertsTeamWebsite/blob/main/docs/AI_PROVIDER_SETUP.md"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-sm font-medium text-primary underline underline-offset-4"
-                  >
-                    Read AI provider setup guide
-                  </a>
                 </Card>
               </TabsContent>
 
