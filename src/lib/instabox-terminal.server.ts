@@ -534,13 +534,13 @@ export async function startInstaBoxProjectTerminal(
     if (!previousProjectId || !previousMachineId || (reusable && previousMachineId === reusable.machine_id)) continue;
     await deleteInstaBoxTerminalSession(userId, previousProjectId, previousMachineId);
   }
-  const reusedMachine = Boolean(reusable);
-  const machineName = reusedMachine
+  const reusedMachine = reusable !== null;
+  const machineName = reusable
     ? String(reusable.machine_name ?? ("et-" + String(reusable.machine_id)))
     : ("et-" + createHash("sha256").update(userId + ":" + projectId + ":" + randomUUID()).digest("hex").slice(0, 24)).slice(0, 32);
-  let machineId = reusedMachine ? String(reusable.machine_id) : "";
+  let machineId = reusable ? String(reusable.machine_id) : "";
   try {
-    if (reusedMachine && reusable) {
+    if (reusable) {
       // Older machines may still carry the previous 24h delete deadline.
       // Cancel it so this retained machine survives future disconnects.
       await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId), {
