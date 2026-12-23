@@ -276,10 +276,11 @@ async function resolveDeploymentProjectOwner(
   return project.user_id;
 }
 
-export const deployProjectToVercel = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
-  .handler(async ({ data, context }) => {
+async function deployProjectToVercelCore(
+  projectId: string,
+  context: { supabase: any; userId: string },
+) {
+  const data = { projectId };
     const ownerUserId = await resolveDeploymentProjectOwner(context.supabase, context.userId, data.projectId);
     const { data: project, error: projectError } = await context.supabase
       .from("agent_projects")
@@ -743,7 +744,17 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
       settingsWarning,
       buildDiagnostics: readyState === "ERROR" ? await getVercelBuildDiagnostics(deployment.id, token, teamQuery) : null,
     };
-  });
+}
+
+export async function deployProjectToVercelForTerminal(userId: string, projectId: string) {
+  return deployProjectToVercelCore(projectId, { supabase: supabaseAdmin, userId });
+}
+
+export const deployProjectToVercel = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => deployProjectToVercelCore(data.projectId, context));
+
 
 
 export type VercelProjectAccessMode = "public-production" | "public" | "private";
