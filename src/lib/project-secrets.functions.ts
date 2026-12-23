@@ -55,13 +55,14 @@ export const saveProjectEnvironmentVariable = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({ data, context }) => {
     const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
-    const { encryptProjectSecret } = await import("./project-secrets.server");
-    const encrypted = encryptProjectSecret(data.value);
-    const { error } = await (context.supabase as any).from("agent_project_env_vars").upsert({
-      project_id: data.projectId, user_id: ownerUserId, key: data.key, ...encrypted,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "project_id,user_id,key" });
-    if (error) throw new Error("Could not save the environment variable: " + error.message);
+    const { saveProjectEnvironmentVariable } = await import("./project-secrets.server");
+    await saveProjectEnvironmentVariable(
+      context.supabase as unknown as Parameters<typeof saveProjectEnvironmentVariable>[0],
+      ownerUserId,
+      data.projectId,
+      data.key,
+      data.value,
+    );
     return { ok: true, key: data.key };
   });
 
