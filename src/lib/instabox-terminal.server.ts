@@ -211,7 +211,7 @@ async function readMachineTextFile(token: string, machineId: string, relativePat
   return Buffer.from(await response.arrayBuffer()).toString("utf8");
 }
 
-async function checkpointInstaBoxUsageLedger(userId: string, projectId: string, machineId: string, terminalToken: string) {
+async function checkpointInstaBoxUsageLedger(userId: string, projectId: string, machineId: string) {
   const providerToken = await refreshInstaBoxAccessToken(userId);
   const [ledgerText, ackText] = await Promise.all([
     readMachineTextFile(providerToken, machineId, ".expert-agent/usage/ledger.jsonl"),
@@ -578,10 +578,15 @@ export async function startInstaBoxProjectTerminal(
 export async function deleteInstaBoxTerminalSession(userId: string, projectId: string, machineId: string) {
   const db = adminClient();
   const { data: session, error } = await db.from("instabox_terminal_sessions")
-    .select("machine_id").eq("user_id", userId).eq("project_id", projectId)
+    .select("machine_id,terminal_token").eq("user_id", userId).eq("project_id", projectId)
     .eq("machine_id", machineId).in("status", ["starting", "running", "error"]).maybeSingle();
   if (error) throw new Error("Could not verify InstaBox session ownership: " + error.message);
   if (!session) return { stopped: true, deleted: false };
+  const sessionRow = readObject(session);
+  if (typeof sessionRow.terminal_token === "string" && sessionRow.terminal_token) {
+    // Preserve any events that have not reached the server before the provider destroys the machine.
+    await checkpointInstaBoxUsageLedger(userId, projectId, machineId);
+  }
   await db.from("instabox_terminal_sessions").update({ status: "deleting" })
     .eq("machine_id", machineId).eq("user_id", userId);
   try {
