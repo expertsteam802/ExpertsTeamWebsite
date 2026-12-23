@@ -856,7 +856,6 @@ export async function deleteInstaBoxTerminalSession(userId: string, projectId: s
       const response = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId));
       providerMachine = readObject(response.machine ?? response);
     } catch (lookupError) {
-      const message = lookupError instanceof Error ? lookupError.message : String(lookupError);
       if (isInstaBoxMachineNotFoundError(lookupError)) {
         return { stopped: true, deleted: true, alreadyGone: true };
       }
