@@ -69,7 +69,7 @@ function PermissionEditor({ connection, actions, savedActions, onSave, saving }:
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-sm font-semibold">DevStudio Agent permissions</p>
-          <p className="text-xs text-muted-foreground">These permissions are shared by Expert Intelligence chat and DevStudio Agent. Only selected actions are available for this connection.</p>
+          <p className="text-xs text-muted-foreground">These permissions are shared by ExpertsTeam chat and DevStudio Agent. Only selected actions are available for this connection.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="outline" disabled={saving || (actions.length === savedActions.length && actions.every((action) => savedActions.includes(action)))} onClick={() => { setSelected(actions); onSave(actions); }}>Grant all actions</Button>
@@ -178,7 +178,7 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
         <div>
           <p className="text-xs font-bold uppercase tracking-[.18em] text-primary">Developer connections</p>
           <h2 className="font-display text-2xl font-bold">DevStudio connections</h2>
-          <p className="text-sm text-muted-foreground">Connect GitHub, Git, Supabase and InstaBox for your development workspace.</p>
+          <p className="text-sm text-muted-foreground">Connect GitHub, Git, Supabase and your terminal workspace for development.</p>
         </div>
       </div>
 
@@ -213,8 +213,8 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
 
       <div className="grid gap-3 md:grid-cols-2">
         <Card className="gap-3 border-primary/40 p-5">
-          <div className="flex items-center gap-3"><Terminal className="h-6 w-6 text-primary" /><div><h3 className="font-semibold">InstaBox</h3><p className="text-xs text-muted-foreground">DevStudio Terminal and coding Agent runtime</p></div></div>
-          <p className="text-xs text-muted-foreground">Connect your own InstaBox workspace to start using the interactive Terminal and Agent. DevStudio creates temporary machines in your authorized workspace and cleans them up when sessions end.</p>
+          <div className="flex items-center gap-3"><Terminal className="h-6 w-6 text-primary" /><div><h3 className="font-semibold">InstaBox</h3><p className="text-xs text-muted-foreground">DevStudio terminal workspace</p></div></div>
+          <p className="text-xs text-muted-foreground">Connect your InstaBox workspace to use the interactive Terminal and Expert Agent. DevStudio stops the workspace when you disconnect and can reuse it when you return.</p>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">Workspace OAuth · machine access</span><Button size="sm" variant="default" disabled={instaboxOAuth.isPending} onClick={() => instaboxOAuth.mutate()}>{instaboxOAuth.isPending ? "Redirecting…" : connections.some((connection) => connection.provider === "instabox" && connection.status === "connected") ? "Reconnect InstaBox" : "Connect InstaBox"}</Button></div>
         </Card>
         <Card className="gap-3 p-5">
