@@ -2,7 +2,6 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import {
   Archive,
   Compass,
-  CreditCard,
   FileVideo,
   Gamepad2,
   GraduationCap,
@@ -36,7 +35,6 @@ const PRIMARY_LINKS = [
   { to: "/learn", key: "learn", label: "Learning", icon: GraduationCap },
   { to: "/community", key: "community", label: "Community", icon: Users },
   { to: "/devstudio", key: "intelligence", label: "DevStudio", icon: Sparkles },
-  { to: "/pricing", key: "plans", label: "Pricing", icon: CreditCard },
 ] as const;
 
 const SECONDARY_LINKS = [
@@ -118,11 +116,7 @@ export function SiteHeader() {
               >
                 <item.icon className="h-3.5 w-3.5" />
                 <span>
-                  {item.key === "plans"
-                    ? "Pricing"
-                    : item.key === "learn"
-                      ? "Learning"
-                      : getNavLabel(item.key, item.label)}
+                  {item.key === "learn" ? "Learning" : getNavLabel(item.key, item.label)}
                 </span>
               </Link>
             );
