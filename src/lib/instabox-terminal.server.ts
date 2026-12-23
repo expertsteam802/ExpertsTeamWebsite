@@ -927,13 +927,45 @@ export async function refreshInstaBoxTerminalSession(userId: string, projectId: 
   if (error) throw new Error("Could not refresh InstaBox session activity: " + error.message);
   if (!data) throw new Error("This InstaBox terminal session has expired or is no longer available.");
   const token = await refreshInstaBoxAccessToken(userId);
-  await execMachine(token, machineId, "true", undefined, 10);
+  const session = readObject(data);
+  const terminalToken = String(session.terminal_token ?? "");
+  if (!terminalToken) throw new Error("The InstaBox terminal authentication token is missing. Reconnect the workspace.");
+  const healthCheck = "node -e " + shellQuote('fetch("http://127.0.0.1:' + PORT + '/health").then(async r=>{if(!r.ok||(await r.text()).trim()!=="ok")process.exit(1)}).catch(()=>process.exit(1))');
+  try {
+    await execMachine(token, machineId, healthCheck, undefined, 5);
+  } catch {
+    // The machine can remain Running even after its terminal bridge process exits.
+    // Restart only the bridge, then verify health before returning its saved URL.
+    await execMachine(token, machineId,
+      "cd " + shellQuote(BRIDGE_DIR) + " && nohup node server.cjs > server.log 2>&1 < /dev/null &",
+      {
+        TERMINAL_TOKEN: terminalToken,
+        TERMINAL_CWD: WORKDIR,
+        TERMINAL_PORT: String(PORT),
+        TERMINAL_CLI_RELAUNCH_ENABLED: "1",
+        KILO_ENABLE_EXA: "1",
+        KILO_WEBSEARCH_PROVIDER: "kilo-exa",
+        KILO_EXPERIMENTAL_SCOUT: "1",
+        PATH: "/data/home/.npm-global/bin:/data/home/.local/bin:/opt/npm/bin:/usr/local/bin:/usr/bin:/bin",
+      },
+      10,
+    );
+    let healthy = false;
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      try {
+        await execMachine(token, machineId, healthCheck, undefined, 5);
+        healthy = true;
+        break;
+      } catch { /* allow the bridge a moment to bind its port */ }
+    }
+    if (!healthy) throw new Error("The InstaBox machine is running, but its terminal bridge could not be restored. Check .experts-terminal-bridge/server.log.");
+  }
   const { error: updateError } = await db.from("instabox_terminal_sessions")
     .update({ last_activity_at: new Date().toISOString(), expires_at: new Date(Date.now() + SESSION_IDLE_TIMEOUT_SECONDS * 1000).toISOString() })
     .eq("user_id", userId).eq("project_id", projectId).eq("machine_id", machineId).eq("status", "running");
   if (updateError) throw new Error("Could not refresh InstaBox session activity: " + updateError.message);
-  const session = readObject(data);
-  return { ok: true, url: String(session.terminal_url ?? ""), token: String(session.terminal_token ?? "") };
+  return { ok: true, url: String(session.terminal_url ?? ""), token: terminalToken };
 }
 
 export async function writeInstaBoxTerminalFiles(userId: string, projectId: string, machineId: string, files: Record<string, string>, binaryAssets: AgentProjectBinaryAsset[] = [], deletePaths: string[] = []) {
