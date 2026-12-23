@@ -197,7 +197,22 @@ async function executePluginActionCore(
       ? (permissionRows ?? []).find((row: any) => row.project_id === data.projectId)
         ?? (permissionRows ?? []).find((row: any) => row.project_id === null)
       : (permissionRows ?? []).find((row: any) => row.project_id === null);
-    if (!permission?.actions?.includes(data.action)) throw new Error("This Agent action is not permitted for the selected project. Enable it in Plugin Center first.");
+    let actionPermitted = Boolean(permission?.actions?.includes(data.action));
+    // Existing attachments predate permission seeding. Honor their explicit
+    // attachment consent only when no saved permission row exists at either scope.
+    if (!permission && connection.provider === "supabase" && data.projectId &&
+      ["schemas.read", "sql.read", "sql.write", "tables.create", "tables.alter"].includes(data.action)) {
+      const { data: attachment, error: attachmentError } = await supabaseAdmin
+        .from("project_supabase_links")
+        .select("plugin_connection_id")
+        .eq("project_id", data.projectId)
+        .eq("user_id", context.userId)
+        .eq("plugin_connection_id", data.connectionId)
+        .maybeSingle();
+      if (attachmentError) throw new Error("Could not verify the attached Supabase project's Agent access.");
+      actionPermitted = Boolean(attachment);
+    }
+    if (!actionPermitted) throw new Error("This Agent action is not permitted for the selected project. Enable it in Plugin Center first.");
     const alwaysConfirm = new Set(["repositories.delete", "tables.drop", "projects.delete", "auth.manage", "domains.manage"]);
     if ((alwaysConfirm.has(data.action) || permission.require_approval_for?.includes(data.action)) && !data.approved) {
       throw new Error("This action requires explicit user approval before it can run.");
