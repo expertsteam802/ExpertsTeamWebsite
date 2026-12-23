@@ -930,7 +930,7 @@ function AdminPage() {
                 </TabsTrigger>
                 <TabsTrigger
                   value="moderation"
-                  className="w-full justify-start gap-3 rounded-xl px-3 py-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
+                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
                 >
                   <Flag className="h-4 w-4" /> Content reports
                   {contentReports.filter((item) => item.status === "open").length > 0 && (
@@ -941,30 +941,30 @@ function AdminPage() {
                 </TabsTrigger>
                 <TabsTrigger
                   value="uploads"
-                  className="w-full justify-start gap-3 rounded-xl px-3 py-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
+                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
                 >
                   <FileDown className="h-4 w-4" /> Upload library
                 </TabsTrigger>
                 <TabsTrigger
                   value="members"
-                  className="w-full justify-start gap-3 rounded-xl px-3 py-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
+                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
                 >
                   <Users className="h-4 w-4" /> Members & roles
                 </TabsTrigger>
                 <TabsTrigger
                   value="payments"
-                  className="w-full justify-start gap-3 rounded-xl px-3 py-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
+                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
                 >
                   <CreditCard className="h-4 w-4" /> Payments
                 </TabsTrigger><TabsTrigger
                   value="developers"
-                  className="w-full justify-start gap-3 rounded-xl px-3 py-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
+                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
                 >
                   <Code2 className="h-4 w-4" /> Developer requests
                 </TabsTrigger>
                 <TabsTrigger
                   value="software-requests"
-                  className="w-full justify-start gap-3 rounded-xl px-3 py-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
+                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
                 >
                   <Code2 className="h-4 w-4" /> Software requests
                   {softwareRequests.filter((item) => item.status === "pending").length > 0 && (
@@ -975,7 +975,7 @@ function AdminPage() {
                 </TabsTrigger>
                 <TabsTrigger
                   value="contact"
-                  className="w-full justify-start gap-3 rounded-xl px-3 py-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
+                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
                 >
                   <Inbox className="h-4 w-4" /> Contact inbox
                   {contactMessages.filter((item) => !item.read_at).length > 0 && (
@@ -986,43 +986,43 @@ function AdminPage() {
                 </TabsTrigger>
                 <TabsTrigger
                   value="video-analytics"
-                  className="w-full justify-start gap-3 rounded-xl px-3 py-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
+                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
                 >
                   <Video className="h-4 w-4" /> Video analytics
                 </TabsTrigger>
                 <TabsTrigger
                   value="backups"
-                  className="w-full justify-start gap-3 rounded-xl px-3 py-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
+                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
                 >
                   <HardDrive className="h-4 w-4" /> Database backups
                 </TabsTrigger>
                 <TabsTrigger
                   value="sessions"
-                  className="w-full justify-start gap-3 rounded-xl px-3 py-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
+                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
                 >
                   <Activity className="h-4 w-4" /> Activity log
                 </TabsTrigger>
                 <TabsTrigger
                   value="terminal-settings"
-                  className="w-full justify-start gap-3 rounded-xl px-3 py-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
+                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
                 >
                   <Terminal className="h-4 w-4" /> Terminal settings
                 </TabsTrigger>
                 <TabsTrigger
                   value="branding"
-                  className="w-full justify-start gap-3 rounded-xl px-3 py-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
+                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
                 >
                   <Settings className="h-4 w-4" /> Site settings
                 </TabsTrigger>
                 <TabsTrigger
                   value="navigation"
-                  className="w-full justify-start gap-3 rounded-xl px-3 py-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
+                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
                 >
                   <Settings className="h-4 w-4" /> Navigation & text
                 </TabsTrigger>
                 <TabsTrigger
                   value="system"
-                  className="w-full justify-start gap-3 rounded-xl px-3 py-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
+                  className="w-full justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
                 >
                   <Database className="h-4 w-4" /> System health
                 </TabsTrigger>
