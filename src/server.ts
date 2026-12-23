@@ -121,16 +121,6 @@ function withWebContainerIsolationHeaders(response: Response, request: Request):
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
-      const incomingUrl = new URL(request.url);
-      if (incomingUrl.hostname.toLowerCase() === "expertsteam.giize.com") {
-        incomingUrl.protocol = "https:";
-        const canonical = new URL(APP_URL);
-        incomingUrl.protocol = canonical.protocol;
-        incomingUrl.hostname = canonical.hostname;
-        incomingUrl.port = canonical.port;
-        incomingUrl.port = "";
-        return Response.redirect(incomingUrl.toString(), 308);
-      }
       const handler = await getServerEntry();
       const routedRequest = await rewritePublishedHost(request);
       const response = await handler.fetch(routedRequest, env, ctx);
