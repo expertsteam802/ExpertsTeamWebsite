@@ -8,7 +8,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { loadProjectEnvironment } from "@/lib/project-secrets.server";
 import { getUserSupabaseConnectionCredentials } from "@/lib/cloud-connections.server";
-import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
+import { isInternalRuntimeProjectPath, isSensitiveProjectPath } from "@/lib/agent-project-paths";
 import { getVercelAccessToken } from "@/lib/vercel-token.server";
 import { loadNormalUserProjectBinaryAssetsFromDrive, loadNormalUserProjectFilesFromDrive } from "@/lib/platform-storage.functions";
 
@@ -384,7 +384,7 @@ async function deployProjectToVercelCore(
 
     const deploymentFileMap = new Map<string, DeploymentFile>();
     for (const [path, content] of Object.entries(files)) {
-      if (isInternalRuntimeProjectPath(path) || path.startsWith(".git/") || path.startsWith(".env")) continue;
+      if (isInternalRuntimeProjectPath(path) || isSensitiveProjectPath(path) || path.startsWith(".git/")) continue;
       const normalizedPath = path.replace(/^\.\//, "").replace(/\\/g, "/");
       if (!normalizedPath || normalizedPath.startsWith("/") || normalizedPath.split("/").some((part) => !part || part === "." || part === "..")) continue;
       deploymentFileMap.set(normalizedPath, { file: normalizedPath, bytes: Buffer.from(content, "utf8") });
