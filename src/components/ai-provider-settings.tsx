@@ -96,18 +96,18 @@ export function AiProviderSettings() {
         </label>
         <label className="grid gap-1.5 text-xs font-medium">
           Model ID
-          <input className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={model} onChange={(event) => setModel(event.target.value)} placeholder="Model identifier" maxLength={160} />
+          <input className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={model} onChange={(event) => setModel(event.target.value)} placeholder="Model ID" maxLength={160} />
         </label>
       </div>
       {provider === "custom" && (
         <label className="grid gap-1.5 text-xs font-medium">
           API base URL (HTTPS)
-          <input className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://your-provider.example/v1" />
+          <input className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://provider.com/v1" />
         </label>
       )}
       <label className="grid gap-1.5 text-xs font-medium">
         API key
-        <input className="h-10 rounded-md border border-input bg-background px-3 text-sm" type="password" autoComplete="new-password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="Paste your provider API key" />
+        <input className="h-10 rounded-md border border-input bg-background px-3 text-sm" type="password" autoComplete="new-password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="Paste API key" />
       </label>
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="outline" disabled={!apiKey.trim() || testMutation.isPending} onClick={() => testMutation.mutate()}>
