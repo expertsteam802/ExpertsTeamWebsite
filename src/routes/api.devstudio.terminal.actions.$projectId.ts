@@ -5,6 +5,7 @@ import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { executePluginActionForTerminal } from "@/lib/plugin-center.functions";
 import { deployProjectToVercelForTerminal } from "@/lib/vercel-deploy.functions";
+import { readInstaBoxTerminalFiles } from "@/lib/instabox-terminal.server";
 
 const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("supabase.sql.read"), sql: z.string().trim().min(1).max(50_000), requestId: z.string().uuid() }),
@@ -66,7 +67,8 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
 
           let result: unknown;
           if (parsed.data.action === "vercel.deploy") {
-            result = await deployProjectToVercelForTerminal(session.user_id, projectId.data);
+            const workspaceSnapshot = await readInstaBoxTerminalFiles(session.user_id, projectId.data, session.machine_id);
+            result = await deployProjectToVercelForTerminal(session.user_id, projectId.data, workspaceSnapshot);
           } else {
             const { data: link, error: linkError } = await db.from("project_supabase_links")
               .select("supabase_project_ref,plugin_connection_id")
