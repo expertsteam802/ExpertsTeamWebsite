@@ -14,6 +14,7 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("supabase.tables.alter"), sql: z.string().trim().min(1).max(50_000), requestId: z.string().uuid() }),
   z.object({ action: z.literal("supabase.tables.drop"), sql: z.string().trim().min(1).max(50_000), requestId: z.string().uuid() }),
   z.object({ action: z.literal("supabase.schemas.read"), requestId: z.string().uuid() }),
+  z.object({ action: z.literal("devstudio.health"), requestId: z.string().uuid() }),
   z.object({ action: z.literal("vercel.deploy"), requestId: z.string().uuid() }),
 ]);
 
@@ -66,7 +67,21 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
           if (activityError) throw new Error("Could not refresh the terminal session.");
 
           let result: unknown;
-          if (parsed.data.action === "vercel.deploy") {
+          if (parsed.data.action === "devstudio.health") {
+            const { data: link, error: linkError } = await db.from("project_supabase_links")
+              .select("supabase_project_ref")
+              .eq("project_id", projectId.data)
+              .eq("user_id", session.user_id)
+              .maybeSingle();
+            if (linkError) throw new Error("Authenticated terminal, but could not inspect the Supabase attachment.");
+            result = {
+              authenticated: true,
+              projectId: projectId.data,
+              terminalSession: "active",
+              supabaseAttached: Boolean(link?.supabase_project_ref),
+              availableActions: ["devstudio.health", "supabase.schemas.read", "supabase.sql.read", "supabase.sql.write", "supabase.tables.create", "supabase.tables.alter", "vercel.deploy"],
+            };
+          } else if (parsed.data.action === "vercel.deploy") {
             const workspaceSnapshot = await readInstaBoxTerminalFiles(session.user_id, projectId.data, session.machine_id);
             result = await deployProjectToVercelForTerminal(session.user_id, projectId.data, workspaceSnapshot);
           } else {
