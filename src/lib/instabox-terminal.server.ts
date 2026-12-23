@@ -461,7 +461,7 @@ export async function startInstaBoxProjectTerminal(
     : ("et-" + createHash("sha256").update(userId + ":" + projectId + ":" + randomUUID()).digest("hex").slice(0, 24)).slice(0, 32);
   let machineId = reusedMachine ? String(reusable.machine_id) : "";
   try {
-    if (reusable) {
+    if (reusedMachine && reusable) {
       // Older machines may still carry the previous 24h delete deadline.
       // Cancel it so this retained machine survives future disconnects.
       await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId), {
