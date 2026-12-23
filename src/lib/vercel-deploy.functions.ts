@@ -7,6 +7,7 @@ import { resolveVercelProjectDeploymentLinkState } from "@/lib/vercel-deployment
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { loadProjectEnvironment } from "@/lib/project-secrets.server";
+import { getUserSupabaseConnectionCredentials } from "@/lib/cloud-connections.server";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 import { getVercelAccessToken } from "@/lib/vercel-token.server";
 import { loadNormalUserProjectBinaryAssetsFromDrive, loadNormalUserProjectFilesFromDrive } from "@/lib/platform-storage.functions";
@@ -529,6 +530,32 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
       ownerUserId,
       data.projectId,
     );
+
+    // Automatically provision the attached Supabase project's public runtime
+    // configuration in Vercel. The Management API secret key is never deployed.
+    const { data: supabaseLink, error: supabaseLinkError } = await supabaseAdmin
+      .from("project_supabase_links")
+      .select("plugin_connection_id")
+      .eq("project_id", data.projectId)
+      .eq("user_id", ownerUserId)
+      .maybeSingle();
+    if (supabaseLinkError) {
+      throw new Error("Could not load the project's attached Supabase connection before deployment.");
+    }
+    if (supabaseLink?.plugin_connection_id) {
+      const credentials = await getUserSupabaseConnectionCredentials(supabaseLink.plugin_connection_id, ownerUserId);
+      const automaticPublicEnvironment = {
+        VITE_SUPABASE_URL: credentials.project_url,
+        VITE_SUPABASE_PUBLISHABLE_KEY: credentials.publishable_key,
+        VITE_SUPABASE_ANON_KEY: credentials.publishable_key,
+        NEXT_PUBLIC_SUPABASE_URL: credentials.project_url,
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: credentials.publishable_key,
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: credentials.publishable_key,
+      };
+      // Attached Supabase connection is authoritative over stale manually-entered
+      // public keys, while unrelated project environment variables are preserved.
+      Object.assign(environment, automaticPublicEnvironment);
+    }
     const envEntries = Object.entries(environment);
     if (envEntries.length > 100) {
       throw new Error("Vercel supports up to 100 environment variables per deployment request. Remove unused project variables first.");
