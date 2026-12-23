@@ -419,6 +419,7 @@ export async function runAgent(
   let latestMessage = "The agent generated the requested project files.";
   let lastFailure = "";
   let executedPluginAction = false;
+  let executedDeployment = false;
   const agentOutputBudget = modelTier === "architect" ? 7168 : 6144;
   let maxFilesPerRound = 4;
   const maxRounds = 10;
@@ -541,12 +542,17 @@ export async function runAgent(
         }
         for (const command of deployCommands) {
           if (command.tool !== "deploy_project") continue;
+          if (executedDeployment) {
+            commandResult.results.push("deploy_project skipped: this project was already deployed during this agent run.");
+            continue;
+          }
           if (!projectId || !executeDeployment) {
             commandResult.results.push("deploy_project blocked: this request has no saved DevStudio project or deployment executor.");
             continue;
           }
           try {
             const output = await executeDeployment();
+            executedDeployment = true;
             commandResult.results.push("deploy_project succeeded: " + JSON.stringify(output).slice(0, 7000));
           } catch (error) {
             commandResult.results.push("deploy_project failed: " + (error instanceof Error ? error.message : String(error)));
