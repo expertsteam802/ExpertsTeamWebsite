@@ -351,7 +351,7 @@ export function AgentProjectDashboard() {
           .map((failure) => failure.accountId + " · " + failure.name + " · " + failure.error)
           .join("; ")
           .slice(0, 600);
-        throw new Error("Could not delete every temporary Daytona sandbox. The project was not deleted; retry when Daytona is available. " + details);
+        throw new Error("Could not delete every project terminal workspace. The project was not deleted; retry in a moment. " + details);
       }
       const { data: linkedDomains, error: linkedDomainsError } = await supabase.from("agent_project_domains")
         .select("id").eq("project_id", project.id).eq("user_id", user.id);
@@ -400,7 +400,7 @@ export function AgentProjectDashboard() {
       await queryClient.invalidateQueries({ queryKey: ["public-project-showcase"] });
       setMenuId(null);
       toast.success("Project deleted.");
-      if (terminalCleanup.failures.length) toast.info("One or more Daytona terminal sandboxes could not be deleted and may need cleanup in Daytona.");
+      if (terminalCleanup.failures.length) toast.info("One or more project terminal workspaces could not be deleted and may need another cleanup attempt.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not delete this project.");
     } finally {
