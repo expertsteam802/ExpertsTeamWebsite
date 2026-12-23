@@ -368,52 +368,97 @@ async function installCli(token: string, machineId: string, cli: "kilo" | "openc
   throw new Error("Unsupported Expert Agent CLI engine.");
 }
 
+async function findInstaBoxMachineByLaunchId(token: string, launchId: string): Promise<string> {
+  const query = new URLSearchParams({ metadata: "launch_id:" + launchId });
+  const result = await apiRequest(token, "/v1/machines?" + query.toString());
+  const candidates = Array.isArray(result.machines) ? result.machines :
+    Array.isArray(result.sandboxes) ? result.sandboxes : Array.isArray(result.data) ? result.data : [];
+  for (const item of candidates) {
+    const candidate = readObject(item);
+    const metadata = readObject(candidate.metadata);
+    if (metadata.launch_id === launchId) {
+      const id = String(candidate.id ?? candidate.machineId ?? candidate.machine_id ?? "");
+      if (id) return id;
+    }
+  }
+  return "";
+}
+
 async function waitForMachine(
   token: string,
   created: JsonRecord,
   onMachineId?: (machineId: string) => void,
+  launchId?: string,
 ): Promise<string> {
-  const machine = readObject(created.machine);
-  const operation = readObject(created.operation);
-  let machineId = String(created.machineId ?? created.machine_id ?? machine.id ?? operation.machineId ?? operation.machine_id ?? "");
-  const operationId = String(created.operationId ?? created.operation_id ?? operation.id ?? "");
-  if (!machineId && !operationId) {
-    throw new Error("InstaBox create response did not include a machine ID or operation ID.");
-  }
+  const data = readObject(created.data);
+  const operation = readObject(created.operation ?? data.operation ?? created.result);
+  const machine = readObject(created.machine ?? data.machine ?? operation.machine);
+  const operationIsRoot = typeof created.id === "string" &&
+    Boolean(created.machineId || created.machine_id || created.type || created.state || created.phase);
+  let machineId = String(
+    created.machineId ?? created.machine_id ?? data.machineId ?? data.machine_id ??
+    machine.id ?? operation.machineId ?? operation.machine_id ?? "",
+  );
+  // InstaBox POST /v1/machines returns the operation itself: root id is the operation ID.
+  const operationId = String(
+    created.operationId ?? created.operation_id ?? data.operationId ?? data.operation_id ??
+    operation.id ?? (operationIsRoot ? created.id : ""),
+  );
   if (machineId) onMachineId?.(machineId);
 
-  // A lifecycle operation is authoritative: wait for its documented state
-  // field (also accept status for older API responses) before looking up the VM.
+  const successStates = ["succeeded", "success", "completed", "done"];
   let operationState = "";
+  let lastOperationLookupError = "";
   if (operationId) {
     for (let attempt = 0; attempt < 300; attempt += 1) {
-      const result = await apiRequest(token, "/v1/operations/" + encodeURIComponent(operationId));
-      const op = readObject(result.operation ?? result);
-      const operationResult = readObject(op.result);
-      const operationMachine = readObject(op.machine);
-      machineId = machineId || String(
-        op.machineId ?? op.machine_id ?? operationResult.machineId ?? operationResult.machine_id ??
-        operationMachine.id ?? "",
-      );
-      if (machineId) onMachineId?.(machineId);
-      operationState = String(op.state ?? op.status ?? op.phase ?? "").toLowerCase();
-      if (["failed", "error", "cancelled", "canceled"].includes(operationState)) {
-        const errorObject = readObject(op.error);
-        const reason = String(errorObject.message ?? op.error ?? op.message ?? operationResult.error ?? "No provider error details were returned.");
-        throw new Error("InstaBox machine creation failed (operation " + operationState + "): " + reason);
+      try {
+        const result = await apiRequest(token, "/v1/operations/" + encodeURIComponent(operationId));
+        const opData = readObject(result.data);
+        const op = readObject(result.operation ?? opData.operation ?? result);
+        const operationResult = readObject(op.result);
+        const operationMachine = readObject(op.machine);
+        machineId = machineId || String(
+          op.machineId ?? op.machine_id ?? operationResult.machineId ?? operationResult.machine_id ?? operationMachine.id ?? "",
+        );
+        if (machineId) onMachineId?.(machineId);
+        operationState = String(op.state ?? op.status ?? op.phase ?? "").toLowerCase();
+        lastOperationLookupError = "";
+        if (["failed", "error", "cancelled", "canceled"].includes(operationState)) {
+          const errorObject = readObject(op.error);
+          const reason = String(errorObject.message ?? op.error ?? op.message ?? operationResult.error ?? "No provider error details were returned.");
+          throw new Error("InstaBox machine creation failed (operation " + operationState + "): " + reason);
+        }
+        if (successStates.includes(operationState)) break;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (!/InstaBox API 404 .*operation not found/i.test(message)) throw error;
+        lastOperationLookupError = message;
       }
-      if (["succeeded", "success", "completed", "done"].includes(operationState) && machineId) break;
+      if (!machineId && launchId && attempt % 3 === 0) {
+        machineId = await findInstaBoxMachineByLaunchId(token, launchId).catch(() => "");
+        if (machineId) onMachineId?.(machineId);
+      }
+      if (successStates.includes(operationState) && machineId) break;
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
-    if (!["succeeded", "success", "completed", "done"].includes(operationState) || !machineId) {
-      throw new Error("InstaBox machine creation did not finish within 300 seconds. Check the machine operation in InstaBox.");
+    if (!successStates.includes(operationState)) {
+      throw new Error("InstaBox machine creation did not finish within 300 seconds." +
+        (lastOperationLookupError ? " Operation lookup: " + lastOperationLookupError : "") +
+        " The automatic resolver checked the machine list using its launch label; inspect the InstaBox create operation.");
     }
   }
 
-  if (!machineId) throw new Error("InstaBox completed machine creation without returning a machine ID.");
+  if (!machineId && launchId) {
+    for (let attempt = 0; attempt < 60 && !machineId; attempt += 1) {
+      machineId = await findInstaBoxMachineByLaunchId(token, launchId).catch(() => "");
+      if (!machineId) await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+  }
+  if (!machineId) {
+    throw new Error("InstaBox did not return a machine ID. Automatic recovery searched for this launch's unique machine label but found no matching machine.");
+  }
+  onMachineId?.(machineId);
 
-  // The operation may finish just before the machine becomes visible to GET.
-  // Treat only a machine-not-found 404 as transient during this readiness window.
   let lastState = "unknown";
   let lastError = "";
   let lastLookupError = "";
@@ -434,15 +479,21 @@ async function waitForMachine(
       const message = error instanceof Error ? error.message : String(error);
       if (!/InstaBox API 404 .*machine not found/i.test(message)) throw error;
       lastLookupError = message;
+      if (launchId && attempt % 5 === 0) {
+        const recovered = await findInstaBoxMachineByLaunchId(token, launchId).catch(() => "");
+        if (recovered && recovered !== machineId) {
+          machineId = recovered;
+          onMachineId?.(machineId);
+        }
+      }
     }
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
   throw new Error("InstaBox machine is still not ready after 180 seconds (last state: " + lastState + ")." +
     (lastError ? " Provider detail: " + lastError : "") +
     (lastLookupError ? " Last lookup: " + lastLookupError : "") +
-    " No CLI installation was attempted.");
+    " Automatic recovery completed; no CLI installation was attempted.");
 }
-
 export async function startInstaBoxProjectTerminal(
   userId: string,
   projectId: string,
@@ -495,16 +546,22 @@ export async function startInstaBoxProjectTerminal(
     } else {
       const userHash = createHash("sha256").update(userId).digest("hex").slice(0, 16);
       const projectHash = createHash("sha256").update(projectId).digest("hex").slice(0, 16);
+      const launchId = randomUUID();
       const created = await apiRequest(token, "/v1/machines", {
         method: "POST",
         body: JSON.stringify({
           name: machineName,
           templateId: "agent-browser",
-          metadata: { managed_by: "expertsteam-devstudio", user_hash: userHash, project_hash: projectHash },
+          metadata: {
+            managed_by: "expertsteam-devstudio",
+            user_hash: userHash,
+            project_hash: projectHash,
+            launch_id: launchId,
+          },
         }),
       }, true);
       machineId = String(created.machineId ?? created.machine_id ?? readObject(created.machine).id ?? readObject(created.operation).machineId ?? readObject(created.operation).machine_id ?? "");
-      machineId = await waitForMachine(token, { ...created, machineId }, (resolvedMachineId) => { machineId = resolvedMachineId; });
+      machineId = await waitForMachine(token, created, (resolvedMachineId) => { machineId = resolvedMachineId; }, launchId);
     }
     const workdir = WORKDIR;
     const cliFiles = Object.fromEntries(Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveProjectPath(filePath) && !isInternalRuntimeProjectPath(filePath)));
