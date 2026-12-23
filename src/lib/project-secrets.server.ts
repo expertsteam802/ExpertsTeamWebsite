@@ -109,14 +109,6 @@ export async function saveProjectEnvironmentVariable(
   if (error) throw new Error("Could not securely save the environment variable: " + error.message);
 }
 
-  "VITE_SUPABASE_URL",
-  "VITE_SUPABASE_PUBLISHABLE_KEY",
-  "VITE_SUPABASE_ANON_KEY",
-  "NEXT_PUBLIC_SUPABASE_URL",
-  "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
-  "NEXT_PUBLIC_SUPABASE_ANON_KEY",
-]);
-
 /** Only explicitly approved public configuration is passed to browser builds. */
 export async function loadProjectPublicEnvironment(
   supabase: { from: (table: string) => any }, // eslint-disable-line @typescript-eslint/no-explicit-any
