@@ -636,7 +636,7 @@ export async function startInstaBoxProjectTerminal(
     const managedFiles = {
       ...cliFiles,
       ".experts-terminal-session.md": "# DevStudio terminal session continuity\n\n- Read AGENTS.md before changing files.\n- Inspect the existing application before editing.\n- Preserve the real framework entry point and never replace the app with a starter template.\n- Confirm project-file sync before claiming changes are saved.\n",
-      "AGENTS.md": buildExpertsCliInstructions(cliFiles).replaceAll("Daytona-backed", "InstaBox-backed"),
+      "AGENTS.md": buildExpertsCliInstructions(cliFiles),
     };
     const binaryEntries = binaryAssets.filter((asset) => safeRelativePath(asset.filePath) && !isInternalRuntimeProjectPath(asset.filePath)).map((asset) => ({ filePath: asset.filePath, bytes: asset.buffer }));
     const projectUpload = writeFiles(token, machineId, [
