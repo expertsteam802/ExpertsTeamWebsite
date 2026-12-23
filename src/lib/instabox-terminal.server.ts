@@ -601,55 +601,25 @@ export async function startInstaBoxProjectTerminal(
   if (remainingMachines.some((item) => readObject(readObject(item).metadata).user_hash === userHash)) {
     throw new Error("An earlier InstaBox machine is still being deleted. DevStudio will not create another machine until the old one is gone.");
   }
-  const reusable = null;
-  const hasSessionRow = false;
-  let existingMachine: JsonRecord | null = null;
   let machineId = "";
-
-  const machineName = reusedMachine
-    ? String(existingMachine?.name ?? reusable?.machine_name ?? ("et-" + machineId))
-    : ("et-" + createHash("sha256").update(userId + ":" + projectId + ":" + randomUUID()).digest("hex").slice(0, 24)).slice(0, 32);
+  const machineName = ("et-" + createHash("sha256").update(userId + ":" + projectId + ":" + randomUUID()).digest("hex").slice(0, 24)).slice(0, 32);
   try {
-    if (reusedMachine) {
-      // Cancel an old scheduled deletion only after confirming the machine exists.
-      await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId), {
-        method: "PATCH", body: JSON.stringify({ cancelScheduled: true }),
-      }, true);
-
-      const providerState = String(existingMachine?.state ?? "").toLowerCase();
-      if (["suspended", "paused"].includes(providerState)) {
-        const resumed = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/resume", {
-          method: "POST", body: JSON.stringify({}),
-        }, true);
-        machineId = await waitForMachine(token, { ...resumed, machineId }, (resolvedMachineId) => { machineId = resolvedMachineId; });
-      } else if (providerState === "stopped") {
-        const started = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId) + "/start", {
-          method: "POST", body: JSON.stringify({}),
-        }, true);
-        machineId = await waitForMachine(token, { ...started, machineId }, (resolvedMachineId) => { machineId = resolvedMachineId; });
-      } else if (providerState !== "running") {
-        // Creating/starting/resuming are transitional states; wait instead of
-        // issuing a second conflicting lifecycle operation.
-        machineId = await waitForMachine(token, { machineId }, (resolvedMachineId) => { machineId = resolvedMachineId; });
-      }
-    } else {
-      const launchId = randomUUID();
-      const created = await apiRequest(token, "/v1/machines", {
-        method: "POST",
-        body: JSON.stringify({
-          name: machineName,
-          templateId: "agent-browser",
-          metadata: {
-            managed_by: "expertsteam-devstudio",
-            user_hash: userHash,
-            project_hash: projectHash,
-            launch_id: launchId,
-          },
-        }),
-      }, true);
-      machineId = String(created.machineId ?? created.machine_id ?? readObject(created.machine).id ?? readObject(created.operation).machineId ?? readObject(created.operation).machine_id ?? "");
-      machineId = await waitForMachine(token, created, (resolvedMachineId) => { machineId = resolvedMachineId; }, launchId);
-    }
+    const launchId = randomUUID();
+    const created = await apiRequest(token, "/v1/machines", {
+      method: "POST",
+      body: JSON.stringify({
+        name: machineName,
+        templateId: "agent-browser",
+        metadata: {
+          managed_by: "expertsteam-devstudio",
+          user_hash: userHash,
+          project_hash: projectHash,
+          launch_id: launchId,
+        },
+      }),
+    }, true);
+    machineId = String(created.machineId ?? created.machine_id ?? readObject(created.machine).id ?? readObject(created.operation).machineId ?? readObject(created.operation).machine_id ?? "");
+    machineId = await waitForMachine(token, created, (resolvedMachineId) => { machineId = resolvedMachineId; }, launchId);
     const workdir = WORKDIR;
     const cliFiles = Object.fromEntries(Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveProjectPath(filePath) && !isInternalRuntimeProjectPath(filePath)));
     if (!Object.keys(cliFiles).length) throw new Error("This project has no safe source files to open in the terminal.");
@@ -817,8 +787,8 @@ export async function deleteInstaBoxTerminalSession(userId: string, projectId: s
     .select("machine_id,terminal_token").eq("user_id", userId).eq("project_id", projectId)
     .eq("machine_id", machineId).in("status", ["starting", "running", "stopped", "error", "deleting"]).maybeSingle();
   if (error) throw new Error("Could not verify InstaBox session ownership: " + error.message);
-  if (!session) return { stopped: true, deleted: false };
-  {
+  const token = await refreshInstaBoxAccessToken(userId);
+  if (session) {
     const sessionRow = readObject(session);
     if (typeof sessionRow.terminal_token === "string" && sessionRow.terminal_token) {
       await checkpointInstaBoxUsageLedger(userId, projectId, machineId);
@@ -826,8 +796,26 @@ export async function deleteInstaBoxTerminalSession(userId: string, projectId: s
     const { error: markError } = await db.from("instabox_terminal_sessions").update({ status: "deleting" })
       .eq("machine_id", machineId).eq("user_id", userId);
     if (markError) throw new Error("Could not mark InstaBox machine for deletion: " + markError.message);
+  } else {
+    // A lost/stale database row must not leave a provider machine alive. Verify
+    // the machine's immutable user ownership label before deleting an orphan.
+    const userHash = createHash("sha256").update(userId).digest("hex").slice(0, 16);
+    let providerMachine: JsonRecord;
+    try {
+      const response = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId));
+      providerMachine = readObject(response.machine ?? response);
+    } catch (lookupError) {
+      const message = lookupError instanceof Error ? lookupError.message : String(lookupError);
+      if (/InstaBox API 404 .*machine not found|InstaBox API 404 .*not found/i.test(message)) {
+        return { stopped: true, deleted: true, alreadyGone: true };
+      }
+      throw lookupError;
+    }
+    const metadata = readObject(providerMachine.metadata);
+    if (metadata.user_hash !== userHash || metadata.managed_by !== "expertsteam-devstudio") {
+      throw new Error("Refusing to delete an InstaBox machine that cannot be verified as belonging to this DevStudio user.");
+    }
   }
-  const token = await refreshInstaBoxAccessToken(userId);
   await deleteInstaBoxMachineAndWait(token, machineId);
   const { error: updateError } = await db.from("instabox_terminal_sessions").update({
     status: "deleted", deleted_at: new Date().toISOString(), terminal_url: "", terminal_token: "",
