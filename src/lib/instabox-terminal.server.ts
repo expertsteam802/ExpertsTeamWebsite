@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { APP_URL } from "@/lib/app-url";
 import { posix as path } from "node:path";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { isSensitiveProjectPath, isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
@@ -407,6 +408,7 @@ export async function startInstaBoxProjectTerminal(
     const cliConfig = JSON.stringify(mergeOpenCodeV2CliConfig(null), null, 2) + "\n";
     const openCodeTheme = JSON.stringify({"$schema":"https://opencode.ai/theme.json","defs":{},"theme":{"primary":{"dark":"#3B82F6","light":"#3B82F6"},"secondary":{"dark":"#60A5FA","light":"#60A5FA"},"accent":{"dark":"#38BDF8","light":"#38BDF8"},"error":{"dark":"#F87171","light":"#F87171"},"warning":{"dark":"#F59E0B","light":"#F59E0B"},"success":{"dark":"#10B981","light":"#10B981"},"info":{"dark":"#38BDF8","light":"#38BDF8"},"text":{"dark":"#E5EDF9","light":"#E5EDF9"},"textMuted":{"dark":"#8FA3BF","light":"#8FA3BF"},"background":{"dark":"#0B0F17","light":"#0B0F17"},"backgroundPanel":{"dark":"#111827","light":"#111827"},"backgroundElement":{"dark":"#172235","light":"#172235"},"border":{"dark":"#1E293B","light":"#1E293B"},"borderActive":{"dark":"#3B82F6","light":"#3B82F6"},"borderSubtle":{"dark":"#182438","light":"#182438"},"diffAdded":{"dark":"#10B981","light":"#10B981"},"diffRemoved":{"dark":"#F87171","light":"#F87171"},"diffContext":{"dark":"#8FA3BF","light":"#8FA3BF"},"diffHunkHeader":{"dark":"#60A5FA","light":"#60A5FA"},"diffHighlightAdded":{"dark":"#34D399","light":"#34D399"},"diffHighlightRemoved":{"dark":"#FCA5A5","light":"#FCA5A5"},"diffAddedBg":{"dark":"#102B2A","light":"#102B2A"},"diffRemovedBg":{"dark":"#321C27","light":"#321C27"},"diffContextBg":{"dark":"#111827","light":"#111827"},"diffLineNumber":{"dark":"#64748B","light":"#64748B"},"diffAddedLineNumberBg":{"dark":"#12352F","light":"#12352F"},"diffRemovedLineNumberBg":{"dark":"#3B202B","light":"#3B202B"},"markdownText":{"dark":"#DCE7F7","light":"#DCE7F7"},"markdownHeading":{"dark":"#60A5FA","light":"#60A5FA"},"markdownLink":{"dark":"#38BDF8","light":"#38BDF8"},"markdownLinkText":{"dark":"#60A5FA","light":"#60A5FA"},"markdownCode":{"dark":"#34D399","light":"#34D399"},"markdownBlockQuote":{"dark":"#8FA3BF","light":"#8FA3BF"},"markdownEmph":{"dark":"#F59E0B","light":"#F59E0B"},"markdownStrong":{"dark":"#E5EDF9","light":"#E5EDF9"},"markdownHorizontalRule":{"dark":"#334155","light":"#334155"},"markdownListItem":{"dark":"#60A5FA","light":"#60A5FA"},"markdownListEnumeration":{"dark":"#38BDF8","light":"#38BDF8"},"markdownImage":{"dark":"#38BDF8","light":"#38BDF8"},"markdownImageText":{"dark":"#8FA3BF","light":"#8FA3BF"},"markdownCodeBlock":{"dark":"#DCE7F7","light":"#DCE7F7"},"syntaxComment":{"dark":"#71839D","light":"#71839D"},"syntaxKeyword":{"dark":"#60A5FA","light":"#60A5FA"},"syntaxFunction":{"dark":"#38BDF8","light":"#38BDF8"},"syntaxVariable":{"dark":"#CBD5E1","light":"#CBD5E1"},"syntaxString":{"dark":"#34D399","light":"#34D399"},"syntaxNumber":{"dark":"#F59E0B","light":"#F59E0B"},"syntaxType":{"dark":"#22D3EE","light":"#22D3EE"},"syntaxOperator":{"dark":"#93C5FD","light":"#93C5FD"},"syntaxPunctuation":{"dark":"#A8B8CF","light":"#A8B8CF"}}}, null, 2) + "\n";
     const terminalToken = randomBytes(32).toString("hex");
+    const usageSessionId = randomUUID();
     const bridgeFiles = [
       { filePath: ".config/kilo/kilo.jsonc", bytes: Buffer.from(kiloConfig) },
       { filePath: ".kilo/kilo.jsonc", bytes: Buffer.from(kiloConfig) },
@@ -416,7 +418,12 @@ export async function startInstaBoxProjectTerminal(
       { filePath: ".config/opencode/themes/devstudio-blue.json", bytes: Buffer.from(openCodeTheme) },
       { filePath: ".experts-terminal-bridge/package.json", bytes: Buffer.from(JSON.stringify({ private: true, type: "commonjs", dependencies: { ws: "^8.18.3" } })) },
       { filePath: ".experts-terminal-bridge/server.cjs", bytes: Buffer.from(terminalBridgeSource(WORKDIR, BRIDGE_DIR)) },
-      { filePath: ".experts-terminal-bridge/prompt.rc", bytes: Buffer.from(cliPrompt(username, cli, path.join(WORKDIR, ".experts-terminal-cli-state"))) },
+      { filePath: ".experts-terminal-bridge/prompt.rc", bytes: Buffer.from(cliPrompt(
+        username,
+        cli,
+        path.join(WORKDIR, ".experts-terminal-cli-state"),
+        { projectId, accessToken: terminalToken, apiBaseUrl: APP_URL, sessionId: usageSessionId },
+      )) },
       { filePath: ".experts-terminal-token", bytes: Buffer.from(terminalToken) },
     ];
     await projectUpload;
