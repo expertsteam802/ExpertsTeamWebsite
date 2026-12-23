@@ -570,38 +570,49 @@ export const deployProjectToVercel = createServerFn({ method: "POST" })
         "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
         "NEXT_PUBLIC_SUPABASE_ANON_KEY",
       ]);
-      const syncResult = await vercelRequestForConnection<{
+      let syncResult: {
         failed?: Array<{ key?: string; error?: { key?: string; message?: string; code?: string } }>;
-      }>(
-        environmentUrl + "?upsert=true" + (teamId ? "&teamId=" + encodeURIComponent(teamId) : ""),
-        token,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(envEntries.map(([key, value]) => {
-            const isPublicBuildValue = publicBuildKeys.has(key);
-            return {
-              key,
-              value,
-              // Vercel's current API distinguishes write-only Secret values
-              // from readable Config values. Treat every non-public variable
-              // as a Secret; only the narrow Supabase client allowlist is Config.
-              type: isPublicBuildValue ? "encrypted" : "sensitive",
-              visibility: isPublicBuildValue ? "config" : "secret",
-              target: ["production", "preview", "development"],
-            };
-          })),
-        },
-        "sync project environment variables",
-        context.userId, connection.id,
-      );
+      };
+      try {
+        syncResult = await vercelRequestForConnection<{
+          failed?: Array<{ key?: string; error?: { key?: string; message?: string; code?: string } }>;
+        }>(
+          environmentUrl + "?upsert=true" + (teamId ? "&teamId=" + encodeURIComponent(teamId) : ""),
+          token,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(envEntries.map(([key, value]) => {
+              const isPublicBuildValue = publicBuildKeys.has(key);
+              return {
+                key,
+                value,
+                // Vercel's current API distinguishes write-only Secret values
+                // from readable Config values. Treat every non-public variable
+                // as a Secret; only the narrow Supabase client allowlist is Config.
+                type: isPublicBuildValue ? "encrypted" : "sensitive",
+                visibility: isPublicBuildValue ? "config" : "secret",
+                target: ["production", "preview", "development"],
+              };
+            })),
+          },
+          "sync project environment variables",
+          context.userId, connection.id,
+        );
+      } catch (error) {
+        let message = error instanceof Error ? error.message : "Vercel rejected project environment variables.";
+        for (const [, value] of envEntries) {
+          if (value) message = message.split(value).join("[REDACTED]");
+        }
+        throw new Error(message);
+      }
       if (Array.isArray(syncResult.failed) && syncResult.failed.length) {
         const failures = syncResult.failed.map((item) => {
           const key = typeof item.key === "string"
             ? item.key
             : typeof item.error?.key === "string" ? item.error.key : "unknown variable";
-          const message = typeof item.error?.message === "string" ? item.error.message : "provider rejected this variable";
-          return key + ": " + message;
+          const code = typeof item.error?.code === "string" ? item.error.code : "rejected";
+          return key + ": " + code;
         });
         throw new Error("Vercel did not accept every project environment variable: " + failures.join("; "));
       }
