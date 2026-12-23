@@ -182,7 +182,7 @@ export function AgentCodeEditor({ projectId }: { projectId: string }) {
   }, [files]);
 
   const isInternalToolingPath = (path: string) => {
-    const first = path.replace(/^\\/+/, "").split("/")[0]?.toLowerCase() ?? "";
+    const first = path.replace(/^\/+/, "").split("/")[0]?.toLowerCase() ?? "";
     return [".expertdevstudio", ".agents", ".claude", ".cua-driver"].includes(first);
   };
   const visiblePaths = paths.filter((path) => !isInternalToolingPath(path) && path.toLowerCase().includes(filter.toLowerCase()));
