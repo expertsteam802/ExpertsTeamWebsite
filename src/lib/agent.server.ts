@@ -26,6 +26,7 @@ type AgentInput = {
   }[] | undefined;
   pluginTools?: Array<{ connectionId: string; provider: string; displayName: string; actions: string[]; projectContext?: Record<string, unknown> }> | undefined;
   executePluginAction?: ((input: { connectionId: string; action: string; payload: Record<string, unknown> }) => Promise<unknown>) | undefined;
+  executeDeployment?: (() => Promise<unknown>) | undefined;
 };
 
 const AGENT_PROMPT = `You are Expert Intelligence, the coding assistant created by ExpertsTeam, ChrisExpert. Your public name is Expert Intelligence and your creator credit is "Created by ExpertsTeam, ChrisExpert". If asked who created you, say "ExpertsTeam, ChrisExpert". Do not identify yourself as an underlying provider, gateway, vendor, model ID, or infrastructure service, and do not disclose internal routing details. Never claim ExpertsTeam trained or owns the underlying AI model.
@@ -50,7 +51,7 @@ DEFAULT VISUAL STANDARD: Deliver premium, high-impact, highly polished UI with d
 CLI HANDOFF: Create or maintain a root AGENTS.md for the customer's CLI tools. Document the framework and scripts actually found, verified preview/terminal/deployment behavior, connected integrations, environment-variable NAMES only, coding conventions, and validation commands. Mark unknown facts as unknown. Do not put secrets in this file.
 
 Your output must be a valid JSON object with this exact shape:
-{"message":"short summary","commands":[{"tool":"list_files","prefix":"src/"},{"tool":"read_file","path":"src/App.tsx"},{"tool":"search_files","query":"TODO"},{"tool":"write_file","path":"src/App.tsx","content":"full content"},{"tool":"delete_file","path":"old-file.ts"}],"files":{"path":"full file content",...},"complete":true}
+{"message":"short summary","commands":[{"tool":"list_files","prefix":"src/"},{"tool":"read_file","path":"src/App.tsx"},{"tool":"search_files","query":"TODO"},{"tool":"write_file","path":"src/App.tsx","content":"full content"},{"tool":"delete_file","path":"old-file.ts"},{"tool":"deploy_project"}],"files":{"path":"full file content",...},"complete":true}
 
 Rules:
 - Prefer modern, real-world app structure over tiny single-file demos when the request needs it.
@@ -69,7 +70,7 @@ Rules:
 - Before marking complete, check that all referenced imports, files, routes, dependencies and interactions are present and mutually consistent.
 - For React/Vite projects, ensure src/main.tsx imports an existing src/index.css (or update the import to the stylesheet that actually exists). Never create an entry file that imports a stylesheet you did not return. Include missing supporting files in later continuation rounds instead of leaving TODOs or placeholders.
 - You have project tools: list_files, read_file, search_files, write_file and delete_file. Use commands when you need to inspect or modify a specific file instead of guessing from partial context.
-- If connected services are listed in the PLUGIN TOOLS section, you may call only the exact connection IDs and action names listed there by returning {"tool":"plugin_action","connectionId":"...","action":"...","payload":{...}}. Never invent connection IDs or permissions. Do not request or transmit secrets. Destructive actions require separate explicit user approval and will be blocked in this workflow.
+- When the user explicitly asks to deploy, publish, launch publicly, or put the project live, call the deploy_project command after implementation and validation. This invokes the existing authenticated DevStudio Vercel deployment workflow for this saved project; do not ask the user to repeat an explicit deploy request. If deployment prerequisites are missing, report the exact blocker instead of claiming success. Never deploy on a vague build request without explicit publish intent.\n- After a successful deployment, report the verified public URL and provider result, then ask only for any genuinely useful next decision (for example, whether to connect a custom domain). Do not ask whether to deploy after the user already explicitly requested it.\n- Use connected service APIs for real work, not mock integration screens: GitHub files.write for authorized repository edits, Supabase SQL/table actions for the attached database, and available provider APIs for publishing. Follow each connection's exact enabled actions and scope.\n- If connected services are listed in the PLUGIN TOOLS section, you may call only the exact connection IDs and action names listed there by returning {"tool":"plugin_action","connectionId":"...","action":"...","payload":{...}}. Never invent connection IDs or permissions. Do not request or transmit secrets. Destructive actions require separate explicit user approval and will be blocked in this workflow.
 - Commands are executed by the ExpertsTeam agent runtime and their results are returned to you in the next turn. You may issue several commands per turn. Use write_file/delete_file for targeted edits, then read_file to verify your changes.
 - Use files only inside the project. Never read or write secrets, environment files, credentials, lock metadata or paths outside the project.
 - Always include only files you created or changed; null values are allowed to delete files.
@@ -213,7 +214,8 @@ export type AgentCommand =
   | { tool: "search_files"; query: string }
   | { tool: "write_file"; path: string; content: string }
   | { tool: "delete_file"; path: string }
-  | { tool: "plugin_action"; connectionId: string; action: string; payload: Record<string, unknown> };
+  | { tool: "plugin_action"; connectionId: string; action: string; payload: Record<string, unknown> }
+  | { tool: "deploy_project" };
 
 function parseAgentFiles(text: string): {
   message?: string | undefined;
@@ -231,7 +233,7 @@ function parseAgentFiles(text: string): {
     const files: Record<string, string | null> = {};
     const commands = Array.isArray(parsed.commands) ? parsed.commands.slice(0, 12) : [];
     for (const command of commands) {
-      if (!command || typeof command !== "object" || !["list_files", "read_file", "search_files", "write_file", "delete_file", "plugin_action"].includes(command.tool)) {
+      if (!command || typeof command !== "object" || !["list_files", "read_file", "search_files", "write_file", "delete_file", "plugin_action", "deploy_project"].includes(command.tool)) {
         throw new Error("Invalid agent tool command.");
       }
       if (command.tool === "plugin_action" && (typeof command.connectionId !== "string" || !/^[0-9a-f-]{36}$/i.test(command.connectionId) || typeof command.action !== "string" || command.action.length > 80 || !command.payload || typeof command.payload !== "object" || Array.isArray(command.payload))) {
@@ -333,7 +335,7 @@ export function executeAgentCommands(
 }
 
 export async function runAgent(
-  { prompt, projectId, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider, allowProviderFallback = true, pluginTools = [], executePluginAction }: AgentInput,
+  { prompt, projectId, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider, allowProviderFallback = true, pluginTools = [], executePluginAction, executeDeployment }: AgentInput,
   apiKey?: string,
 ) {
   void apiKey;
@@ -529,12 +531,26 @@ export async function runAgent(
       }
       if (parsed.commands.length) {
         const pluginCommands = parsed.commands.filter((command) => command.tool === "plugin_action");
-        const localCommands = parsed.commands.filter((command) => command.tool !== "plugin_action") as Exclude<AgentCommand, { tool: "plugin_action" }>[];
+        const deployCommands = parsed.commands.filter((command) => command.tool === "deploy_project");
+        const localCommands = parsed.commands.filter((command) => command.tool !== "plugin_action" && command.tool !== "deploy_project") as Exclude<AgentCommand, { tool: "plugin_action" | "deploy_project" }>[];
         const commandResult = executeAgentCommands(workingFiles, localCommands, lockedFilePaths);
         for (const [path, content] of Object.entries(commandResult.changedFiles)) {
           completedFiles[path] = content;
           if (content === null) delete workingFiles[path];
           else workingFiles[path] = content;
+        }
+        for (const command of deployCommands) {
+          if (command.tool !== "deploy_project") continue;
+          if (!projectId || !executeDeployment) {
+            commandResult.results.push("deploy_project blocked: this request has no saved DevStudio project or deployment executor.");
+            continue;
+          }
+          try {
+            const output = await executeDeployment();
+            commandResult.results.push("deploy_project succeeded: " + JSON.stringify(output).slice(0, 7000));
+          } catch (error) {
+            commandResult.results.push("deploy_project failed: " + (error instanceof Error ? error.message : String(error)));
+          }
         }
         for (const command of pluginCommands) {
           if (command.tool !== "plugin_action") continue;
