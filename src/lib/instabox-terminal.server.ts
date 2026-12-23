@@ -850,6 +850,7 @@ export async function deleteInstaBoxTerminalSession(userId: string, projectId: s
     // A lost/stale database row must not leave a provider machine alive. Verify
     // the machine's immutable user ownership label before deleting an orphan.
     const userHash = createHash("sha256").update(userId).digest("hex").slice(0, 16);
+    const projectHash = createHash("sha256").update(projectId).digest("hex").slice(0, 16);
     let providerMachine: JsonRecord;
     try {
       const response = await apiRequest(token, "/v1/machines/" + encodeURIComponent(machineId));
@@ -862,7 +863,7 @@ export async function deleteInstaBoxTerminalSession(userId: string, projectId: s
       throw lookupError;
     }
     const metadata = readObject(providerMachine.metadata);
-    if (metadata.user_hash !== userHash || metadata.managed_by !== "expertsteam-devstudio") {
+    if (metadata.user_hash !== userHash || metadata.project_hash !== projectHash || metadata.managed_by !== "expertsteam-devstudio") {
       throw new Error("Refusing to delete an InstaBox machine that cannot be verified as belonging to this DevStudio user.");
     }
   }
