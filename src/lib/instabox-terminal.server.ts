@@ -666,6 +666,7 @@ export async function startInstaBoxProjectTerminal(
       { filePath: ".experts-terminal-bridge/package.json", bytes: Buffer.from(JSON.stringify({ private: true, type: "commonjs", dependencies: { ws: "^8.18.3" } })) },
       { filePath: ".experts-terminal-bridge/server.cjs", bytes: Buffer.from(terminalBridgeSource(WORKDIR, BRIDGE_DIR)) },
       { filePath: ".experts-terminal-bridge/action.cjs", bytes: Buffer.from(terminalActionClientSource()) },
+      { filePath: ".local/bin/devstudio", bytes: Buffer.from("#!/usr/bin/env bash\nexec node /data/home/.experts-terminal-bridge/action.cjs \"$@\"\n") },
       { filePath: ".experts-terminal-bridge/prompt.rc", bytes: Buffer.from(cliPrompt(
         username,
         cli,
@@ -676,20 +677,36 @@ export async function startInstaBoxProjectTerminal(
     ];
     await projectUpload;
     await writeFiles(token, machineId, bridgeFiles);
+    // Do not launch an agent against a partially provisioned bridge. Verify exact files through the provider API.
+    for (const requiredPath of [".experts-terminal-bridge/server.cjs", ".experts-terminal-bridge/action.cjs", ".experts-terminal-bridge/prompt.rc", ".local/bin/devstudio"]) {
+      const installed = await readMachineTextFile(token, machineId, requiredPath);
+      if (!installed?.trim()) throw new Error("DevStudio terminal bridge provisioning is incomplete: " + requiredPath + " is missing after upload.");
+    }
     await Promise.all([
       cliInstall,
       execMachine(token, machineId, "cd " + shellQuote(BRIDGE_DIR) + " && (node -e 'require(\"ws\")' >/dev/null 2>&1 || npm install --omit=optional --prefer-offline --no-audit --no-fund)", undefined, 180),
     ]);
-    await execMachine(token, machineId, "cd " + shellQuote(BRIDGE_DIR) + " && nohup node server.cjs > server.log 2>&1 < /dev/null &", {
+    await execMachine(token, machineId,
+      "chmod 700 " + shellQuote(path.join(BRIDGE_DIR, "action.cjs")) + " " + shellQuote(path.join(BRIDGE_DIR, "prompt.rc")) +
+      " && chmod 755 " + shellQuote(path.join(WORKDIR, ".local/bin/devstudio")),
+      undefined, 20);
+    const terminalEnvironment = {
       TERMINAL_TOKEN: terminalToken,
       TERMINAL_CWD: WORKDIR,
       TERMINAL_PORT: String(PORT),
       TERMINAL_CLI_RELAUNCH_ENABLED: "1",
+      EXPERT_AGENT_PROJECT_ID: projectId,
+      EXPERT_AGENT_SESSION_ID: usageSessionId,
+      EXPERT_AGENT_ACCESS_TOKEN: terminalToken,
+      EXPERT_AGENT_USAGE_API_BASE_URL: APP_URL,
+      EXPERT_AGENT_PROJECT_DIR: WORKDIR,
+      EXPERT_AGENT_LEDGER_DIR: WORKDIR + "/.expert-agent/usage",
       KILO_ENABLE_EXA: "1",
       KILO_WEBSEARCH_PROVIDER: "kilo-exa",
       KILO_EXPERIMENTAL_SCOUT: "1",
-      PATH: "/data/home/.npm-global/bin:/data/home/.local/bin:/opt/npm/bin:/usr/local/bin:/usr/bin:/bin",
-    }, 20);
+      PATH: "/data/home/.local/bin:/data/home/.npm-global/bin:/opt/npm/bin:/usr/local/bin:/usr/bin:/bin",
+    };
+    await execMachine(token, machineId, "cd " + shellQuote(BRIDGE_DIR) + " && nohup node server.cjs > server.log 2>&1 < /dev/null &", terminalEnvironment, 20);
     await execMachine(token, machineId,
       "node -e " + shellQuote('fetch("http://127.0.0.1:' + PORT + '/health").then(async r=>{if(!r.ok||(await r.text()).trim()!=="ok")process.exit(1)}).catch(()=>process.exit(1))'),
       undefined, 20);
@@ -711,6 +728,13 @@ export async function startInstaBoxProjectTerminal(
     };
     const sessionWrite = await db.from("instabox_terminal_sessions").insert(sessionValues);
     if (sessionWrite.error) throw new Error("Could not register the InstaBox session: " + sessionWrite.error.message);
+    // Confirm the command client can authenticate against the deployed API before exposing the terminal.
+    const bridgeCheck = await execMachine(token, machineId,
+      "PATH=" + shellQuote("/data/home/.local/bin:/data/home/.npm-global/bin:/usr/local/bin:/usr/bin:/bin") + " devstudio doctor",
+      terminalEnvironment, 30);
+    if (!bridgeCheck.includes('"authenticated": true')) {
+      throw new Error("DevStudio action bridge health check did not confirm an authenticated session: " + bridgeCheck.slice(-1600));
+    }
     return {
       sandboxName: "instabox:" + machineId, url: terminalUrl.toString(), token: terminalToken,
       toolkitStatus: "skipped" as const, cli, provider: "instabox" as const,
