@@ -168,6 +168,7 @@ export const getGitHubCodespaceInfo = createServerFn({ method: "GET" })
         created_at: codespace.created_at,
         updated_at: codespace.updated_at,
         kilo_runtime_version: codespace.kilo_runtime_version,
+        kilo_bootstrap_ready: Boolean(codespace.codespace_access_token_ciphertext),
       } : null,
     };
   });
