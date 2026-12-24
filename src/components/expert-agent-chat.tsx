@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowUp, CheckCircle2, Code2, LoaderCircle, Sparkles, TerminalSquare, WandSparkles } from "lucide-react";
 import { toast } from "sonner";
 import { runCodingAgent } from "@/lib/agent.functions";
+import { loadBrowserAgentMessages, saveBrowserAgentMessages } from "@/lib/browser-project-storage";
 
 type ModelTier = "fast" | "balanced" | "architect";
 type ChatMessage = {
@@ -31,17 +32,20 @@ export function ExpertAgentChatPanel({
   files,
   onApplyChanges,
   onOpenTerminal,
+  onOpenPreview,
 }: {
   projectId: string;
   framework: string;
   files: Record<string, string>;
   onApplyChanges: (nextFiles: Record<string, string>) => Promise<void>;
   onOpenTerminal: () => void;
+  onOpenPreview: (files: Record<string, string>) => void;
 }) {
   const [prompt, setPrompt] = useState("");
   const [modelTier, setModelTier] = useState<ModelTier>("fast");
   const [working, setWorking] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([{
     id: 1,
     role: "assistant",
@@ -56,9 +60,29 @@ export function ExpertAgentChatPanel({
     { value: "architect" as const, label: "Deep", detail: "3 credits · Complex projects" },
   ], []);
 
+  useEffect(() => {
+    let active = true;
+    setHistoryLoaded(false);
+    setMessages([{
+      id: 1,
+      role: "assistant",
+      content: "Hi! Tell me what you want to build or change. I can create pages, improve the design, fix problems, connect your database, and prepare your project to go live. You don't need to know code or commands.",
+    }]);
+    void loadBrowserAgentMessages<ChatMessage>(projectId).then((saved) => {
+      if (active && saved?.length) setMessages(saved);
+    }).finally(() => {
+      if (active) setHistoryLoaded(true);
+    });
+    return () => { active = false; };
+  }, [projectId]);
+
+  useEffect(() => {
+    if (historyLoaded) void saveBrowserAgentMessages(projectId, messages);
+  }, [historyLoaded, messages, projectId]);
+
   const send = async () => {
     const request = prompt.trim();
-    if (!request || working) return;
+    if (!request || working || !historyLoaded) return;
     setPrompt("");
     const userMessage: ChatMessage = { id: Date.now(), role: "user", content: request };
     const frameworkValue = resolveFramework(framework);
@@ -86,11 +110,12 @@ export function ExpertAgentChatPanel({
       if (changedPaths.length) {
         setSaving(true);
         const nextFiles = { ...files };
-        for (const [path, content] of Object.entries(changed)) {
-          if (content === null) delete nextFiles[path];
-          else nextFiles[path] = content;
+        for (const [path, value] of Object.entries(changed)) {
+          if (value === null) delete nextFiles[path];
+          else nextFiles[path] = value;
         }
         await onApplyChanges(nextFiles);
+        onOpenPreview(nextFiles);
       }
       setMessages((current) => [...current, {
         id: Date.now() + 1,
@@ -98,7 +123,7 @@ export function ExpertAgentChatPanel({
         content: result.message || (changedPaths.length ? "Your changes are saved in the project." : "I checked your request. No project files needed changing."),
         changedFiles: changedPaths,
       }]);
-      if (changedPaths.length) toast.success("Your changes are saved to GitHub.");
+      if (changedPaths.length) toast.success("Changes saved. Starting the browser preview…");
     } catch (error) {
       const message = error instanceof Error ? error.message : "I couldn't finish that request.";
       setMessages((current) => [...current, {
@@ -121,11 +146,11 @@ export function ExpertAgentChatPanel({
           <div className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-[#3B82F6]/30 bg-[#3B82F6]/10 text-[#93C5FD]"><Sparkles size={16}/></div>
           <div className="min-w-0">
             <p className="truncate text-[13px] font-semibold tracking-tight text-white">Expert Agent</p>
-            <p className="truncate text-[10px] text-[#8292A9]">Your project builder</p>
+            <p className="truncate text-[10px] text-[#8292A9]">Browser-powered project builder</p>
           </div>
         </div>
-        <button type="button" onClick={onOpenTerminal} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#26364D] bg-[#111827] px-2.5 text-[10px] font-medium text-[#AEBBD0] transition hover:border-[#477FCB]/60 hover:text-white" title="Open the advanced command terminal">
-          <TerminalSquare size={13}/> Advanced terminal
+        <button type="button" onClick={onOpenTerminal} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#26364D] bg-[#111827] px-2.5 text-[10px] font-medium text-[#AEBBD0] transition hover:border-[#477FCB]/60 hover:text-white" title="Open the browser terminal">
+          <TerminalSquare size={13}/> Terminal
         </button>
       </div>
 
@@ -137,7 +162,7 @@ export function ExpertAgentChatPanel({
               <h2 className="text-[21px] font-semibold leading-tight tracking-[-0.03em] text-white">What should we work on?</h2>
               <p className="mt-2 max-w-[470px] text-[12px] leading-6 text-[#98A8BE]">Describe the result you want in everyday language. I'll work with the files and services already connected to this project.</p>
               <div className="mt-4 flex flex-wrap gap-2">
-                {["Make the design look more professional","Fix the current errors","Add sign in and a database","Make this ready to publish"].map((suggestion) => (
+                {["Make the design look more professional", "Fix the current errors", "Add sign in and a database", "Make this ready to publish"].map((suggestion) => (
                   <button key={suggestion} type="button" onClick={() => setPrompt(suggestion)} className="rounded-full border border-[#26364D] bg-[#101827] px-3 py-2 text-left text-[10px] text-[#B8C7DA] transition hover:border-[#3B82F6]/50 hover:bg-[#142137] hover:text-white">{suggestion}</button>
                 ))}
               </div>
@@ -168,7 +193,7 @@ export function ExpertAgentChatPanel({
             <div className="flex justify-start">
               <div className="flex w-full max-w-[96%] items-center gap-2.5 rounded-xl border border-[#202E41] bg-[#101722] px-4 py-3.5 text-[11px] text-[#AFC0D6]">
                 <LoaderCircle size={14} className="animate-spin text-[#75AFFF]"/>
-                {saving ? "Saving your changes to GitHub…" : "Working through your request…"}
+                {saving ? "Saving your changes…" : "Building in your browser…"}
               </div>
             </div>
           )}
@@ -184,7 +209,7 @@ export function ExpertAgentChatPanel({
             onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }}
             placeholder="Describe what you want to build…"
             rows={3}
-            disabled={working}
+            disabled={working || !historyLoaded}
             className="max-h-36 min-h-[76px] w-full resize-y bg-transparent px-4 py-3 text-[13px] leading-6 text-[#F1F5F9] outline-none placeholder:text-[#73849B] disabled:opacity-60"
           />
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] px-3 py-2">
@@ -194,7 +219,7 @@ export function ExpertAgentChatPanel({
                 {modelOptions.map((option) => <option key={option.value} value={option.value}>{option.label} · {option.detail}</option>)}
               </select>
             </div>
-            <button type="button" onClick={() => void send()} disabled={!prompt.trim() || working} className="inline-flex h-9 items-center gap-2 rounded-xl bg-[#3B82F6] px-4 text-[11px] font-semibold text-white shadow-md shadow-blue-950/30 transition hover:bg-[#4B91FF] disabled:cursor-not-allowed disabled:opacity-40">
+            <button type="button" onClick={() => void send()} disabled={!prompt.trim() || working || !historyLoaded} className="inline-flex h-9 items-center gap-2 rounded-xl bg-[#3B82F6] px-4 text-[11px] font-semibold text-white shadow-md shadow-blue-950/30 transition hover:bg-[#4B91FF] disabled:cursor-not-allowed disabled:opacity-40">
               {working ? <LoaderCircle size={13} className="animate-spin"/> : <ArrowUp size={14}/>}
               {working ? "Working…" : "Send"}
             </button>
