@@ -645,7 +645,7 @@ export function terminalBridgeSource(workdir: string, bridgeDir: string) {
     "    const ttyPath = " + JSON.stringify(ttyFile) + ' + "-" + Date.now();',
     "    activeTtyFile = ttyPath;",
     "    const command = " + JSON.stringify("stty rows 40 cols 120 2>/dev/null || true; tty > ") + " + ttyPath + " + JSON.stringify("; /bin/bash --noprofile --rcfile " + bridgeDir + "/prompt.rc -i") + ";",
-    '    const shellEnv = { ...process.env, EXPERTS_SKIP_KILO: client.expertsSkipKilo ? "1" : "0", EXPERTS_CLI_RELAUNCH_ENABLED: process.env.TERMINAL_CLI_RELAUNCH_ENABLED || "0", TERM: "xterm-256color", COLORTERM: "truecolor", FORCE_COLOR: "3", CLICOLOR_FORCE: "1", LANG: process.env.LANG || "C.UTF-8" }; delete shellEnv.NO_COLOR;',
+    '    const shellEnv = { ...process.env, EXPERTS_SKIP_KILO: client.expertsSkipKilo ? "1" : "0", EXPERTS_CLI_RELAUNCH_ENABLED: process.env.TERMINAL_CLI_RELAUNCH_ENABLED || "0", TERM: "xterm-256color", COLORTERM: "truecolor", FORCE_COLOR: "3", CLICOLOR_FORCE: "1", LANG: process.env.LANG || "C.UTF-8" }; delete shellEnv.NO_COLOR; delete shellEnv.TERMINAL_TOKEN; delete shellEnv.OPENCODE_SERVER_PASSWORD;',
     '    activeShell = spawn("script", ["--quiet", "--flush", "--return", "--command", command, "/dev/null"], { cwd: process.env.TERMINAL_CWD || process.cwd(), env: shellEnv, stdio: ["pipe", "pipe", "pipe"] });',
     "    activeClient = client;",
     '    activeShell.stdout.on("data", sendLiveOutput);',
