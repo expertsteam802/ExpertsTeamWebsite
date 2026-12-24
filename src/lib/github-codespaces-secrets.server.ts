@@ -27,6 +27,6 @@ export function decryptCodespaceAccessToken(value: string): string {
 
 export function deriveKiloServerPassword(projectId: string, codespaceName: string): string {
   return createHmac("sha256", secretKey())
-    .update("experts-team-devstudio-kilo-v1:" + projectId + ":" + codespaceName)
+    .update("experts-team-devstudio-kilo-v1:" + projectId.toLowerCase() + ":" + codespaceName.toLowerCase())
     .digest("hex");
 }
