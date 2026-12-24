@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { loadProjectBinaryAssets, loadProjectFiles, saveProjectFiles } from "@/lib/project-files";
+import { loadBrowserProjectSnapshot, saveBrowserProjectSnapshot } from "@/lib/browser-project-storage";
 import { uploadViaDriveChunks } from "@/lib/upload";
 import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles, pushAgentTerminalFiles, refreshAgentTerminal, touchAgentTerminal, stopAgentTerminal } from "@/lib/agent.functions";
 import { getBrowserRuntime, resetBrowserRuntime, isGeneratedVitePreviewManifest, openIndependentBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, beginBrowserProjectPublish, watchBrowserProject, getBrowserPreviewDiagnostics, subscribeBrowserPreviewDiagnostics, clearBrowserPreviewDiagnostics, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
@@ -394,6 +395,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [agentSandboxName, setAgentSandboxName] = useState<string | null>(null);
   const lastInstaBoxEditorFilesRef = useRef<{ sandboxName: string; files: Record<string, string> } | null>(null);
   const hydratedRef = useRef("");
+  const hydratedFilesSnapshotRef = useRef<ProjectFiles>({});
   const persistedFilesRef = useRef<ProjectFiles | null>(null);
   const latestFilesRef = useRef<ProjectFiles>(files);
   latestFilesRef.current = files;
@@ -548,34 +550,67 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
   useEffect(() => {
     if (!projectQuery.data) return;
-    const hydrationKey = `${projectId}:${projectQuery.data.project.updated_at}`;
+    const loaded = projectQuery.data;
+    const hydrationKey = `${projectId}:${loaded.project.updated_at}`;
     if (hydratedRef.current === hydrationKey) return;
     hydratedRef.current = hydrationKey;
-    setFiles(projectQuery.data.files);
-    persistedFilesRef.current = projectQuery.data.files;
-    setBinaryAssets({});
-    if (projectQuery.data.project.published && projectQuery.data.project.slug) setPublishedUrl(window.location.origin + "/apps/" + projectQuery.data.project.slug);
-    else setPublishedUrl("");
-    if (["node", "node.js", "nodejs"].includes(String(projectQuery.data.project.framework).toLowerCase())) {
-      setPreviewUrl(projectQuery.data.project.published ? projectQuery.data.project.deployment_url ?? "" : "");
-    }
-    const preferredPath = preferredProjectPath(projectQuery.data.files);
-    setActivePath(preferredPath);
-    setOpenPaths([...new Set([preferredPath, ...Object.keys(projectQuery.data.files).sort().slice(0, 3)])].filter(Boolean));
-    // Do not enable autosave until React has committed this exact file tree.
+    let cancelled = false;
     setFilesReady(false);
     setHydratedFilesKey("");
     setSaveStatus("loading");
+    void loadBrowserProjectSnapshot(projectId).then((snapshot) => {
+      if (cancelled || hydratedRef.current !== hydrationKey) return;
+      const serverFiles = loaded.files;
+      const serverUpdatedAt = Date.parse(loaded.project.updated_at) || 0;
+      const localKeys = Object.keys(snapshot?.files ?? {}).sort();
+      const serverKeys = Object.keys(serverFiles).sort();
+      const completeLocalCopy = Boolean(snapshot && localKeys.length === serverKeys.length && localKeys.every((path, index) => path === serverKeys[index]));
+      const useLocalRecovery = Boolean(snapshot && completeLocalCopy && snapshot.savedAt > serverUpdatedAt);
+      const initialFiles = useLocalRecovery ? snapshot!.files : serverFiles;
+      hydratedFilesSnapshotRef.current = initialFiles;
+      setFiles(initialFiles);
+      persistedFilesRef.current = serverFiles;
+      setBinaryAssets({});
+      if (loaded.project.published && loaded.project.slug) setPublishedUrl(window.location.origin + "/apps/" + loaded.project.slug);
+      else setPublishedUrl("");
+      if (["node", "node.js", "nodejs"].includes(String(loaded.project.framework).toLowerCase())) {
+        setPreviewUrl(loaded.project.published ? loaded.project.deployment_url ?? "" : "");
+      }
+      const preferredPath = preferredProjectPath(initialFiles);
+      setActivePath(preferredPath);
+      setOpenPaths([...new Set([preferredPath, ...Object.keys(initialFiles).sort().slice(0, 3)])].filter(Boolean));
+    }).catch((error) => {
+      if (cancelled) return;
+      console.warn("[DevStudio] Browser recovery snapshot could not be loaded:", error);
+      hydratedFilesSnapshotRef.current = loaded.files;
+      setFiles(loaded.files);
+      persistedFilesRef.current = loaded.files;
+      setBinaryAssets({});
+      const preferredPath = preferredProjectPath(loaded.files);
+      setActivePath(preferredPath);
+      setOpenPaths([...new Set([preferredPath, ...Object.keys(loaded.files).sort().slice(0, 3)])].filter(Boolean));
+    });
+    return () => { cancelled = true; };
   }, [projectQuery.data, projectId, projectQuery.data?.project.updated_at]);
 
   useEffect(() => {
     if (!projectQuery.data) return;
     const hydrationKey = `${projectId}:${projectQuery.data.project.updated_at}`;
-    if (hydratedRef.current !== hydrationKey || !projectFilesEqual(files, projectQuery.data.files)) return;
+    if (hydratedRef.current !== hydrationKey || !projectFilesEqual(files, hydratedFilesSnapshotRef.current)) return;
     setHydratedFilesKey(hydrationKey);
     setFilesReady(true);
     setSaveStatus("saved");
   }, [files, projectQuery.data, projectId]);
+
+  useEffect(() => {
+    if (!filesReady || !projectQuery.data) return;
+    const timer = window.setTimeout(() => {
+      void saveBrowserProjectSnapshot(projectId, files).then((saved) => {
+        if (!saved) console.warn("[DevStudio] Browser recovery snapshot was skipped (size or storage limit).");
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [files, filesReady, projectId, projectQuery.data]);
 
   useEffect(() => {
     if (!user || !projectQuery.data || !filesReady || hydratedFilesKey !== `${projectId}:${projectQuery.data.project.updated_at}` || hydratedRef.current !== `${projectId}:${projectQuery.data.project.updated_at}` || projectFilesEqual(persistedFilesRef.current, files)) return;
