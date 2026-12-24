@@ -1,207 +1,115 @@
-import { useMemo, useRef, useState } from "react";
-import { useServerFn } from "@tanstack/react-start";
-import { ArrowUp, CheckCircle2, Code2, LoaderCircle, Sparkles, TerminalSquare, WandSparkles } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowUp, Check, CircleStop, LoaderCircle, PlugZap, RefreshCw, ShieldCheck, Sparkles, TerminalSquare, Wrench } from "lucide-react";
 import { toast } from "sonner";
-import { runCodingAgent } from "@/lib/agent.functions";
+import { KiloBrowserRuntime } from "@/lib/kilo-browser/runtime";
+import { defaultProviderBaseUrl, fetchKiloBrowserModels } from "@/lib/kilo-browser/provider";
+import { watchBrowserProject } from "@/lib/browser-webcontainer";
+import type { KiloBrowserMessage, KiloBrowserModel, KiloBrowserPermission, KiloBrowserProvider } from "@/lib/kilo-browser/types";
 
-type ModelTier = "fast" | "balanced" | "architect";
-type ChatMessage = {
-  id: number;
-  role: "user" | "assistant";
-  content: string;
-  changedFiles?: string[];
-  failed?: boolean;
-};
+const PROVIDERS: Array<{ id: KiloBrowserProvider; label: string }> = [
+  { id: "openai", label: "OpenAI" }, { id: "anthropic", label: "Anthropic" }, { id: "gemini", label: "Google Gemini" },
+  { id: "openrouter", label: "OpenRouter" }, { id: "groq", label: "Groq" }, { id: "together", label: "Together AI" },
+  { id: "deepseek", label: "DeepSeek" }, { id: "mistral", label: "Mistral" }, { id: "xai", label: "xAI" }, { id: "custom", label: "OpenAI-compatible" },
+];
 
-function resolveFramework(value: string): "nextjs" | "tanstack" | "vite" | "vue" | "sveltekit" | "node" | "html" | undefined {
-  const framework = value.toLowerCase();
-  if (framework.includes("next")) return "nextjs";
-  if (framework.includes("tanstack")) return "tanstack";
-  if (framework.includes("svelte")) return "sveltekit";
-  if (framework.includes("vue")) return "vue";
-  if (framework.includes("node") || framework.includes("express")) return "node";
-  if (framework.includes("vite") || framework.includes("react")) return "vite";
-  if (framework.includes("html") || framework.includes("vanilla")) return "html";
-  return undefined;
-}
-
-export function ExpertAgentChatPanel({
-  projectId,
-  framework,
-  files,
-  onApplyChanges,
-  onOpenTerminal,
-}: {
-  projectId: string;
-  framework: string;
-  files: Record<string, string>;
-  onApplyChanges: (nextFiles: Record<string, string>) => Promise<void>;
-  onOpenTerminal: () => void;
+export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChanges, onOpenTerminal }: {
+  projectId: string; framework: string; files: Record<string, string>;
+  onApplyChanges: (nextFiles: Record<string, string>) => Promise<void>; onOpenTerminal: () => void;
 }) {
+  const [provider, setProvider] = useState<KiloBrowserProvider>("openai");
+  const [model, setModel] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [baseUrl, setBaseUrl] = useState(defaultProviderBaseUrl("openai"));
+  const [models, setModels] = useState<string[]>([]);
+  const [connected, setConnected] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(true);
+  const [loadingModels, setLoadingModels] = useState(false);
   const [prompt, setPrompt] = useState("");
-  const [modelTier, setModelTier] = useState<ModelTier>("fast");
+  const [messages, setMessages] = useState<KiloBrowserMessage[]>([]);
   const [working, setWorking] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([{
-    id: 1,
-    role: "assistant",
-    content: "Hi! Tell me what you want to build or change. I can create pages, improve the design, fix problems, connect your database, and prepare your project to go live. You don't need to know code or commands.",
-  }]);
-  const endRef = useRef<HTMLDivElement>(null);
-  const runAgent = useServerFn(runCodingAgent);
+  const [activity, setActivity] = useState("Ready");
+  const [permission, setPermission] = useState<KiloBrowserPermission | null>(null);
+  const [todos, setTodos] = useState<Array<{text:string;status:"pending"|"in_progress"|"completed"}>>([]);
+  const runtime = useRef<KiloBrowserRuntime | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  const permissionResolver = useRef<((ok:boolean)=>void)|null>(null);
+  const latestFiles = useRef(files);
+  const saveQueue = useRef(Promise.resolve());
+  useEffect(() => { latestFiles.current = files; }, [files]);
 
-  const modelOptions = useMemo(() => [
-    { value: "fast" as const, label: "Quick", detail: "1 credit · Faster replies" },
-    { value: "balanced" as const, label: "Balanced", detail: "2 credits · Everyday building" },
-    { value: "architect" as const, label: "Deep", detail: "3 credits · Complex projects" },
-  ], []);
+  useEffect(() => {
+    let stop: (()=>void)|undefined; let disposed=false;
+    void watchBrowserProject((path, contents) => {
+      if (disposed) return;
+      const next = {...latestFiles.current};
+      if (contents === null) delete next[path]; else next[path] = contents;
+      latestFiles.current = next;
+      saveQueue.current = saveQueue.current.catch(()=>undefined).then(()=>onApplyChanges(next))
+        .catch((error)=>console.warn("[DevStudio] Browser agent file sync failed:",error));
+    }).then((unsubscribe)=>{ if(disposed) unsubscribe(); else stop=unsubscribe; })
+      .catch((error)=>console.warn("[DevStudio] Browser project watcher unavailable:",error));
+    return ()=>{ disposed=true; stop?.(); abort.current?.abort(); permissionResolver.current?.(false); };
+  }, [onApplyChanges, projectId]);
 
-  const send = async () => {
-    const request = prompt.trim();
-    if (!request || working) return;
-    setPrompt("");
-    const userMessage: ChatMessage = { id: Date.now(), role: "user", content: request };
-    const frameworkValue = resolveFramework(framework);
-    const priorMessages = messages.slice(-8).map((message) => ({
-      role: message.role,
-      content: message.content.slice(0, 3000),
-    }));
-    setMessages((current) => [...current, userMessage]);
-    requestAnimationFrame(() => endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }));
-    setWorking(true);
+  const connect = async () => {
+    if (!apiKey.trim() || !model.trim()) { toast.error("Enter your API key and model ID."); return; }
+    const config: KiloBrowserModel = { provider, model: model.trim(), apiKey: apiKey.trim(), baseUrl: baseUrl.trim() || defaultProviderBaseUrl(provider) };
+    const instance = new KiloBrowserRuntime({
+      projectId, model: config, maxSteps: 30,
+      onEvent: (event) => {
+        if (event.type === "status") setActivity(event.status === "thinking" ? "Kilo is thinking…" : event.status === "running-tool" ? "Using project tools…" : event.status === "complete" ? "Completed" : "Stopped");
+        if (event.type === "tool-start") setActivity("Running " + event.tool + "…");
+        if (event.type === "tool-result" && event.result.isError) setActivity(event.result.name + " needs attention");
+        if (event.type === "error") setActivity("Request failed");
+        setMessages(instance.getHistory());
+      },
+      requestPermission: (next) => new Promise<boolean>((resolve) => { permissionResolver.current=resolve; setPermission(next); }),
+      onTodos: setTodos,
+    } as ConstructorParameters<typeof KiloBrowserRuntime>[0]);
     try {
-      const result = await runAgent({
-        data: {
-          projectId,
-          prompt: request,
-          mode: "build",
-          ...(frameworkValue ? { framework: frameworkValue } : {}),
-          modelTier,
-          files,
-          history: priorMessages,
-        },
-      });
-      const changed = result.files ?? {};
-      const changedPaths = Object.keys(changed);
-      if (changedPaths.length) {
-        setSaving(true);
-        const nextFiles = { ...files };
-        for (const [path, content] of Object.entries(changed)) {
-          if (content === null) delete nextFiles[path];
-          else nextFiles[path] = content;
-        }
-        await onApplyChanges(nextFiles);
-      }
-      setMessages((current) => [...current, {
-        id: Date.now() + 1,
-        role: "assistant",
-        content: result.message || (changedPaths.length ? "Your changes are saved in the project." : "I checked your request. No project files needed changing."),
-        changedFiles: changedPaths,
-      }]);
-      if (changedPaths.length) toast.success("Your changes are saved to GitHub.");
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "I couldn't finish that request.";
-      setMessages((current) => [...current, {
-        id: Date.now() + 1,
-        role: "assistant",
-        content: message,
-        failed: true,
-      }]);
-    } finally {
-      setWorking(false);
-      setSaving(false);
-      requestAnimationFrame(() => endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }));
-    }
+      const restored = await instance.restore();
+      runtime.current = instance; setMessages(restored); setConnected(true); setSettingsOpen(false);
+      toast.success("Kilo browser runtime connected.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not start Kilo."); }
   };
 
-  return (
-    <div className="flex min-h-0 flex-1 flex-col bg-[#0B0F17] text-[#E8EEF8]">
-      <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1E293B] px-4">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-[#3B82F6]/30 bg-[#3B82F6]/10 text-[#93C5FD]"><Sparkles size={16}/></div>
-          <div className="min-w-0">
-            <p className="truncate text-[13px] font-semibold tracking-tight text-white">Expert Agent</p>
-            <p className="truncate text-[10px] text-[#8292A9]">Your project builder</p>
-          </div>
-        </div>
-        <button type="button" onClick={onOpenTerminal} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#26364D] bg-[#111827] px-2.5 text-[10px] font-medium text-[#AEBBD0] transition hover:border-[#477FCB]/60 hover:text-white" title="Open the advanced command terminal">
-          <TerminalSquare size={13}/> Advanced terminal
-        </button>
-      </div>
+  const loadModels = async () => {
+    if (!apiKey.trim()) { toast.error("Enter your API key first."); return; }
+    setLoadingModels(true);
+    try { const found=await fetchKiloBrowserModels(provider,apiKey.trim(),baseUrl.trim()); setModels(found); if(!model && found[0]) setModel(found[0]); }
+    catch(error) { toast.error(error instanceof Error ? error.message : "Could not load models; enter a model ID manually."); }
+    finally { setLoadingModels(false); }
+  };
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-5">
-        <div className="mx-auto flex w-full max-w-[620px] flex-col gap-5">
-          {messages.length === 1 && (
-            <div className="pb-2 pt-4">
-              <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-2xl border border-[#3B82F6]/25 bg-[#3B82F6]/10 text-[#93C5FD]"><WandSparkles size={19}/></div>
-              <h2 className="text-[21px] font-semibold leading-tight tracking-[-0.03em] text-white">What should we work on?</h2>
-              <p className="mt-2 max-w-[470px] text-[12px] leading-6 text-[#98A8BE]">Describe the result you want in everyday language. I'll work with the files and services already connected to this project.</p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {["Make the design look more professional","Fix the current errors","Add sign in and a database","Make this ready to publish"].map((suggestion) => (
-                  <button key={suggestion} type="button" onClick={() => setPrompt(suggestion)} className="rounded-full border border-[#26364D] bg-[#101827] px-3 py-2 text-left text-[10px] text-[#B8C7DA] transition hover:border-[#3B82F6]/50 hover:bg-[#142137] hover:text-white">{suggestion}</button>
-                ))}
-              </div>
-            </div>
-          )}
-          {messages.map((message) => (
-            <div key={message.id} className={message.role === "user" ? "flex justify-end" : "flex justify-start"}>
-              <div className={message.role === "user" ? "max-w-[88%] rounded-2xl rounded-br-md border border-[#315B91]/45 bg-[#14263D] px-4 py-3.5" : "w-full max-w-[96%] rounded-2xl rounded-bl-md border border-[#202E41] bg-[#101722] px-4 py-3.5"}>
-                <div className="mb-2 flex items-center gap-2">
-                  {message.role === "assistant" ? <Sparkles size={12} className="text-[#75AFFF]"/> : <span className="h-1.5 w-1.5 rounded-full bg-[#60A5FA]"/>}
-                  <span className="text-[10px] font-semibold text-[#AFC0D6]">{message.role === "assistant" ? "Expert Agent" : "You"}</span>
-                  {message.failed && <span className="ml-auto text-[9px] font-medium text-rose-300">Needs attention</span>}
-                </div>
-                <p className={"whitespace-pre-wrap break-words text-[12px] leading-[1.75] " + (message.failed ? "text-rose-200" : "text-[#D6E0ED]")}>{message.content}</p>
-                {!!message.changedFiles?.length && (
-                  <div className="mt-3 border-t border-white/[0.07] pt-3">
-                    <div className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold text-emerald-300"><CheckCircle2 size={12}/> Saved {message.changedFiles.length} project file{message.changedFiles.length === 1 ? "" : "s"}</div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {message.changedFiles.slice(0, 8).map((path) => <span key={path} className="inline-flex max-w-full items-center gap-1 rounded-md border border-[#26364D] bg-[#0B111B] px-2 py-1 text-[9px] text-[#AFC0D6]"><Code2 size={10} className="shrink-0 text-[#78AFFF]"/><span className="truncate">{path}</span></span>)}
-                      {message.changedFiles.length > 8 && <span className="self-center text-[9px] text-[#8292A9]">+{message.changedFiles.length - 8} more</span>}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-          {working && (
-            <div className="flex justify-start">
-              <div className="flex w-full max-w-[96%] items-center gap-2.5 rounded-xl border border-[#202E41] bg-[#101722] px-4 py-3.5 text-[11px] text-[#AFC0D6]">
-                <LoaderCircle size={14} className="animate-spin text-[#75AFFF]"/>
-                {saving ? "Saving your changes to GitHub…" : "Working through your request…"}
-              </div>
-            </div>
-          )}
-          <div ref={endRef}/>
-        </div>
-      </div>
+  const send = async () => {
+    const value=prompt.trim(); if(!value || !runtime.current || working) return;
+    setPrompt(""); setWorking(true); const controller=new AbortController(); abort.current=controller;
+    try { await runtime.current.send(value,controller.signal); setMessages(runtime.current.getHistory()); setActivity("Completed"); }
+    catch(error) { setMessages(runtime.current.getHistory()); toast.error(error instanceof Error ? error.message : "Kilo failed."); }
+    finally { setWorking(false); abort.current=null; }
+  };
+  const decidePermission=(ok:boolean)=>{ permissionResolver.current?.(ok); permissionResolver.current=null; setPermission(null); };
+  const disconnect=()=>{ abort.current?.abort(); runtime.current=null; setConnected(false); setMessages([]); setSettingsOpen(true); setActivity("Disconnected"); };
 
-      <div className="shrink-0 border-t border-[#1E293B] bg-[#0D1420] px-3 pb-3 pt-3 sm:px-4">
-        <div className="mx-auto w-full max-w-[620px] overflow-hidden rounded-2xl border border-[#2B3B52] bg-[#111B29] shadow-[0_12px_40px_rgba(0,0,0,0.22)] transition focus-within:border-[#477FCB]/80 focus-within:shadow-[0_0_0_3px_rgba(59,130,246,0.10)]">
-          <textarea
-            value={prompt}
-            onChange={(event) => setPrompt(event.target.value)}
-            onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }}
-            placeholder="Describe what you want to build…"
-            rows={3}
-            disabled={working}
-            className="max-h-36 min-h-[76px] w-full resize-y bg-transparent px-4 py-3 text-[13px] leading-6 text-[#F1F5F9] outline-none placeholder:text-[#73849B] disabled:opacity-60"
-          />
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] px-3 py-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <label htmlFor="expert-agent-model" className="text-[9px] font-medium text-[#8192A9]">Model</label>
-              <select id="expert-agent-model" value={modelTier} onChange={(event) => setModelTier(event.target.value as ModelTier)} disabled={working} className="h-8 max-w-[230px] rounded-lg border border-[#2A3A50] bg-[#0D1521] px-2.5 text-[10px] font-medium text-[#D5E1F0] outline-none transition hover:border-[#477FCB]/60 focus:border-[#60A5FA] disabled:opacity-60">
-                {modelOptions.map((option) => <option key={option.value} value={option.value}>{option.label} · {option.detail}</option>)}
-              </select>
-            </div>
-            <button type="button" onClick={() => void send()} disabled={!prompt.trim() || working} className="inline-flex h-9 items-center gap-2 rounded-xl bg-[#3B82F6] px-4 text-[11px] font-semibold text-white shadow-md shadow-blue-950/30 transition hover:bg-[#4B91FF] disabled:cursor-not-allowed disabled:opacity-40">
-              {working ? <LoaderCircle size={13} className="animate-spin"/> : <ArrowUp size={14}/>}
-              {working ? "Working…" : "Send"}
-            </button>
-          </div>
-        </div>
-        <p className="mx-auto mt-2 max-w-[620px] text-center text-[9px] text-[#65768D]">Enter to send · Shift + Enter for a new line · Model changes apply to your next message</p>
-      </div>
+  return <div className="flex min-h-0 flex-1 flex-col bg-[#0B0F17] text-[#E8EEF8]">
+    <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1E293B] px-4">
+      <div className="flex items-center gap-2.5"><div className="grid h-8 w-8 place-items-center rounded-xl border border-[#3B82F6]/30 bg-[#3B82F6]/10 text-[#93C5FD]"><Sparkles size={16}/></div><div><p className="text-[13px] font-semibold text-white">Kilo Agent</p><p className="text-[10px] text-[#8292A9]">{connected ? activity : "Browser-native coding runtime"}</p></div></div>
+      <div className="flex gap-2"><span className="hidden items-center gap-1 text-[9px] text-emerald-300 sm:inline-flex"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400"/>{connected?"Browser runtime":"Local runtime"}</span><button onClick={()=>setSettingsOpen(v=>!v)} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#26364D] bg-[#111827] px-2.5 text-[10px] text-[#AEBBD0]"><PlugZap size={13}/> Provider</button><button onClick={onOpenTerminal} className="grid h-8 w-8 place-items-center rounded-lg border border-[#26364D] bg-[#111827] text-[#AEBBD0]"><TerminalSquare size={13}/></button></div>
     </div>
-  );
+    {settingsOpen && <div className="shrink-0 border-b border-[#26364D] bg-[#101827] px-4 py-3"><div className="mx-auto grid max-w-[680px] gap-2 sm:grid-cols-2">
+      <label className="grid gap-1 text-[10px] text-[#91A3BA]">Provider<select value={provider} onChange={e=>{const p=e.target.value as KiloBrowserProvider;setProvider(p);setBaseUrl(defaultProviderBaseUrl(p));setModels([]);}} className="h-9 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white">{PROVIDERS.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
+      <label className="grid gap-1 text-[10px] text-[#91A3BA]">Model ID<div className="flex gap-1">{models.length ? <select value={model} onChange={e=>setModel(e.target.value)} className="h-9 min-w-0 flex-1 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white">{models.map(m=><option key={m}>{m}</option>)}</select> : <input value={model} onChange={e=>setModel(e.target.value)} placeholder="e.g. gpt-4.1" className="h-9 min-w-0 flex-1 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white"/>}<button onClick={()=>void loadModels()} disabled={loadingModels} className="grid h-9 w-9 place-items-center rounded-lg border border-[#2A3A50] bg-[#0B111B] text-[#AFC0D6]">{loadingModels?<LoaderCircle size={13} className="animate-spin"/>:<RefreshCw size={13}/>}</button></div></label>
+      <label className="grid gap-1 text-[10px] text-[#91A3BA] sm:col-span-2">Provider API key<input type="password" autoComplete="off" value={apiKey} onChange={e=>setApiKey(e.target.value)} placeholder="Used in this tab only; never saved to IndexedDB" className="h-9 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white"/></label>
+      {provider==="custom" && <label className="grid gap-1 text-[10px] text-[#91A3BA] sm:col-span-2">API base URL<input value={baseUrl} onChange={e=>setBaseUrl(e.target.value)} placeholder="https://provider.example/v1" className="h-9 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white"/></label>}
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2"><p className="flex items-center gap-1 text-[9px] text-[#8292A9]"><ShieldCheck size={12} className="text-emerald-400"/> API key remains in tab memory. Provider CORS must allow browser requests.</p><div className="flex gap-2">{connected&&<button onClick={disconnect} className="h-8 rounded-lg border border-[#3A4B62] px-3 text-[10px] text-[#AFC0D6]">Disconnect</button>}<button onClick={()=>void connect()} className="h-8 rounded-lg bg-[#2563EB] px-3 text-[10px] font-semibold text-white">{connected?"Reconnect":"Connect Kilo"}</button></div></div>
+    </div></div>}
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-5"><div className="mx-auto flex w-full max-w-[680px] flex-col gap-4">
+      {!connected&&<div className="rounded-2xl border border-[#26364D] bg-[#101722] p-4"><div className="mb-2 flex items-center gap-2 text-[#93C5FD]"><Sparkles size={16}/><span className="text-[12px] font-semibold text-white">Connect Kilo to start building</span></div><p className="text-[11px] leading-6 text-[#98A8BE]">The browser agent uses WebContainer project files and commands, with IndexedDB session recovery. Your provider key stays in tab memory. No remote coding sandbox is used.</p></div>}
+      {messages.filter(m=>m.role!=="system").map(message=><div key={message.id} className={message.role==="user"?"flex justify-end":"flex justify-start"}><div className={message.role==="user"?"max-w-[90%] rounded-2xl rounded-br-md border border-[#315B91]/45 bg-[#14263D] px-4 py-3.5":message.role==="tool"?"w-full rounded-xl border border-[#26364D] bg-[#0D1521] px-3 py-2.5":"w-full rounded-2xl rounded-bl-md border border-[#202E41] bg-[#101722] px-4 py-3.5"}><div className="mb-2 flex items-center gap-2">{message.role==="assistant"?<Sparkles size={12} className="text-[#75AFFF]"/>:message.role==="tool"?<Wrench size={11} className="text-[#8EA5C1]"/>:<span className="h-1.5 w-1.5 rounded-full bg-[#60A5FA]"/>}<span className="text-[10px] font-semibold text-[#AFC0D6]">{message.role==="assistant"?"Kilo":message.role==="tool"?message.toolName:"You"}</span></div><p className="whitespace-pre-wrap break-words text-[11px] leading-[1.75] text-[#D6E0ED]">{message.content}</p></div></div>)}
+      {todos.length>0&&<div className="rounded-xl border border-[#26364D] bg-[#101722] p-3"><p className="mb-2 text-[10px] font-semibold text-[#AFC0D6]">Task progress</p>{todos.map((todo,i)=><div key={i} className="flex items-center gap-2 py-1 text-[10px] text-[#AFC0D6]">{todo.status==="completed"?<Check size={11} className="text-emerald-400"/>:<span className="h-2 w-2 rounded-full border border-[#71839B]"/>}{todo.text}</div>)}</div>}
+      {working&&<div className="flex items-center gap-2 rounded-xl border border-[#202E41] bg-[#101722] px-4 py-3 text-[11px] text-[#AFC0D6]"><LoaderCircle size={14} className="animate-spin text-[#75AFFF]"/>{activity}</div>}
+    </div></div>}
+    {permission&&<div className="shrink-0 border-t border-amber-500/30 bg-[#211B12] px-4 py-3"><div className="mx-auto max-w-[680px]"><p className="text-[11px] font-semibold text-amber-200">Kilo needs your approval</p><p className="mt-1 text-[10px] text-[#D7C6A7]">{permission.description}</p><div className="mt-2 flex justify-end gap-2"><button onClick={()=>decidePermission(false)} className="h-8 rounded-lg border border-[#6B5638] px-3 text-[10px] text-[#D7C6A7]">Decline</button><button onClick={()=>decidePermission(true)} className="h-8 rounded-lg bg-amber-500 px-3 text-[10px] font-semibold text-black">Approve action</button></div></div></div>}
+    <div className="shrink-0 border-t border-[#1E293B] bg-[#0D1420] px-3 pb-3 pt-3 sm:px-4"><div className="mx-auto w-full max-w-[680px] overflow-hidden rounded-2xl border border-[#2B3B52] bg-[#111B29]"><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();void send();}}} placeholder={connected?"Describe what you want Kilo to build…":"Connect a provider to start…"} rows={3} disabled={!connected||working} className="max-h-36 min-h-[76px] w-full resize-y bg-transparent px-4 py-3 text-[13px] leading-6 text-white outline-none placeholder:text-[#73849B] disabled:opacity-50"/><div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] px-3 py-2"><span className="text-[9px] text-[#8192A9]">{framework} · Browser workspace · IndexedDB sessions</span><div className="flex gap-2">{working&&<button onClick={()=>abort.current?.abort()} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#4A3340] px-3 text-[10px] text-rose-200"><CircleStop size={13}/>Stop</button>}<button onClick={()=>void send()} disabled={!connected||!prompt.trim()||working} className="inline-flex h-9 items-center gap-2 rounded-xl bg-[#3B82F6] px-4 text-[11px] font-semibold text-white disabled:opacity-40"><ArrowUp size={14}/>Send</button></div></div></div><p className="mx-auto mt-2 max-w-[680px] text-center text-[9px] text-[#65768D]">Browser-native Kilo adaptation · API key not persisted · Runs in this tab</p></div>
+  </div>;
 }
