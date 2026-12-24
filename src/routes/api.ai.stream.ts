@@ -35,6 +35,7 @@ const requestSchema = z
   .object({
     prompt: z.string().trim().min(1).max(6000),
     searchMode: z.boolean().optional().default(false),
+    thinkingMode: z.boolean().optional().default(false),
     messageId: z.string().uuid().optional(),
     history: z
       .array(
@@ -222,10 +223,16 @@ export const Route = createFileRoute("/api/ai/stream")({
             return null;
           };
 
-          const { prompt, history = [], attachments = [], messageId, searchMode = false } = parsed.data;
-          const modelPrompt = searchMode
-            ? "Search the web for this request. Use multiple live searches, prioritize official and recent sources, and cite exact source URLs in your answer. User request: " + prompt
-            : prompt;
+          const { prompt, history = [], attachments = [], messageId, searchMode = false, thinkingMode = false } = parsed.data;
+          const modelPrompt = [
+            searchMode
+              ? "Search the web for this request. Use multiple live searches, prioritize official and recent sources, and cite exact source URLs in your answer."
+              : "",
+            thinkingMode
+              ? "Use careful, rigorous analysis. Check assumptions, compare relevant options, and make the conclusion clear. Provide a concise explanation of the key reasoning without revealing private chain-of-thought."
+              : "",
+            prompt,
+          ].filter(Boolean).join("\n\n");
           // Public Expert Intelligence chat uses the zero-cost Kilo free route.
           // Customer BYOK credentials remain isolated to DevStudio Agent workflows.
           // Chat receives the signed-in user's account-level Plugin Center permissions.
