@@ -7,7 +7,7 @@ The Agent terminal launcher exposes four account connections, but they do not al
 | InstaBox | User-owned managed compute | OAuth-authorized disposable Linux machine; InstaBox handles billing and DevStudio handles machine creation and cleanup. |
 | Daytona (BYO) | User-owned terminal compute | User supplies a Daytona API key. DevStudio verifies it, stores it in Supabase Vault, and uses it server-side for sandbox creation, WebSocket refresh, file sync, activity refresh and cleanup. |
 | Upstash Redis (BYO) | User-owned project data/cache | User supplies a REST URL and token; Upstash bills the connected account. DevStudio verifies Redis PING, stores credentials in Vault, and can copy them into the current project's encrypted server environment as `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`. The UI provides a separate remove-from-project action. It is not a shell or compute provider. |
-| GitHub Codespaces | User-owned terminal compute | Creates or resumes one Codespace for the linked project repository, with a 30-minute idle timeout and 7-day retention. It creates a dedicated `devstudio/codespaces-*` branch (leaving the default branch untouched), adds a Dev Container config that installs the real `@kilocode/cli`, and opens GitHub’s VS Code workspace in a separate tab. The user runs `kilo` there and signs in to their Kilo account. This is not an embedded DevStudio terminal. GitHub bills the connected account and applies its own included-hours and spending limits. |
+| GitHub Codespaces | User-owned terminal compute | Creates or resumes one Codespace for the linked project repository, with a 30-minute idle timeout and 7-day retention. It creates a dedicated `devstudio/codespaces-*` branch (leaving the default branch untouched), syncs the saved DevStudio project files to that branch, makes it the project's linked active branch for subsequent GitHub sync, adds a Dev Container config that installs the real `@kilocode/cli`, and opens GitHub’s VS Code workspace in a separate tab. The user runs `kilo` there and signs in to their Kilo account. This is not an embedded DevStudio terminal. GitHub bills the connected account and applies its own included-hours and spending limits. |
 
 The existing browser WebContainer remains available as a separate browser terminal.
 
@@ -27,7 +27,7 @@ Each launch creates a unique project- and user-scoped disposable sandbox. The sa
 
 - Disconnecting Daytona removes the saved API key. Any already-created Daytona sandboxes may remain until their configured idle-stop/TTL or until the user removes them in Daytona. Reconnect the key if manual cleanup is needed.
 - Disconnecting Upstash removes the account credential from Vault but does not silently remove environment variables previously attached to projects. Use **Remove from project** for each project that should stop using those values. Existing deployed copies may remain until the next deployment or hosting-provider environment update.
-- Deleting a GitHub Codespace leaves its dedicated GitHub branch intact so user changes are not discarded. The branch can be merged or deleted from GitHub separately.
+- Deleting a GitHub Codespace leaves its dedicated GitHub branch intact so user changes are not discarded. The branch remains the project's linked active branch and can be merged or deleted from GitHub separately. Subsequent DevStudio syncs use the same branch and refuse to overwrite newer remote commits.
 
 ## Operational requirements
 
