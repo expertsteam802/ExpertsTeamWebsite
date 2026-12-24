@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
 
 type GitHubOAuthPayload = {
+  client_kind?: unknown;
   access_token?: unknown;
   refresh_token?: unknown;
   expires_at?: unknown;
@@ -124,8 +125,16 @@ async function refreshGitHubToken(
   payload: GitHubOAuthPayload,
 ): Promise<string> {
   const refreshToken = typeof payload.refresh_token === "string" ? payload.refresh_token : "";
-  const clientId = process.env["GITHUB_APP_CLIENT_ID"] || process.env["GITHUB_OAUTH_CLIENT_ID"];
-  const clientSecret = process.env["GITHUB_APP_CLIENT_SECRET"] || process.env["GITHUB_OAUTH_CLIENT_SECRET"];
+  const clientKind = payload.client_kind === "github_app" ||
+    (typeof payload.access_token === "string" && payload.access_token.startsWith("ghu_"))
+    ? "github_app"
+    : "oauth_app";
+  const clientId = clientKind === "github_app"
+    ? (process.env["GITHUB_APP_CLIENT_ID"] || process.env["GITHUB_OAUTH_CLIENT_ID"])
+    : (process.env["GITHUB_OAUTH_CLIENT_ID"] || process.env["GITHUB_APP_CLIENT_ID"]);
+  const clientSecret = clientKind === "github_app"
+    ? (process.env["GITHUB_APP_CLIENT_SECRET"] || process.env["GITHUB_OAUTH_CLIENT_SECRET"])
+    : (process.env["GITHUB_OAUTH_CLIENT_SECRET"] || process.env["GITHUB_APP_CLIENT_SECRET"]);
   if (!refreshToken || !clientId || !clientSecret || !connection.provider_account_id) {
     await markGitHubNeedsReauth(userId, connection.id);
     throw new Error("Your GitHub authorization expired and has no refresh token. Reconnect GitHub once to restore automatic renewal.");
@@ -184,6 +193,7 @@ async function refreshGitHubToken(
         : undefined;
 
   const nextPayload = {
+    client_kind: clientKind,
     access_token: refreshed.access_token,
     refresh_token: refreshed.refresh_token ?? refreshToken,
     token_type: tokenType,
