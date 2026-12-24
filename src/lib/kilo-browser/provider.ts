@@ -179,7 +179,7 @@ async function callOpenAICompatible(
       const lines = buffer.split("\n");
       buffer = lines.pop() ?? "";
       for (const raw of lines) {
-        const line = raw.replace(/\\r$/, "");
+        const line = raw.replace(/\r$/, "");
         if (!line) { flushEvent(); continue; }
         if (line.startsWith(":")) continue;
         if (line.startsWith("event:")) eventName = line.slice(6).trim();
