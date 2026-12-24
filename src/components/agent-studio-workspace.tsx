@@ -424,10 +424,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not stop Codespace."); }
     finally { setCodespaceBusy(null); }
   };
-  const syncKiloWorkspaceFiles = async () => {
-    const branchName = codespaceInfoQuery.data?.codespace?.branch_name;
-    if (!branchName) throw new Error("Launch the GitHub Codespace before syncing Kilo changes.");
-    await syncProjectToGitHub({ data: { projectId, direction: "pull", targetBranch: branchName } });
+  const kiloBranchName = codespaceInfoQuery.data?.codespace?.branch_name;
+  const syncKiloWorkspaceFiles = useCallback(async () => {
+    if (!kiloBranchName) throw new Error("Launch the GitHub Codespace before syncing Kilo changes.");
+    if (saveStatus !== "saved") throw new Error("Save your pending DevStudio edits before syncing Kilo's changes, so nothing gets overwritten.");
+    await syncProjectToGitHub({ data: { projectId, direction: "pull", targetBranch: kiloBranchName } });
     const [nextFiles, nextAssets] = await Promise.all([
       loadProjectFiles(projectId),
       loadProjectBinaryAssets(projectId, workspaceOwnerId),
@@ -437,7 +438,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setBinaryAssets(nextAssets);
     setActivePath(preferredProjectPath(nextFiles));
     setSaveStatus("saved");
-  };
+  }, [kiloBranchName, projectId, saveStatus, syncProjectToGitHub, workspaceOwnerId]);
   const deleteGitHubCodespaceSession = async () => {
     if (codespaceBusy) return;
     setCodespaceBusy("delete");
