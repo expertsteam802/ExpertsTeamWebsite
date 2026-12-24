@@ -57,7 +57,7 @@ function redactSensitiveData<T>(value: T, seen = new WeakMap<object, unknown>())
   if (typeof value === "string") {
     return value
       .replace(/\b(?:sk-[A-Za-z0-9_-]{20,}|kilo_(?:pat|bot)_[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,})\b/g, "[redacted]")
-      .replace(/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key)\s*[:=]\s*["'`])[^"'`]{8,}(["'`])/gi, "$1[redacted]$2");
+      .replace(/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key)\s*[:=]\s*["'`])[^"'`]{8,}(["'`])/gi, "$1[redacted]$2") as T;
   }
   if (!value || typeof value !== "object") return value;
   const objectValue = value as object;
@@ -139,7 +139,7 @@ function runRequest<T>(
 }
 
 export const kiloBrowserStorage: KiloBrowserStorage = {
-  async get<T>(namespace, projectId, id) {
+  async get<T>(namespace: KiloBrowserNamespace, projectId: string, id: string) {
     assertNamespace(namespace);
     const record = await runRequest<KiloBrowserRecord<T> | undefined>("readonly", (store) =>
       store.get(recordKey(namespace, projectId, id)),
@@ -147,7 +147,7 @@ export const kiloBrowserStorage: KiloBrowserStorage = {
     return record?.value ?? null;
   },
 
-  async put<T>(namespace, projectId, id, value) {
+  async put<T>(namespace: KiloBrowserNamespace, projectId: string, id: string, value: T) {
     assertNamespace(namespace);
     if (!projectId.trim() || !id.trim()) throw new Error("Project and record IDs are required.");
     await runRequest<IDBValidKey>("readwrite", (store) => store.put({
@@ -162,12 +162,12 @@ export const kiloBrowserStorage: KiloBrowserStorage = {
     }
   },
 
-  async delete(namespace, projectId, id) {
+  async delete(namespace: KiloBrowserNamespace, projectId: string, id: string) {
     assertNamespace(namespace);
     await runRequest<undefined>("readwrite", (store) => store.delete(recordKey(namespace, projectId, id)));
   },
 
-  async list<T>(namespace, projectId) {
+  async list<T>(namespace: KiloBrowserNamespace, projectId: string) {
     assertNamespace(namespace);
     const records = await runRequest<KiloBrowserRecord<T>[]>("readonly", (store) =>
       store.index("namespace-project").getAll([namespace, projectId]),
@@ -181,7 +181,7 @@ export const kiloBrowserStorage: KiloBrowserStorage = {
       .sort((a, b) => a.updatedAt - b.updatedAt);
   },
 
-  async clearProject(namespace, projectId) {
+  async clearProject(namespace: KiloBrowserNamespace, projectId: string) {
     assertNamespace(namespace);
     await openDatabase().then((database) => new Promise<void>((resolve, reject) => {
       const transaction = database.transaction(RECORDS, "readwrite");
