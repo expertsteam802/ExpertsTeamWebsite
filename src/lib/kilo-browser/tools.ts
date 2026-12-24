@@ -7,9 +7,13 @@ const MAX_SEARCH_RESULTS = 120;
 const IGNORED = new Set(["node_modules", ".git", ".next", "dist", "build", ".vercel", ".turbo"]);
 const SECRET_FILE = /^(?:\.env(?:$|\.(?!example$|sample$|template$))|\.npmrc|\.netrc|id_rsa|id_ed25519|credentials?(?:\..*)?|secrets?(?:\..*)?)$/i;
 
-export function normalizeKiloBrowserPath(path: string): string {
-  const clean = path.replace(/\\/g, "/").replace(/^\.\//, "");
-  if (!clean || clean.startsWith("/") || clean.split("/").some((part) => part === ".." || part === ".")) {
+export function normalizeKiloBrowserPath(path: string, workspaceRoot?: string): string {
+  let candidate = path.replace(/\\/g, "/").replace(/^\.\//, "");
+  const root = workspaceRoot?.replace(/\\/g, "/").replace(/\\/$/, "");
+  if (root && candidate === root) return "";
+  if (root && candidate.startsWith(root + "/")) candidate = candidate.slice(root.length + 1);
+  const clean = candidate;
+  if (clean.startsWith("/") || clean.split("/").some((part) => part === ".." || part === ".")) {
     throw new Error("The requested path is outside the project workspace.");
   }
   if (clean.split("/").some((part) => IGNORED.has(part))) throw new Error("Access to generated or dependency directories is blocked.");
@@ -93,7 +97,7 @@ export async function executeKiloBrowserTool(
       case "list_files":
       case "glob": {
         const prefix = stringArg("path");
-        if (prefix) normalizeKiloBrowserPath(prefix);
+        if (prefix) normalizeKiloBrowserPath(prefix, root);
         const files = await listFiles(root, prefix);
         const pattern = stringArg("pattern") || "**/*";
         output = files.filter((file) => globMatches(pattern, file)).slice(0, 5000).join("\n") || "No project files found.";
@@ -101,7 +105,7 @@ export async function executeKiloBrowserTool(
       }
       case "read_file":
       case "read": {
-        const path = normalizeKiloBrowserPath(stringArg("path") || stringArg("filePath"));
+        const path = normalizeKiloBrowserPath(stringArg("path") || stringArg("filePath"), root);
         try {
           const entries = await runtime.fs.readdir(`${root}/${path}`);
           output = entries.map((entry) => typeof entry === "string" ? entry : new TextDecoder().decode(entry)).join("\n") || "Directory is empty.";
@@ -119,6 +123,7 @@ export async function executeKiloBrowserTool(
       case "write_file":
       case "write": {
         const path = normalizeKiloBrowserPath(stringArg("path") || stringArg("filePath"));
+        if (!path) throw new Error("A file path inside the project is required.");
         await requirePermission("write", `Create or replace ${path}`);
         const content = stringArg("content");
         if (content.length > 2_000_000) throw new Error("File exceeds the 2 MB per-write safety limit.");
@@ -132,6 +137,7 @@ export async function executeKiloBrowserTool(
       case "edit_file":
       case "edit": {
         const path = normalizeKiloBrowserPath(stringArg("path") || stringArg("filePath"));
+        if (!path) throw new Error("A file path inside the project is required.");
         await requirePermission("write", `Edit ${path}`);
         const target = `${root}/${path}`;
         const current = String(await runtime.fs.readFile(target, "utf-8"));
@@ -171,7 +177,8 @@ export async function executeKiloBrowserTool(
         break;
       }
       case "delete_file": {
-        const path = normalizeKiloBrowserPath(stringArg("path"));
+        const path = normalizeKiloBrowserPath(stringArg("path"), root);
+        if (!path) throw new Error("A file path inside the project is required.");
         await requirePermission("write", `Delete ${path}`);
         await runtime.fs.rm(`${root}/${path}`);
         output = `Deleted ${path}.`;
@@ -185,7 +192,7 @@ export async function executeKiloBrowserTool(
         await requirePermission("execute", `Run project command: ${command.slice(0, 200)}`);
         const timeout = Math.min(300_000, Math.max(1000, Number(args.timeout ?? args.timeout_ms ?? 120_000)));
         const workdir = stringArg("workdir");
-        const cwd = workdir ? `${root}/${normalizeKiloBrowserPath(workdir)}` : root;
+        const cwd = workdir ? `${root}/${normalizeKiloBrowserPath(workdir, root)}` : root;
         const process = await runtime.spawn("/bin/jsh", ["-c", command], { cwd, env: { CI: "1", FORCE_COLOR: "0" } });
         const chunks: string[] = [];
         let timer: ReturnType<typeof setTimeout> | undefined;
