@@ -451,8 +451,6 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
     const pulled: Record<string, string> = {};
     const pulledBinary: Array<{ path: string; buffer: Buffer; mimeType: string; sha256: string }> = [];
     const observedRemotePaths = new Set<string>();
-    const remoteTreePaths = new Set(remoteTree.tree.filter(item => item.type === "blob").map(item => item.path));
-    const sensitiveRemotePaths = new Set(remoteTree.tree.filter(item => item.type === "blob" && isSensitiveProjectPath(item.path)).map(item => item.path));
     let pulledTextBytes = 0;
     let pulledBinaryBytes = 0;
     const mimeByExtension: Record<string, string> = {
