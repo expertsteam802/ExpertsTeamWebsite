@@ -344,7 +344,12 @@ export async function executeKiloBrowserTool(
         });
         if (!response.ok) throw new Error(`Kilo web search failed (${response.status}).`);
         const data = await response.json() as { results?: Array<{ title?: string; url?: string; publishedDate?: string; highlights?: string[] }> };
-        output = (data.results ?? []).map((item, index) => \`[\${index + 1}] \${item.title ?? item.url ?? "Result"}\n\${item.url ?? ""}\${item.publishedDate ? \` (\${item.publishedDate})\` : ""}\${item.highlights?.length ? \`\n\${item.highlights.join("\n")}\` : ""}\`).join("\n\n") || "No search results found.";
+        output = (data.results ?? []).map((item, index) => {
+          const title = item.title ?? item.url ?? "Result";
+          const date = item.publishedDate ? ` (${item.publishedDate})` : "";
+          const highlights = item.highlights?.length ? "\n" + item.highlights.join("\n") : "";
+          return `[${index + 1}] ${title}\n${item.url ?? ""}${date}${highlights}`;
+        }).join("\n\n") || "No search results found.";
         break;
       }
       case "webfetch": {
