@@ -9,6 +9,7 @@ export type KiloProviderResponse = {
   text: string;
   toolCalls: KiloBrowserToolCall[];
   finishReason: string;
+  streamed?: boolean;
 };
 
 const DEFAULT_BASE_URL: Record<string, string> = {
@@ -69,6 +70,7 @@ async function callOpenAICompatible(
   messages: KiloBrowserMessage[],
   tools: KiloProviderTool[],
   signal?: AbortSignal,
+  onText?: (text: string) => void,
 ): Promise<KiloProviderResponse> {
   const baseUrl = (model.baseUrl || defaultProviderBaseUrl(model.provider)).replace(/\/+$/, "");
   if (!baseUrl) throw new Error("Add a provider API base URL before starting the browser agent.");
@@ -86,27 +88,56 @@ async function callOpenAICompatible(
       tool_choice: "auto",
       parallel_tool_calls: false,
       temperature: 0.2,
-      stream: false,
+      stream: true,
     }),
     signal,
   });
   assertResponse(response, model.provider);
-  const data = await response.json() as {
-    choices?: Array<{ message?: { content?: string | Array<{ type?: string; text?: string }>; tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }> }; finish_reason?: string }>;
-    error?: { message?: string };
-  };
-  const choice = data.choices?.[0];
-  const content = choice?.message?.content;
-  const text = typeof content === "string" ? content : Array.isArray(content) ? content.map((part) => part.text ?? "").join("") : "";
-  return {
-    text,
-    toolCalls: (choice?.message?.tool_calls ?? []).map((call, index) => ({
-      id: call.id || `call-${Date.now()}-${index}`,
-      name: call.function?.name || "",
-      arguments: parseToolArguments(call.function?.arguments),
-    })).filter((call) => call.name),
-    finishReason: choice?.finish_reason ?? "stop",
-  };
+  if (!response.body) throw new Error("The provider returned no response stream.");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let text = "";
+  let finishReason = "stop";
+  const calls = new Map<number, { id: string; name: string; arguments: string }>();
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const raw of lines) {
+        const line = raw.trim();
+        if (!line.startsWith("data:")) continue;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === "[DONE]") continue;
+        let data: { choices?: Array<{ delta?: { content?: string; tool_calls?: Array<{ index?: number; id?: string; function?: { name?: string; arguments?: string } }> }; finish_reason?: string }> };
+        try { data = JSON.parse(payload); } catch { continue; }
+        const choice = data.choices?.[0];
+        if (!choice) continue;
+        if (choice.finish_reason) finishReason = choice.finish_reason;
+        const delta = choice.delta;
+        if (delta?.content) { text += delta.content; onText?.(delta.content); }
+        for (const part of delta?.tool_calls ?? []) {
+          const index = part.index ?? 0;
+          const current = calls.get(index) ?? { id: "", name: "", arguments: "" };
+          if (part.id) current.id = part.id;
+          if (part.function?.name) current.name += part.function.name;
+          if (part.function?.arguments) current.arguments += part.function.arguments;
+          calls.set(index, current);
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const toolCalls = [...calls.entries()].sort(([a], [b]) => a - b).map(([index, call]) => ({
+    id: call.id || `call-${Date.now()}-${index}`,
+    name: call.name,
+    arguments: parseToolArguments(call.arguments),
+  })).filter((call) => call.name);
+  return { text, toolCalls, finishReason, streamed: true };
 }
 
 async function callAnthropic(
@@ -213,12 +244,13 @@ export async function requestKiloModel(
   messages: KiloBrowserMessage[],
   tools: KiloProviderTool[],
   signal?: AbortSignal,
+  onText?: (text: string) => void,
 ): Promise<KiloProviderResponse> {
   if (!model.apiKey.trim()) throw new Error("Connect a model provider before chatting with the browser agent.");
   if (!model.model.trim()) throw new Error("Choose a model before starting the browser agent.");
   if (model.provider === "anthropic") return callAnthropic(model, messages, tools, signal);
   if (model.provider === "gemini") return callGemini(model, messages, tools, signal);
-  return callOpenAICompatible(model, messages, tools, signal);
+  return callOpenAICompatible(model, messages, tools, signal, onText);
 }
 
 export async function fetchKiloBrowserModels(provider: KiloBrowserProvider, apiKey: string, baseUrl?: string) {
