@@ -1161,6 +1161,8 @@ function MessagesPage() {
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
+                    <Button variant="ghost" size="icon" aria-label="View profile details" title="View profile details" onClick={() => setProfileOpen((open) => !open)} className={profileOpen ? "bg-secondary text-primary" : ""}><UserRound className="h-4 w-4" /></Button>
+                    <span className="mx-1 h-5 w-px bg-border" />
                     <Button
                       variant="ghost"
                       size="icon"
@@ -1170,17 +1172,6 @@ function MessagesPage() {
                       disabled={callState !== "idle"}
                     >
                       <Video className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Delete chat"
-                      title="Remove chat from your inbox"
-                      onClick={() => deleteConversation.mutate(activeConversation.id)}
-                      disabled={deleteConversation.isPending}
-                      className="text-muted-foreground hover:text-destructive"
-                    >
-                      <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
                 </header>
