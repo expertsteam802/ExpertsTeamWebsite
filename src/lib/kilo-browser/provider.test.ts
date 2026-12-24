@@ -25,7 +25,7 @@ test("Kilo Gateway Anthropic-compatible SSE streams text and native tool calls",
     assert.equal(result.finishReason, "tool_use");
     assert.equal(result.toolCalls.length, 1);
     const toolCall = result.toolCalls[0];
-    assert.ok(toolCall);
+    if (!toolCall) throw new Error("Expected one Kilo tool call.");
     assert.equal(toolCall.name, "read");
     assert.equal(toolCall.arguments.filePath, "/experts-project/src/App.tsx");
     assert.deepEqual(streamed, ["Inspecting project "]);
