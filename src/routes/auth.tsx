@@ -24,13 +24,13 @@ export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
       { name: "robots", content: "noindex, nofollow" },
-      { title: "Sign in or join — ExpertsTeam" },
+      { title: "Sign in or join — ExpertsTeam Technologies" },
       {
         name: "description",
         content:
           "Create your ExpertsTeam account with email or Google to upload files, watch videos and join the community.",
       },
-      { property: "og:title", content: "Sign in or join — ExpertsTeam" },
+      { property: "og:title", content: "Sign in or join — ExpertsTeam Technologies" },
       { property: "og:description", content: "Join the ExpertsTeam creator community." },
     ],
   }),
@@ -118,7 +118,7 @@ function AuthPage() {
     try {
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) throw error;
-      toast.success("Welcome back!");
+      toast.success("Welcome to ExpertsTeam Technologies!");
       window.location.assign(getPostAuthPath());
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not sign in. Please try again.");
@@ -230,7 +230,7 @@ function AuthPage() {
           className="animate-rise mx-auto w-full max-w-[320px] p-5 glow-panel"
           style={{ width: "100%", maxWidth: "320px" }}
         >
-          <h1 className="font-display text-2xl font-semibold">Welcome to ExpertsTeam</h1>
+          <h1 className="font-display text-2xl font-semibold">Welcome to ExpertsTeam Technologies</h1>
           <p className="text-sm text-muted-foreground">
             Create an account to join ExpertsTeam. Admin and creator access are assigned separately.
           </p>
@@ -343,7 +343,7 @@ function AuthPage() {
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="signup-assistance">3. How should Expert Intelligence help?</Label>
+                  <Label htmlFor="signup-assistance">3. How would you like ExpertsTeam to help?</Label>
                   <select id="signup-assistance" required value={assistanceStyle} onChange={(event) => setAssistanceStyle(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
                     <option value="">Choose one</option>
                     <option value="step_by_step">Guide me step by step</option>
@@ -418,7 +418,7 @@ function AuthPage() {
               if (shouldContinueToDestination) window.location.replace(getPostAuthPath());
             }}
           >
-            {signupResult?.needsConfirmation ? "Back to sign in" : "Continue to Expert Intelligence"}
+            {signupResult?.needsConfirmation ? "Back to sign in" : "Continue to ExpertsTeam"}
           </Button>
         </DialogContent>
       </Dialog>
@@ -430,7 +430,7 @@ function AuthPage() {
       >
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Welcome to ExpertsTeam</DialogTitle>
+            <DialogTitle>Welcome to ExpertsTeam Technologies</DialogTitle>
             <DialogDescription>Answer three quick questions so we can personalize your experience.</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -455,7 +455,7 @@ function AuthPage() {
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="welcome-assistance">3. How should Expert Intelligence help?</Label>
+              <Label htmlFor="welcome-assistance">3. How would you like ExpertsTeam to help?</Label>
               <select id="welcome-assistance" value={assistanceStyle} onChange={(event) => setAssistanceStyle(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
                 <option value="">Choose one</option>
                 <option value="step_by_step">Guide me step by step</option>
