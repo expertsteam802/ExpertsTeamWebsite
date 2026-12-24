@@ -12,7 +12,6 @@ import {
   MessageSquare,
   Mic,
   MicOff,
-  Plus,
   Paperclip,
   Pencil,
   Pin,
@@ -123,6 +122,21 @@ function renderInline(text: string, animateCharacters = false) {
     nodes.push(...characterText(plain, "plain-" + key++));
   }
   return nodes;
+}
+
+function extractMarkdownSources(content: string): { title: string; url: string }[] {
+  const sources: { title: string; url: string }[] = [];
+  const seen = new Set<string>();
+  const pattern = /\\[([^\\]]{1,100})\\]\\((https?:\\/\\/[^\\s)]+)\\)/g;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(content)) && sources.length < 8) {
+    const title = match[1]?.trim() ?? "";
+    const url = match[2] ?? "";
+    if (!title || !url || seen.has(url)) continue;
+    seen.add(url);
+    sources.push({ title, url });
+  }
+  return sources;
 }
 
 function buildArtifactPreviewDocument(code: string, language: string): string {
@@ -1765,7 +1779,11 @@ export function ChrisAiChat({
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-48">
-                    <DropdownMenuItem onSelect={() => updateThreadMetadata.mutate({ threadId: thread.threadId, patch: { title: window.prompt("Rename conversation", thread.title)?.trim().slice(0, 120) || thread.title } })}>
+                    <DropdownMenuItem onSelect={() => {
+                      const nextTitle = window.prompt("Rename conversation", thread.title);
+                      if (nextTitle === null || !nextTitle.trim()) return;
+                      updateThreadMetadata.mutate({ threadId: thread.threadId, patch: { title: nextTitle.trim().slice(0, 120) } });
+                    }}>
                       <Pencil className="h-4 w-4" /> Rename
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => updateThreadMetadata.mutate({ threadId: thread.threadId, patch: { is_pinned: !thread.isPinned } })}>
@@ -1929,6 +1947,23 @@ export function ChrisAiChat({
                   data-role={message.role}
                 >
                   <MessageBody content={message.content} onPreviewArtifact={(code, language) => setArtifactPreview({ code, language })} />
+                  {message.role === "ai" && extractMarkdownSources(message.content).length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border/50 pt-2">
+                      {extractMarkdownSources(message.content).map((source) => (
+                        <a
+                          key={source.url}
+                          href={source.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={source.url}
+                          className="inline-flex max-w-full items-center gap-1 rounded-full border border-primary/20 bg-primary/5 px-2.5 py-1 text-[10px] text-primary transition hover:border-primary/50 hover:bg-primary/10"
+                        >
+                          <Globe className="h-3 w-3 shrink-0" />
+                          <span className="max-w-48 truncate">{source.title}</span>
+                        </a>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div className={`mt-1 flex items-center gap-1 px-1 ${message.role === "user" ? "justify-end" : "justify-start"}`}>
                   {message.role === "ai" ? (
