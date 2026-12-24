@@ -38,6 +38,7 @@ export const Route = createFileRoute("/api/plugins/supabase/callback")({
       if (!projectsResponse.ok) throw new Error("Supabase authorized the account, but its project list could not be read.");
       const projects = await projectsResponse.json() as Array<{ id?: string; name?: string }>;
       const accountLabel = projects.length + " Supabase project" + (projects.length === 1 ? "" : "s");
+      await assertPluginConnectionAllowed("supabase", signed.userId, "management-account");
       const { error } = await supabaseAdmin.rpc("store_plugin_oauth_connection", {
         p_user_id: signed.userId,
         p_provider: "supabase",
