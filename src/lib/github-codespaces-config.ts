@@ -69,8 +69,8 @@ export function createDevStudioCodespaceExpertAgentStartupScript(
     '  curl --silent --show-error --fail --location --retry 5 --retry-all-errors --retry-delay 2 --max-time 180 "${asset_meta[0]}" -o "$archive"',
     '  [[ "$(stat -c %s "$archive")" == "${asset_meta[2]}" ]] || { echo "Expert Agent release size verification failed." >&2; exit 1; }',
     '  echo "${asset_meta[1]}  $archive" | sha256sum --check --status || { echo "Expert Agent release checksum verification failed." >&2; exit 1; }',
-    '  tar -xzf "$archive" -C "$INSTALL_DIR"
-  touch "$INSTALL_DIR/.release-installed"',
+    '  tar -xzf "$archive" -C "$INSTALL_DIR"',
+    '  touch "$INSTALL_DIR/.release-installed"',
     'fi',
     'OPENCODE_BIN="$(find "$INSTALL_DIR" -type f -name opencode -perm /111 -print -quit)"',
     'if [[ -z "$OPENCODE_BIN" ]]; then echo "The Expert Agent release does not contain its Linux executable." >&2; exit 1; fi',
