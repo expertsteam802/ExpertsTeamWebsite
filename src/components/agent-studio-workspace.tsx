@@ -3,7 +3,7 @@ import { scanProjectSecurity } from "@/lib/project-security-scan";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeft, Code2, Eye, FileCode2, Play, Save, SquareTerminal, TerminalSquare, Database, Github, Upload, MessageSquare, FilePlus2, X, Trash2, PlugZap } from "lucide-react";
+import { Code2, Eye, FileCode2, Play, Save, SquareTerminal, TerminalSquare, Database, Github, Upload, FilePlus2, X, Trash2, PlugZap } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
