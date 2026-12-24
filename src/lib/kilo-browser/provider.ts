@@ -391,8 +391,8 @@ export async function fetchKiloBrowserModels(provider: KiloBrowserProvider, apiK
       name: item.name || item.id,
       ...(item.description ? { description: item.description } : {}),
       ...(typeof (item.context_length ?? item.contextLength) === "number" ? { contextLength: item.context_length ?? item.contextLength } : {}),
-      ...(Number.isFinite(Number(item.pricing?.prompt)) ? { inputPricePerMillion: Number(item.pricing?.prompt) * 1_000_000 } : {}),
-      ...(Number.isFinite(Number(item.pricing?.completion)) ? { outputPricePerMillion: Number(item.pricing?.completion) * 1_000_000 } : {}),
+      ...(Number.isFinite(Number(item.pricing?.prompt)) && Number(item.pricing?.prompt) >= 0 ? { inputPricePerMillion: Number(item.pricing?.prompt) * 1_000_000 } : {}),
+      ...(Number.isFinite(Number(item.pricing?.completion)) && Number(item.pricing?.completion) >= 0 ? { outputPricePerMillion: Number(item.pricing?.completion) * 1_000_000 } : {}),
       ...(typeof item.isFree === "boolean" ? { isFree: item.isFree } : {}),
       ...(typeof item.mayTrainOnYourPrompts === "boolean" ? { mayTrainOnYourPrompts: item.mayTrainOnYourPrompts } : {}),
     }))
