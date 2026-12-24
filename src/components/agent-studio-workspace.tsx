@@ -31,6 +31,7 @@ import { normalizeTerminalInput } from "@/lib/terminal-input";
 import { getPluginCenterData } from "@/lib/plugin-center.functions";
 import { beginGitHubPluginOAuth, beginInstaBoxPluginOAuth } from "@/lib/plugin-oauth.functions";
 import { getDevStudioProviderConnections, saveDevStudioProviderConnection, disconnectDevStudioProvider, attachUpstashToProject } from "@/lib/devstudio-provider-connections.functions";
+import { getGitHubCodespaceInfo, createGitHubCodespace, stopGitHubCodespace, deleteGitHubCodespace } from "@/lib/github-codespaces.functions";
 import { PluginCenterPanel } from "@/components/plugin-center";
 import { ExpertAgentChatPanel } from "@/components/expert-agent-chat";
 import "@xterm/xterm/css/xterm.css";
@@ -293,12 +294,18 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const saveProviderConnection = useServerFn(saveDevStudioProviderConnection);
   const disconnectProvider = useServerFn(disconnectDevStudioProvider);
   const attachUpstash = useServerFn(attachUpstashToProject);
+  const getCodespaceInfo = useServerFn(getGitHubCodespaceInfo);
+  const createCodespace = useServerFn(createGitHubCodespace);
+  const stopCodespace = useServerFn(stopGitHubCodespace);
+  const deleteCodespace = useServerFn(deleteGitHubCodespace);
   const [showConnectionsCenter, setShowConnectionsCenter] = useState(false);
   const [daytonaApiKey, setDaytonaApiKey] = useState("");
   const [upstashRestUrl, setUpstashRestUrl] = useState("");
   const [upstashRestToken, setUpstashRestToken] = useState("");
   const [selectedAgentProvider, setSelectedAgentProvider] = useState<"instabox" | "daytona">("instabox");
   const [savingConnection, setSavingConnection] = useState<"daytona" | "upstash" | null>(null);
+  const [codespaceBusy, setCodespaceBusy] = useState<"create" | "stop" | "delete" | null>(null);
+  const [codespaceUrl, setCodespaceUrl] = useState<string | null>(null);
   const instaboxConnectionQuery = useQuery({
     queryKey: ["plugin-center", user?.id],
     enabled: Boolean(user),
@@ -317,6 +324,13 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   });
   const daytonaConnected = Boolean(providerConnectionsQuery.data?.daytona);
   const upstashConnected = Boolean(providerConnectionsQuery.data?.upstash);
+  const codespaceInfoQuery = useQuery({
+    queryKey: ["devstudio-github-codespace", projectId],
+    enabled: Boolean(user && projectId),
+    queryFn: () => getCodespaceInfo({ data: { projectId } }),
+    staleTime: 20_000,
+    refetchOnWindowFocus: true,
+  });
   useEffect(() => { const params = new URLSearchParams(window.location.search); if (params.has("plugin_connected") || params.has("plugin_error")) setShowConnectionsCenter(true); }, []);
   const connectInstaBox = async () => { try { const result = await beginInstaBoxOAuth({ data: { projectId } }); window.location.assign(result.url); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not start InstaBox connection."); } };
   const connectGitHub = async () => { try { const result = await beginGitHubOAuth({ data: { projectId } }); window.location.assign(result.url); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not start GitHub connection."); } };
@@ -354,6 +368,38 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       await queryClient.invalidateQueries({ queryKey: ["devstudio-provider-connections", user?.id] });
       toast.success(provider === "daytona" ? "Daytona disconnected." : "Upstash disconnected.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not disconnect provider."); }
+  };
+  const launchGitHubCodespace = async () => {
+    if (codespaceBusy) return;
+    setCodespaceBusy("create");
+    try {
+      const result = await createCodespace({ data: { projectId } });
+      setCodespaceUrl(result.webUrl);
+      await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
+      toast.success(result.reused ? "Your GitHub Codespace is ready to open." : "GitHub is creating your Codespace.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not launch GitHub Codespaces."); }
+    finally { setCodespaceBusy(null); }
+  };
+  const stopGitHubCodespace = async () => {
+    if (codespaceBusy) return;
+    setCodespaceBusy("stop");
+    try {
+      await stopCodespace({ data: { projectId } });
+      await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
+      toast.success("GitHub Codespace stopped. Its compute usage has paused.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not stop Codespace."); }
+    finally { setCodespaceBusy(null); }
+  };
+  const deleteGitHubCodespaceSession = async () => {
+    if (codespaceBusy) return;
+    setCodespaceBusy("delete");
+    try {
+      await deleteCodespace({ data: { projectId } });
+      setCodespaceUrl(null);
+      await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
+      toast.success("GitHub Codespace deleted.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not delete Codespace."); }
+    finally { setCodespaceBusy(null); }
   };
   const launchAgentWithProvider = (provider: "instabox" | "daytona") => {
     setSelectedAgentProvider(provider);
@@ -2200,9 +2246,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
                   {upstashConnected ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="truncate text-[10px] text-[#94A3B8]">{providerConnectionsQuery.data?.upstash?.endpoint_host}</span><div className="flex gap-1"><button type="button" onClick={() => void attachUpstashToCurrentProject()} className="rounded-lg bg-[#3B82F6] px-2 py-2 text-[10px] font-semibold text-white">Add to project</button><button type="button" onClick={() => void disconnectProviderConnection("upstash")} className="rounded-lg border border-white/10 px-2 py-2 text-[10px] text-[#94A3B8]">Disconnect</button></div></div> : <div className="mt-3 space-y-2"><input type="url" value={upstashRestUrl} onChange={(event) => setUpstashRestUrl(event.target.value)} placeholder="https://…upstash.io" aria-label="Upstash REST URL" className="h-9 w-full rounded-md border border-[#334155] bg-[#0B0F17] px-2 text-[10px] text-white outline-none focus:border-[#3B82F6]"/><input type="password" autoComplete="new-password" value={upstashRestToken} onChange={(event) => setUpstashRestToken(event.target.value)} placeholder="Upstash REST token" aria-label="Upstash REST token" className="h-9 w-full rounded-md border border-[#334155] bg-[#0B0F17] px-2 text-[10px] text-white outline-none focus:border-[#3B82F6]"/><button type="button" disabled={!upstashRestUrl.trim() || !upstashRestToken.trim() || savingConnection === "upstash"} onClick={() => void saveUpstashConnection()} className="w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1] disabled:opacity-50">{savingConnection === "upstash" ? "Testing Redis…" : "Test & connect Upstash"}</button></div>}
                 </div>
                 <div className="rounded-xl border border-[#26364D] bg-[#111827] p-3">
-                  <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-[#E2E8F0]">GitHub</p><span className={githubConnection ? "rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] text-emerald-300" : "rounded-full bg-white/5 px-2 py-0.5 text-[9px] text-[#94A3B8]"}>{githubConnection ? "Connected" : "Not connected"}</span></div>
-                  <p className="mt-1 min-h-[36px] text-[10px] leading-4 text-[#94A3B8]">Authorize repository access for import, source sync and GitHub workflows. GitHub is not compute.</p>
-                  {githubConnection ? <div className="mt-3 flex items-center justify-between gap-2"><span className="truncate text-[10px] text-[#94A3B8]">{githubConnection.provider_username || githubConnection.display_name}</span><button type="button" onClick={() => setShowConnectionsCenter(true)} className="rounded-lg border border-white/10 px-2 py-2 text-[10px] text-[#CBD5E1]">Manage</button></div> : <button type="button" onClick={() => void connectGitHub()} className="mt-3 w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1] hover:border-[#3B82F6]/50">Connect GitHub</button>}
+                  <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-[#E2E8F0]">GitHub Codespaces</p><span className={githubConnection ? "rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] text-emerald-300" : "rounded-full bg-white/5 px-2 py-0.5 text-[9px] text-[#94A3B8]"}>{githubConnection ? "GitHub connected" : "Connect GitHub"}</span></div>
+                  <p className="mt-1 min-h-[36px] text-[10px] leading-4 text-[#94A3B8]">Use your own GitHub Codespaces compute allowance and billing. Opens GitHub's VS Code workspace in a new tab, separate from DevStudio.</p>
+                  {!githubConnection ? <button type="button" onClick={() => void connectGitHub()} className="mt-3 w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1] hover:border-[#3B82F6]/50">Connect GitHub</button> : !codespaceInfoQuery.data?.repository ? <div className="mt-3 space-y-2"><button type="button" onClick={() => setWorkspaceModal("github")} className="w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1]">Link project repository</button><button type="button" onClick={() => void connectGitHub()} className="w-full text-[10px] text-[#94A3B8] underline">Reauthorize GitHub with Codespaces access</button></div> : <div className="mt-3 space-y-2"><div className="flex items-center justify-between gap-2"><span className="truncate text-[10px] text-[#94A3B8]">{codespaceInfoQuery.data.repository.fullName} · {codespaceInfoQuery.data.repository.branch}</span><button type="button" onClick={() => setWorkspaceModal("github")} className="shrink-0 text-[10px] text-[#94A3B8] underline">Change</button></div>{codespaceInfoQuery.data.codespace ? <><div className="flex items-center justify-between gap-2"><span className="text-[10px] text-[#94A3B8]">State: {codespaceInfoQuery.data.codespace.state}</span><span className="text-[9px] text-[#64748B]">{codespaceInfoQuery.data.codespace.machine_type || "Default machine"}</span></div><div className="flex gap-2"><a href={codespaceUrl || codespaceInfoQuery.data.codespace.web_url} target="_blank" rel="noreferrer" className="flex-1 rounded-lg bg-[#3B82F6] px-2 py-2 text-center text-[10px] font-semibold text-white">Open Codespace</a><button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void stopGitHubCodespace()} className="rounded-lg border border-white/10 px-2 py-2 text-[10px] text-[#CBD5E1] disabled:opacity-50">{codespaceBusy === "stop" ? "Stopping…" : "Stop"}</button></div><button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void deleteGitHubCodespaceSession()} className="w-full text-[10px] text-[#94A3B8] underline disabled:opacity-50">{codespaceBusy === "delete" ? "Deleting…" : "Delete Codespace"}</button></> : <button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void launchGitHubCodespace()} className="w-full rounded-lg bg-[#3B82F6] px-3 py-2 text-[11px] font-semibold text-white disabled:opacity-50">{codespaceBusy === "create" ? "Creating Codespace…" : "Launch GitHub Codespaces"}</button>}<button type="button" onClick={() => void connectGitHub()} className="w-full text-[10px] text-[#94A3B8] underline">Refresh GitHub permissions</button></div>}
                 </div>
               </div>
               <button type="button" disabled={!filesReady} onClick={() => { setMobilePane("workbench"); void openWorkbenchTab("terminal"); }} className="w-full rounded-lg border border-[#334155] bg-[#0B0F17] px-3 py-2.5 text-[11px] font-semibold text-[#CBD5E1] hover:border-[#3B82F6]/50 disabled:opacity-50">Open browser terminal (WebContainer)</button>
