@@ -150,6 +150,25 @@ export const getGitHubCodespaceInfo = createServerFn({ method: "GET" })
       getCodespaceRow(context.userId, data.projectId),
     ]);
     if (repoError) throw new Error("Could not load the linked GitHub repository.");
+    let liveCodespaceState = codespace?.state ?? null;
+    if (codespace) {
+      try {
+        const token = await getGitHubAccessToken(context.userId);
+        const live = await githubCodespacesRequest<CodespaceApiResponse>(
+          token, "/user/codespaces/" + encodeURIComponent(codespace.codespace_name),
+        );
+        if (live.state) {
+          liveCodespaceState = live.state;
+          if (live.state !== codespace.state) {
+            await (supabaseAdmin as any).from("user_devstudio_codespaces")
+              .update({ state: live.state, updated_at: new Date().toISOString() })
+              .eq("project_id", data.projectId).eq("user_id", context.userId);
+          }
+        }
+      } catch (error) {
+        console.warn("[DevStudio] Could not refresh live Codespaces state:", error instanceof Error ? error.message : String(error));
+      }
+    }
     return {
       repository: repo ? {
         fullName: repo.repo_owner + "/" + repo.repo_name,
@@ -161,7 +180,7 @@ export const getGitHubCodespaceInfo = createServerFn({ method: "GET" })
         repo_full_name: codespace.repo_full_name,
         branch_name: codespace.branch_name,
         web_url: codespace.web_url,
-        state: codespace.state,
+        state: liveCodespaceState || codespace.state,
         machine_type: codespace.machine_type,
         idle_timeout_minutes: codespace.idle_timeout_minutes,
         retention_period_minutes: codespace.retention_period_minutes,
