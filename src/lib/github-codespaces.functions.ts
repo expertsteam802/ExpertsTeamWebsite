@@ -385,8 +385,16 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
     let previousStopped = false;
     if (legacyUpgrade && existing) {
       try {
-        await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name) + "/stop", "POST");
-        previousStopped = true;
+        const previous = await githubCodespacesRequest<CodespaceApiResponse>(
+          token,
+          "/user/codespaces/" + encodeURIComponent(existing.codespace_name),
+        );
+        if (previous.state === "Shutdown" || previous.state === "Stopped") {
+          previousStopped = true;
+        } else {
+          await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name) + "/stop", "POST");
+          previousStopped = true;
+        }
       } catch (error) {
         console.warn("[DevStudio] Could not stop the previous Codespace after upgrade:", error);
       }
