@@ -275,7 +275,8 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
         .eq("project_id", data.projectId).eq("user_id", context.userId);
       }
     }
-    if (!branch.startsWith("devstudio/codespaces-" + data.projectId.slice(0, 8) + "-")) {
+    const branchPattern = new RegExp("^devstudio/codespaces-" + data.projectId.slice(0, 8) + "-[a-f0-9]{6}$");
+    if (!branchPattern.test(branch)) {
       throw new Error("Prepare and sync a dedicated DevStudio Codespaces branch before creating the Codespace.");
     }
     const created = await githubCodespacesRequest<CodespaceApiResponse>(
