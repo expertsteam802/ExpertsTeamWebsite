@@ -48,6 +48,16 @@ export class KiloBrowserRuntime {
   }
 
   getSessionId() { return this.sessionId; }
+  getMode() { return this.options.mode ?? "code"; }
+
+  async setMode(mode: import("./types").KiloBrowserMode) {
+    this.options.mode = mode;
+    const systemIndex = this.messages.findIndex((message) => message.role === "system");
+    const systemMessage: KiloBrowserMessage = { id: "system", sessionId: this.sessionId, role: "system", content: await this.systemPrompt(), createdAt: Date.now() };
+    if (systemIndex >= 0) this.messages[systemIndex] = systemMessage;
+    else this.messages.unshift(systemMessage);
+    await this.saveSession();
+  }
 
   async listSessions(): Promise<KiloBrowserSession[]> {
     const records = await kiloBrowserStorage.list<KiloBrowserSession>("sessions", this.options.projectId);
@@ -67,6 +77,7 @@ export class KiloBrowserRuntime {
     const session = await kiloBrowserStorage.get<KiloBrowserSession>("sessions", this.options.projectId, sessionId);
     if (!session) throw new Error("That Kilo session could not be found in browser storage.");
     this.sessionId = sessionId;
+    this.options.mode = session.mode ?? "code";
     const saved = await kiloBrowserStorage.list<KiloBrowserMessage>("messages", this.options.projectId);
     this.messages = saved.map((record) => record.value).filter((message) => message.sessionId === sessionId).sort((a, b) => a.createdAt - b.createdAt);
     this.messages.unshift({ id: "system", sessionId, role: "system", content: await this.systemPrompt(), createdAt: Date.now() });
@@ -104,7 +115,10 @@ export class KiloBrowserRuntime {
           this.options.onEvent?.({ type: "status", status: "cancelled" });
           return;
         }
-        const availableTools = this.options.allowSubagents === false ? KILO_BROWSER_TOOLS.filter((tool) => tool.function.name !== "task") : KILO_BROWSER_TOOLS;
+        const readOnlyTools = new Set(["read", "glob", "grep", "websearch", "webfetch", "skill", "question", "todowrite"]);
+        const mode = this.options.mode ?? "code";
+        const modeTools = mode === "ask" || mode === "architect" ? KILO_BROWSER_TOOLS.filter((tool) => readOnlyTools.has(tool.function.name)) : KILO_BROWSER_TOOLS;
+        const availableTools = this.options.allowSubagents === false ? modeTools.filter((tool) => tool.function.name !== "task") : modeTools;
         const response = await requestKiloModel(this.options.model, this.messages, availableTools, signal, (text) => this.options.onEvent?.({ type: "text", text }));
         const assistant: KiloBrowserMessage = {
           id: id("assistant"),
@@ -235,8 +249,16 @@ export class KiloBrowserRuntime {
   }
 
   private async systemPrompt() {
+    const modeInstructions: Record<string, string> = {
+      code: "MODE: CODE. Implement the requested changes in the project, run relevant checks, and verify the result.",
+      architect: "MODE: ARCHITECT. Inspect the project and design a concrete implementation plan. Do not modify project files or run mutating commands.",
+      ask: "MODE: ASK. Explain the project and answer questions. Do not modify project files or run commands.",
+      debug: "MODE: DEBUG. Reproduce the issue, identify its root cause, make the smallest safe fix, and run focused checks.",
+      orchestrator: "MODE: ORCHESTRATOR. Break large tasks into focused subtasks with the task tool, review their results, and coordinate a coherent implementation.",
+    };
     const instructions = await loadKiloBrowserProjectInstructions().catch(() => "");
-    return instructions ? SYSTEM_PROMPT + String.fromCharCode(10) + String.fromCharCode(10) + "Project instructions (follow these rules for this repository):" + String.fromCharCode(10) + String.fromCharCode(10) + instructions : SYSTEM_PROMPT;
+    const mode = modeInstructions[this.options.mode ?? "code"] ?? modeInstructions.code;
+    return SYSTEM_PROMPT + String.fromCharCode(10) + String.fromCharCode(10) + mode + (instructions ? String.fromCharCode(10) + String.fromCharCode(10) + "Project instructions (follow these rules for this repository):" + String.fromCharCode(10) + String.fromCharCode(10) + instructions : "");
   }
 
   private async saveSession(title?: string) {
@@ -248,6 +270,7 @@ export class KiloBrowserRuntime {
       projectId: this.options.projectId,
       title: title && existing?.title === "New session" ? title : (existing?.title ?? title ?? "New session"),
       model: { provider: this.options.model.provider, model: this.options.model.model },
+      mode: this.options.mode ?? "code",
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
