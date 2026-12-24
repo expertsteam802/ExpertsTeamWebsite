@@ -40,7 +40,7 @@ export class KiloBrowserRuntime {
     this.messages = saved.map((record) => record.value).filter((message) => message.sessionId === this.sessionId).sort((a, b) => a.createdAt - b.createdAt);
     await this.saveSession();
     if (!this.messages.some((message) => message.role === "system")) {
-      this.messages.unshift({ id: "system", role: "system", content: SYSTEM_PROMPT, createdAt: Date.now() });
+      this.messages.unshift({ id: "system", sessionId: this.sessionId, role: "system", content: SYSTEM_PROMPT, createdAt: Date.now() });
     }
     return this.messages.filter((message) => message.role !== "system");
   }
@@ -157,12 +157,25 @@ export class KiloBrowserRuntime {
     await kiloBrowserStorage.clearProject("sessions", this.options.projectId);
   }
 
-  private async saveSession(title?: string) {\n    if (!this.sessionId) return;\n    const existing = await kiloBrowserStorage.get<KiloBrowserSession>("sessions", this.options.projectId, this.sessionId);\n    const now = Date.now();\n    const session: KiloBrowserSession = {\n      id: this.sessionId, projectId: this.options.projectId, title: title ?? existing?.title ?? "New session",\n      model: { provider: this.options.model.provider, model: this.options.model.model },\n      createdAt: existing?.createdAt ?? now, updatedAt: now,\n    };\n    await kiloBrowserStorage.put("sessions", this.options.projectId, this.sessionId, session);\n    await kiloBrowserStorage.put("sessions", this.options.projectId, "active", { sessionId: this.sessionId });\n  }\n\n  private async persist(message: KiloBrowserMessage) {
-    await kiloBrowserStorage.put("messages", this.options.projectId, message.id, message);
-    await kiloBrowserStorage.put("sessions", this.options.projectId, "active", {
+  private async saveSession(title?: string) {
+    if (!this.sessionId) return;
+    const existing = await kiloBrowserStorage.get<KiloBrowserSession>("sessions", this.options.projectId, this.sessionId);
+    const now = Date.now();
+    const session: KiloBrowserSession = {
+      id: this.sessionId,
       projectId: this.options.projectId,
+      title: title ?? existing?.title ?? "New session",
       model: { provider: this.options.model.provider, model: this.options.model.model },
-      updatedAt: Date.now(),
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+    await kiloBrowserStorage.put("sessions", this.options.projectId, this.sessionId, session);
+    await kiloBrowserStorage.put("sessions", this.options.projectId, "active", { sessionId: this.sessionId });
+  }\n\n  private async persist(message: KiloBrowserMessage) {
+    await kiloBrowserStorage.put("messages", this.options.projectId, `${this.sessionId}:${message.id}`, {
+      ...message,
+      sessionId: this.sessionId,
     });
+    await this.saveSession();
   }
 }
