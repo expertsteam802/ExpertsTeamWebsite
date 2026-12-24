@@ -51,6 +51,9 @@ test("startup creates the existing DevStudio terminal bridge and authenticates i
   assert.match(script, /TERMINAL_CLI_RELAUNCH_ENABLED=1/);
   assert.ok(script.includes("node_modules/ws"));
   assert.ok(script.includes("127.0.0.1:4175/health"));
+  assert.ok(script.includes("request.headers.origin !== \"https://expertsteam.us.ci\""));
+  assert.ok(script.includes("delete shellEnv.TERMINAL_TOKEN"));
+  assert.ok(script.includes("delete shellEnv.OPENCODE_SERVER_PASSWORD"));
   assert.ok(script.includes("&ready=1"));
   assert.match(script, /DevStudio headless Expert Agent runtime is ready/);
 });
