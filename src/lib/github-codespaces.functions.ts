@@ -69,7 +69,6 @@ async function ensureCodespaceBranch(
   baseBranch: string,
   projectId: string,
 ): Promise<string> {
-  const configPath = ".devcontainer/devstudio-codespaces/devcontainer.json";
   const config = {
     name: "DevStudio Kilo CLI",
     image: "mcr.microsoft.com/devcontainers/universal:2",
@@ -83,6 +82,7 @@ async function ensureCodespaceBranch(
   if (!baseRef.object?.sha) throw new Error("Could not read the linked GitHub branch to prepare Codespaces.");
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const branchName = "devstudio/codespaces-" + projectId.slice(0, 8) + "-" + randomUUID().slice(0, 6);
+    const configPath = ".devcontainer/" + branchName.split("/").at(-1) + "/devcontainer.json";
     try {
       await githubCodespacesRequest(token,
         "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/git/refs",
@@ -180,10 +180,11 @@ export const prepareGitHubCodespaceBranch = createServerFn({ method: "POST" })
     const branchPrefix = "devstudio/codespaces-" + data.projectId.slice(0, 8) + "-";
     if (activeBranch.startsWith(branchPrefix)) {
       try {
+        const configPath = ".devcontainer/" + activeBranch.split("/").at(-1) + "/devcontainer.json";
         const existingConfig = await githubCodespacesRequest<{ content?: string }>(
           token,
           "/repos/" + encodeURIComponent(repo.repo_owner) + "/" + encodeURIComponent(repo.repo_name) +
-            "/contents/.devcontainer/devstudio-codespaces/devcontainer.json?ref=" + encodeURIComponent(activeBranch),
+            "/contents/" + configPath + "?ref=" + encodeURIComponent(activeBranch),
         );
         const decoded = Buffer.from((existingConfig.content || "").replace(/\n/g, ""), "base64").toString("utf8");
         if (decoded.includes('"name": "DevStudio Kilo CLI"')) return { branchName: activeBranch, reused: true };
@@ -282,7 +283,7 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
       "POST",
       {
         ref: branch,
-        devcontainer_path: ".devcontainer/devstudio-codespaces/devcontainer.json",
+        devcontainer_path: ".devcontainer/" + branch.split("/").at(-1) + "/devcontainer.json",
         display_name: "DevStudio · " + String(project?.name || repo.repo_name).slice(0, 48),
         idle_timeout_minutes: 30,
         retention_period_minutes: 10080,
