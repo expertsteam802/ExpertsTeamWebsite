@@ -1,5 +1,6 @@
 import { createPrivateKey, createSign } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
 
 type GitHubOAuthPayload = {
   access_token?: unknown;
@@ -230,6 +231,7 @@ export async function getGitHubAccessToken(userId: string): Promise<string> {
 
   if (connectionError) throw new Error("Could not load your GitHub connection: " + connectionError.message);
   if (!connection) throw new Error("Connect GitHub first from Connections.");
+  await assertPluginConnectionAllowed("github", userId, connection.provider_account_id);
 
   const payload = await readGitHubOAuthPayload(userId);
   if (!payload || typeof payload.access_token !== "string" || !payload.access_token) {
