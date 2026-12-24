@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, Activity, Crown, FolderKanban, History, RefreshCw, ShieldCheck, Sparkles, Users, Wifi, LayoutDashboard, Server } from "lucide-react";
+import { ArrowUpRight, Activity, Crown, FolderKanban, History, RefreshCw, ShieldCheck, Sparkles, Users, Wifi, LayoutDashboard, Server, Plug } from "lucide-react";
 
 import { PageShell } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/use-auth";
 import { PlatformActivityPanel } from "@/components/platform-activity-panel";
 import { CreatorOperationsPanel, CreatorPlatformOverview } from "@/components/creator-control-room-panels";
+import { IntegrationAccessPanel } from "@/components/integration-access-panel";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -164,6 +165,7 @@ function CreatorDashboard() {
             <TabsTrigger value="projects" className="gap-2 py-2"><FolderKanban className="h-4 w-4" />Projects</TabsTrigger>
             <TabsTrigger value="operations" className="gap-2 py-2"><Server className="h-4 w-4" />Operations</TabsTrigger>
             <TabsTrigger value="activity" className="gap-2 py-2"><History className="h-4 w-4" />Activity</TabsTrigger>
+            <TabsTrigger value="integrations" className="gap-2 py-2"><Plug className="h-4 w-4" />Integrations</TabsTrigger>
           </TabsList>
 
           <TabsContent value="overview" className="space-y-3">
@@ -204,6 +206,9 @@ function CreatorDashboard() {
           <TabsContent value="activity" className="space-y-4">
             {selectedUser && <Card className="flex flex-wrap items-center justify-between gap-3 p-4"><div><p className="text-sm font-semibold">Activity context: {selectedUser.display_name || selectedUser.username || "Member"}</p><p className="text-xs text-muted-foreground">Member ID {selectedUser.id}</p></div><Button variant="outline" size="sm" onClick={() => setSelectedUserId(null)}>View platform-wide activity</Button></Card>}
             <PlatformActivityPanel userId={selectedUserId} />
+          </TabsContent>
+          <TabsContent value="integrations" className="space-y-4">
+            <IntegrationAccessPanel />
           </TabsContent>
         </Tabs>
 
