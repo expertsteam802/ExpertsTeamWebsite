@@ -535,7 +535,7 @@ export async function startGitHubCodespaceTerminalForProject(userId: string, pro
   await assertPluginConnectionAllowed("github", userId);
   const ownerUserId = await assertProjectOwnership(supabaseAdmin, projectId, userId);
   if (ownerUserId !== userId) throw new Error("Only the project owner can use this Codespaces terminal.");
-  let codespace = await getCodespaceRow(userId, projectId);
+  const codespace = await getCodespaceRow(userId, projectId);
   if (!codespace || codespace.kilo_runtime_version < 3) {
     throw new Error("Prepare the headless Expert Agent Codespace before opening its terminal.");
   }
