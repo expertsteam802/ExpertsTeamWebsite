@@ -107,7 +107,7 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
   const startNewSession=async()=>{ if(!runtime.current) return; await runtime.current.newSession(); setMessages([]); setSessions(await runtime.current.listSessions()); };
   const switchSession=async(id:string)=>{ if(!runtime.current) return; setMessages(await runtime.current.switchSession(id)); };
   const decidePermission=(ok:boolean)=>{ permissionResolver.current?.(ok); permissionResolver.current=null; setPermission(null); };
-  const submitQuestions=()=>{ const answers=pendingQuestions.map((question,index)=>[...(questionAnswers[index]??[]),...(questionCustomAnswers[index]?.trim()?[questionCustomAnswers[index].trim()]:[])]); questionResolver.current?.resolve(answers); questionResolver.current=null; setPendingQuestions([]); };
+  const submitQuestions=()=>{ const answers=pendingQuestions.map((question,index)=>{const selected=questionAnswers[index]??[];const custom=questionCustomAnswers[index]?.trim();return question.multiple?[...selected,...(custom?[custom]:[])]:custom?[custom]:selected.slice(0,1);}); questionResolver.current?.resolve(answers); questionResolver.current=null; setPendingQuestions([]); };
   const dismissQuestions=()=>{ questionResolver.current?.reject(new Error("The user dismissed the question.")); questionResolver.current=null; setPendingQuestions([]); };
   const disconnect=()=>{ abort.current?.abort(); dismissQuestions(); runtime.current=null; setConnected(false); setMessages([]); setSessions([]); setSettingsOpen(true); setActivity("Disconnected"); };
 
