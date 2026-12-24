@@ -203,7 +203,9 @@ export const runCodingAgent = createServerFn({ method: "POST" })
         // An existing row, including an empty one, remains authoritative.
         const effectiveSupabaseActions = linkedPermission
           ? (Array.isArray(linkedPermission.actions)
-              ? linkedPermission.actions.filter((action: string) => !["tables.create", "tables.alter", "tables.drop"].includes(action))
+              ? linkedPermission.actions.filter((action): action is string =>
+                typeof action === "string" && !["tables.create", "tables.alter", "tables.drop"].includes(action),
+              )
               : [])
           : [...defaultSupabaseActions];
         // Attached-project Agent autonomy includes transactional migrations even
