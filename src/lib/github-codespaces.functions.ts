@@ -201,7 +201,7 @@ export const prepareGitHubCodespaceBranch = createServerFn({ method: "POST" })
             "/contents/" + configPath + "?ref=" + encodeURIComponent(activeBranch),
         );
         const decoded = Buffer.from((existingConfig.content || "").replace(/\\n/g, ""), "base64").toString("utf8");
-        if (decoded.includes('"name": "DevStudio Kilo Runtime"')) return { branchName: activeBranch, reused: true };
+        if (decoded.includes('"name": "DevStudio Kilo Runtime"')) return { branchName: activeBranch, reused: true, upgradeExisting: false, preserveExistingWorkspace: false };
       } catch (error) {
         if (!(error instanceof Error) || !error.message.startsWith("GitHub could not access the linked repository or Codespace.")) throw error;
       }
@@ -264,7 +264,8 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
     const fullName = repo.repo_owner + "/" + repo.repo_name;
     const branch = String(repo.active_branch || repo.default_branch || "main");
     const existing = await getCodespaceRow(context.userId, data.projectId);
-    if (existing) {
+    const legacyUpgrade = Boolean(existing && existing.kilo_runtime_version < 1 && branch !== existing.branch_name);
+    if (existing && !legacyUpgrade) {
       let current: CodespaceApiResponse | null = null;
       try {
         current = await githubCodespacesRequest<CodespaceApiResponse>(
@@ -325,6 +326,8 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
       machine_type: created.machine?.name || null,
       idle_timeout_minutes: 30,
       retention_period_minutes: 10080,
+      codespace_access_token_ciphertext: null,
+      kilo_runtime_version: 1,
       updated_at: new Date().toISOString(),
     };
     const { error: saveError } = await (supabaseAdmin as any).from("user_devstudio_codespaces").upsert(record, { onConflict: "project_id" });
@@ -332,7 +335,12 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
       await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(created.name), "DELETE").catch(() => undefined);
       throw new Error("Codespace was created, but its session record could not be saved. Try launching again.");
     }
-    return { codespaceName: created.name, webUrl, state: record.state, reused: false };
+    if (legacyUpgrade && existing) {
+      await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name) + "/stop", "POST").catch((error) => {
+        console.warn("[DevStudio] Could not stop the previous Codespace after upgrade:", error);
+      });
+    }
+    return { codespaceName: created.name, webUrl, state: record.state, reused: false, upgraded: legacyUpgrade };
   });
 
 export const stopGitHubCodespace = createServerFn({ method: "POST" })
