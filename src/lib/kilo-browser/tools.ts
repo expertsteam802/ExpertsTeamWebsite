@@ -398,7 +398,7 @@ export async function executeKiloBrowserTool(
         const value = stringArg("url").trim();
         let url: URL;
         try { url = new URL(value); } catch { throw new Error("Enter a valid public webpage URL."); }
-        if (!["http:", "https:"].includes(url.protocol) || /^(?:localhost|.*\.local)$/i.test(url.hostname) || /^(?:127\.|10\.|192\.168\.|169\.254\.)/.test(url.hostname) || /^172\.(?:1[6-9]|2[0-9]|3[01])\./.test(url.hostname)) {
+        if (options.signal?.aborted) throw new DOMException("The webpage request was cancelled.", "AbortError");
           throw new Error("Only public HTTP or HTTPS webpages can be fetched.");
         }
         if (!["http:", "https:"].includes(url.protocol) || /^(?:localhost|.*\.local)$/i.test(url.hostname) || /^(?:127\.|10\.|192\.168\.|169\.254\.)/.test(url.hostname) || /^172\.(?:1[6-9]|2[0-9]|3[01])\./.test(url.hostname)) {
