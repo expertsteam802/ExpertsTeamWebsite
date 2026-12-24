@@ -314,6 +314,26 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
           .eq("project_id", data.projectId).eq("user_id", context.userId);
         return { codespaceName: existing.codespace_name, webUrl: codespaceWebUrl(existing.codespace_name, current.web_url || existing.web_url), state: nextState, reused: true, upgraded: false, previousStopped: false };
       }
+      if (state === "Available" && !existing.codespace_access_token_ciphertext) {
+        await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name) + "/stop", "POST");
+        let stopped = false;
+        for (let attempt = 0; attempt < 20; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          const refreshed = await githubCodespacesRequest<CodespaceApiResponse>(token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name));
+          if (refreshed.state === "Shutdown" || refreshed.state === "Stopped") {
+            stopped = true;
+            break;
+          }
+        }
+        if (!stopped) throw new Error("The Codespace is still restarting. Wait a moment, then reconnect to Kilo.");
+        const restarted = await githubCodespacesRequest<CodespaceApiResponse>(
+          token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name) + "/start", "POST",
+        );
+        const nextState = String(restarted.state || "Starting");
+        await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state: nextState, updated_at: new Date().toISOString() })
+          .eq("project_id", data.projectId).eq("user_id", context.userId);
+        return { codespaceName: existing.codespace_name, webUrl: codespaceWebUrl(existing.codespace_name, current.web_url || existing.web_url), state: nextState, reused: true, upgraded: false, previousStopped: false };
+      }
       if (["Available", "Starting", "Queued", "Provisioning", "ShuttingDown"].includes(state)) {
         await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state, updated_at: new Date().toISOString() })
           .eq("project_id", data.projectId).eq("user_id", context.userId);
