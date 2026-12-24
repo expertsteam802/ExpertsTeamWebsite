@@ -17,6 +17,7 @@ export const Route = createFileRoute("/api/devstudio/codespaces/bootstrap")({
         const url = new URL(request.url);
         const projectId = url.searchParams.get("projectId") ?? "";
         const codespaceName = url.searchParams.get("codespaceName") ?? "";
+        const runtimeReady = url.searchParams.get("ready") === "1";
         if (!/^[0-9a-f-]{36}$/i.test(projectId) || !/^[a-z0-9-]{3,128}$/i.test(codespaceName)) {
           return Response.json({ error: "Invalid Codespaces bootstrap identity." }, { status: 400 });
         }
@@ -70,7 +71,7 @@ export const Route = createFileRoute("/api/devstudio/codespaces/bootstrap")({
           const ciphertext = encryptCodespaceAccessToken(bearer);
           const { error: saveError } = await supabaseAdmin
             .from("user_devstudio_codespaces")
-            .update({ codespace_access_token_ciphertext: ciphertext, kilo_runtime_version: 2, updated_at: new Date().toISOString() })
+            .update({ codespace_access_token_ciphertext: ciphertext, kilo_runtime_version: runtimeReady ? 3 : 2, updated_at: new Date().toISOString() })
             .eq("project_id", projectId)
             .eq("user_id", codespace.user_id);
           if (saveError) return Response.json({ error: "Could not securely register the Codespaces runtime." }, { status: 503 });
