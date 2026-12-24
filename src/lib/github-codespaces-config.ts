@@ -3,7 +3,7 @@ export const DEVSTUDIO_KILO_CLI_PACKAGE = "@kilocode/cli";
 export const DEVSTUDIO_KILO_SERVER_PORT = 4096;
 
 export function createDevStudioCodespaceDevcontainerConfig(projectId: string, startupScriptPath: string) {
-  const bootstrapUrl = (process.env["APP_URL"] || "https://expertsteam.us.ci").replace(/\/+$/, "");
+  const bootstrapUrl = "https://expertsteam.us.ci";
   return {
     name: "DevStudio Kilo Runtime",
     image: "mcr.microsoft.com/devcontainers/universal:2",
