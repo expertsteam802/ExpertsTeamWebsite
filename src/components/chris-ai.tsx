@@ -48,6 +48,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { formatDateOnly } from "@/lib/format";
@@ -1943,7 +1944,7 @@ export function ChrisAiChat({
           </div>
         </div>
 
-        <ChatWorkspaceControls user={user ? { id: user.id, email: user.email } : null} threadId={threadId} messages={messages} onContextChange={setChatContext} responseMode={responseMode} onResponseModeChange={setResponseMode} />
+        <ChatWorkspaceControls user={user ? { id: user.id, email: user.email ?? "" } : null} threadId={threadId} messages={messages} onContextChange={setChatContext} responseMode={responseMode} onResponseModeChange={setResponseMode} />
         <div ref={messagesContainerRef} className="expert-chat-messages min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
           {chatNotice && (
             <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
