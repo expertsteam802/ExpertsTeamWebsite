@@ -10,10 +10,10 @@ const IGNORED = new Set(["node_modules", ".git", ".next", "dist", "build", ".ver
 export function normalizeKiloBrowserPath(path: string, workspaceRoot?: string): string {
   let candidate = path.replace(/\\/g, "/").replace(/^\.\//, "");
   const root = workspaceRoot?.replaceAll(String.fromCharCode(92), "/").replace(/^\/+/, "").replace(/\/$/, "");
-  if (root && candidate === root) return "";
+  if (root && (candidate === root || candidate === "/" + root)) return "";
   if (root && candidate.startsWith("/" + root + "/")) candidate = candidate.slice(root.length + 2);
   else if (root && candidate.startsWith(root + "/")) candidate = candidate.slice(root.length + 1);
-  else if (candidate.startsWith("/")) candidate = candidate.slice(1);
+  else if (candidate.startsWith("/")) throw new Error("The requested absolute path is outside the project workspace.");
   const clean = candidate;
   if (clean.startsWith("/") || clean.split("/").some((part) => part === ".." || part === ".")) {
     throw new Error("The requested path is outside the project workspace.");
