@@ -7,6 +7,11 @@ import {
   Check,
   ImagePlus,
   MessageCircle,
+  MoreVertical,
+  Paperclip,
+  Smile,
+  Code2,
+  UserRound,
   Mic,
   PhoneOff,
   Search,
@@ -46,6 +51,8 @@ type Person = {
   username: string | null;
   display_name: string | null;
   avatar_url: string | null;
+  bio?: string | null;
+  created_at?: string | null;
 };
 type Member = {
   user_id: string;
@@ -105,6 +112,10 @@ function MessagesPage() {
   const [activeId, setActiveId] = useState<string | null>(() => typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("conversation"));
   const [search, setSearch] = useState("");
   const [peopleOpen, setPeopleOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [menuConversationId, setMenuConversationId] = useState<string | null>(null);
+  const [composerMenuOpen, setComposerMenuOpen] = useState(false);
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [attachment, setAttachment] = useState<File | null>(null);
   const [attachmentPreview, setAttachmentPreview] = useState("");
@@ -144,7 +155,7 @@ function MessagesPage() {
       const { data, error } = await supabase
         .from("direct_conversations")
         .select(
-          "id,pair_key,last_message_at,direct_conversation_members(user_id,last_read_at,profiles:profiles!direct_conversation_members_user_id_fkey(id,username,display_name,avatar_url))",
+          "id,pair_key,last_message_at,direct_conversation_members(user_id,last_read_at,profiles:profiles!direct_conversation_members_user_id_fkey(id,username,display_name,avatar_url,bio,created_at))",
         )
         .order("last_message_at", { ascending: false });
       if (error) throw error;
@@ -595,7 +606,7 @@ function MessagesPage() {
         .slice(0, 50);
       const { data, error } = await supabase
         .from("profiles")
-        .select("id,username,display_name,avatar_url")
+        .select("id,username,display_name,avatar_url,bio,created_at")
         .neq("id", user!.id)
         .or("username.ilike.%" + term + "%,display_name.ilike.%" + term + "%")
         .limit(10);
@@ -879,7 +890,7 @@ function MessagesPage() {
     void (async () => {
       const { data, error } = await supabase
         .from("profiles")
-        .select("id,username,display_name,avatar_url")
+        .select("id,username,display_name,avatar_url,bio,created_at")
         .eq("username", requestedRecipient)
         .maybeSingle();
       if (error || !data) {
