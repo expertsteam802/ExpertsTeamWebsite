@@ -342,7 +342,7 @@ export async function executeKiloBrowserTool(
         const content = String(await runtime.fs.readFile(`${root}/${path}`, "utf-8")).slice(0, 80_000);
         const directory = path.slice(0, path.lastIndexOf("/"));
         const related = files.filter((file) => file.startsWith(directory + "/") && file !== path).slice(0, 40);
-        output = \`<skill_content name="\${name}">\n# Skill: \${name}\n\n\${content}\n\nBase directory: \${directory}\nRelated files:\n\${related.join("\n")}\n</skill_content>\`;
+        output = "<skill_content name=\"" + name + "\">\n# Skill: " + name + "\n\n" + content + "\n\nBase directory: " + directory + "\nRelated files:\n" + related.join("\n") + "\n</skill_content>";
         break;
       }
       case "websearch": {
