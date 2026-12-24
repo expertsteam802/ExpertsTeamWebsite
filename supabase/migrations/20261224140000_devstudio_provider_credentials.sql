@@ -23,9 +23,10 @@ declare
   v_name text;
 begin
   if v_user_id is null then raise exception 'Authentication required'; end if;
-  if p_provider not in ('daytona','upstash') then raise exception 'Unsupported DevStudio provider'; end if;
+  if p_provider is null or p_provider not in ('daytona','upstash') then raise exception 'Unsupported DevStudio provider'; end if;
   if p_credentials is null or jsonb_typeof(p_credentials) <> 'object' then raise exception 'Invalid provider credentials'; end if;
   if length(coalesce(p_display_name,'')) > 120 or length(coalesce(p_endpoint_host,'')) > 255 then raise exception 'Invalid connection metadata'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(v_user_id::text || ':' || p_provider, 0));
   v_name := 'devstudio-' || p_provider || '-' || v_user_id::text;
   select secret_id into v_secret_id from public.user_devstudio_provider_credentials
     where user_id = v_user_id and provider = p_provider for update;
@@ -57,7 +58,7 @@ as $$
 declare v_secret_id uuid; v_payload jsonb;
 begin
   if coalesce(current_setting('request.jwt.claim.role', true), auth.jwt()->>'role', '') <> 'service_role'
-     or p_user_id is null or p_provider not in ('daytona','upstash') then
+     or p_user_id is null or p_provider is null or p_provider not in ('daytona','upstash') then
     raise exception 'Invalid DevStudio credential request';
   end if;
   select secret_id into v_secret_id from public.user_devstudio_provider_credentials
@@ -77,7 +78,7 @@ as $$
 declare v_user_id uuid := auth.uid(); v_secret_id uuid;
 begin
   if v_user_id is null then raise exception 'Authentication required'; end if;
-  if p_provider not in ('daytona','upstash') then raise exception 'Unsupported DevStudio provider'; end if;
+  if p_provider is null or p_provider not in ('daytona','upstash') then raise exception 'Unsupported DevStudio provider'; end if;
   delete from public.user_devstudio_provider_credentials
     where user_id=v_user_id and provider=p_provider returning secret_id into v_secret_id;
   if v_secret_id is not null then delete from vault.secrets where id=v_secret_id; end if;
