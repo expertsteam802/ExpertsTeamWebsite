@@ -26,6 +26,7 @@ test("Codespaces installs the official Kilo CLI and starts the authenticated hea
   assert.equal(config.features["ghcr.io/devcontainers/features/node:1"].version, "22");
   assert.equal(DEVSTUDIO_KILO_SERVER_PORT, 4096);
   assert.equal(config.containerEnv.DEVSTUDIO_PROJECT_ID, projectId);
+  assert.equal(config.containerEnv.DEVSTUDIO_BOOTSTRAP_URL, "https://expertsteam.us.ci");
 });
 
 test("Kilo API port is forwarded privately for the DevStudio server proxy", () => {
