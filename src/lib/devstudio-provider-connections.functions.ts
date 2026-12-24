@@ -101,3 +101,17 @@ export const attachUpstashToProject = createServerFn({ method: "POST" })
     await saveProjectEnvironmentVariable(secretsDb, ownerUserId, data.projectId, "UPSTASH_REDIS_REST_TOKEN", credential.restToken);
     return { attached: true, variables: ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"] };
   });
+
+export const detachUpstashFromProject = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { assertProjectOwnership } = await import("@/lib/agent-project-access.server");
+    const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    if (ownerUserId !== context.userId) throw new Error("Only the project owner can remove Upstash from this project.");
+    const { deleteProjectEnvironmentVariable } = await import("./project-secrets.server");
+    const secretsDb = context.supabase as any;
+    await deleteProjectEnvironmentVariable(secretsDb, ownerUserId, data.projectId, "UPSTASH_REDIS_REST_URL");
+    await deleteProjectEnvironmentVariable(secretsDb, ownerUserId, data.projectId, "UPSTASH_REDIS_REST_TOKEN");
+    return { detached: true };
+  });
