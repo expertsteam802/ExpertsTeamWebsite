@@ -292,7 +292,11 @@ export const deleteGitHubCodespace = createServerFn({ method: "POST" })
     const codespace = await getCodespaceRow(context.userId, data.projectId);
     if (!codespace) return { deleted: false };
     const token = await getGitHubAccessToken(context.userId);
-    await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(codespace.codespace_name), "DELETE");
+    try {
+      await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(codespace.codespace_name), "DELETE");
+    } catch (error) {
+      if (!(error instanceof Error) || !error.message.startsWith("GitHub could not access the linked repository or Codespace.")) throw error;
+    }
     const { error } = await (supabaseAdmin as any).from("user_devstudio_codespaces").delete()
       .eq("project_id", data.projectId).eq("user_id", context.userId);
     if (error) throw new Error("Codespace was deleted in GitHub, but DevStudio could not clear its session record.");
@@ -303,7 +307,11 @@ export async function deleteGitHubCodespaceForProject(userId: string, projectId:
   const codespace = await getCodespaceRow(userId, projectId);
   if (!codespace) return false;
   const token = await getGitHubAccessToken(userId);
-  await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(codespace.codespace_name), "DELETE");
+  try {
+    await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(codespace.codespace_name), "DELETE");
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.startsWith("GitHub could not access the linked repository or Codespace.")) throw error;
+  }
   const { error } = await (supabaseAdmin as any).from("user_devstudio_codespaces").delete()
     .eq("project_id", projectId).eq("user_id", userId);
   if (error) throw new Error("GitHub deleted the Codespace, but DevStudio could not clear its session record.");
