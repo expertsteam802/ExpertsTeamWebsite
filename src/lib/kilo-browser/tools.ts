@@ -73,15 +73,17 @@ export async function executeKiloBrowserTool(
   try {
     let output = "";
     switch (call.name) {
-      case "list_files": {
+      case "list_files":
+      case "glob": {
         const prefix = stringArg("path");
         if (prefix) normalizePath(prefix);
         const files = await listFiles(root, prefix);
         output = files.slice(0, 5000).join("\n") || "No project files found.";
         break;
       }
-      case "read_file": {
-        const path = normalizePath(stringArg("path"));
+      case "read_file":
+      case "read": {
+        const path = normalizePath(stringArg("path") || stringArg("filePath"));
         const file = await runtime.fs.readFile(`${root}/${path}`, "utf-8");
         const lines = String(file).split("\n");
         const offset = Math.max(0, Number(args.offset ?? 0));
@@ -89,7 +91,8 @@ export async function executeKiloBrowserTool(
         output = lines.slice(offset, offset + limit).join("\n").slice(0, MAX_READ_CHARS);
         break;
       }
-      case "write_file": {
+      case "write_file":
+      case "write": {
         const path = normalizePath(stringArg("path"));
         await requirePermission("write", `Create or replace ${path}`);
         const content = stringArg("content");
@@ -101,13 +104,14 @@ export async function executeKiloBrowserTool(
         output = `Wrote ${path} (${content.length} characters).`;
         break;
       }
-      case "edit_file": {
+      case "edit_file":
+      case "edit": {
         const path = normalizePath(stringArg("path"));
         await requirePermission("write", `Edit ${path}`);
         const target = `${root}/${path}`;
         const current = String(await runtime.fs.readFile(target, "utf-8"));
-        const oldText = stringArg("old_text");
-        const newText = stringArg("new_text");
+        const oldText = stringArg("old_text") || stringArg("oldString");
+        const newText = stringArg("new_text") || stringArg("newString");
         if (!oldText || !current.includes(oldText)) throw new Error("The exact old_text was not found. Read the file again and provide an exact match.");
         const replaceAll = args.replace_all === true || args.replaceAll === true;
         const updated = replaceAll ? current.split(oldText).join(newText) : current.replace(oldText, newText);
@@ -115,8 +119,9 @@ export async function executeKiloBrowserTool(
         output = `Updated ${path}.`;
         break;
       }
-      case "search_files": {
-        const query = stringArg("query");
+      case "search_files":
+      case "grep": {
+        const query = stringArg("query") || stringArg("pattern");
         if (!query) throw new Error("A search query is required.");
         const prefix = stringArg("path");
         if (prefix) normalizePath(prefix);
