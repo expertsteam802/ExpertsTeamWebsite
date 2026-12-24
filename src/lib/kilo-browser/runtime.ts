@@ -180,6 +180,6 @@ export class KiloBrowserRuntime {
       ...message,
       sessionId: this.sessionId,
     });
-    await this.saveSession();
+    await this.saveSession(message.role === "user" ? message.content.slice(0, 64) : undefined);
   }
 }
