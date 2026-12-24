@@ -441,21 +441,9 @@ async function runFreePublicWebSearch(query: string, signal?: AbortSignal): Prom
     if (signal?.aborted) throw error;
     errors.push("DuckDuckGo: " + (error instanceof Error ? error.message : String(error)));
   }
-  // Wikimedia's public search API is a stable, keyless knowledge fallback.
-  try {
-    const url = "https://en.wikipedia.org/w/rest.php/v1/search/page?q=" + encodeURIComponent(query.slice(0, 300)) + "&limit=10";
-    const payload = await fetchSearchJson(url, signal, { "Api-User-Agent": "ExpertsTeamDevStudio/1.0 (web research)" });
-    const pages = (payload as { pages?: Array<{ title?: string; key?: string; description?: string; excerpt?: string }> }).pages ?? [];
-    return normalizePublicSearchResults(pages.map((page) => ({
-      title: page.title ?? page.key ?? "",
-      url: "https://en.wikipedia.org/wiki/" + encodeURIComponent((page.key ?? page.title ?? "").replace(/ /g, "_")),
-      description: [page.description, page.excerpt].filter(Boolean).join(" — "),
-    })), query, "Wikipedia");
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    errors.push("Wikipedia: " + (error instanceof Error ? error.message : String(error)));
-    throw new Error("All free web search providers failed. " + errors.join(" | "));
-  }
+  // Do not silently substitute broad encyclopedia keyword matches for a failed
+  // web search. Irrelevant results look like fabricated research to users.
+  throw new Error("No relevant web-search provider returned usable results.");
 }
 
 async function runExpertAiWebSearch(query: string, signal?: AbortSignal): Promise<string> {
@@ -923,12 +911,15 @@ export async function* streamExpertAiWithWebSearch(
     if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
     const reason = error instanceof Error ? error.message : String(error);
     console.warn("[Expert Intelligence tool] " + toolName + " failed:", reason);
+    const safeFailure = plan.action === "search"
+      ? "Live web search did not return enough relevant, verifiable sources. Do not mention search providers, internal errors, diagnostics or raw search-index details. Clearly say that live verification was unsuccessful. You may still give stable background knowledge if useful, but label anything time-sensitive or uncertain as unverified and invite the user to retry with a more specific query."
+      : "The requested live tool could not complete. Do not mention internal errors or diagnostics. Explain the limitation briefly and answer only what can be supported without the tool.";
     const fallbackRequest: GatewayRequest = {
       ...activeRequest,
       systemInstruction: {
         parts: [
           ...activeRequest.systemInstruction.parts,
-          { text: "The requested tool could not complete: " + reason + " Explain clearly that live verification failed. Do not claim you searched successfully, do not state an unverified date as fact, and do not simply agree with the user's factual claim. If the user supplied a date/year that may contain a typo, say it is unverified and ask a concise clarification rather than treating it as confirmed." },
+          { text: safeFailure + " Do not claim you searched successfully, do not state an unverified date as fact, and do not simply agree with the user's factual claim. If the user supplied a date/year that may contain a typo, say it is unverified and ask a concise clarification rather than treating it as confirmed." },
         ],
       },
     };
