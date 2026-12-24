@@ -31,9 +31,9 @@ export function deriveExpertAgentServerPassword(projectId: string, codespaceName
     .digest("hex");
 }
 
-export function deriveCodespaceTerminalToken(projectId: string, codespaceName: string): string {
+export function deriveCodespaceTerminalToken(projectId: string, codespaceName: string, userId: string): string {
   return createHmac("sha256", secretKey())
-    .update("experts-team-devstudio-terminal-v1:" + projectId.toLowerCase() + ":" + codespaceName.toLowerCase())
+    .update("experts-team-devstudio-terminal-v1:" + userId.toLowerCase() + ":" + projectId.toLowerCase() + ":" + codespaceName.toLowerCase())
     .digest("hex");
 }
 
@@ -45,8 +45,8 @@ export function deriveKiloServerPassword(projectId: string, codespaceName: strin
 }
 
 
-export function deriveCodespaceActionToken(projectId: string, codespaceName: string): string {
+export function deriveCodespaceActionToken(projectId: string, codespaceName: string, userId: string): string {
   return createHmac("sha256", secretKey())
-    .update("experts-team-devstudio-actions-v1:" + projectId.toLowerCase() + ":" + codespaceName.toLowerCase())
+    .update("experts-team-devstudio-actions-v1:" + userId.toLowerCase() + ":" + projectId.toLowerCase() + ":" + codespaceName.toLowerCase())
     .digest("hex");
 }
