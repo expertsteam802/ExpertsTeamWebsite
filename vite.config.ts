@@ -13,6 +13,16 @@ export default defineConfig({
     server: { entry: "server" },
   },
   vite: {
+    ...(process.env.KILO_BROWSER_SMOKE === "1"
+      ? {
+          server: {
+            headers: {
+              "Cross-Origin-Embedder-Policy": "credentialless",
+              "Cross-Origin-Opener-Policy": "same-origin",
+            },
+          },
+        }
+      : {}),
     define: {
       __APP_URL__: JSON.stringify(process.env.APP_URL || "https://expertsteam.us.ci"),
       // Explicitly inject only the public Supabase client settings. Vercel exposes
