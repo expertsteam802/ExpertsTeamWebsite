@@ -534,6 +534,7 @@ export function ChrisAiChat({
   const [responseMode, setResponseMode] = useState("auto");
   const [chatContext, setChatContext] = useState({ customInstructions: "", projectInstructions: "", responseStyle: "balanced" });
   const [artifactPreview, setArtifactPreview] = useState<{ code: string; language: string } | null>(null);
+  const [attachmentPreview, setAttachmentPreview] = useState<UploadedFile | null>(null);
   const [isBranching, setIsBranching] = useState(false);
   const [chatNotice, setChatNotice] = useState("");
   const [chatLimitUnlocked, setChatLimitUnlocked] = useState(false);
@@ -1666,6 +1667,16 @@ export function ChrisAiChat({
           </div>
         </div>
       )}
+      {attachmentPreview && (
+        <Dialog open={Boolean(attachmentPreview)} onOpenChange={(open) => { if (!open) setAttachmentPreview(null); }}>
+          <DialogContent className="max-h-[85vh] max-w-3xl overflow-hidden border-[#26364b] bg-[#101a29] text-slate-100">
+            <DialogHeader><DialogTitle className="truncate">{attachmentPreview.name}</DialogTitle><DialogDescription>Attachment preview · {attachmentPreview.mimeType}</DialogDescription></DialogHeader>
+            <div className="max-h-[65vh] overflow-auto rounded-lg border border-[#26364b] bg-[#0b111b] p-3">
+              {attachmentPreview.dataUrl && attachmentPreview.mimeType.startsWith("image/") ? <img src={attachmentPreview.dataUrl} alt={attachmentPreview.name} className="mx-auto max-h-[58vh] max-w-full object-contain" /> : attachmentPreview.text ? <pre className="whitespace-pre-wrap break-words text-xs leading-6 text-slate-200">{attachmentPreview.text.slice(0, 50000)}</pre> : <p className="text-sm text-slate-400">A visual preview is not available for this file type, but its extracted contents can still be used in your conversation.</p>}
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
       {artifactPreview && (
         <div className="fixed inset-0 z-[100] flex flex-col bg-[#080d16]/95 p-3 backdrop-blur-md sm:p-6" role="dialog" aria-modal="true" aria-label="Interactive artifact preview">
           <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 rounded-t-xl border border-[#26364b] bg-[#101a29] px-4 py-3">
@@ -2130,7 +2141,7 @@ export function ChrisAiChat({
                   ) : (
                     <Paperclip className="h-3 w-3 text-muted-foreground" />
                   )}
-                  <span className="max-w-48 truncate">{attachment.name}</span>
+                  <button type="button" className="max-w-48 truncate text-left hover:text-primary" onClick={() => setAttachmentPreview(attachment)} title="Preview attachment">{attachment.name}</button>
                   <button
                     type="button"
                     aria-label={`Remove ${attachment.name}`}
