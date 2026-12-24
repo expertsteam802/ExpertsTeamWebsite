@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowUp, LoaderCircle, MessageCircle, Sparkles } from "lucide-react";
+import { ArrowUp, LoaderCircle, MessageCircle, Sparkles, TerminalSquare } from "lucide-react";
 import { runCodingAgent } from "@/lib/agent.functions";
 
 type ChatMessage = {
@@ -34,11 +34,13 @@ export function ExpertAgentChatPanel({
   projectName,
   framework,
   files,
+  onOpenTerminal,
 }: {
   projectId: string;
   projectName: string;
   framework: string;
   files: Record<string, string>;
+  onOpenTerminal: () => void;
 }) {
   const [prompt, setPrompt] = useState("");
   const [working, setWorking] = useState(false);
@@ -108,8 +110,13 @@ export function ExpertAgentChatPanel({
             <p className="truncate text-[10px] text-[#8292A9]">{projectName} · {fileCount} project files in context</p>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/[0.07] px-2.5 py-1.5 text-[10px] font-semibold text-emerald-300" title="Uses the free Kilo model route. Chat does not consume DevStudio build credits.">
-          <Sparkles size={11}/> Kilo · Free
+        <div className="flex shrink-0 items-center gap-2">
+          <div className="flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/[0.07] px-2.5 py-1.5 text-[10px] font-semibold text-emerald-300" title="Uses the free Kilo model route. Chat does not consume DevStudio build credits.">
+            <Sparkles size={11}/> Kilo · Free
+          </div>
+          <button type="button" onClick={onOpenTerminal} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#26364D] bg-[#111827] px-2.5 text-[10px] font-medium text-[#AEBBD0] transition hover:border-[#477FCB]/60 hover:text-white" title="Open the optional advanced terminal">
+            <TerminalSquare size={12}/> Terminal
+          </button>
         </div>
       </div>
 
