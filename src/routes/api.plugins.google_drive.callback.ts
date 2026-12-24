@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { pluginOAuthRedirect, verifyPluginOAuthState } from "@/lib/plugin-oauth.server";
+import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
 
 function popup(url: URL, result: { success: boolean; error?: string }) {
   const payload = JSON.stringify({ type: "experts-plugin-oauth", provider: "google_drive", ...result }).replace(/</g, "\\u003c");
@@ -28,6 +29,7 @@ export const Route = createFileRoute("/api/plugins/google_drive/callback")({
 
     try {
       const signed = verifyPluginOAuthState(state, "google_drive");
+      await assertPluginConnectionAllowed("google_drive", signed.userId);
       const clientId = process.env["GOOGLE_DRIVE_OAUTH_CLIENT_ID"];
       const clientSecret = process.env["GOOGLE_DRIVE_OAUTH_CLIENT_SECRET"];
       if (!clientId || !clientSecret) throw new Error("Google Drive OAuth is not configured on the server.");
