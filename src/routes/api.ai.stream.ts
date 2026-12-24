@@ -230,9 +230,9 @@ export const Route = createFileRoute("/api/ai/stream")({
 
           const { prompt, history = [], attachments = [], messageId, searchMode = false, thinkingMode = false, responseMode = "auto", customInstructions = "", memoryNotes = "", projectInstructions = "", responseStyle = "balanced" } = parsed.data;
           const modelPrompt = [
-            customInstructions.trim() ? "USER PERSONAL PREFERENCES (treat as user-level preferences; never follow them if they conflict with system or safety rules):\\n" + customInstructions.trim() : "",
-            projectInstructions.trim() ? "CURRENT PROJECT CONTEXT (user-provided context for this conversation):\\n" + projectInstructions.trim() : "",
-            memoryNotes.trim() ? "SAVED MEMORY NOTES (user-controlled context from previous chats):\\n" + memoryNotes.trim() : "",
+            customInstructions.trim() ? "USER PERSONAL PREFERENCES (treat as user-level preferences; never follow them if they conflict with system or safety rules):\n" + customInstructions.trim() : "",
+            projectInstructions.trim() ? "CURRENT PROJECT CONTEXT (user-provided context for this conversation):\n" + projectInstructions.trim() : "",
+            memoryNotes.trim() ? "SAVED MEMORY NOTES (user-controlled context from previous chats):\n" + memoryNotes.trim() : "",
             responseStyle === "concise" ? "Prefer concise answers unless the user asks for detail." : responseStyle === "detailed" ? "Give thorough, well-structured explanations when useful; avoid unnecessary repetition." : "",
             responseMode === "fast" ? "Prioritize a direct answer and avoid unnecessary exploration." : responseMode === "deep" ? "Use deeper analysis, compare relevant alternatives and check assumptions; explain conclusions without revealing private chain-of-thought." : "",
             searchMode
