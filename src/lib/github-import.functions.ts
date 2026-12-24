@@ -354,7 +354,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
       .eq("user_id", ownerUserId).maybeSingle();
     if (linkError) throw new Error("Could not load the linked GitHub repository: " + linkError.message);
     if (!link) throw new Error("No GitHub repository is linked to this project. Connect GitHub and import or link a repository first.");
-    const token = link.storage_provider === "github" && link.repo_owner.toLowerCase() === "expert-dev-studio"
+    const token = link.repo_owner.toLowerCase() === "expert-dev-studio"
       ? await (await import("@/lib/github-token.server")).getGitHubAppInstallationToken()
       : await getGitHubToken(context.userId);
     const branch = link.active_branch || link.default_branch || "main";
@@ -744,7 +744,7 @@ export const createPrivateGitHubRepositoryForProject = createServerFn({ method: 
       project_id: data.projectId, user_id: ownerUserId, repo_owner: body.owner.login,
       repo_name: body.name || repoName, default_branch: body.default_branch || "main",
       active_branch: body.default_branch || "main", last_synced_sha: null,
-      auto_sync_enabled: false, storage_provider: "supabase", updated_at: new Date().toISOString(),
+      auto_sync_enabled: false, storage_provider: "github", updated_at: new Date().toISOString(),
     }, { onConflict: "project_id" });
     if (linkError) {
       throw new Error("The private GitHub repository was created, but linking it to this project failed: " +
