@@ -69,3 +69,13 @@ export type KiloBrowserRuntimeOptions = {
   onTodos?: (todos: Array<{ text: string; status: "pending" | "in_progress" | "completed" }>) => void;
   allowSubagents?: boolean;
 };
+
+export type KiloBrowserSnapshot = {
+  id: string;
+  projectId: string;
+  label: string;
+  createdAt: number;
+  fileCount: number;
+  totalChars: number;
+  files: Record<string, string>;
+};
