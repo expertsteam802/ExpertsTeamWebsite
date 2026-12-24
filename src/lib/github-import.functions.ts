@@ -10,6 +10,7 @@ import { pushToGithub } from "./agent.server";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 import { loadNormalUserProjectBinaryAssetsFromDrive, loadNormalUserProjectFilesFromDrive } from "@/lib/platform-storage.functions";
 import { deletePlatformDriveFile } from "@/lib/platform-storage.server";
+import { getUserRoles } from "@/lib/agent-project-access.server";
 
 type GitHubRepository = {
   id: number;
@@ -708,17 +709,25 @@ export const createPrivateGitHubRepositoryForProject = createServerFn({ method: 
   }).parse(input))
   .handler(async ({ data, context }) => {
     const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
+    if (ownerUserId !== context.userId) throw new Error("Only the project owner can create its GitHub repository.");
     const { data: project, error: projectError } = await context.supabase.from("agent_projects")
       .select("id,name").eq("id",data.projectId).eq("user_id",ownerUserId).single();
     if (projectError || !project) throw new Error("Project not found.");
-    const appToken = await (await import("@/lib/github-token.server")).getGitHubAppInstallationToken();
+    const roles = await getUserRoles(context.supabase, context.userId);
+    const isDeveloper = roles.has("developer");
     const slug = project.name.toLowerCase().replace(/[^a-z0-9_.-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 70) || "project";
     const repoName = data.name
       ? data.name.slice(0, 88) + "-" + data.projectId.slice(0, 8)
       : slug + "-" + data.projectId.slice(0, 8);
-    const response = await fetch("https://api.github.com/orgs/Expert-Dev-Studio/repos", {
+    const token = isDeveloper
+      ? await getGitHubToken(context.userId)
+      : await (await import("@/lib/github-token.server")).getGitHubAppInstallationToken();
+    const endpoint = isDeveloper
+      ? "https://api.github.com/user/repos"
+      : "https://api.github.com/orgs/Expert-Dev-Studio/repos";
+    const response = await fetch(endpoint, {
       method: "POST",
-      headers: { Authorization: "Bearer " + appToken, Accept: "application/vnd.github+json",
+      headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "ExpertsTeam-DevStudio",
         "Content-Type": "application/json" },
       body: JSON.stringify({ name: repoName, private: true, auto_init: true,
@@ -728,19 +737,112 @@ export const createPrivateGitHubRepositoryForProject = createServerFn({ method: 
     const body = await response.json() as { name?: string; full_name?: string; private?: boolean;
       default_branch?: string; owner?: { login?: string }; message?: string };
     if (!response.ok || !body.full_name || !body.owner?.login) {
-      throw new Error("Central GitHub repository creation failed (" + response.status + "): " +
+      throw new Error("GitHub repository creation failed (" + response.status + "): " +
         (body.message || "Unknown error"));
     }
     const { error: linkError } = await context.supabase.from("project_repos").upsert({
       project_id: data.projectId, user_id: ownerUserId, repo_owner: body.owner.login,
       repo_name: body.name || repoName, default_branch: body.default_branch || "main",
       active_branch: body.default_branch || "main", last_synced_sha: null,
-      auto_sync_enabled: false, storage_provider: "github", updated_at: new Date().toISOString(),
+      auto_sync_enabled: false, storage_provider: "supabase", updated_at: new Date().toISOString(),
     }, { onConflict: "project_id" });
     if (linkError) {
-      throw new Error("The private organization repository was created, but linking it to this project failed: " +
+      throw new Error("The private GitHub repository was created, but linking it to this project failed: " +
         linkError.message + ". Repository: " + body.full_name);
     }
     return { repository: body.full_name, private: body.private === true,
-      url: "https://github.com/" + body.full_name, branch: body.default_branch || "main" };
+      url: "https://github.com/" + body.full_name, branch: body.default_branch || "main",
+      destination: isDeveloper ? "personal" as const : "platform" as const };
+  });
+
+export const transferProjectRepositoryToGitHub = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({
+    projectId: z.string().uuid(),
+    destinationOwner: z.string().trim().max(100).regex(/^[A-Za-z0-9_.-]*$/).optional(),
+    confirmed: z.literal(true),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
+    if (ownerUserId !== context.userId) throw new Error("Only the project owner can transfer this repository.");
+    const roles = await getUserRoles(context.supabase, context.userId);
+    if (!roles.has("developer")) throw new Error("GitHub ownership transfer is available to verified developer accounts.");
+    const { data: link, error: linkError } = await context.supabase.from("project_repos")
+      .select("repo_owner,repo_name,default_branch,active_branch,last_synced_sha,storage_provider")
+      .eq("project_id", data.projectId).eq("user_id", context.userId).maybeSingle();
+    if (linkError || !link) throw new Error("This project does not have a linked GitHub repository.");
+    if (link.repo_owner.toLowerCase() !== "expert-dev-studio") {
+      throw new Error("This repository is already outside the ExpertsTeam organization. No transfer is needed.");
+    }
+
+    const userToken = await getGitHubToken(context.userId);
+    const userResponse = await fetch("https://api.github.com/user", {
+      headers: { Authorization: "Bearer " + userToken, Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "ExpertsTeam-DevStudio" },
+      signal: AbortSignal.timeout(15000),
+    });
+    const user = await userResponse.json() as { login?: string; message?: string };
+    if (!userResponse.ok || !user.login) throw new Error("Could not verify your connected GitHub account.");
+    const destinationOwner = data.destinationOwner?.trim() || user.login;
+    if (destinationOwner.toLowerCase() === "expert-dev-studio") throw new Error("Choose your GitHub account or another organization as the destination.");
+    if (destinationOwner.toLowerCase() !== user.login.toLowerCase()) {
+      const orgResponse = await fetch("https://api.github.com/user/orgs?per_page=100", {
+        headers: { Authorization: "Bearer " + userToken, Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "ExpertsTeam-DevStudio" },
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!orgResponse.ok) throw new Error("Could not verify the destination organization. Check your GitHub organization access.");
+      const organizations = await orgResponse.json() as Array<{ login?: string }>;
+      if (!organizations.some((org) => org.login?.toLowerCase() === destinationOwner.toLowerCase())) {
+        throw new Error("The destination must be your connected GitHub account or an organization you belong to.");
+      }
+    }
+
+    const sourcePath = "https://api.github.com/repos/" + encodeURIComponent(link.repo_owner) + "/" + encodeURIComponent(link.repo_name);
+    const appToken = await (await import("@/lib/github-token.server")).getGitHubAppInstallationToken();
+    const transferResponse = await fetch(sourcePath + "/transfer", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + appToken, Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "ExpertsTeam-DevStudio",
+        "Content-Type": "application/json" },
+      body: JSON.stringify({ new_owner: destinationOwner }),
+      signal: AbortSignal.timeout(25000),
+    });
+    const transferBody = await transferResponse.json().catch(() => ({})) as { message?: string; full_name?: string };
+    if (!transferResponse.ok) {
+      const permissionHint = transferResponse.status === 403
+        ? " The central GitHub App needs repository Administration write permission and authority to transfer repositories from Expert-Dev-Studio."
+        : "";
+      throw new Error("GitHub could not transfer this repository (" + transferResponse.status + "): " +
+        (transferBody.message || "Transfer request rejected.") + permissionHint);
+    }
+
+    const newRepository = destinationOwner + "/" + link.repo_name;
+    let verified = false;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const verifyResponse = await fetch("https://api.github.com/repos/" + encodeURIComponent(destinationOwner) + "/" + encodeURIComponent(link.repo_name), {
+        headers: { Authorization: "Bearer " + userToken, Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "ExpertsTeam-DevStudio" },
+        signal: AbortSignal.timeout(12000),
+      });
+      if (verifyResponse.ok) { verified = true; break; }
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+    }
+    if (!verified) {
+      throw new Error("GitHub accepted the transfer request, but the new repository location is not visible yet. Refresh GitHub and retry the DevStudio link refresh before making changes.");
+    }
+
+    const { error: updateError } = await context.supabase.from("project_repos")
+      .update({ repo_owner: destinationOwner, storage_provider: "github", updated_at: new Date().toISOString() })
+      .eq("project_id", data.projectId).eq("user_id", context.userId);
+    if (updateError) {
+      throw new Error("GitHub transferred the repository to " + newRepository + ", but DevStudio could not update its saved repository link. Contact support with project ID " + data.projectId + ".");
+    }
+    return {
+      repository: newRepository,
+      url: "https://github.com/" + newRepository,
+      destinationOwner,
+      branch: link.active_branch || link.default_branch || "main",
+      preservedHistory: true as const,
+    };
   });
