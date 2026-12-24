@@ -8,7 +8,7 @@ const originalFetch = globalThis.fetch;
 test("Kilo Gateway OpenAI-compatible SSE streams text and native tool calls", async () => {
   const events = [
     `data: ${JSON.stringify({ choices: [{ delta: { role: "assistant", content: "Inspecting project " }, finish_reason: null }] })}\n\n`,
-    `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: "tool_1", type: "function", function: { name: "read", arguments: "{\\"filePath\\":\\"src/App.tsx\\"}" } }] }, finish_reason: null }] })}\n\n`,
+    `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: "tool_1", type: "function", function: { name: "read", arguments: JSON.stringify({ filePath: "src/App.tsx" }) } }] }, finish_reason: null }] })}\n\n`,
     `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "tool_calls" }] })}\n\n`,
     "data: [DONE]\n\n",
   ].join("");
