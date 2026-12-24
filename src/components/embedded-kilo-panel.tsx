@@ -154,7 +154,18 @@ export function EmbeddedKiloPanel({
           while (newline >= 0) {
             const line = buffer.slice(0, newline).trim();
             buffer = buffer.slice(newline + 1);
-            if (line.startsWith("data:")) void refresh();
+            if (line.startsWith("data:")) {
+              void refresh();
+              try {
+                const event = JSON.parse(line.slice(5).trim()) as { payload?: { type?: string; sessionID?: string; properties?: { sessionID?: string } }; type?: string; sessionID?: string };
+                const payload = event.payload ?? event;
+                const eventSession = payload.sessionID ?? payload.properties?.sessionID;
+                if (payload.type === "session.idle" && (!eventSession || eventSession === activeSession)) {
+                  setSyncing(true);
+                  void onSyncFiles().catch((cause) => setError(cause instanceof Error ? cause.message : "Could not sync the completed Kilo changes.")).finally(() => setSyncing(false));
+                }
+              } catch { /* ignore non-JSON keepalive events */ }
+            }
             newline = buffer.indexOf("\n");
           }
         }
