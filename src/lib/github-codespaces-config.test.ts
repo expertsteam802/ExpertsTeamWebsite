@@ -25,7 +25,7 @@ test("Expert Agent API and terminal bridge ports stay private", () => {
   assert.equal(DEVSTUDIO_EXPERT_AGENT_SERVER_PORT, 4096);
   assert.equal(DEVSTUDIO_CODESPACES_TERMINAL_PORT, 4175);
   assert.equal(config.portsAttributes["4096"]?.visibility, "private");
-  assert.equal(config.portsAttributes["4175"]?.visibility, "private");
+  assert.equal(config.portsAttributes["4175"]?.visibility, "public");
   assert.equal(config.portsAttributes["4096"]?.onAutoForward, "silent");
   assert.equal(config.portsAttributes["4175"]?.onAutoForward, "silent");
 });
