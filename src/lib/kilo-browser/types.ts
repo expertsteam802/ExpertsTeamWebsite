@@ -39,6 +39,14 @@ export type KiloBrowserPermission = {
   input: Record<string, unknown>;
   risk: "read" | "write" | "execute";
 };
+export type KiloBrowserQuestion = {
+  question: string;
+  header: string;
+  options: Array<{ label: string; description: string }>;
+  multiple?: boolean;
+  custom?: boolean;
+  default?: string;
+};
 export type KiloBrowserSession = {
   id: string;
   projectId: string;
@@ -52,6 +60,7 @@ export type KiloBrowserRuntimeOptions = {
   model: KiloBrowserModel;
   onEvent?: (event: KiloBrowserEvent) => void;
   requestPermission?: (permission: KiloBrowserPermission) => Promise<boolean>;
+  requestQuestions?: (questions: KiloBrowserQuestion[]) => Promise<string[][]>;
   signal?: AbortSignal;
   maxSteps?: number;
   onTodos?: (todos: Array<{ text: string; status: "pending" | "in_progress" | "completed" }>) => void;
