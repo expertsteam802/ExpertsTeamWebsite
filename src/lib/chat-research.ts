@@ -34,9 +34,9 @@ export function isSafeResearchUrl(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 2048) return false;
   try {
     const url = new URL(value);
-    const hostname = url.hostname.toLowerCase().replace(/\\.$/, "");
+    const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
     const blockedSuffixes = [".localhost", ".local", ".internal", ".test", ".invalid", ".example"];
-    const isIpv4Literal = /^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(hostname);
+    const isIpv4Literal = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(hostname);
     return (url.protocol === "https:" || url.protocol === "http:") &&
       Boolean(hostname.includes(".")) &&
       !hostname.startsWith("[") &&
