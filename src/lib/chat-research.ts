@@ -4,6 +4,7 @@ export type ChatResearchResult = {
   publishedDate?: string;
   author?: string;
   highlights: string[];
+  pageContent?: string;
 };
 
 export type ChatResearchEvidence = {
@@ -33,8 +34,17 @@ export function isSafeResearchUrl(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 2048) return false;
   try {
     const url = new URL(value);
+    const hostname = url.hostname.toLowerCase().replace(/\\.$/, "");
+    const blockedSuffixes = [".localhost", ".local", ".internal", ".test", ".invalid", ".example"];
+    const isIpv4Literal = /^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(hostname);
     return (url.protocol === "https:" || url.protocol === "http:") &&
-      Boolean(url.hostname) && !url.username && !url.password;
+      Boolean(hostname.includes(".")) &&
+      !hostname.startsWith("[") &&
+      !isIpv4Literal &&
+      !blockedSuffixes.some((suffix) => hostname.endsWith(suffix)) &&
+      hostname !== "localhost" &&
+      (url.port === "" || url.port === "80" || url.port === "443") &&
+      !url.username && !url.password;
   } catch {
     return false;
   }
@@ -129,6 +139,26 @@ export function parseDuckDuckGoSearchHtml(
   }
   if (!results.length) throw new Error("Public web search returned no usable results.");
   return { searchedAt, query, searchTool: "DuckDuckGo public web search", results };
+}
+
+export function extractReadablePageText(html: string, maxLength = 8000): string {
+  const title = decodeSearchHtml(html.match(/<title\\b[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1] ?? "");
+  const description = decodeSearchHtml(
+    html.match(/<meta\\b[^>]*name=["']description["'][^>]*content=["']([^"']*)["']/i)?.[1] ??
+    html.match(/<meta\\b[^>]*content=["']([^"']*)["'][^>]*name=["']description["']/i)?.[1] ?? "",
+  );
+  const main = html.match(/<(?:main|article)\\b[^>]*>([\\s\\S]*?)<\\/(?:main|article)>/i)?.[1] ?? html;
+  const text = decodeSearchHtml(main
+    .replace(/<!--[\\s\\S]*?-->/g, " ")
+    .replace(/<(script|style|noscript|svg|nav|header|footer|aside|form)\\b[^>]*>[\\s\\S]*?<\\/\\1>/gi, " ")
+    .replace(/<(br|hr)\\b[^>]*>/gi, "\\n")
+    .replace(/<\\/(p|div|section|article|main|h[1-6]|li|tr|blockquote)>/gi, "\\n")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/[\\t\\f\\v ]+/g, " ")
+    .replace(/\\n\\s+/g, "\\n")
+    .replace(/\\n{3,}/g, "\\n\\n")
+    .trim());
+  return [title, description, text].filter(Boolean).join("\\n\\n").slice(0, maxLength);
 }
 
 export function serializeChatResearchEvidence(evidence: ChatResearchEvidence): string {
