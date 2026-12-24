@@ -1848,7 +1848,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     handleInstaBoxRefreshError = async (error, failedSession) => {
       if (disposed || session !== failedSession) return;
       const message = error instanceof Error ? error.message : String(error);
-      const missingSession = /instabox terminal session is unavailable|machine.{0,80}(not found|does not exist)|\b404\b/i.test(message);
+      const missingSession = /instabox terminal session is unavailable|Daytona terminal workspace could not be found|saved Daytona workspace could not be found|connected Daytona terminal workspace could not be found|machine.{0,80}(not found|does not exist)|\b404\b/i.test(message);
       if (missingSession) {
         if (recreatingSession) return;
         recreatingSession = true;
