@@ -311,6 +311,10 @@ export function executeAgentCommands(
       results.push("plugin_action must be handled by the connected plugin runner.");
       continue;
     }
+    if (command.tool === "set_environment_variable" || command.tool === "deploy_project") {
+      results.push(command.tool + " must be handled by its dedicated secure runner.");
+      continue;
+    }
     const filePath = command.path;
     if (!isSafeProjectPath(filePath) || isSensitiveProjectPath(filePath)) {
       results.push(command.tool + " rejected unsafe path: " + filePath);
@@ -343,7 +347,7 @@ export function executeAgentCommands(
 }
 
 export async function runAgent(
-  { prompt, projectId, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider, allowProviderFallback = true, pluginTools = [], executePluginAction, executeDeployment }: AgentInput,
+  { prompt, projectId, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider, allowProviderFallback = true, pluginTools = [], executePluginAction, saveEnvironmentVariable, executeDeployment }: AgentInput,
   apiKey?: string,
 ) {
   void apiKey;
