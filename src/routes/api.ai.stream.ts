@@ -10,7 +10,7 @@ import {
 import { streamExpertAiWithWebSearch } from "@/lib/kilo-gateway.server";
 import { executePluginAction } from "@/lib/plugin-center.functions";
 import { extractUploadedDocument } from "@/lib/document-extract.server";
-import { EXPERTAI_FAITH_GUIDANCE, EXPERTAI_RESPONSE_STYLE } from "@/lib/ai-prompt";
+import { EXPERTAI_FAITH_GUIDANCE, EXPERTAI_RESPONSE_STYLE, EXPERTSTEAM_SITE_GUIDANCE } from "@/lib/ai-prompt";
 
 function assistantMessageResponse(message: string): Response {
   const encoder = new TextEncoder();
@@ -34,6 +34,7 @@ function assistantMessageResponse(message: string): Response {
 const requestSchema = z
   .object({
     prompt: z.string().trim().min(1).max(6000),
+    searchMode: z.boolean().optional().default(false),
     messageId: z.string().uuid().optional(),
     history: z
       .array(
@@ -221,7 +222,10 @@ export const Route = createFileRoute("/api/ai/stream")({
             return null;
           };
 
-          const { prompt, history = [], attachments = [], messageId } = parsed.data;
+          const { prompt, history = [], attachments = [], messageId, searchMode = false } = parsed.data;
+          const modelPrompt = searchMode
+            ? "Search the web for this request. Use multiple live searches, prioritize official and recent sources, and cite exact source URLs in your answer. User request: " + prompt
+            : prompt;
           // Public Expert Intelligence chat uses the zero-cost Kilo free route.
           // Customer BYOK credentials remain isolated to DevStudio Agent workflows.
           // Chat receives the signed-in user's account-level Plugin Center permissions.
@@ -326,7 +330,7 @@ export const Route = createFileRoute("/api/ai/stream")({
                   : ("user" as const),
               parts: [{ text: message.content }],
             })),
-            { role: "user", parts: [{ text: prompt }, ...attachmentParts] },
+            { role: "user", parts: [{ text: modelPrompt }, ...attachmentParts] },
           ];
 
           if (authenticatedUserId && messageId && persistedAttachmentContext.length) {
@@ -358,7 +362,7 @@ Use live research when the answer depends on changing facts, when the user reque
 
 Never simulate a tool call by printing JSON, code, pseudo-commands, or internal tool syntax to the user. Use only capabilities actually provided by the application. Do not invent search results, citations, actions, or successful tool use. Search results are private working context by default: answer naturally and do not volunteer provider names, search narration, source lists, URLs, or citations unless the user asks for sources or links. Do not claim to have opened full pages unless that operation actually occurred. When web-search evidence is used, include a few concise inline Markdown links to exact URLs returned by the search tool for important current factual claims. Never invent citations or source URLs.
 
-Be conversational and responsive to the user's tone without sacrificing clarity. Answer the exact request first. Keep simple answers concise; expand when the task calls for depth, teaching, planning, or implementation. For code requests, provide complete usable solutions and explain key integration details. Ask only when essential. Be honest about limitations and what has not been verified.\n\n${EXPERTAI_RESPONSE_STYLE}\n\n${EXPERTAI_FAITH_GUIDANCE}`;
+Be conversational and responsive to the user's tone without sacrificing clarity. Answer the exact request first. Keep simple answers concise; expand when the task calls for depth, teaching, planning, or implementation. For code requests, provide complete usable solutions and explain key integration details. Ask only when essential. Be honest about limitations and what has not been verified.\n\n${EXPERTAI_RESPONSE_STYLE}\n\n${EXPERTSTEAM_SITE_GUIDANCE}\n\n${EXPERTAI_FAITH_GUIDANCE}`;
           if (isGuest) {
             const creditError = await consumeGuestCredit();
             if (creditError) return assistantMessageResponse(creditError);

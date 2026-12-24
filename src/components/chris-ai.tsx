@@ -15,6 +15,7 @@ import {
   Pencil,
   RefreshCw,
   Search,
+  Globe,
   Send,
   Square,
   Trash2,
@@ -454,6 +455,7 @@ export function ChrisAiChat({
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [threadSearch, setThreadSearch] = useState("");
+  const [searchMode, setSearchMode] = useState(false);
   const [chatNotice, setChatNotice] = useState("");
   const [chatLimitUnlocked, setChatLimitUnlocked] = useState(false);
   const [optimisticMessages, setOptimisticMessages] = useState<ChatRow[]>([]);
@@ -825,7 +827,7 @@ export function ChrisAiChat({
       const response = await fetch("/api/ai/stream", {
         method: "POST",
         headers,
-        body: JSON.stringify({ prompt, history, attachments, messageId: persistedUserMessageId }),
+        body: JSON.stringify({ prompt, history, attachments, messageId: persistedUserMessageId, searchMode }),
         signal: controller.signal,
       });
       if (!response.ok) {
@@ -1342,7 +1344,7 @@ export function ChrisAiChat({
 
   return (
     <div
-      className="relative flex h-full min-h-0 w-full overflow-hidden bg-background"
+      className="expert-chat-shell relative flex h-full min-h-0 w-full overflow-hidden bg-background"
       onDragOver={(event) => {
         event.preventDefault();
         setIsDraggingFiles(true);
@@ -1365,7 +1367,28 @@ export function ChrisAiChat({
           </div>
         </div>
       )}
-      <style>{`@keyframes expertai-character-fade { from { opacity: 0; } to { opacity: 1; } } .expertai-character-reveal { animation: expertai-character-fade 360ms ease-out both; }`}</style>
+      <style>{`@keyframes expertai-character-fade { from { opacity: 0; } to { opacity: 1; } }
+.expertai-character-reveal { animation: expertai-character-fade 180ms ease-out both; }
+.expert-chat-shell { background: #090e17; color: #e8eef8; }
+.expert-chat-panel { border: 0; border-radius: 0; background: #0b111b; box-shadow: none; }
+.expert-chat-shell aside { width: 272px; background: #0b111b; border-color: #1c293a; }
+.expert-chat-shell aside > div:first-child { min-height: 64px; padding-inline: 18px; border-color: #1c293a; }
+.expert-chat-shell aside input { height: 38px; border-radius: 11px; border-color: #243247; background: #101a29; color: #e8eef8; }
+.expert-chat-header { min-height: 68px; padding: 12px 22px; border-color: #1c293a; background: rgba(11,17,27,.92); }
+.expert-chat-header p { color: #f1f5fb; }
+.expert-chat-messages { padding: 30px clamp(16px, 5vw, 76px); scroll-padding-bottom: 32px; }
+.expert-chat-messages > * { width: 100%; max-width: 900px; margin-inline: auto; }
+.expert-chat-message-wrap { max-width: min(82%, 760px); }
+.expert-chat-message { padding: 14px 17px; border-radius: 18px; line-height: 1.75; box-shadow: 0 8px 28px rgba(0,0,0,.12); }
+.expert-chat-message[data-role="user"] { border: 1px solid rgba(83,145,230,.22); background: #172b46; color: #eff6ff; border-bottom-right-radius: 6px; }
+.expert-chat-message[data-role="ai"] { border: 1px solid #202d40; background: #111a27; color: #dce6f3; border-bottom-left-radius: 6px; }
+.expert-chat-composer { padding: 18px clamp(12px, 4vw, 48px) 22px; border-color: #1c293a; background: linear-gradient(180deg, rgba(11,17,27,.82), #0b111b 35%); }
+.expert-chat-composer > div { max-width: 900px; margin-inline: auto; }
+.expert-chat-composer textarea { min-height: 54px; max-height: 180px; border: 1px solid #26364b; border-radius: 18px; background: #111b2a; padding: 13px 16px; color: #f3f7fc; font-size: 14px; line-height: 1.6; }
+.expert-chat-composer textarea:focus { border-color: #4b8ee8; box-shadow: 0 0 0 3px rgba(59,130,246,.12); }
+.expert-chat-composer button { transition: transform .16s ease, background .16s ease, border-color .16s ease; }
+.expert-chat-composer button:active { transform: scale(.96); }
+@media (max-width: 767px) { .expert-chat-shell aside { display:none; } .expert-chat-header { min-height:58px; padding-inline:12px; } .expert-chat-messages { padding:18px 12px; } .expert-chat-message-wrap { max-width:91%; } .expert-chat-composer { padding:12px 10px max(14px, env(safe-area-inset-bottom)); } .expert-chat-composer > div { gap:7px; } }`}</style>
       {user && !compact && (
         <aside className="hidden w-60 shrink-0 flex-col border-r border-border/70 bg-card/70 md:flex">
           <div className="flex items-center justify-between border-b border-border/70 p-3">
@@ -1439,8 +1462,8 @@ export function ChrisAiChat({
           </div>
         </aside>
       )}
-      <Card className="glow-panel flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="flex items-center justify-between border-b border-border/70 px-4 py-3">
+      <Card className="expert-chat-panel glow-panel flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="expert-chat-header flex items-center justify-between border-b border-border/70 px-4 py-3">
           <div className="flex items-center gap-2">
             <span className="grid h-8 w-8 place-items-center rounded-full bg-primary/15">
               <img src="/expertai-mark.svg" alt="" className="h-7 w-7" />
@@ -1505,7 +1528,7 @@ export function ChrisAiChat({
           </div>
         </div>
 
-        <div ref={messagesContainerRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+        <div ref={messagesContainerRef} className="expert-chat-messages min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
           {chatNotice && (
             <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
               {chatNotice}
@@ -1532,10 +1555,10 @@ export function ChrisAiChat({
           {messages.length === 0 && (
             <div className="grid gap-2 sm:grid-cols-2">
               {[
-                "Review this product brief and propose an MVP",
-                "Explain this uploaded code and suggest fixes",
-                "Generate a premium landing-page hero image prompt",
-                "Audit this design spec and propose a UI structure",
+                "Show me how to use DevStudio step by step",
+                "Explore the features available on ExpertsTeam",
+                "Help me understand a coding concept",
+                "Research the latest tools for my project",
               ].map((idea) => (
                 <button
                   key={idea}
@@ -1557,13 +1580,14 @@ export function ChrisAiChat({
                   <Bot className="h-3.5 w-3.5 text-primary" />
                 </span>
               )}
-              <div className="max-w-[80%] min-w-0">
+              <div className="expert-chat-message-wrap max-w-[80%] min-w-0">
                 <div
-                  className={`rounded-2xl px-4 py-2 ${
+                  className={`expert-chat-message rounded-2xl px-4 py-2 ${
                     message.role === "user"
                       ? "bg-primary text-primary-foreground"
                       : "border border-border bg-secondary"
                   }`}
+                  data-role={message.role}
                 >
                   <MessageBody content={message.content} />
                 </div>
@@ -1670,7 +1694,7 @@ export function ChrisAiChat({
           )}
         </div>
 
-        <div className="border-t border-border/70 p-3">
+        <div className="expert-chat-composer border-t border-border/70 p-3">
           {guestCreditsExhausted && (
             <div
               role="status"
@@ -1725,6 +1749,7 @@ export function ChrisAiChat({
             </div>
           )}
 
+          {searchMode && <p className="mb-2 flex items-center gap-2 text-[11px] text-primary"><Globe className="h-3.5 w-3.5" /> Live web research is enabled for your next message. I’ll check multiple searches and cite useful sources.</p>}
           <div className="flex items-end gap-2">
             <input
               ref={fileInputRef}
@@ -1745,6 +1770,19 @@ export function ChrisAiChat({
               aria-label="Upload files"
             >
               <Paperclip className="h-4 w-4" />
+            </Button>
+            <Button
+              type="button"
+              variant={searchMode ? "default" : "secondary"}
+              size="sm"
+              onClick={() => setSearchMode((current) => !current)}
+              aria-pressed={searchMode}
+              aria-label={searchMode ? "Turn web research off" : "Search the web for this message"}
+              title={searchMode ? "Web research is on: three live search passes" : "Search the web using three live research passes"}
+              className={searchMode ? "h-10 shrink-0 gap-1.5 bg-primary px-3 text-xs text-primary-foreground" : "h-10 shrink-0 gap-1.5 px-3 text-xs"}
+            >
+              <Globe className="h-4 w-4" />
+              <span className="hidden sm:inline">Search web</span>
             </Button>
             <Button
               type="button"
