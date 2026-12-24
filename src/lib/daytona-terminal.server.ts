@@ -435,7 +435,7 @@ export function terminalBridgeEnvironment(token: string, workdir: string, pathVa
 export function terminalActionClientSource() {
   return String.raw`const fs = require("node:fs");
 const path = require("node:path");
-const { randomUUID } = require("node:crypto");
+const { randomUUID, createHash } = require("node:crypto");
 
 function readOption(args, name) {
   const index = args.indexOf(name);
@@ -524,7 +524,8 @@ async function main() {
     if (!statements.length) throw new Error("The migration file contains no SQL statements.");
     if (Buffer.byteLength(sql, "utf8") > 800_000) throw new Error("A migration must be smaller than 800 KB.");
     const migrationBase = path.basename(file).replace(/\.[^.]+$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 90) || "schema_update";
-    const migrationName = "devstudio_" + Date.now().toString(36) + "_" + migrationBase;
+    const migrationHash = createHash("sha256").update(sql, "utf8").digest("hex").slice(0, 16);
+    const migrationName = "devstudio_" + migrationHash + "_" + migrationBase;
     const result = await sendAction(baseUrl, projectId, token, "supabase.migrations.apply", sql, migrationName);
     const verification = await sendAction(baseUrl, projectId, token, "supabase.schemas.read");
     process.stdout.write(JSON.stringify({
