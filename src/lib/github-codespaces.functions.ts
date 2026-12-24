@@ -293,19 +293,18 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
         const nextState = String(restarted.state || "Starting");
         await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state: nextState, updated_at: new Date().toISOString() })
           .eq("project_id", data.projectId).eq("user_id", context.userId);
-        return { codespaceName: existing.codespace_name, webUrl: codespaceWebUrl(existing.codespace_name, current.web_url || existing.web_url), state: nextState, reused: true };
+        return { codespaceName: existing.codespace_name, webUrl: codespaceWebUrl(existing.codespace_name, current.web_url || existing.web_url), state: nextState, reused: true, upgraded: false, previousStopped: false };
       }
       if (["Available", "Starting", "Queued", "Provisioning", "ShuttingDown"].includes(state)) {
         await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state, updated_at: new Date().toISOString() })
           .eq("project_id", data.projectId).eq("user_id", context.userId);
-        return { codespaceName: existing.codespace_name, webUrl: codespaceWebUrl(existing.codespace_name, current.web_url || existing.web_url), state, reused: true };
+        return { codespaceName: existing.codespace_name, webUrl: codespaceWebUrl(existing.codespace_name, current.web_url || existing.web_url), state, reused: true, upgraded: false, previousStopped: false };
       }
       await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name), "DELETE").catch(() => undefined);
       await (supabaseAdmin as any).from("user_devstudio_codespaces").delete()
         .eq("project_id", data.projectId).eq("user_id", context.userId);
       }
     }
-    const branchPattern = new RegExp("^devstudio/codespaces-" + data.projectId.slice(0, 8) + "-[a-f0-9]{6}$");
     if (!branchPattern.test(branch)) {
       throw new Error("Prepare and sync a dedicated DevStudio Codespaces branch before creating the Codespace.");
     }
