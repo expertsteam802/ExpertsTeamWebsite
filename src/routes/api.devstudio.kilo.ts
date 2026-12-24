@@ -58,8 +58,16 @@ async function proxyKiloRequest(request: Request): Promise<Response> {
     if (!codespace.codespace_access_token_ciphertext) return errorResponse("The Codespace has not completed its secure Kilo bootstrap yet. Resume the Codespace and try again.", 409);
     const codespaceToken = decryptCodespaceAccessToken(codespace.codespace_access_token_ciphertext);
     const kiloPassword = deriveKiloServerPassword(projectId, codespace.codespace_name);
-    const upstreamUrl = buildCodespaceKiloTarget(codespace.codespace_name, codespace.repo_full_name, requestedPath);
-    if (!upstreamUrl) return errorResponse("The requested Kilo API path is not allowed.", 400);
+    const snapshotUrl = requestedPath.startsWith("/_devstudio/snapshot") ? new URL(requestedPath, "https://devstudio.invalid") : null;
+    if (snapshotUrl && (snapshotUrl.pathname !== "/_devstudio/snapshot" || request.method !== "GET")) {
+      return errorResponse("The requested DevStudio Kilo snapshot path is invalid.", 400);
+    }
+    const sessionId = snapshotUrl?.searchParams.get("sessionId") || "";
+    if (snapshotUrl && !/^[a-z0-9_-]{1,128}$/i.test(sessionId)) {
+      return errorResponse("A valid Kilo session is required for a snapshot.", 400);
+    }
+    const upstreamUrl = snapshotUrl ? null : buildCodespaceKiloTarget(codespace.codespace_name, codespace.repo_full_name, requestedPath);
+    if (!snapshotUrl && !upstreamUrl) return errorResponse("The requested Kilo API path is not allowed.", 400);
 
     const headers = new Headers({
       "X-GitHub-Token": codespaceToken,
@@ -70,7 +78,42 @@ async function proxyKiloRequest(request: Request): Promise<Response> {
     if (contentType) headers.set("Content-Type", contentType);
     const repositoryName = String(codespace.repo_full_name).split("/").at(-1) || "";
     headers.set("x-kilo-directory", "/workspaces/" + repositoryName);
-    const isEventStream = upstreamUrl.pathname.endsWith("/event");
+    if (snapshotUrl) {
+      const snapshotPaths = [
+        "/session/" + encodeURIComponent(sessionId) + "/message",
+        "/permission",
+        "/question",
+      ];
+      let snapshotResponses: Response[];
+      try {
+        snapshotResponses = await Promise.all(snapshotPaths.map((path) => {
+          const target = buildCodespaceKiloTarget(codespace.codespace_name, codespace.repo_full_name, path);
+          if (!target) throw new Error("Kilo snapshot path validation failed.");
+          return fetch(target, {
+            method: "GET",
+            headers: new Headers(headers),
+            redirect: "manual",
+            signal: AbortSignal.timeout(45_000),
+          });
+        }));
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        console.warn("[DevStudio Kilo] Snapshot request failed:", detail);
+        return errorResponse("Kilo is not reachable yet. Make sure the Codespace is running and try again.", 503);
+      }
+      const authFailure = snapshotResponses.find((response) => response.status === 401 || response.status === 403);
+      if (authFailure) {
+        await supabaseAdmin.from("user_devstudio_codespaces")
+          .update({ codespace_access_token_ciphertext: null, updated_at: new Date().toISOString() })
+          .eq("project_id", projectId).eq("user_id", user.id);
+        return errorResponse("The private Kilo service rejected its runtime credentials. Resume the Codespace to refresh its secure connection.", 403);
+      }
+      const failedResponse = snapshotResponses.find((response) => !response.ok);
+      if (failedResponse) return errorResponse("Kilo could not load the current chat snapshot.", failedResponse.status);
+      const [messages, permissions, questions] = await Promise.all(snapshotResponses.map((response) => response.json()));
+      return Response.json({ messages, permissions, questions }, { headers: { "cache-control": "no-store" } });
+    }
+    const isEventStream = upstreamUrl!.pathname.endsWith("/event");
     const init: RequestInit = {
       method: request.method,
       headers,
@@ -85,7 +128,7 @@ async function proxyKiloRequest(request: Request): Promise<Response> {
 
     let upstream: Response;
     try {
-      upstream = await fetch(upstreamUrl, init);
+      upstream = await fetch(upstreamUrl!, init);
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       console.warn("[DevStudio Kilo] Codespace port request failed:", detail);
@@ -98,7 +141,7 @@ async function proxyKiloRequest(request: Request): Promise<Response> {
         .eq("project_id", projectId).eq("user_id", user.id);
       return errorResponse("The private Kilo service rejected its runtime credentials. Resume the Codespace to refresh its secure connection.", 403);
     }
-    if (upstream.status === 404 && upstreamUrl.pathname === "/global/health") {
+    if (upstream.status === 404 && upstreamUrl!.pathname === "/global/health") {
       return errorResponse("The Kilo service is still starting in your Codespace. Try again in a few seconds.", 503);
     }
 
