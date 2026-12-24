@@ -166,7 +166,7 @@ export class KiloBrowserRuntime {
     const session: KiloBrowserSession = {
       id: this.sessionId,
       projectId: this.options.projectId,
-      title: title ?? existing?.title ?? "New session",
+      title: title && existing?.title === "New session" ? title : (existing?.title ?? title ?? "New session"),
       model: { provider: this.options.model.provider, model: this.options.model.model },
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
