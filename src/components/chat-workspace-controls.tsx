@@ -89,6 +89,7 @@ export function ChatWorkspaceControls({
       onContextChange({ customInstructions, projectInstructions: "", responseStyle });
       return;
     }
+    if (loading) return;
     let active = true;
     void supabase.from("ai_chat_thread_metadata").select("project_id,folder_id").eq("user_id", user.id).eq("thread_id", threadId).maybeSingle()
       .then(({ data, error }) => {
@@ -101,7 +102,7 @@ export function ChatWorkspaceControls({
         onContextChange({ customInstructions, projectInstructions: activeProject?.instructions ?? "", responseStyle });
       });
     return () => { active = false; };
-  }, [user?.id, threadId, projects, customInstructions, responseStyle, onContextChange]);
+  }, [user?.id, threadId, projects, customInstructions, responseStyle, loading, onContextChange]);
 
   const updateContext = (nextProjectId: string, nextInstructions = customInstructions, nextStyle = responseStyle) => {
     const project = projects.find((item) => item.id === nextProjectId);
