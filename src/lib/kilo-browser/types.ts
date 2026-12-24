@@ -30,6 +30,7 @@ export type KiloBrowserEvent =
   | { type: "text"; text: string }
   | { type: "tool-start"; tool: string; input: Record<string, unknown> }
   | { type: "tool-result"; result: KiloBrowserToolResult }
+  | { type: "tool-output"; tool: string; text: string }
   | { type: "status"; status: "thinking" | "running-tool" | "complete" | "cancelled" }
   | { type: "error"; error: string };
 export type KiloBrowserPermission = {
