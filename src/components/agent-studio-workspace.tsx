@@ -31,7 +31,7 @@ import { baseProjectSlug } from "@/lib/agent-project-slug";
 import { normalizeTerminalInput } from "@/lib/terminal-input";
 import { getPluginCenterData } from "@/lib/plugin-center.functions";
 import { beginGitHubPluginOAuth, beginInstaBoxPluginOAuth } from "@/lib/plugin-oauth.functions";
-import { getDevStudioProviderConnections, saveDevStudioProviderConnection, disconnectDevStudioProvider } from "@/lib/devstudio-provider-connections.functions";
+import { getDevStudioProviderConnections, saveDevStudioProviderConnection, disconnectDevStudioProvider, attachUpstashToProject } from "@/lib/devstudio-provider-connections.functions";
 import { PluginCenterPanel } from "@/components/plugin-center";
 import { ExpertAgentChatPanel } from "@/components/expert-agent-chat";
 import "@xterm/xterm/css/xterm.css";
@@ -293,6 +293,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const getProviderConnections = useServerFn(getDevStudioProviderConnections);
   const saveProviderConnection = useServerFn(saveDevStudioProviderConnection);
   const disconnectProvider = useServerFn(disconnectDevStudioProvider);
+  const attachUpstash = useServerFn(attachUpstashToProject);
   const [showConnectionsCenter, setShowConnectionsCenter] = useState(false);
   const [daytonaApiKey, setDaytonaApiKey] = useState("");
   const [upstashRestUrl, setUpstashRestUrl] = useState("");
@@ -341,6 +342,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       toast.success("Upstash Redis connection verified and encrypted.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not connect Upstash."); }
     finally { setSavingConnection(null); }
+  };
+  const attachUpstashToCurrentProject = async () => {
+    try {
+      await attachUpstash({ data: { projectId } });
+      toast.success("Upstash credentials were added to this project's encrypted server environment.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not attach Upstash to this project."); }
   };
   const disconnectProviderConnection = async (provider: "daytona" | "upstash") => {
     try {
@@ -2205,7 +2212,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
                 <div className="rounded-xl border border-[#26364D] bg-[#111827] p-3">
                   <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-[#E2E8F0]">Upstash Redis · bring your own</p><span className={upstashConnected ? "rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] text-emerald-300" : "rounded-full bg-white/5 px-2 py-0.5 text-[9px] text-[#94A3B8]"}>{upstashConnected ? "Connected" : "Optional storage"}</span></div>
                   <p className="mt-1 min-h-[36px] text-[10px] leading-4 text-[#94A3B8]">Connect a Redis REST database for project state/cache. This is storage, not a terminal machine.</p>
-                  {upstashConnected ? <div className="mt-3 flex items-center justify-between gap-2"><span className="truncate text-[10px] text-[#94A3B8]">{providerConnectionsQuery.data?.upstash?.endpoint_host}</span><button type="button" onClick={() => void disconnectProviderConnection("upstash")} className="rounded-lg border border-white/10 px-2 py-2 text-[10px] text-[#94A3B8]">Disconnect</button></div> : <div className="mt-3 space-y-2"><input type="url" value={upstashRestUrl} onChange={(event) => setUpstashRestUrl(event.target.value)} placeholder="https://…upstash.io" aria-label="Upstash REST URL" className="h-9 w-full rounded-md border border-[#334155] bg-[#0B0F17] px-2 text-[10px] text-white outline-none focus:border-[#3B82F6]"/><input type="password" autoComplete="new-password" value={upstashRestToken} onChange={(event) => setUpstashRestToken(event.target.value)} placeholder="Upstash REST token" aria-label="Upstash REST token" className="h-9 w-full rounded-md border border-[#334155] bg-[#0B0F17] px-2 text-[10px] text-white outline-none focus:border-[#3B82F6]"/><button type="button" disabled={!upstashRestUrl.trim() || !upstashRestToken.trim() || savingConnection === "upstash"} onClick={() => void saveUpstashConnection()} className="w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1] disabled:opacity-50">{savingConnection === "upstash" ? "Testing Redis…" : "Test & connect Upstash"}</button></div>}
+                  {upstashConnected ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="truncate text-[10px] text-[#94A3B8]">{providerConnectionsQuery.data?.upstash?.endpoint_host}</span><div className="flex gap-1"><button type="button" onClick={() => void attachUpstashToCurrentProject()} className="rounded-lg bg-[#3B82F6] px-2 py-2 text-[10px] font-semibold text-white">Add to project</button><button type="button" onClick={() => void disconnectProviderConnection("upstash")} className="rounded-lg border border-white/10 px-2 py-2 text-[10px] text-[#94A3B8]">Disconnect</button></div></div> : <div className="mt-3 space-y-2"><input type="url" value={upstashRestUrl} onChange={(event) => setUpstashRestUrl(event.target.value)} placeholder="https://…upstash.io" aria-label="Upstash REST URL" className="h-9 w-full rounded-md border border-[#334155] bg-[#0B0F17] px-2 text-[10px] text-white outline-none focus:border-[#3B82F6]"/><input type="password" autoComplete="new-password" value={upstashRestToken} onChange={(event) => setUpstashRestToken(event.target.value)} placeholder="Upstash REST token" aria-label="Upstash REST token" className="h-9 w-full rounded-md border border-[#334155] bg-[#0B0F17] px-2 text-[10px] text-white outline-none focus:border-[#3B82F6]"/><button type="button" disabled={!upstashRestUrl.trim() || !upstashRestToken.trim() || savingConnection === "upstash"} onClick={() => void saveUpstashConnection()} className="w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1] disabled:opacity-50">{savingConnection === "upstash" ? "Testing Redis…" : "Test & connect Upstash"}</button></div>}
                 </div>
                 <div className="rounded-xl border border-[#26364D] bg-[#111827] p-3">
                   <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-[#E2E8F0]">GitHub</p><span className={githubConnection ? "rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] text-emerald-300" : "rounded-full bg-white/5 px-2 py-0.5 text-[9px] text-[#94A3B8]"}>{githubConnection ? "Connected" : "Not connected"}</span></div>
