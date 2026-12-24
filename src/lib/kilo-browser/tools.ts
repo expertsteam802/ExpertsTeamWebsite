@@ -17,7 +17,7 @@ export function normalizeKiloBrowserPath(path: string, workspaceRoot?: string): 
     throw new Error("The requested path is outside the project workspace.");
   }
   if (clean.split("/").some((part) => IGNORED.has(part))) throw new Error("Access to generated or dependency directories is blocked.");
-  if (clean && !isSafeLocalProjectPath(clean)) throw new Error("The agent cannot read or write generated, credential or environment-secret files.");
+  if (clean && !isSafeLocalProjectPath(clean)) throw new Error("The agent cannot read or write credential files or environment secrets.");
   return clean;
 }
 
