@@ -257,7 +257,7 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
       return;
     }
     const destination = githubTransferOwner.trim() || "your connected GitHub account";
-    if (!window.confirm("Transfer " + linked.repo_owner + "/" + linked.repo_name + " to " + destination + "? GitHub will move the existing repository, preserving its commit history and branches. This cannot be undone from DevStudio.")) return;
+    if (!window.confirm("Transfer " + linked.repo_owner + "/" + linked.repo_name + " to " + destination + "? GitHub will move the existing repository, preserving its commit history, branches, issues, pull requests, releases, and repository settings. GitHub may adjust collaborator access or features based on the destination account plan. This cannot be undone from DevStudio.")) return;
     setBusy(true);
     try {
       await onSave();
@@ -285,7 +285,7 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
     if (!projects.length) { toast.info("There are no existing project repositories in the ExpertsTeam organization to transfer."); return; }
     const destination = githubTransferOwner.trim() || "your connected GitHub account";
     const projectList = projects.slice(0, 8).map(item => item.projectName).join(", ");
-    if (!window.confirm("Transfer all " + projects.length + " existing project repositories to " + destination + "? " + projectList + (projects.length > 8 ? ", and " + (projects.length - 8) + " more" : "") + ". DevStudio will push each latest saved project first. GitHub preserves repository history and branches. This action cannot be undone from DevStudio.")) return;
+    if (!window.confirm("Transfer all " + projects.length + " existing project repositories to " + destination + "? " + projectList + (projects.length > 8 ? ", and " + (projects.length - 8) + " more" : "") + ". DevStudio will push each latest saved project first. GitHub preserves repository history, branches, issues, pull requests, releases, and settings. GitHub may adjust collaborator access or features based on the destination account plan. This action cannot be undone from DevStudio.")) return;
     setBusy(true);
     const transferred: string[] = [];
     const failed: string[] = [];
