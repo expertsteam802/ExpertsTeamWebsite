@@ -609,7 +609,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           let lastError: unknown = null;
           for (let attempt = 0; attempt < 3; attempt += 1) {
             try {
-              await saveBrowserProjectSnapshot(projectId, files);\n              await saveProjectFiles(projectId, workspaceOwnerId, files);
+              await saveBrowserProjectSnapshot(projectId, files);
+              await saveProjectFiles(projectId, workspaceOwnerId, files);
               lastError = null;
               break;
             } catch (error) {
@@ -2126,6 +2127,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             files={files}
             onApplyChanges={async (nextFiles) => {
               setSaveStatus("saving");
+              await saveBrowserProjectSnapshot(projectId, nextFiles);
               await saveProjectFiles(projectId, workspaceOwnerId, nextFiles);
               persistedFilesRef.current = nextFiles;
               setFiles(nextFiles);
@@ -2135,7 +2137,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
               }
               setSaveStatus("saved");
             }}
-            onOpenTerminal={() => { setMobilePane("workbench"); void openWorkbenchTab("terminal"); }}\n            onOpenPreview={(nextFiles) => { void openPreview(nextFiles); }}
+            onOpenTerminal={() => { setMobilePane("workbench"); void openWorkbenchTab("terminal"); }}
+            onOpenPreview={(nextFiles) => { void openPreview(nextFiles); }}
           /> : <>
           <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
             <button type="button" onClick={() => setAgentPanelMode("chat")} className="flex items-center gap-2 text-[13px] font-semibold tracking-tight text-[#F1F5F9] hover:text-white"><ArrowLeft size={14} className="text-[#60A5FA]"/> Back to chat</button>
