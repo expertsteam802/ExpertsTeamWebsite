@@ -476,7 +476,7 @@ export async function runAgent(
       "- Treat the linked Supabase project as the customer app's real backend. If security.audit appears in the Supabase tool's allowed actions, call it once and inspect Security Advisor findings, table inventory, RLS state and policies. If it is not listed, do not call it or retry it; use schemas.read and targeted sql.read queries against information_schema and pg_policies instead.\n" +
       "- Tool metadata includes the linked projectRef and project name. Use that exact projectRef for every Supabase action; never ask for credentials or invent a project reference.\n" +
       "- For required schema changes, design the minimal migration and order it by dependencies: types/extensions and base tables first; dependent tables and foreign keys next; indexes next; enable RLS before creating policies; functions before triggers; seed/configuration rows last. Preserve existing data.\n" +
-      "- Execute one SQL statement per plugin_action, in dependency order. The platform executes commands sequentially; if a write fails, stop dependent writes, inspect the error, correct the failed statement, then resume. Never claim success without a readback of the resulting schema/columns/policies and affected data.\n" +
+      "- Apply schema changes as ONE complete migration request: call the attached Supabase connection action migrations.apply exactly once with payload { projectRef, name, sql } containing the full ordered SQL migration (tables, constraints, indexes, RLS, policies, functions, triggers and required seeds). Do not split a migration into sql.write/table actions or multiple plugin_action calls. Keep each migration under 800 KB and use a unique lowercase snake_case name. Supabase records the migration and rolls back the migration if it fails. After success, do one targeted schema readback and fix any mismatch before claiming success. Use sql.write only for individual data updates/queries, not schema migrations.\n" +
       "- For data writes, use the linked project and least-privilege write action. Read back affected records before claiming success.\n" +
       "- NEVER ask the user to find, copy, paste, or add Supabase URL/API keys to project environment when this Studio project is already attached to Supabase. The platform provisions the linked project URL and publishable key automatically; do not request credentials in chat.\n" +
       "- For Vite/React use import.meta.env.VITE_SUPABASE_URL and import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY (legacy VITE_SUPABASE_ANON_KEY is also provided). For Next.js use process.env.NEXT_PUBLIC_SUPABASE_URL and process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY. Use the framework-appropriate names; do not invent SUPABASE_* names for browser code.\n" +
@@ -597,7 +597,7 @@ export async function runAgent(
           if (command.tool !== "plugin_action") continue;
           const connectedTool = pluginTools.find((item) => item.connectionId === command.connectionId);
           const isSupabaseWrite = connectedTool?.provider === "supabase" &&
-            ["sql.write", "tables.create", "tables.alter", "tables.drop"].includes(command.action);
+            ["sql.write", "tables.create", "tables.alter", "tables.drop", "migrations.apply"].includes(command.action);
           if (isSupabaseWrite && supabaseWriteFailedThisRound) {
             commandResult.results.push("plugin_action skipped: a previous Supabase write failed in this migration batch; dependent SQL was not executed.");
             continue;
