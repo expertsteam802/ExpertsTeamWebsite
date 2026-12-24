@@ -46,11 +46,11 @@ async function githubCodespacesRequest<T>(
   });
   if (!response.ok) {
     if (response.status === 401) throw new Error("Your GitHub authorization expired. Reconnect GitHub and try again.");
-    if (response.status === 403) throw new Error("GitHub denied Codespaces access. Reauthorize with the codespace permission, or grant your GitHub App Codespaces read/write access. Check that Codespaces billing is enabled.");
+    if (response.status === 403) throw new Error("GitHub denied this operation. Grant repository Contents read/write and Codespaces read/write permissions, or reauthorize the OAuth connection with the codespace scope. Check that Codespaces billing is enabled.");
     if (response.status === 404) throw new Error("GitHub could not access the linked repository or Codespace. Check repository access and organization Codespaces policies.");
     if (response.status === 422) {
       const detail = await response.json().catch(() => ({})) as { message?: string };
-      throw new Error("GitHub could not create this Codespace. Check your included hours, spending limit, organization policy and selected branch. " + (detail.message || ""));
+      throw new Error("HTTP 422: GitHub could not create this Codespace. Check your included hours, spending limit, organization policy and selected branch. " + (detail.message || ""));
     }
     throw new Error("GitHub Codespaces request failed (HTTP " + response.status + "). Try again.");
   }
@@ -72,7 +72,7 @@ async function ensureCodespaceBranch(
   const config = {
     name: "DevStudio Kilo CLI",
     image: "mcr.microsoft.com/devcontainers/universal:2",
-    postCreateCommand: "npm install --global @kilocode/cli && echo 'Kilo CLI installed. Run kilo in the terminal and authenticate with your Kilo account to choose a model.'",
+    postCreateCommand: "sudo npm install --global @kilocode/cli && echo 'Kilo CLI installed. Run kilo in the terminal and authenticate with your Kilo account to choose a model.'",
     customizations: { vscode: { settings: { "devstudio.generated": true } } },
   };
   const encodedConfig = Buffer.from(JSON.stringify(config, null, 2) + "\n", "utf8").toString("base64");
@@ -102,7 +102,14 @@ async function ensureCodespaceBranch(
           { ref: "refs/heads/" + branchName, sha: baseRef.object.sha },
         );
       } catch (error) {
-        if (!(error instanceof Error) || !error.message.includes("422")) throw error;
+        if (!(error instanceof Error) || !error.message.includes("HTTP 422")) throw error;
+        try {
+          await githubCodespacesRequest(token,
+            "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/git/ref/heads/" + encodeURIComponent(branchName));
+          branchExists = true;
+        } catch {
+          throw error;
+        }
       }
     }
     let existingFile: { sha?: string; content?: string } | null = null;
