@@ -5,6 +5,7 @@
  */
 export type KiloBrowserRole = "system" | "user" | "assistant" | "tool";
 export type KiloBrowserMessage = {
+  sessionId?: string;
   id: string;
   role: KiloBrowserRole;
   content: string;
@@ -36,6 +37,14 @@ export type KiloBrowserPermission = {
   description: string;
   input: Record<string, unknown>;
   risk: "read" | "write" | "execute";
+};
+export type KiloBrowserSession = {
+  id: string;
+  projectId: string;
+  title: string;
+  model: { provider: KiloBrowserProvider; model: string };
+  createdAt: number;
+  updatedAt: number;
 };
 export type KiloBrowserRuntimeOptions = {
   projectId: string;
