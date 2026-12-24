@@ -60,6 +60,7 @@ export const Route = createFileRoute("/api/plugins/github/callback")({
       if (!userResponse.ok) throw new Error("Could not verify the authorized GitHub account.");
       const user = await userResponse.json() as { id?: number; login?: string; name?: string; avatar_url?: string };
       if (!user.id || !user.login) throw new Error("GitHub returned an incomplete account profile.");
+      await assertPluginConnectionAllowed("github", signed.userId, String(user.id));
       const { error } = await supabaseAdmin.rpc("store_plugin_oauth_connection", {
         p_user_id: signed.userId,
         p_provider: "github",
