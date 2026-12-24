@@ -27,14 +27,12 @@ function resolveFramework(value: string): "nextjs" | "tanstack" | "vite" | "vue"
 
 export function ExpertAgentChatPanel({
   projectId,
-  ownerUserId,
   framework,
   files,
   onApplyChanges,
   onOpenTerminal,
 }: {
   projectId: string;
-  ownerUserId: string;
   framework: string;
   files: Record<string, string>;
   onApplyChanges: (nextFiles: Record<string, string>) => Promise<void>;
