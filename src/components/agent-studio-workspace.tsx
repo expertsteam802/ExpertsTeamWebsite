@@ -406,7 +406,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       const result = await createCodespace({ data: { projectId, branchName: prepared.branchName } });
       await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
       let lastState = result.state;
-      for (let attempt = 0; attempt < 36; attempt += 1) {
+      for (let attempt = 0; attempt < 24; attempt += 1) {
         const info = await getCodespaceInfo({ data: { projectId } });
         queryClient.setQueryData(["devstudio-github-codespace", projectId], info);
         const codespace = info.codespace;
@@ -417,7 +417,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           toast.success("Your headless Expert Agent runtime is ready. The CLI is opening in the existing DevStudio terminal.");
           return;
         }
-        await new Promise((resolve) => setTimeout(resolve, 3500));
+        await new Promise((resolve) => setTimeout(resolve, 5000));
       }
       throw new Error(lastState === "Available"
         ? "The Codespace is running, but the Expert Agent server is still booting. Press Resume again in a moment; your project files are safe."
@@ -433,7 +433,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     try {
       await createCodespace({ data: { projectId } });
       let lastState = "Starting";
-      for (let attempt = 0; attempt < 36; attempt += 1) {
+      for (let attempt = 0; attempt < 24; attempt += 1) {
         const info = await getCodespaceInfo({ data: { projectId } });
         queryClient.setQueryData(["devstudio-github-codespace", projectId], info);
         const codespace = info.codespace;
@@ -444,7 +444,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           toast.success("Your headless Expert Agent CLI is connected in DevStudio.");
           return;
         }
-        await new Promise((resolve) => setTimeout(resolve, 3500));
+        await new Promise((resolve) => setTimeout(resolve, 5000));
       }
       throw new Error(lastState === "Available"
         ? "The Codespace is running, but its secure Expert Agent connection is not ready yet. Retry Resume in a moment."
