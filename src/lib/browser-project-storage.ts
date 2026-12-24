@@ -19,7 +19,7 @@ export interface BrowserProjectSnapshot {
 }
 
 function isSafeLocalProjectPath(path: string) {
-  const normalized = path.replace(/\\\\/g, "/");
+  const normalized = path.replace(/\\/g, "/");
   const parts = normalized.split("/");
   const name = parts[parts.length - 1] ?? "";
   if (!normalized || normalized.startsWith("/") || parts.some((part) => part === ".." || part === ".")) return false;
