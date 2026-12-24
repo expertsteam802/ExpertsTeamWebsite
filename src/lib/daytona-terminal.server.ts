@@ -1769,7 +1769,7 @@ export async function startDaytonaProjectTerminal(
     }
     const detail = error instanceof Error ? error.message : String(error);
     if (/401|unauthorized|invalid.*api.?key/i.test(detail)) {
-      throw new Error("Daytona rejected DAYTONA_API_KEY. Check the key in the ExpertsTeam server environment.");
+      throw new Error("Daytona rejected the API key saved for your DevStudio connection. Reconnect Daytona with a valid key.");
     }
     throw new Error("Daytona terminal startup failed while " + stage + ": " + detail);
   }
