@@ -12,8 +12,8 @@ export const beginGitHubPluginOAuth = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertPluginConnectionAllowed("github", context.userId);
     const clientId = process.env["GITHUB_APP_CLIENT_ID"] || process.env["GITHUB_OAUTH_CLIENT_ID"];
-    if (!clientId) throw new Error("GitHub plugin is not configured yet. Add GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET to the production server environment.");
-    if (!(process.env["GITHUB_APP_CLIENT_SECRET"] || process.env["GITHUB_OAUTH_CLIENT_SECRET"])) throw new Error("GitHub App client secret is missing.");
+    if (!clientId) throw new Error("GitHub plugin is not configured yet. Add GITHUB_APP_CLIENT_ID and GITHUB_APP_CLIENT_SECRET (or the legacy GitHub OAuth credentials) to the production server environment.");
+    if (!(process.env["GITHUB_APP_CLIENT_SECRET"] || process.env["GITHUB_OAUTH_CLIENT_SECRET"])) throw new Error("GitHub App client secret is missing. Add GITHUB_APP_CLIENT_SECRET to enable project ownership transfer.");
     const { createPluginOAuthState, pluginOAuthRedirect } = await import("@/lib/plugin-oauth.server");
     const state = createPluginOAuthState("github", context.userId, undefined, data.projectId ? "/studio/" + data.projectId : "/devstudio");
     const url = new URL("https://github.com/login/oauth/authorize");
