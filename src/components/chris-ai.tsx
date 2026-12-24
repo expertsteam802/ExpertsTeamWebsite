@@ -1240,7 +1240,7 @@ export function ChrisAiChat({
     const language = navigator.language || "en-US";
     const options = { langs: [language], processLocally: true as const, quality: "dictation" as const };
     try {
-      let availability = await SpeechRecognitionApi.available(options);
+      const availability = await SpeechRecognitionApi.available(options);
       if (availability === "available") return true;
       if (availability === "downloadable" || availability === "downloading") {
         toast.message("Preparing private, on-device speech recognition. The language pack downloads once.");
