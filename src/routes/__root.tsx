@@ -371,7 +371,7 @@ function RootContent() {
       <Toaster richColors position="top-center" />
       {currentPathname !== "/ai" && <SiteTextEditor />}
 
-      {!isPublishedApp && currentPathname !== "/chat" && currentPathname !== "/devstudio" && !currentPathname.startsWith("/studio/") && (
+      {!isPublishedApp && currentPathname !== "/chat" && currentPathname !== "/messages" && currentPathname !== "/devstudio" && !currentPathname.startsWith("/studio/") && (
         <Link
           to="/chat"
           aria-label="Open ExpertsTeam Chat"
