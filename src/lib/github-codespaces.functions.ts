@@ -72,6 +72,7 @@ async function ensureCodespaceBranch(
   const config = {
     name: "DevStudio Kilo CLI",
     image: "mcr.microsoft.com/devcontainers/universal:2",
+    features: { "ghcr.io/devcontainers/features/node:1": { version: "22" } },
     postCreateCommand: "npm install --global @kilocode/cli && echo 'Kilo CLI installed. Run kilo in the terminal and authenticate with your Kilo account to choose a model.'",
   };
   const encodedConfig = Buffer.from(JSON.stringify(config, null, 2) + "\n", "utf8").toString("base64");
