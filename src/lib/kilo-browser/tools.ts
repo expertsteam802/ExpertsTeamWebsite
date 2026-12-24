@@ -320,7 +320,7 @@ export async function executeKiloBrowserTool(
           try { text = String(await runtime.fs.readFile(`${root}/${path}`, "utf-8")); } catch { continue; }
           const lines = text.split("\n");
           for (let i = 0; i < lines.length; i++) {
-            if (matcher.test(lines[i])) matches.push(`${path}:${i + 1}: ${lines[i].slice(0, 400)}`);
+            const line = lines[i] ?? ""; if (matcher.test(line)) matches.push(`${path}:${i + 1}: ${line.slice(0, 400)}`);
             matcher.lastIndex = 0;
             if (matches.length >= MAX_SEARCH_RESULTS) break;
           }
