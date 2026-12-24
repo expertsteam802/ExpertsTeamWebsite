@@ -1089,13 +1089,13 @@ function MessagesPage() {
                   latest.sender_id !== user.id &&
                   new Date(latest.created_at) > new Date(selfMember?.last_read_at ?? 0);
                 return (
-                  <button
+                  <div
                     key={conversation.id}
-                    onClick={() => {
-                      setActiveId(conversation.id);
-                      setMobileChatOpen(true);
-                    }}
-                    className={"group relative mb-1 flex w-full items-center gap-3 rounded-xl p-2.5 pr-10 text-left transition " + (conversation.id === activeConversation?.id ? "bg-primary/10 ring-1 ring-primary/20" : "hover:bg-secondary/70")}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => { setActiveId(conversation.id); setMobileChatOpen(true); }}
+                    onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setActiveId(conversation.id); setMobileChatOpen(true); } }}
+                    className={"group relative mb-1 flex w-full cursor-pointer items-center gap-3 rounded-xl p-2.5 pr-10 text-left transition " + (conversation.id === activeConversation?.id ? "bg-primary/10 ring-1 ring-primary/20" : "hover:bg-secondary/70")}
                   >
                     <div className="relative shrink-0">
                       <Avatar className="h-12 w-12">
@@ -1123,7 +1123,7 @@ function MessagesPage() {
                       <Button type="button" size="icon" variant="ghost" aria-label="Conversation options" title="Conversation options" className="h-8 w-8 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100" onClick={() => setMenuConversationId((current) => current === conversation.id ? null : conversation.id)}><MoreVertical className="h-4 w-4" /></Button>
                       {menuConversationId === conversation.id && <div className="absolute right-0 top-9 z-40 w-44 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-xl"><button type="button" className="w-full rounded-md px-3 py-2 text-left text-xs hover:bg-secondary" onClick={() => { setMenuConversationId(null); deleteConversation.mutate(conversation.id); }}>Close conversation</button></div>}
                     </span>
-                  </button>
+                  </div>
                 );
               })}
 
