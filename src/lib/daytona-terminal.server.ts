@@ -452,7 +452,7 @@ function splitSqlStatements(source) {
   for (let i = 0; i < source.length; i += 1) {
     const ch = source[i];
     const next = source[i + 1];
-    if (lineComment) { if (ch === "\\n") lineComment = false; continue; }
+    if (lineComment) { if (ch === "\n") lineComment = false; continue; }
     if (blockDepth > 0) {
       if (ch === "/" && next === "*") { blockDepth += 1; i += 1; }
       else if (ch === "*" && next === "/") { blockDepth -= 1; i += 1; }
@@ -476,7 +476,7 @@ function splitSqlStatements(source) {
     if (ch === "/" && next === "*") { blockDepth = 1; i += 1; continue; }
     if (ch === "'" || ch === '"') { quote = ch; continue; }
     if (ch === "$") {
-      const match = /^\\$[A-Za-z_][A-Za-z0-9_]*\\$|^\\$\\$/.exec(source.slice(i));
+      const match = /^\$[A-Za-z_][A-Za-z0-9_]*\$|^\$\$/.exec(source.slice(i));
       if (match) { dollarTag = match[0]; i += dollarTag.length - 1; continue; }
     }
     if (ch === ";") {
@@ -493,7 +493,7 @@ function splitSqlStatements(source) {
 
 async function sendAction(baseUrl, projectId, token, action, sql) {
   const requestId = randomUUID();
-  const url = baseUrl.replace(/\\/$/, "") + "/api/devstudio/terminal/actions/" + encodeURIComponent(projectId);
+  const url = baseUrl.replace(/\/$/, "") + "/api/devstudio/terminal/actions/" + encodeURIComponent(projectId);
   const response = await fetch(url, {
     method: "POST",
     headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json" },
@@ -526,10 +526,10 @@ async function main() {
     const completed = [];
     for (let index = 0; index < statements.length; index += 1) {
       const statement = statements[index];
-      const normalized = statement.replace(/^\\s*(?:--[^\\n]*\\n\\s*|\\/\\*[\\s\\S]*?\\*\\/\\s*)*/, "").trim();
-      const action = /^create\\s+table\\b/i.test(normalized) ? "supabase.tables.create"
-        : /^alter\\s+table\\b/i.test(normalized) ? "supabase.tables.alter"
-          : /^drop\\s+table\\b/i.test(normalized) ? "supabase.tables.drop"
+      const normalized = statement.replace(/^\s*(?:--[^\n]*\n\s*|\/\*[\s\S]*?\*\/\s*)*/, "").trim();
+      const action = /^create\s+table\b/i.test(normalized) ? "supabase.tables.create"
+        : /^alter\s+table\b/i.test(normalized) ? "supabase.tables.alter"
+          : /^drop\s+table\b/i.test(normalized) ? "supabase.tables.drop"
             : "supabase.sql.write";
       try {
         const result = await sendAction(baseUrl, projectId, token, action, statement);
@@ -544,12 +544,12 @@ async function main() {
           completed,
           error: error instanceof Error ? error.message : String(error),
           note: "Execution stopped immediately. Earlier successful statements remain applied; fix the failed statement before continuing.",
-        }, null, 2) + "\\n");
+        }, null, 2) + "\n");
         process.exitCode = 1;
         return;
       }
     }
-    process.stdout.write(JSON.stringify({ ok: true, migrationFile: file, executedStatements: completed.length, completed }, null, 2) + "\\n");
+    process.stdout.write(JSON.stringify({ ok: true, migrationFile: file, executedStatements: completed.length, completed }, null, 2) + "\n");
     return;
   }
   let action;
