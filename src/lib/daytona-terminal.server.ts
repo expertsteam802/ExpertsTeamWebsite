@@ -459,6 +459,14 @@ async function main() {
     const sql = file ? fs.readFileSync(path.resolve(process.cwd(), file), "utf8") : inlineSql;
     if (!sql || !sql.trim()) throw new Error("Provide SQL with --file <path> or --sql <statement>.");
     payload.sql = sql;
+    // Route table-definition SQL through its dedicated permission so the
+    // Agent can use the natural "sql write" command without hitting a DDL guard.
+    if (action === "supabase.sql.write") {
+      const statement = sql.replace(/^\\s*(?:--[^\\n]*\\n\\s*)*/, "").trim();
+      if (/^create\\s+table\\b/i.test(statement)) action = "supabase.tables.create";
+      else if (/^alter\\s+table\\b/i.test(statement)) action = "supabase.tables.alter";
+      else if (/^drop\\s+table\\b/i.test(statement)) action = "supabase.tables.drop";
+    }
   } else if (args[0] === "supabase" && args[1] === "tables" && ["create", "alter", "drop"].includes(args[2])) {
     action = "supabase.tables." + args[2];
     const file = readOption(args, "--file");
