@@ -39,7 +39,7 @@ export function ExpertAgentChatPanel({
   onOpenTerminal: () => void;
 }) {
   const [prompt, setPrompt] = useState("");
-  const [modelTier, setModelTier] = useState<ModelTier>("balanced");
+  const [modelTier, setModelTier] = useState<ModelTier>("fast");
   const [working, setWorking] = useState(false);
   const [saving, setSaving] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([{
