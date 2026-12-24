@@ -975,8 +975,8 @@ export async function openIndependentBrowserTerminal(
 ) {
   const runtime = await getBrowserRuntime();
   const shellKey = cwd || runtime.workdir;
-  const workdirPrefix = runtime.workdir.replace(/^\\/+/, "").replace(/\\/$/, "");
-  const requestedCwd = (cwd || "").replaceAll(String.fromCharCode(92), "/").replace(/^\\/+/, "");
+  const workdirPrefix = runtime.workdir.replaceAll(String.fromCharCode(92), "/").split("/").filter(Boolean).join("/");
+  const requestedCwd = (cwd || "").replaceAll(String.fromCharCode(92), "/").split("/").filter(Boolean).join("/");
   const shellCwd = requestedCwd.startsWith(workdirPrefix + "/") ? requestedCwd.slice(workdirPrefix.length + 1) || "." : requestedCwd || ".";
   const shells = runtimeState.independentShells ?? (runtimeState.independentShells = new Map<string, IndependentShell>());
   let shell = shells.get(shellKey) ?? null;
