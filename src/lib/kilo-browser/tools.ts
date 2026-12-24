@@ -145,7 +145,8 @@ export async function executeKiloBrowserTool(
         output = matches.join("\n") || "No matches found.";
         break;
       }
-      case "run_command":\n      case "shell": {
+      case "run_command":
+      case "shell": {
         const command = stringArg("command").trim();
         if (!command) throw new Error("A command is required.");
         await requirePermission("execute", `Run project command: ${command.slice(0, 200)}`);
@@ -177,7 +178,8 @@ export async function executeKiloBrowserTool(
         if (exitCode !== 0) throw new Error(output);
         break;
       }
-      case "update_todos":\n      case "todowrite": {
+      case "update_todos":
+      case "todowrite": {
         const todos = Array.isArray(args.todos) ? args.todos as Array<{ text: string; status: "pending" | "in_progress" | "completed" }> : [];
         options.onTodos?.(todos);
         output = JSON.stringify(todos);
