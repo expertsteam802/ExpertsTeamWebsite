@@ -399,10 +399,14 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         toast.info("Your previous Codespace branch is being carried forward without overwriting its committed work. The old workspace will be stopped and kept for recovery.");
       }
       setCodespaceBusy("create");
-      const result = await createCodespace({ data: { projectId } });
+      const result = await createCodespace({ data: { projectId, branchName: prepared.branchName } });
       await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
       setAgentPanelMode("kilo");
-      toast.success(result.reused ? "Your embedded Kilo workspace is ready." : "GitHub is creating your embedded Kilo workspace.");
+      if (result.upgraded) {
+        toast.success(result.previousStopped ? "Embedded Kilo is ready. Your previous Codespace was stopped and kept for recovery." : "Embedded Kilo is ready. Your previous Codespace may still be running; check its usage in GitHub.");
+      } else {
+        toast.success(result.reused ? "Your embedded Kilo workspace is ready." : "GitHub is creating your embedded Kilo workspace.");
+      }
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not launch GitHub Codespaces."); }
     finally { setCodespaceBusy(null); }
   };
