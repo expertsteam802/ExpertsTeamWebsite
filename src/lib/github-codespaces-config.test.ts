@@ -42,6 +42,9 @@ test("startup script fetches a per-Codespace password and starts Kilo with Basic
   assert.match(script, /KILO_SERVER_PASSWORD/);
   assert.match(script, /kilo serve --hostname 0\.0\.0\.0 --port 4096/);
   assert.match(script, /--user "kilo:/);
+  assert.match(script, /kilo\/kilo-auto\/free/);
+  assert.match(script, /"git push \\*": "allow"/);
+  assert.match(script, /"rm -rf \\*": "deny"/);
   assert.doesNotMatch(script, /echo .*GITHUB_TOKEN|echo .*KILO_SERVER_PASSWORD/);
 });
 
