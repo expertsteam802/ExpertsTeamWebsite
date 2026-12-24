@@ -156,10 +156,6 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
       !isInternalRuntimeProjectPath(item.path) && !isSensitiveProjectPath(item.path) &&
       !item.path.startsWith(".git/") &&
       !item.path.split("/").some((part) => ["node_modules", "dist", "build", ".next", ".turbo", ".venv", "venv"].includes(part)) &&
-      !/(^|\/)\.env(?:\.|$)/i.test(item.path) &&
-      !/(^|\/)(?:id_rsa|id_ed25519|credentials\.json|secrets\.json|service-account(?:-key)?\.json|firebase-adminsdk[^/]*\.json)$/i.test(item.path) &&
-      !/(^|\/)(?:\.npmrc|\.pypirc|\.netrc)$/i.test(item.path) &&
-      !/\.(pem|key|p12|pfx)$/i.test(item.path) &&
       (item.size ?? 0) <= 2_000_000
     ).slice(0, 400);
     if (!sourceFiles.length) throw new Error("No importable source files were found in this repository.");
@@ -448,10 +444,6 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
       !isInternalRuntimeProjectPath(item.path) && !isSensitiveProjectPath(item.path) &&
       !item.path.startsWith(".git/") &&
       !item.path.split("/").some(part => ["node_modules", "dist", "build", ".next", ".turbo", ".ssh", ".venv", "venv"].includes(part)) &&
-      !/(^|\/)\.env(?:\.|$)/i.test(item.path) &&
-      !/(^|\/)(?:id_rsa|id_ed25519|credentials\.json|secrets\.json|service-account(?:-key)?\.json|firebase-adminsdk[^/]*\.json)$/i.test(item.path) &&
-      !/(^|\/)(?:\.npmrc|\.pypirc|\.netrc)$/i.test(item.path) &&
-      !/\.(pem|key|p12|pfx)$/i.test(item.path)
     );
     if (sourceFiles.length > 400) throw new Error("This GitHub branch contains more than 400 importable files. No project files were changed.");
     if (sourceFiles.some(file => (file.size ?? 0) > 30_000_000)) throw new Error("A GitHub file exceeds the 30 MB binary import limit. No project files were changed.");
@@ -460,11 +452,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
     const pulledBinary: Array<{ path: string; buffer: Buffer; mimeType: string; sha256: string }> = [];
     const observedRemotePaths = new Set<string>();
     const remoteTreePaths = new Set(remoteTree.tree.filter(item => item.type === "blob").map(item => item.path));
-    const sensitiveRemotePaths = new Set(remoteTree.tree.filter(item => item.type === "blob" && (isSensitiveProjectPath(item.path) ||
-      /(^|\/)\.env(?:\.|$)/i.test(item.path) ||
-      /(^|\/)(?:id_rsa|id_ed25519|credentials\.json|secrets\.json|service-account(?:-key)?\.json|firebase-adminsdk[^/]*\.json|\.npmrc|\.pypirc|\.netrc)$/i.test(item.path) ||
-      /\.(pem|key|p12|pfx)$/i.test(item.path)
-    )).map(item => item.path));
+    const sensitiveRemotePaths = new Set(remoteTree.tree.filter(item => item.type === "blob" && isSensitiveProjectPath(item.path)).map(item => item.path));
     let pulledTextBytes = 0;
     let pulledBinaryBytes = 0;
     const mimeByExtension: Record<string, string> = {
@@ -634,9 +622,6 @@ export const loadProjectFilesFromGitHub = createServerFn({ method: "POST" })
       item.type === "blob" && item.path !== ".github/.experts-manifest.json" &&
       !isInternalRuntimeProjectPath(item.path) && !isSensitiveProjectPath(item.path) && !item.path.startsWith(".git/") &&
       !item.path.split("/").some((part) => ["node_modules", "dist", "build", ".next", ".turbo", ".venv", "venv"].includes(part)) &&
-      !/(^|\/)\.env(?:\.|$)/i.test(item.path) &&
-      !/(^|\/)(?:id_rsa|id_ed25519|credentials\.json|secrets\.json|service-account(?:-key)?\.json|firebase-adminsdk[^/]*\.json)$/i.test(item.path) &&
-      !/(^|\/)(?:\.npmrc|\.pypirc|\.netrc)$/i.test(item.path) && !/\.(pem|key|p12|pfx)$/i.test(item.path) &&
       (item.size ?? 0) <= 25_000_000
     );
     if (sourceFiles.length > 2_000) throw new Error("This GitHub project contains more than 2,000 files. Remove generated files before opening it in DevStudio.");
