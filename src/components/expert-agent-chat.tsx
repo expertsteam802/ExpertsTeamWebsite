@@ -5,7 +5,7 @@ import { KiloBrowserAPI } from "@/lib/kilo-browser/api";
 import { defaultProviderBaseUrl } from "@/lib/kilo-browser/provider";
 import type { KiloBrowserRuntime } from "@/lib/kilo-browser/runtime";
 import { watchBrowserProject } from "@/lib/browser-webcontainer";
-import type { KiloBrowserMessage, KiloBrowserModel, KiloBrowserPermission, KiloBrowserProvider, KiloBrowserSession, KiloBrowserQuestion } from "@/lib/kilo-browser/types";
+import type { KiloBrowserMessage, KiloBrowserModel, KiloBrowserPermission, KiloBrowserProvider, KiloBrowserSession, KiloBrowserQuestion, KiloBrowserMode } from "@/lib/kilo-browser/types";
 
 const PROVIDERS = KiloBrowserAPI.providers.list();
 
@@ -14,6 +14,7 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
   onApplyChanges: (nextFiles: Record<string, string>) => Promise<void>; onOpenTerminal: () => void;
 }) {
   const [provider, setProvider] = useState<KiloBrowserProvider>("kilo");
+  const [mode, setMode] = useState<KiloBrowserMode>("code");
   const [model, setModel] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [baseUrl, setBaseUrl] = useState(defaultProviderBaseUrl("kilo"));
@@ -61,7 +62,7 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
     if ((!apiKey.trim() && provider !== "kilo") || !model.trim()) { toast.error(provider === "kilo" ? "Choose a Kilo Gateway model. An API key is optional for free models." : "Enter your API key and model ID."); return; }
     const config: KiloBrowserModel = { provider, model: model.trim(), apiKey: apiKey.trim(), baseUrl: baseUrl.trim() || defaultProviderBaseUrl(provider) };
     const instance = KiloBrowserAPI.runtime.create({
-      projectId, model: config, maxSteps: 30,
+      projectId, model: config, mode, maxSteps: 30,
       onEvent: (event) => {
         if (event.type === "status") setActivity(event.status === "thinking" ? "Kilo is thinking…" : event.status === "running-tool" ? "Using project tools…" : event.status === "complete" ? "Completed" : "Stopped");
         if (event.type === "text") setStreamingText((current) => current + event.text);
@@ -104,7 +105,8 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
     finally { setWorking(false); abort.current=null; setStreamingText(""); }
   };
   const startNewSession=async()=>{ if(!runtime.current) return; await runtime.current.newSession(); setMessages([]); setSessions(await runtime.current.listSessions()); };
-  const switchSession=async(id:string)=>{ if(!runtime.current) return; setMessages(await runtime.current.switchSession(id)); };
+  const switchSession=async(id:string)=>{ if(!runtime.current) return; setMessages(await runtime.current.switchSession(id)); setMode(runtime.current.getMode()); };
+  const changeMode=(next:KiloBrowserMode)=>{setMode(next);if(runtime.current)void runtime.current.setMode(next);};
   const decidePermission=(ok:boolean)=>{ permissionResolver.current?.(ok); permissionResolver.current=null; setPermission(null); };
   const submitQuestions=()=>{ const answers=pendingQuestions.map((question,index)=>{const selected=questionAnswers[index]??[];const custom=questionCustomAnswers[index]?.trim();return question.multiple?[...selected,...(custom?[custom]:[])]:custom?[custom]:selected.slice(0,1);}); questionResolver.current?.resolve(answers); questionResolver.current=null; setPendingQuestions([]); };
   const dismissQuestions=()=>{ questionResolver.current?.reject(new Error("The user dismissed the question.")); questionResolver.current=null; setPendingQuestions([]); };
@@ -116,6 +118,7 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
       <div className="flex gap-2"><span className="hidden items-center gap-1 text-[9px] text-emerald-300 sm:inline-flex"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400"/>{connected?"Browser runtime":"Local runtime"}</span><button onClick={()=>setSettingsOpen(v=>!v)} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#26364D] bg-[#111827] px-2.5 text-[10px] text-[#AEBBD0]"><PlugZap size={13}/> Provider</button><button onClick={onOpenTerminal} className="grid h-8 w-8 place-items-center rounded-lg border border-[#26364D] bg-[#111827] text-[#AEBBD0]"><TerminalSquare size={13}/></button></div>
     </div>
     {settingsOpen && <div className="shrink-0 border-b border-[#26364D] bg-[#101827] px-4 py-3"><div className="mx-auto grid max-w-[680px] gap-2 sm:grid-cols-2">
+      <label className="grid gap-1 text-[10px] text-[#91A3BA]">Agent mode<select value={mode} onChange={e=>changeMode(e.target.value as KiloBrowserMode)} className="h-9 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white"><option value="code">Code · Build and edit</option><option value="architect">Architect · Plan only</option><option value="ask">Ask · Explain only</option><option value="debug">Debug · Find and fix issues</option><option value="orchestrator">Orchestrator · Delegate tasks</option></select></label>
       <label className="grid gap-1 text-[10px] text-[#91A3BA]">Provider<select value={provider} onChange={e=>{const p=e.target.value as KiloBrowserProvider;setProvider(p);setBaseUrl(defaultProviderBaseUrl(p));setModels([]);}} className="h-9 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white">{PROVIDERS.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
       <label className="grid gap-1 text-[10px] text-[#91A3BA]">Model ID<div className="flex gap-1">{models.length ? <select value={model} onChange={e=>setModel(e.target.value)} className="h-9 min-w-0 flex-1 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white">{models.map(m=><option key={m}>{m}</option>)}</select> : <input value={model} onChange={e=>setModel(e.target.value)} placeholder="e.g. gpt-4.1" className="h-9 min-w-0 flex-1 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white"/>}<button onClick={()=>void loadModels()} disabled={loadingModels} className="grid h-9 w-9 place-items-center rounded-lg border border-[#2A3A50] bg-[#0B111B] text-[#AFC0D6]">{loadingModels?<LoaderCircle size={13} className="animate-spin"/>:<RefreshCw size={13}/>}</button></div></label>
       <label className="grid gap-1 text-[10px] text-[#91A3BA] sm:col-span-2">{provider === "kilo" ? "Kilo Gateway API key (optional for free models)" : "Provider API key"}<input type="password" autoComplete="off" value={apiKey} onChange={e=>setApiKey(e.target.value)} placeholder={provider === "kilo" ? "Optional for free models; never saved" : "Used in this tab only; never saved to IndexedDB"} className="h-9 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white"/></label>
