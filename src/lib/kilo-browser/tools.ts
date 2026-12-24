@@ -56,7 +56,7 @@ export const KILO_BROWSER_TOOLS: KiloProviderTool[] = [
   { type: "function", function: { name: "edit", description: "Replace exact text in a project file. Requires user approval.", parameters: { type: "object", properties: { filePath: { type: "string" }, oldString: { type: "string" }, newString: { type: "string" }, replaceAll: { type: "boolean" } }, required: ["filePath", "oldString", "newString"], additionalProperties: false } } },
   { type: "function", function: { name: "glob", description: "Find project files by glob pattern.", parameters: { type: "object", properties: { pattern: { type: "string" }, path: { type: "string" } }, required: ["pattern"], additionalProperties: false } } },
   { type: "function", function: { name: "grep", description: "Search project file contents using a regular expression.", parameters: { type: "object", properties: { pattern: { type: "string" }, path: { type: "string" }, include: { type: "string" } }, required: ["pattern"], additionalProperties: false } } },
-  { type: "function", function: { name: "shell", description: "Run a shell command inside the browser WebContainer. Requires user approval.", parameters: { type: "object", properties: { command: { type: "string" }, timeout_ms: { type: "number" } }, required: ["command"], additionalProperties: false } } },
+  { type: "function", function: { name: "bash", description: "Run a bash command in the browser WebContainer project. Use workdir for a project-relative working directory. Requires user approval.", parameters: { type: "object", properties: { command: { type: "string" }, timeout: { type: "number" }, workdir: { type: "string" }, description: { type: "string" } }, required: ["command"], additionalProperties: false } } },
   { type: "function", function: { name: "delete_file", description: "Delete a project file. Requires user approval.", parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false } } },
   { type: "function", function: { name: "todowrite", description: "Update the current task checklist.", parameters: { type: "object", properties: { todos: { type: "array", items: { type: "object", properties: { text: { type: "string" }, status: { type: "string", enum: ["pending", "in_progress", "completed"] } }, required: ["text", "status"], additionalProperties: false } } }, required: ["todos"], additionalProperties: false } } },
   { type: "function", function: { name: "list_files", description: "List project files. Use a path prefix to narrow the listing.", parameters: { type: "object", properties: { path: { type: "string", description: "Optional directory path relative to the project root." } }, additionalProperties: false } } },
@@ -178,12 +178,15 @@ export async function executeKiloBrowserTool(
         break;
       }
       case "run_command":
-      case "shell": {
+      case "shell":
+      case "bash": {
         const command = stringArg("command").trim();
         if (!command) throw new Error("A command is required.");
         await requirePermission("execute", `Run project command: ${command.slice(0, 200)}`);
-        const timeout = Math.min(300_000, Math.max(1000, Number(args.timeout_ms ?? 120_000)));
-        const process = await runtime.spawn("/bin/jsh", ["-c", command], { cwd: root, env: { CI: "1", FORCE_COLOR: "0" } });
+        const timeout = Math.min(300_000, Math.max(1000, Number(args.timeout ?? args.timeout_ms ?? 120_000)));
+        const workdir = stringArg("workdir");
+        const cwd = workdir ? `${root}/${normalizeKiloBrowserPath(workdir)}` : root;
+        const process = await runtime.spawn("/bin/jsh", ["-c", command], { cwd, env: { CI: "1", FORCE_COLOR: "0" } });
         const chunks: string[] = [];
         let timer: ReturnType<typeof setTimeout> | undefined;
         const timeoutPromise = new Promise<never>((_, reject) => {
