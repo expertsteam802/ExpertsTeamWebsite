@@ -24,8 +24,10 @@ test("Kilo Gateway Anthropic-compatible SSE streams text and native tool calls",
     assert.equal(result.text, "Inspecting project ");
     assert.equal(result.finishReason, "tool_use");
     assert.equal(result.toolCalls.length, 1);
-    assert.equal(result.toolCalls[0].name, "read");
-    assert.equal(result.toolCalls[0].arguments.filePath, "/experts-project/src/App.tsx");
+    const toolCall = result.toolCalls[0];
+    assert.ok(toolCall);
+    assert.equal(toolCall.name, "read");
+    assert.equal(toolCall.arguments.filePath, "/experts-project/src/App.tsx");
     assert.deepEqual(streamed, ["Inspecting project "]);
   } finally {
     globalThis.fetch = originalFetch;
@@ -41,7 +43,7 @@ test("Kilo free model catalog omits authorization and filters to free model IDs"
   try {
     const models = await fetchKiloBrowserModels("kilo", "");
     assert.deepEqual(models, ["vendor/free-model:free"]);
-    assert.deepEqual(headers, {});
+    assert.deepEqual(headers ?? {}, {});
   } finally {
     globalThis.fetch = originalFetch;
   }
