@@ -792,7 +792,8 @@ export async function pushToGithub({
   }
 
   const manifestPath = ".github/.experts-manifest.json";
-  const managedPaths = [...new Set([...Object.keys(allFiles), ...binaryAssets.map((asset) => asset.path), ...preservePaths])].sort();
+  const safePreservePaths = [...new Set(preservePaths.filter((path) => isSafeProjectPath(path) && !isSensitiveProjectPath(path) && !isInternalRuntimeProjectPath(path)))];
+  const managedPaths = [...new Set([...Object.keys(allFiles), ...binaryAssets.map((asset) => asset.path), ...safePreservePaths])].sort();
   allFiles[manifestPath] = JSON.stringify({ version: 1, files: managedPaths }, null, 2);
 
   const entries: Array<{ filePath: string; content?: string; buffer?: Buffer }> = [
