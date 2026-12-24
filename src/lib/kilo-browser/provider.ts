@@ -167,10 +167,15 @@ async function callGemini(
 ): Promise<KiloProviderResponse> {
   const baseUrl = (model.baseUrl || defaultProviderBaseUrl("gemini")).replace(/\/+$/, "");
   const contents = messages.filter((item) => item.role !== "system").map((item) => ({
-    role: item.role === "assistant" ? "model" : "user",
+    role: item.role === "assistant" || (item.role === "tool" && item.toolCallId) ? "model" : "user",
     parts: item.role === "tool"
       ? [{ functionResponse: { name: item.toolName, response: { output: item.content } } }]
-      : [{ text: item.content }],
+      : item.role === "assistant" && item.toolCalls?.length
+        ? [
+            ...(item.content ? [{ text: item.content }] : []),
+            ...item.toolCalls.map((call) => ({ functionCall: { name: call.name, args: parseToolArguments(call.arguments) } })),
+          ]
+        : [{ text: item.content }],
   }));
   const systemInstruction = messages.find((item) => item.role === "system")?.content;
   const declarations = tools.map((tool) => ({
