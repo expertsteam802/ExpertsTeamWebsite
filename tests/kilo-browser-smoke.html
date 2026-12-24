@@ -9,7 +9,7 @@
   <pre id="result">KILO_BROWSER_SMOKE_RUNNING</pre>
   <script type="module">
     import { kiloBrowserStorage } from "/src/lib/kilo-browser/storage.ts";
-    import { requestKiloModel } from "/src/lib/kilo-browser/provider.ts";
+    import { fetchKiloBrowserModels, requestKiloModel } from "/src/lib/kilo-browser/provider.ts";
     import { getBrowserRuntime } from "/src/lib/browser-webcontainer.ts";
     import { syncBrowserProject } from "/src/lib/browser-webcontainer.ts";
     import { containsCredentialMaterial, isSafeLocalProjectPath, saveBrowserProjectSnapshot, loadBrowserProjectSnapshot } from "/src/lib/browser-project-storage.ts";
@@ -50,6 +50,10 @@
         `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }] })}\n\n`,
         "data: [DONE]\n\n",
       ].join("");
+      const catalog = await fetchKiloBrowserModels("kilo", "", "https://ai-gateway.kilo.ai/api/v1");
+      if (!catalog.some((model) => model.id === "kilo-auto/free")) throw new Error("The live Kilo model catalog did not include its published auto-free option.");
+      if (!catalog.some((model) => model.isFree === true)) throw new Error("The live Kilo model catalog did not expose free-model metadata.");
+      // The GUI still requires an explicit model selection; the catalog does not choose Auto Free for the user.
       const originalFetch = globalThis.fetch;
       globalThis.fetch = async () => new Response(events, { status: 200, headers: { "content-type": "text/event-stream" } });
       try {
