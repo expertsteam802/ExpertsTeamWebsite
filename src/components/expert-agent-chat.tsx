@@ -7,7 +7,7 @@ import { watchBrowserProject } from "@/lib/browser-webcontainer";
 import type { KiloBrowserMessage, KiloBrowserModel, KiloBrowserPermission, KiloBrowserProvider, KiloBrowserSession } from "@/lib/kilo-browser/types";
 
 const PROVIDERS: Array<{ id: KiloBrowserProvider; label: string }> = [
-  { id: "openai", label: "OpenAI" }, { id: "anthropic", label: "Anthropic" }, { id: "gemini", label: "Google Gemini" },
+  { id: "kilo", label: "Kilo Gateway" }, { id: "openai", label: "OpenAI" }, { id: "anthropic", label: "Anthropic" }, { id: "gemini", label: "Google Gemini" },
   { id: "openrouter", label: "OpenRouter" }, { id: "groq", label: "Groq" }, { id: "together", label: "Together AI" },
   { id: "deepseek", label: "DeepSeek" }, { id: "mistral", label: "Mistral" }, { id: "xai", label: "xAI" }, { id: "custom", label: "OpenAI-compatible" },
 ];
