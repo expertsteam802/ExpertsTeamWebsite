@@ -349,6 +349,7 @@ function MessagesPage() {
       const incomingMode = (incomingCall.payload as RTCSessionDescriptionInit & { call_mode?: "voice" | "video" }).call_mode ?? "video";
       setCallMode(incomingMode);
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: incomingMode === "video" ? { width: { ideal: 1280, max: 1920 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } } : false });
+      localStreamRef.current = stream;
       setLocalStream(stream);
       const pc = await createPeerConnection();
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
