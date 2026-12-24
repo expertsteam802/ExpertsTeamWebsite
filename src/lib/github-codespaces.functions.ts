@@ -607,7 +607,7 @@ async function codespaceRepositoryContext(userId: string, projectId: string) {
     token, prefix + "/git/ref/heads/" + encodeURIComponent(codespace.branch_name),
   );
   if (!ref.object?.sha) throw new Error("Could not read the Codespaces Git branch.");
-  return { token, prefix, branch: codespace.branch_name, baseSha: ref.object.sha };
+  return { token, prefix, branch: codespace.branch_name, baseSha: ref.object.sha, codespaceName: codespace.codespace_name, state: codespace.state, runtimeVersion: codespace.kilo_runtime_version };
 }
 
 export async function writeGitHubCodespaceProjectFiles(
@@ -662,7 +662,21 @@ export async function writeGitHubCodespaceProjectFiles(
       updated_at: new Date().toISOString(),
     })
     .eq("project_id", projectId).eq("user_id", userId);
-  return { syncedFiles: entries.length, changedFiles: entries.length, removedFiles: deletePaths.length, commit: commit.sha };
+  let workspaceSync: "updated" | "deferred" | "offline" = "offline";
+  if (context.state === "Available" && context.runtimeVersion >= 3) {
+    const terminalOrigin = "https://" + context.codespaceName.toLowerCase() + "-" + DEVSTUDIO_CODESPACES_TERMINAL_PORT + ".app.github.dev";
+    try {
+      const response = await fetch(terminalOrigin + "/sync", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + deriveCodespaceTerminalToken(projectId, context.codespaceName) },
+        cache: "no-store",
+        signal: AbortSignal.timeout(9000),
+      });
+      if (response.ok) workspaceSync = "updated";
+      else if (response.status === 409) workspaceSync = "deferred";
+    } catch { /* The branch commit remains durable; the Codespace will pull it on the next CLI launch. */ }
+  }
+  return { syncedFiles: entries.length, changedFiles: entries.length, removedFiles: deletePaths.length, commit: commit.sha, workspaceSync };
 }
 
 export async function readGitHubCodespaceProjectFiles(userId: string, projectId: string) {
