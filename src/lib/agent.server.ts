@@ -145,7 +145,6 @@ function getLockedProjectFiles(files: Record<string, string>) {
 
 function isSafeProjectPath(path: string): boolean {
   const normalized = path.replace(/\\/g, "/");
-  if (normalized === ".github/.experts-manifest.json") return true;
   return (
     normalized.length > 0 &&
     normalized.length <= 512 &&
@@ -805,7 +804,7 @@ export async function pushToGithub({
   const seenPaths = new Set<string>();
   if (!entries.length) throw new Error("There are no project files to push.");
   for (const entry of entries) {
-    if (!isSafeProjectPath(entry.filePath) || isSensitiveProjectPath(entry.filePath) || (entry.filePath !== manifestPath && isInternalRuntimeProjectPath(entry.filePath))) {
+    if ((entry.filePath !== manifestPath && !isSafeProjectPath(entry.filePath)) || isSensitiveProjectPath(entry.filePath) || (entry.filePath !== manifestPath && isInternalRuntimeProjectPath(entry.filePath))) {
       throw new Error("Refusing to push an unsafe or sensitive file path: " + entry.filePath);
     }
     if (seenPaths.has(entry.filePath)) throw new Error("A text file and binary asset share the same project path: " + entry.filePath);
