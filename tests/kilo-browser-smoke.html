@@ -10,7 +10,7 @@
   <script type="module">
     import { kiloBrowserStorage } from "/src/lib/kilo-browser/storage.ts";
     import { requestKiloModel } from "/src/lib/kilo-browser/provider.ts";
-    import { containsCredentialMaterial, isSafeLocalProjectPath } from "/src/lib/browser-project-storage.ts";
+    import { containsCredentialMaterial, isSafeLocalProjectPath, saveBrowserProjectSnapshot, loadBrowserProjectSnapshot } from "/src/lib/browser-project-storage.ts";
 
     const result = document.querySelector("#result");
     const projectId = "kilo-browser-smoke-project";
@@ -18,6 +18,10 @@
 
     async function run() {
       if (mode === "write") {
+        await saveBrowserProjectSnapshot(projectId, {
+          "src/App.tsx": "export default function App() { return recovered; }",
+          ".env.local": "SECRET_TOKEN=do-not-store",
+        });
         await kiloBrowserStorage.put("messages", projectId, "smoke-session:smoke-message", {
           id: "smoke-message",
           sessionId: "smoke-session",
@@ -31,6 +35,10 @@
       }
 
       const saved = await kiloBrowserStorage.get("messages", projectId, "smoke-session:smoke-message");
+      if (!saved || saved.content !== "IndexedDB survives a browser restart.") throw new Error("Kilo session did not survive a browser page reload.");
+      const projectSnapshot = await loadBrowserProjectSnapshot(projectId);
+      if (projectSnapshot?.files["src/App.tsx"]?.includes("recovered") !== true) throw new Error("Project files did not survive a browser page reload.");
+      if (".env.local" in (projectSnapshot?.files ?? {})) throw new Error("Environment secrets were stored in the project recovery snapshot.");
       if (!saved || saved.content !== "IndexedDB survives a browser restart.") throw new Error("IndexedDB record did not survive the browser restart.");
       if (saved.apiKey !== "[redacted]") throw new Error("Kilo credential was not redacted before IndexedDB persistence.");
       if (containsCredentialMaterial("AKIA1234567890ABCDEF") !== true) throw new Error("AWS credential detection failed.");
