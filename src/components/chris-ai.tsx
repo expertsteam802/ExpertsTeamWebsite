@@ -4,8 +4,9 @@ import {
   Bot,
   Copy,
   Download,
-  Home,
   Headphones,
+  PanelLeft,
+  MoreHorizontal,
   Loader2,
   Minimize2,
   MessageSquare,
@@ -35,6 +36,13 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { formatDateOnly } from "@/lib/format";
@@ -488,6 +496,8 @@ export function ChrisAiChat({
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [input, setInput] = useState("");
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const composerTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<UploadedFile[]>([]);
@@ -737,6 +747,14 @@ export function ChrisAiChat({
     if (!container) return;
     container.scrollTo({ top: container.scrollHeight, behavior: "smooth" });
   }, [messages.length, messages[messages.length - 1]?.content]);
+
+  useEffect(() => {
+    const textarea = composerTextareaRef.current;
+    if (!textarea) return;
+    textarea.style.height = "0px";
+    textarea.style.height = Math.min(Math.max(textarea.scrollHeight, 52), 180) + "px";
+    textarea.style.overflowY = textarea.scrollHeight > 180 ? "auto" : "hidden";
+  }, [input]);
 
   useEffect(() => {
     const container = messagesContainerRef.current;
@@ -1668,26 +1686,18 @@ export function ChrisAiChat({
 .expert-chat-message[data-role="ai"] { border: 1px solid #202d40; background: #111a27; color: #dce6f3; border-bottom-left-radius: 6px; }
 .expert-chat-composer { padding: 18px clamp(12px, 4vw, 48px) 22px; border-color: #1c293a; background: linear-gradient(180deg, rgba(11,17,27,.82), #0b111b 35%); }
 .expert-chat-composer > div { max-width: 900px; margin-inline: auto; }
-.expert-chat-composer textarea { min-height: 54px; max-height: 180px; border: 1px solid #26364b; border-radius: 18px; background: #111b2a; padding: 13px 16px; color: #f3f7fc; font-size: 14px; line-height: 1.6; }
-.expert-chat-composer textarea:focus { border-color: #4b8ee8; box-shadow: 0 0 0 3px rgba(59,130,246,.12); }
+ .expert-chat-composer textarea { min-height: 52px; max-height: 180px; color: #f3f7fc; font-size: 14px; line-height: 1.6; }
+.expert-chat-composer textarea:focus { border-color: transparent; box-shadow: none; }
 .expert-chat-composer button { transition: transform .16s ease, background .16s ease, border-color .16s ease; }
 .expert-chat-composer button:active { transform: scale(.96); }
 @media (max-width: 767px) { .expert-chat-shell aside { display:none; } .expert-chat-header { min-height:58px; padding-inline:12px; } .expert-chat-messages { padding:18px 12px; } .expert-chat-message-wrap { max-width:91%; } .expert-chat-composer { padding:12px 10px max(14px, env(safe-area-inset-bottom)); } .expert-chat-composer > div { gap:7px; } }`}</style>
-      {user && !compact && (
-        <aside className="hidden w-60 shrink-0 flex-col border-r border-border/70 bg-card/70 md:flex">
+      {user && !compact && sidebarOpen && (
+        <aside className="hidden w-64 shrink-0 flex-col border-r border-border/70 bg-card/70 transition-[width] duration-200 md:flex">
           <div className="flex items-center justify-between border-b border-border/70 p-3">
-            <div className="flex items-center gap-2 text-sm font-semibold">
-              <MessageSquare className="h-4 w-4 text-primary" /> Your chats
+            <div className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+              <MessageSquare className="h-4 w-4 shrink-0 text-primary" />
+              <span className="truncate">Your chats</span>
             </div>
-            <Button
-              size="icon"
-              variant="ghost"
-              className="h-8 w-8"
-              onClick={() => newChat()}
-              aria-label="New chat"
-            >
-              <Plus className="h-4 w-4" />
-            </Button>
           </div>
           <div className="border-b border-border/70 p-2">
             <div className="relative">
@@ -1741,48 +1751,42 @@ export function ChrisAiChat({
                     {formatDateOnly(thread.updatedAt)}
                   </span>
                 </button>
-                <button
-                  type="button"
-                  aria-label={thread.isPinned ? `Unpin conversation ${thread.title}` : `Pin conversation ${thread.title}`}
-                  title={thread.isPinned ? "Unpin conversation" : "Pin conversation"}
-                  onClick={() => updateThreadMetadata.mutate({ threadId: thread.threadId, patch: { is_pinned: !thread.isPinned } })}
-                  disabled={updateThreadMetadata.isPending}
-                  className="rounded-md p-2 text-muted-foreground opacity-0 transition hover:bg-secondary hover:text-primary group-hover:opacity-100 focus:opacity-100"
-                >
-                  <Pin className={`h-3.5 w-3.5 ${thread.isPinned ? "fill-current text-primary" : ""}`} />
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Rename conversation ${thread.title}`}
-                  title="Rename conversation"
-                  onClick={() => {
-                    const nextTitle = window.prompt("Rename conversation", thread.title);
-                    if (nextTitle === null) return;
-                    updateThreadMetadata.mutate({ threadId: thread.threadId, patch: { title: nextTitle.trim().slice(0, 120) } });
-                  }}
-                  className="rounded-md p-2 text-muted-foreground opacity-0 transition hover:bg-secondary hover:text-foreground group-hover:opacity-100 focus:opacity-100"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={thread.isArchived ? `Unarchive conversation ${thread.title}` : `Archive conversation ${thread.title}`}
-                  title={thread.isArchived ? "Unarchive conversation" : "Archive conversation"}
-                  onClick={() => updateThreadMetadata.mutate({ threadId: thread.threadId, patch: { is_archived: !thread.isArchived } })}
-                  className="rounded-md p-2 text-muted-foreground opacity-0 transition hover:bg-secondary hover:text-foreground group-hover:opacity-100 focus:opacity-100"
-                >
-                  <Archive className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Delete conversation ${thread.title}`}
-                  title="Delete conversation"
-                  onClick={() => deleteThread.mutate(thread.threadId)}
-                  disabled={deleteThread.isPending}
-                  className="mr-1 rounded-md p-2 text-muted-foreground opacity-0 transition hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100 focus:opacity-100"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="mr-1 h-8 w-8 shrink-0 text-muted-foreground opacity-0 transition group-hover:opacity-100 focus:opacity-100 data-[state=open]:opacity-100"
+                      aria-label={`Conversation actions for ${thread.title}`}
+                      title="Conversation actions"
+                    >
+                      <MoreHorizontal className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuItem onSelect={() => updateThreadMetadata.mutate({ threadId: thread.threadId, patch: { title: window.prompt("Rename conversation", thread.title)?.trim().slice(0, 120) || thread.title } })}>
+                      <Pencil className="h-4 w-4" /> Rename
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => updateThreadMetadata.mutate({ threadId: thread.threadId, patch: { is_pinned: !thread.isPinned } })}>
+                      <Pin className="h-4 w-4" /> {thread.isPinned ? "Unpin" : "Pin"}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => updateThreadMetadata.mutate({ threadId: thread.threadId, patch: { is_archived: !thread.isArchived } })}>
+                      <Archive className="h-4 w-4" /> {thread.isArchived ? "Unarchive" : "Archive"}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      className="text-destructive focus:text-destructive"
+                      onSelect={() => {
+                        if (window.confirm("Delete this conversation permanently? This cannot be undone.")) {
+                          deleteThread.mutate(thread.threadId);
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4" /> Delete
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             ))}
           </div>
@@ -1793,7 +1797,12 @@ export function ChrisAiChat({
       )}
       <Card className="expert-chat-panel glow-panel flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <div className="expert-chat-header flex items-center justify-between border-b border-border/70 px-4 py-3">
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            {user && !compact && (
+              <Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => setSidebarOpen((open) => !open)} aria-label={sidebarOpen ? "Collapse chat sidebar" : "Expand chat sidebar"} title={sidebarOpen ? "Collapse sidebar" : "Show sidebar"}>
+                <PanelLeft className="h-4 w-4" />
+              </Button>
+            )}
             <span className="grid h-8 w-8 place-items-center rounded-full bg-primary/15">
               <img src="/expertai-mark.svg" alt="" className="h-7 w-7" />
             </span>
@@ -1833,27 +1842,28 @@ export function ChrisAiChat({
                 <Minimize2 className="h-4 w-4" />
               </Button>
             )}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => window.location.assign("/")}
-              title="Back to ExpertsTeam home"
-            >
-              <Home className="mr-1.5 h-4 w-4" /> Home
-            </Button>
             <Button variant="secondary" size="sm" onClick={newChat} disabled={send.isPending}>
               New chat
             </Button>
 
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Clear chat"
-              onClick={() => clear.mutate()}
-              disabled={clear.isPending || send.isPending}
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="ghost" size="icon" aria-label="Conversation options" title="Conversation options" disabled={send.isPending}>
+                  <MoreHorizontal className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={exportConversation} disabled={messages.length === 0}>
+                  <Download className="h-4 w-4" /> Export conversation
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => {
+                  if (window.confirm("Clear every message in this conversation? This cannot be undone.")) clear.mutate();
+                }} disabled={clear.isPending}>
+                  <Trash2 className="h-4 w-4" /> Clear conversation
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
 
@@ -2093,120 +2103,100 @@ export function ChrisAiChat({
           )}
 
           {(searchMode || thinkingMode) && <p className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-primary">{searchMode && <span className="inline-flex items-center gap-1.5"><Globe className="h-3.5 w-3.5" /> Live web research enabled</span>}{thinkingMode && <span className="inline-flex items-center gap-1.5"><Brain className="h-3.5 w-3.5" /> Deeper analysis enabled</span>}</p>}
-          <div className="flex items-end gap-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept="image/*,.txt,.md,.json,.csv,.js,.ts,.tsx,.jsx,.html,.css,.sql,.yaml,.yml,.xml,.pdf,.docx,.pptx,.xlsx"
-              className="hidden"
-              onChange={(event) => {
-                void handleFiles(event.target.files);
-                event.target.value = "";
-              }}
-            />
-            <Button
-              type="button"
-              variant="secondary"
-              size="icon"
-              onClick={() => fileInputRef.current?.click()}
-              aria-label="Upload files"
-            >
-              <Paperclip className="h-4 w-4" />
-            </Button>
-            <Button
-              type="button"
-              variant={searchMode ? "default" : "secondary"}
-              size="sm"
-              onClick={() => setSearchMode((current) => !current)}
-              aria-pressed={searchMode}
-              aria-label={searchMode ? "Turn web research off" : "Search the web for this message"}
-              title={searchMode ? "Web research is on: three live search passes" : "Search the web using three live research passes"}
-              className={searchMode ? "h-10 shrink-0 gap-1.5 bg-primary px-3 text-xs text-primary-foreground" : "h-10 shrink-0 gap-1.5 px-3 text-xs"}
-            >
-              <Globe className="h-4 w-4" />
-              <span className="hidden sm:inline">Search web</span>
-            </Button>
-            <Button
-              type="button"
-              variant={thinkingMode ? "default" : "secondary"}
-              size="sm"
-              onClick={() => setThinkingMode((current) => !current)}
-              aria-pressed={thinkingMode}
-              aria-label={thinkingMode ? "Turn deeper analysis off" : "Think more deeply about this message"}
-              title="Ask the assistant to use more careful analysis and explain its conclusion"
-              className={thinkingMode ? "h-10 shrink-0 gap-1.5 bg-primary px-3 text-xs text-primary-foreground" : "h-10 shrink-0 gap-1.5 px-3 text-xs"}
-            >
-              <Brain className="h-4 w-4" />
-              <span className="hidden sm:inline">Think</span>
-            </Button>
-            <Button
-              type="button"
-              variant={isVoiceMode ? "destructive" : "secondary"}
-              size="icon"
-              onClick={toggleVoiceMode}
-              aria-label={isVoiceMode ? "Stop voice conversation" : "Start voice conversation"}
-              title={isVoiceMode ? "Stop hands-free voice conversation" : "Start hands-free voice conversation (browser speech)"}
-            >
-              {isVoiceMode ? <MicOff className="h-4 w-4" /> : <Headphones className="h-4 w-4" />}
-            </Button>
-            {!isVoiceMode && (
-              <Button
-                type="button"
-                variant={isListening ? "destructive" : "secondary"}
-                size="icon"
-                onClick={startVoiceInput}
-                aria-label={isListening ? "Stop voice typing" : "Voice typing — convert speech to text"}
-                title={isListening ? "Stop voice typing" : "Voice typing: speak to fill the message box"}
-              >
-                {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-              </Button>
-            )}
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept="image/*,.txt,.md,.json,.csv,.js,.ts,.tsx,.jsx,.html,.css,.sql,.yaml,.yml,.xml,.pdf,.docx,.pptx,.xlsx"
+            className="hidden"
+            onChange={(event) => {
+              void handleFiles(event.target.files);
+              event.target.value = "";
+            }}
+          />
+          <div className="w-full rounded-2xl border border-[#26364b] bg-[#111b2a] shadow-[0_12px_36px_rgba(0,0,0,.22)] transition-colors focus-within:border-[#4b8ee8] focus-within:shadow-[0_0_0_3px_rgba(59,130,246,.12)]">
             <Textarea
+              ref={composerTextareaRef}
               value={input}
               rows={1}
               placeholder="Ask Expert Intelligence anything…"
               onChange={(event) => setInput(event.target.value)}
               disabled={chatIsFull || guestCreditsExhausted}
               onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey) {
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault();
                   submit();
                 }
               }}
-              className="min-h-10 resize-none"
+              className="min-h-[52px] max-h-[180px] w-full resize-none overflow-y-hidden border-0 bg-transparent px-4 py-3 text-sm leading-6 shadow-none focus-visible:ring-0"
             />
-            {send.isPending ? (
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-[#26364b]/80 px-2.5 py-2">
+              <Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground" onClick={() => fileInputRef.current?.click()} aria-label="Attach files" title="Attach files">
+                <Paperclip className="h-4 w-4" />
+              </Button>
               <Button
                 type="button"
-                variant="destructive"
-                onClick={() => {
-                  abortControllerRef.current?.abort();
-                  void readerRef.current?.cancel().catch(() => undefined);
-                  if (streamUpdateTimerRef.current !== null) {
-                    window.clearInterval(streamUpdateTimerRef.current);
-                    streamUpdateTimerRef.current = null;
-                  }
-                  voiceSpeechQueueRef.current = [];
-                  voiceSpeechBufferRef.current = "";
-                  voiceSpeechActiveRef.current = false;
-                  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-                  toast.message("Response generation stopped.");
-                }}
-                aria-label="Stop generating"
-                title="Stop generating"
+                variant={searchMode ? "default" : "ghost"}
+                size="sm"
+                onClick={() => setSearchMode((current) => !current)}
+                aria-pressed={searchMode}
+                aria-label={searchMode ? "Turn web research off" : "Search the web for this message"}
+                title={searchMode ? "Web research is on" : "Search the web"}
+                className={searchMode ? "h-8 shrink-0 gap-1.5 bg-primary px-2.5 text-xs text-primary-foreground" : "h-8 shrink-0 gap-1.5 px-2.5 text-xs text-muted-foreground"}
               >
-                <Square className="h-4 w-4 fill-current" />
+                <Globe className="h-4 w-4" /><span>Search</span>
               </Button>
-            ) : (
               <Button
-                onClick={submit}
-                disabled={chatIsFull || guestCreditsExhausted}
-                aria-label="Send message"
+                type="button"
+                variant={thinkingMode ? "default" : "ghost"}
+                size="sm"
+                onClick={() => setThinkingMode((current) => !current)}
+                aria-pressed={thinkingMode}
+                aria-label={thinkingMode ? "Turn deeper analysis off" : "Think more deeply about this message"}
+                title="Use deeper analysis"
+                className={thinkingMode ? "h-8 shrink-0 gap-1.5 bg-primary px-2.5 text-xs text-primary-foreground" : "h-8 shrink-0 gap-1.5 px-2.5 text-xs text-muted-foreground"}
               >
-                <Send className="h-4 w-4" />
+                <Brain className="h-4 w-4" /><span>Think</span>
               </Button>
-            )}
+              <Button type="button" variant={isVoiceMode ? "destructive" : "ghost"} size="icon" className="h-8 w-8 shrink-0 text-muted-foreground" onClick={toggleVoiceMode} aria-label={isVoiceMode ? "Stop voice conversation" : "Start voice conversation"} title={isVoiceMode ? "Stop voice conversation" : "Voice conversation"}>
+                {isVoiceMode ? <MicOff className="h-4 w-4" /> : <Headphones className="h-4 w-4" />}
+              </Button>
+              {!isVoiceMode && (
+                <Button type="button" variant={isListening ? "destructive" : "ghost"} size="icon" className="h-8 w-8 shrink-0 text-muted-foreground" onClick={startVoiceInput} aria-label={isListening ? "Stop voice typing" : "Voice typing"} title={isListening ? "Stop voice typing" : "Voice typing"}>
+                  {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                </Button>
+              )}
+              <span className="flex-1" />
+              {send.isPending ? (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  className="h-8 shrink-0 gap-1.5"
+                  onClick={() => {
+                    abortControllerRef.current?.abort();
+                    void readerRef.current?.cancel().catch(() => undefined);
+                    if (streamUpdateTimerRef.current !== null) {
+                      window.clearInterval(streamUpdateTimerRef.current);
+                      streamUpdateTimerRef.current = null;
+                    }
+                    voiceSpeechQueueRef.current = [];
+                    voiceSpeechBufferRef.current = "";
+                    voiceSpeechActiveRef.current = false;
+                    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+                    toast.message("Response generation stopped.");
+                  }}
+                  aria-label="Stop generating"
+                  title="Stop generating"
+                >
+                  <Square className="h-3.5 w-3.5 fill-current" /><span className="text-xs">Stop</span>
+                </Button>
+              ) : (
+                <Button onClick={submit} disabled={chatIsFull || guestCreditsExhausted} size="sm" className="h-8 shrink-0 gap-1.5 px-3" aria-label="Send message">
+                  <Send className="h-3.5 w-3.5" /><span className="text-xs">Send</span>
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </Card>
