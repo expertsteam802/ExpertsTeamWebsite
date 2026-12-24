@@ -73,7 +73,7 @@ async function callOpenAICompatible(
   signal?: AbortSignal,
   onText?: (text: string) => void,
 ): Promise<KiloProviderResponse> {
-  const baseUrl = (model.baseUrl || defaultProviderBaseUrl(model.provider)).replace(/\\/+$/, "");
+  const baseUrl = (model.baseUrl || defaultProviderBaseUrl(model.provider)).replace(/\/+$/, "");
   if (!baseUrl) throw new Error("Add a provider API base URL before starting the browser agent.");
   const response = await fetch(`${baseUrl}/chat/completions`, {
     method: "POST",
@@ -320,7 +320,7 @@ export async function fetchKiloBrowserModels(provider: KiloBrowserProvider, apiK
   if (provider === "anthropic" || provider === "gemini") {
     throw new Error("This provider's model list is not exposed by the browser catalog yet. Enter a model ID from the provider console.");
   }
-  const base = (baseUrl || defaultProviderBaseUrl(provider)).replace(/\\/+$/, "");
+  const base = (baseUrl || defaultProviderBaseUrl(provider)).replace(/\/+$/, "");
   const response = await fetch(`${base}/models`, {
     headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
   });
