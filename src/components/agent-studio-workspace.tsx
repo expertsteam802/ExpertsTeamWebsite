@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { loadProjectBinaryAssets, loadProjectFiles, saveProjectFiles } from "@/lib/project-files";
+import { saveBrowserProjectSnapshot } from "@/lib/browser-project-storage";
 import { uploadViaDriveChunks } from "@/lib/upload";
 import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles, pushAgentTerminalFiles, refreshAgentTerminal, touchAgentTerminal, stopAgentTerminal } from "@/lib/agent.functions";
 import { getBrowserRuntime, resetBrowserRuntime, isGeneratedVitePreviewManifest, openIndependentBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, beginBrowserProjectPublish, watchBrowserProject, getBrowserPreviewDiagnostics, subscribeBrowserPreviewDiagnostics, clearBrowserPreviewDiagnostics, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
@@ -711,7 +712,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
 
 
-  const openPreview = useCallback(async (): Promise<boolean> => {
+  const openPreview = useCallback(async (previewFiles?: ProjectFiles): Promise<boolean> => {
     if (previewBootingRef.current) {
       const waitStartedAt = Date.now();
       while (previewBootingRef.current && Date.now() - waitStartedAt < 180_000) {
@@ -757,7 +758,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setPreviewPorts([]);
     setSelectedPreviewPort(null);
     try {
-      const sourceFiles = { ...files };
+      const sourceFiles = { ...(previewFiles ?? files) };
       if (sourceFiles["index.html"] && isGeneratedVitePreviewManifest(sourceFiles["package.json"])) {
         delete sourceFiles["package.json"];
       }
@@ -2114,7 +2115,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
               }
               setSaveStatus("saved");
             }}
-            onOpenTerminal={() => setAgentPanelMode("terminal")}
+            onOpenTerminal={() => { setMobilePane("workbench"); void openWorkbenchTab("terminal"); }}\n            onOpenPreview={(nextFiles) => { void openPreview(nextFiles); }}
           /> : <>
           <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
             <button type="button" onClick={() => setAgentPanelMode("chat")} className="flex items-center gap-2 text-[13px] font-semibold tracking-tight text-[#F1F5F9] hover:text-white"><ArrowLeft size={14} className="text-[#60A5FA]"/> Back to chat</button>
