@@ -26,7 +26,7 @@
           apiKey: "kilo_pat_12345678901234567890",
           createdAt: Date.now(),
         });
-        result.textContent = "KILO_BROWSER_WRITE_PASS";
+        location.replace(location.pathname + "?mode=read");
         return;
       }
 
