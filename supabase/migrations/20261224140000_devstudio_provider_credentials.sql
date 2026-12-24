@@ -10,6 +10,7 @@ create table if not exists public.user_devstudio_provider_credentials (
 );
 alter table public.user_devstudio_provider_credentials enable row level security;
 revoke all on public.user_devstudio_provider_credentials from public, anon, authenticated;
+grant select on public.user_devstudio_provider_credentials to service_role;
 
 create or replace function public.save_user_devstudio_provider_credential(
   p_provider text, p_display_name text, p_endpoint_host text, p_credentials jsonb
