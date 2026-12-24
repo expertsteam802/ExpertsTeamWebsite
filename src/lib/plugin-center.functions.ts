@@ -252,7 +252,7 @@ async function executePluginActionCore(
     // Existing attachments predate permission seeding. Honor their explicit
     // attachment consent only when no saved permission row exists at either scope.
     if (!permission && connection.provider === "supabase" && data.projectId &&
-      ["schemas.read", "security.audit", "sql.read", "sql.write", "tables.create", "tables.alter"].includes(data.action)) {
+      ["schemas.read", "security.audit", "sql.read", "sql.write", "tables.create", "tables.alter", "tables.drop"].includes(data.action)) {
       const { data: attachment, error: attachmentError } = await supabaseAdmin
         .from("project_supabase_links")
         .select("plugin_connection_id")
