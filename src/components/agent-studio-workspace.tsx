@@ -306,7 +306,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [daytonaApiKey, setDaytonaApiKey] = useState("");
   const [upstashRestUrl, setUpstashRestUrl] = useState("");
   const [upstashRestToken, setUpstashRestToken] = useState("");
-  const [selectedAgentProvider, setSelectedAgentProvider] = useState<"instabox" | "daytona" | "codespaces">("codespaces");
+  const [selectedAgentProvider, setSelectedAgentProvider] = useState<"instabox" | "daytona" | "codespaces">("instabox");
   const [savingConnection, setSavingConnection] = useState<"daytona" | "upstash" | null>(null);
   const [codespaceBusy, setCodespaceBusy] = useState<"sync" | "create" | "stop" | "delete" | null>(null);
   const [confirmDeleteCodespace, setConfirmDeleteCodespace] = useState(false);
