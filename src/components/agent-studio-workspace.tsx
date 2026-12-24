@@ -421,12 +421,34 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     if (codespaceBusy) return;
     setCodespaceBusy("create");
     try {
-      const result = await createCodespace({ data: { projectId } });
+      await createCodespace({ data: { projectId } });
+      let bootstrapRetryRequested = false;
+      let lastState = "Starting";
+      for (let attempt = 0; attempt < 24; attempt += 1) {
+        const info = await getCodespaceInfo({ data: { projectId } });
+        queryClient.setQueryData(["devstudio-github-codespace", projectId], info);
+        const codespace = info.codespace;
+        if (!codespace) throw new Error("GitHub no longer has this Codespace. Refresh the workspace and try again.");
+        lastState = codespace.state;
+        if (codespace.kilo_bootstrap_ready) {
+          setAgentPanelMode("kilo");
+          toast.success("Your embedded Kilo workspace is connected and ready.");
+          return;
+        }
+        if (codespace.state === "Available" && !bootstrapRetryRequested) {
+          bootstrapRetryRequested = true;
+          await createCodespace({ data: { projectId } });
+        }
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+      }
       await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
-      setAgentPanelMode("kilo");
-      toast.success("Your embedded Kilo workspace is ready.");
-    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not resume GitHub Codespaces."); await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] }); }
-    finally { setCodespaceBusy(null); }
+      throw new Error(lastState === "Available"
+        ? "The Codespace is running, but its secure Kilo bootstrap has not completed. Try Resume again; your workspace and files are safe."
+        : "GitHub is still preparing your Codespace (" + lastState + "). Wait a little, then press Resume again. Your workspace has not been deleted.");
+    } catch (error) {
+      await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
+      toast.error(error instanceof Error ? error.message : "Could not resume GitHub Codespaces.");
+    } finally { setCodespaceBusy(null); }
   };
   const stopGitHubCodespaceSession = async () => {
     if (codespaceBusy) return;
