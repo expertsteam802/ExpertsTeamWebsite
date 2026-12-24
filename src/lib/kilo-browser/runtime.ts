@@ -236,7 +236,7 @@ export class KiloBrowserRuntime {
 
   private async systemPrompt() {
     const instructions = await loadKiloBrowserProjectInstructions().catch(() => "");
-    return instructions ? `${SYSTEM_PROMPT}\\n\\nProject instructions (follow these rules for this repository):\\n\\n${instructions}` : SYSTEM_PROMPT;
+    return instructions ? SYSTEM_PROMPT + String.fromCharCode(10) + String.fromCharCode(10) + "Project instructions (follow these rules for this repository):" + String.fromCharCode(10) + String.fromCharCode(10) + instructions : SYSTEM_PROMPT;
   }
 
   private async saveSession(title?: string) {
