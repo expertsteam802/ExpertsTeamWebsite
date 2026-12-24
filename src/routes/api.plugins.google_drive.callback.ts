@@ -74,6 +74,7 @@ export const Route = createFileRoute("/api/plugins/google_drive/callback")({
         }
       }
       if (!refreshToken) throw new Error("Google did not issue offline access. Remove ExpertsTeam from your Google Account connections, then reconnect and approve access again.");
+      await assertPluginConnectionAllowed("google_drive", signed.userId, profile.sub);
 
       const { error } = await supabaseAdmin.rpc("store_plugin_oauth_connection", {
         p_user_id: signed.userId,
