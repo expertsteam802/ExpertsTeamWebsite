@@ -9,6 +9,13 @@ import type { KiloBrowserMessage, KiloBrowserModel, KiloBrowserPermission, KiloB
 
 const PROVIDERS = KiloBrowserAPI.providers.list();
 
+function formatKiloModelPricing(model: KiloBrowserCatalogModel) {
+  const prices: string[] = [];
+  if (model.inputPricePerMillion !== undefined) prices.push(`${model.inputPricePerMillion.toFixed(2)} / 1M input`);
+  if (model.outputPricePerMillion !== undefined) prices.push(`${model.outputPricePerMillion.toFixed(2)} / 1M output`);
+  return prices.length ? prices.join(" · ") : "Pricing not listed";
+}
+
 export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChanges, onOpenTerminal }: {
   projectId: string; framework: string; files: Record<string, string>;
   onApplyChanges: (nextFiles: Record<string, string>) => Promise<void>; onOpenTerminal: () => void;
