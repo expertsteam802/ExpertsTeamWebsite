@@ -18,7 +18,7 @@ test("Codespaces access tokens are encrypted at rest and can be decrypted", () =
 
 test("Codespaces credentials use authenticated encryption", () => {
   const ciphertext = encryptCodespaceAccessToken("ghu_test_token");
-  const tampered = ciphertext.slice(0, -1) + (ciphertext.endsWith("a") ? "b" : "a");
+  const tampered = (ciphertext.startsWith("a") ? "b" : "a") + ciphertext.slice(1);
   assert.throws(() => decryptCodespaceAccessToken(tampered));
 });
 
