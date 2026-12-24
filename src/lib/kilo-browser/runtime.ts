@@ -136,6 +136,7 @@ export class KiloBrowserRuntime {
                 projectId: this.options.projectId,
                 onPermission: this.options.requestPermission,
                 signal,
+                kiloApiKey: this.options.model.provider === "kilo" ? this.options.model.apiKey : undefined,
                 onTodos: (todos) => {
                   this.options.onTodos?.(todos);
                   void kiloBrowserStorage.put("todos", this.options.projectId, this.sessionId, todos);
