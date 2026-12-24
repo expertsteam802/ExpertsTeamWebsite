@@ -11,7 +11,9 @@ export function normalizeKiloBrowserPath(path: string, workspaceRoot?: string): 
   let candidate = path.replace(/\\/g, "/").replace(/^\.\//, "");
   const root = workspaceRoot?.replaceAll(String.fromCharCode(92), "/").replace(/^\/+/, "").replace(/\/$/, "");
   if (root && candidate === root) return "";
-  if (root && candidate.startsWith("/" + root + "/")) candidate = candidate.slice(root.length + 2);\n  else if (root && candidate.startsWith(root + "/")) candidate = candidate.slice(root.length + 1);\n  else if (candidate.startsWith("/")) candidate = candidate.slice(1);
+  if (root && candidate.startsWith("/" + root + "/")) candidate = candidate.slice(root.length + 2);
+  else if (root && candidate.startsWith(root + "/")) candidate = candidate.slice(root.length + 1);
+  else if (candidate.startsWith("/")) candidate = candidate.slice(1);
   const clean = candidate;
   if (clean.startsWith("/") || clean.split("/").some((part) => part === ".." || part === ".")) {
     throw new Error("The requested path is outside the project workspace.");
@@ -183,7 +185,8 @@ function isPublicWebHost(hostname: string): boolean {
 
 export async function loadKiloBrowserProjectInstructions(): Promise<string> {
   const runtime = await getBrowserRuntime();
-  const root = ".";\n  const files = await listFiles(root);
+  const root = ".";
+  const files = await listFiles(root);
   const instructionFiles = files.filter((path) => {
     const name = path.split("/").pop()?.toLowerCase() ?? "";
     return name === "agents.md" || name === "claude.md" || name === ".cursorrules"
@@ -248,7 +251,8 @@ export async function executeKiloBrowserTool(
   },
 ): Promise<KiloBrowserToolResult> {
   const runtime = await getBrowserRuntime();
-  const root = ".";\n  const workspaceRoot = runtime.workdir;
+  const root = ".";
+  const workspaceRoot = runtime.workdir;
   const args = call.arguments;
   const stringArg = (key: string) => typeof args[key] === "string" ? args[key] as string : "";
   const requirePermission = async (risk: KiloBrowserPermission["risk"], description: string) => {
