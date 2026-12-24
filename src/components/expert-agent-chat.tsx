@@ -61,11 +61,13 @@ export function ExpertAgentChatPanel({
     if (!request || working) return;
     setPrompt("");
     const userMessage: ChatMessage = { id: Date.now(), role: "user", content: request };
+    const frameworkValue = resolveFramework(framework);
     const priorMessages = messages.slice(-8).map((message) => ({
       role: message.role,
       content: message.content.slice(0, 3000),
     }));
     setMessages((current) => [...current, userMessage]);
+    requestAnimationFrame(() => endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }));
     setWorking(true);
     try {
       const result = await runAgent({
@@ -73,7 +75,7 @@ export function ExpertAgentChatPanel({
           projectId,
           prompt: request,
           mode: "build",
-          ...(resolveFramework(framework) ? { framework: resolveFramework(framework) } : {}),
+          ...(frameworkValue ? { framework: frameworkValue } : {}),
           modelTier,
           files,
           history: priorMessages,
