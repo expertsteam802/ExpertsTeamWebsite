@@ -289,6 +289,7 @@ async function callOpenApis(request: GatewayRequest): Promise<GatewayResponse> {
 
 
 import {
+  extractReadablePageText,
   isSafeResearchUrl,
   parseDuckDuckGoSearchHtml,
   serializeChatResearchEvidence,
@@ -320,6 +321,34 @@ async function readResponseTextLimited(response: Response, maxBytes: number): Pr
   } finally {
     reader.releaseLock();
   }
+}
+
+async function fetchResearchPageText(url: string, signal?: AbortSignal): Promise<string> {
+  let currentUrl = url;
+  for (let redirect = 0; redirect <= 2; redirect += 1) {
+    if (!isSafeResearchUrl(currentUrl)) throw new Error("The research page URL is not allowed.");
+    const requestSignal = signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(9000)])
+      : AbortSignal.timeout(9000);
+    const response = await fetch(currentUrl, {
+      redirect: "manual",
+      headers: {
+        Accept: "text/html,application/xhtml+xml",
+        "User-Agent": "Mozilla/5.0 (compatible; ExpertsTeamResearch/1.0)",
+      },
+      signal: requestSignal,
+    });
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location");
+      if (!location || redirect === 2) return "";
+      currentUrl = new URL(location, currentUrl).toString();
+      continue;
+    }
+    if (!response.ok || !/text\\/html|application\\/xhtml\\+xml/i.test(response.headers.get("content-type") ?? "")) return "";
+    const html = await readResponseTextLimited(response, 384 * 1024);
+    return extractReadablePageText(html, 8000);
+  }
+  return "";
 }
 
 function normalizePublicSearchResults(raw: unknown, query: string, provider: string): string {
@@ -427,11 +456,29 @@ async function runExpertAiWebSearch(query: string, signal?: AbortSignal): Promis
     throw failure?.reason instanceof Error ? failure.reason : new Error("All deep-search passes failed.");
   }
   const uniqueProviders = [...new Set(providers)];
+  // Search snippets are useful for discovery but weak evidence on their own.
+  // Read a small set of the strongest pages directly, with strict size/time
+  // limits and redirect re-validation, then pass extracted text to the model.
+  const pageCandidates = results.slice(0, 6);
+  const pageReads = await Promise.allSettled(pageCandidates.map(async (result) => ({
+    url: result.url,
+    pageContent: await fetchResearchPageText(result.url, signal),
+  })));
+  const pageContentByUrl = new Map<string, string>();
+  for (const page of pageReads) {
+    if (page.status === "fulfilled" && page.value.pageContent) {
+      pageContentByUrl.set(page.value.url, page.value.pageContent);
+    }
+  }
+  const enrichedResults = results.slice(0, 18).map((result) => {
+    const pageContent = pageContentByUrl.get(result.url);
+    return pageContent ? { ...result, pageContent } : result;
+  });
   const evidence: ChatResearchEvidence = {
     searchedAt: new Date().toISOString(),
     query,
     searchTool: (uniqueProviders[0] ?? "DuckDuckGo public web search") as ChatResearchEvidence["searchTool"],
-    results: results.slice(0, 18),
+    results: enrichedResults,
   };
   console.info("[Expert Intelligence] Deep web search completed in", Date.now() - startedAt, "ms using", uniqueProviders.join(", "), "for:", query.slice(0, 180));
   return serializeChatResearchEvidence(evidence);
