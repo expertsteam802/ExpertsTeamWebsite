@@ -45,7 +45,7 @@ async function proxyKiloRequest(request: Request): Promise<Response> {
   if (projectError) return errorResponse("Could not verify project access.", 503);
   if (!project || project.user_id !== auth.user.id) return errorResponse("Project not found or access denied.", 404);
 
-  const { data: codespace, error: codespaceError } = await (supabaseAdmin as any)
+  const { data: codespace, error: codespaceError } = await supabaseAdmin
     .from("user_devstudio_codespaces")
     .select("codespace_name,repo_full_name,state,user_id,project_id,codespace_access_token_ciphertext")
     .eq("project_id", projectId).eq("user_id", auth.user.id).maybeSingle();
