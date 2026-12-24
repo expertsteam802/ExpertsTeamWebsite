@@ -1282,30 +1282,18 @@ function MessagesPage() {
                     )}
                   </div>
                 )}
-                <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-5 sm:px-7">
-                  <div className="mb-7 text-center">
-                    <Avatar className="mx-auto h-16 w-16">
-                      <AvatarImage src={recipient.avatar_url ?? undefined} />
-                      <AvatarFallback>{initials(personName(recipient))}</AvatarFallback>
-                    </Avatar>
-                    <p className="mt-3 font-semibold">{personName(recipient)}</p>
-                    <p className="text-xs text-muted-foreground">
-                      @{recipient.username || "member"} · ExpertsTeam
-                    </p>
-                  </div>
+                <div className="et-messages-history min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-5 sm:px-7">
                   {messagesLoading && (
                     <p className="text-center text-xs text-muted-foreground">
                       Loading conversation…
                     </p>
                   )}
                   {!messagesLoading && messages.length === 0 && (
-                    <div className="et-message-empty-state mx-auto max-w-xs p-5 text-center">
-                      <Sparkles className="mx-auto h-6 w-6 text-primary" />
-                      <p className="mt-2 text-sm font-semibold">Say hello</p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        This is the beginning of your conversation. Send a message, share a photo or
-                        record a voice note.
-                      </p>
+                    <div className="et-message-empty-state mx-auto max-w-md py-8 text-center">
+                      <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full border border-border bg-secondary/70 text-lg font-bold text-foreground">{initials(personName(recipient))}</div>
+                      <p className="text-base font-semibold">This is the beginning of your direct message history with {personName(recipient)}</p>
+                      <p className="mt-2 text-xs text-muted-foreground">Say hello, share a file, or start a voice or video conversation.</p>
+                      <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => setProfileOpen(true)}>View profile</Button>
                     </div>
                   )}
                   {messages.map((message) => {
