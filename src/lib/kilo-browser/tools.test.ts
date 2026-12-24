@@ -57,7 +57,7 @@ test("Kilo apply_patch adapter parses and applies native file hunks", () => {
 
 test("Kilo native tool registry includes browser-adapted CLI tools", () => {
   const names = new Set(KILO_BROWSER_TOOLS.map((tool) => tool.function.name));
-  for (const name of ["read", "write", "edit", "apply_patch", "glob", "grep", "bash", "task", "todowrite", "websearch", "webfetch", "question"]) {
+  for (const name of ["read", "write", "edit", "apply_patch", "glob", "grep", "bash", "task", "todowrite", "websearch", "webfetch", "question", "skill"]) {
     assert.ok(names.has(name), `Missing Kilo-native tool: ${name}`);
   }
 });
