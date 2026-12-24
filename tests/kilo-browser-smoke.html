@@ -65,9 +65,9 @@
       }
 
       const webContainer = await getBrowserRuntime();
-      const smokeFile = webContainer.workdir + "/kilo-browser-smoke.txt";
+      const smokeFile = "kilo-browser-smoke.txt";
       await webContainer.fs.writeFile(smokeFile, "WebContainer browser filesystem is writable.");
-      const process = await webContainer.spawn("node", ["-e", "console.log('WEB_CONTAINER_SMOKE_PASS')"], { cwd: webContainer.workdir });
+      const process = await webContainer.spawn("node", ["-e", "console.log('WEB_CONTAINER_SMOKE_PASS')"]);
       const outputPromise = (async () => {
         const reader = process.output.getReader();
         let output = "";
