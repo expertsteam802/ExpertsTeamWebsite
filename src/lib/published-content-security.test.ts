@@ -13,6 +13,13 @@ test("published HTML is sandboxed even when opened directly", () => {
   );
 });
 
+test("shared HTML media is sandboxed from its MIME type", () => {
+  assert.equal(
+    publishedContentSecurityPolicy("", "text/html; charset=utf-8"),
+    "sandbox allow-scripts allow-forms allow-popups allow-downloads; frame-ancestors *",
+  );
+});
+
 test("published SVG is sandboxed without script permission", () => {
   assert.equal(
     publishedContentSecurityPolicy("svg", "image/svg+xml"),

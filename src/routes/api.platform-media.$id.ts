@@ -2,6 +2,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { deletePlatformDriveObjectById, downloadPlatformDriveObjectById } from "@/lib/platform-storage.server";
+import { publishedContentSecurityPolicy } from "@/lib/published-content-security";
 
 export const Route = createFileRoute("/api/platform-media/$id")({
   server: { handlers: {
@@ -10,13 +11,16 @@ export const Route = createFileRoute("/api/platform-media/$id")({
       try {
         const file = await downloadPlatformDriveObjectById(params.id);
         if (file.visibility !== "public" && file.visibility !== "shared") return new Response("Not found", { status: 404 });
-        return new Response(file.bytes, { headers: {
+        const headers = new Headers({
           "Content-Type": file.mimeType,
           "Content-Length": String(file.sizeBytes),
-          "Cache-Control": "public, max-age=300, stale-while-revalidate=3600",
+          "Cache-Control": "public, max-age=60",
           "X-Content-Type-Options": "nosniff",
           "Cross-Origin-Resource-Policy": "cross-origin",
-        } });
+        });
+        const documentPolicy = publishedContentSecurityPolicy("", file.mimeType);
+        if (documentPolicy) headers.set("Content-Security-Policy", documentPolicy);
+        return new Response(file.bytes, { headers });
       } catch {
         return new Response("Media unavailable", { status: 404, headers: { "Cache-Control": "no-store" } });
       }
