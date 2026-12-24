@@ -80,7 +80,7 @@ async function proxyKiloRequest(request: Request): Promise<Response> {
     headers.set("x-kilo-directory", "/workspaces/" + repositoryName);
     if (snapshotUrl) {
       const snapshotPaths = [
-        "/session/" + encodeURIComponent(sessionId) + "/message",
+        "/session/" + encodeURIComponent(sessionId) + "/message?limit=100",
         "/permission",
         "/question",
       ];
