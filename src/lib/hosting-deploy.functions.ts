@@ -10,6 +10,7 @@ import { pushToGithub } from "@/lib/agent.server";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 import { loadNormalUserProjectBinaryAssetsFromDrive, loadNormalUserProjectFilesFromDrive } from "@/lib/platform-storage.functions";
 import { downloadPlatformDriveFile } from "@/lib/platform-storage.server";
+import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
 
 async function resolveProjectOwner(db: any, viewerUserId: string, projectId: string): Promise<string> {
   const { data: project, error } = await db.from("agent_projects")
@@ -105,7 +106,7 @@ async function getProviderToken(
 ): Promise<{ token: string; connectionId: string }> {
   const { data: connection, error: connectionError } = await db
     .from("user_plugin_connections")
-    .select("id")
+    .select("id,provider_account_id")
     .eq("user_id", userId)
     .eq("provider", provider)
     .eq("status", "connected")
@@ -115,6 +116,7 @@ async function getProviderToken(
   if (connectionError || !connection?.id) {
     throw new Error("Connect " + (provider === "netlify" ? "Netlify" : "GitHub") + " in Connections before deploying.");
   }
+  await assertPluginConnectionAllowed(provider, userId, connection.provider_account_id);
   const { data: secret, error: secretError } = await supabaseAdmin.rpc("get_user_plugin_oauth_secret", {
     p_user_id: userId,
     p_provider: provider,
