@@ -10,7 +10,6 @@ import { loadProjectEnvironment } from "@/lib/project-secrets.server";
 import { getUserSupabaseConnectionCredentials } from "@/lib/cloud-connections.server";
 import { isInternalRuntimeProjectPath, isSensitiveProjectPath } from "@/lib/agent-project-paths";
 import { getVercelAccessToken } from "@/lib/vercel-token.server";
-import { loadNormalUserProjectBinaryAssetsFromDrive, loadNormalUserProjectFilesFromDrive } from "@/lib/platform-storage.functions";
 import { loadProjectFilesFromGitHub } from "@/lib/github-import.functions";
 
 type VercelProject = { id: string; name: string };
@@ -345,60 +344,13 @@ async function deployProjectToVercelCore(
       .replace(/^-+|-+$/g, "")
       .slice(0, 80) || "expertsteam-app";
 
-    let files: Record<string, string> = workspaceSnapshot?.files ?? {};
-    if (!workspaceSnapshot) {
-    // GitHub Project Store is a first-class source of truth when a project
-    // has storage_provider="github". The editor already restores from GitHub,
-    // but the old Vercel path skipped that provider and looked only in Drive,
-    // agent_project_files, or agent_projects.files. That made GitHub-backed
-    // projects (including projects connected to Supabase for their app backend)
-    // appear empty at deployment time.
-    const githubFiles = ownerUserId === context.userId
-      ? await loadProjectFilesFromGitHub({ data: { projectId: data.projectId } })
-      : { handled: false as const, files: null };
-    if (githubFiles.handled && githubFiles.files) {
-      files = githubFiles.files;
-    } else {
-    // Normal user projects use the platform Drive manifest as their source of
-    // truth. Read it before the legacy Supabase tables, otherwise deployments
-    // see an empty file tree even while the workspace correctly displays files.
-    // Creator edits are deliberately stored in the owner's Supabase file rows,
-    // not the owner's older Drive manifest. Normal users continue to use Drive.
-    const driveFiles = ownerUserId === context.userId
-      ? await loadNormalUserProjectFilesFromDrive({ data: { projectId: data.projectId } })
-      : { handled: false as const, files: null };
-    if (driveFiles.handled && driveFiles.files) {
-      files = driveFiles.files;
-    } else if (project.file_storage_ready_at) {
-      const rows: { file_path: string; content: string }[] = [];
-      for (let offset = 0; ; offset += 500) {
-        // The project owner has already been verified above. Read the owner's
-        // saved source snapshot with the server-only admin client: a creator or
-        // delegated project viewer may be allowed to deploy this project while
-        // RLS correctly prevents their session from selecting the owner's rows.
-        // Using the viewer session here silently returned [] and produced
-        // "This project has no deployable files" for otherwise populated projects.
-        const { data: page, error } = await supabaseAdmin
-          .from("agent_project_files")
-          .select("file_path,content")
-          .eq("project_id", data.projectId)
-          .eq("user_id", ownerUserId)
-          .order("file_path", { ascending: true })
-          .range(offset, offset + 499);
-        if (error) throw new Error("Could not load saved source files: " + error.message);
-        rows.push(...(page ?? []));
-        if (!page || page.length < 500) break;
-      }
-      files = Object.fromEntries(rows.map((row) => [row.file_path, row.content]));
-    } else {
-      files = (project.files ?? {}) as Record<string, string>;
+    // Deploy from the same GitHub repository that owns the project source.
+    // Never deploy a workspace snapshot or fall back to Drive/Supabase copies.
+    const githubFiles = await loadProjectFilesFromGitHub({ data: { projectId: data.projectId } });
+    if (!githubFiles.handled || !githubFiles.files) {
+      throw new Error("This project has no connected GitHub Project Store. Connect or restore its GitHub repository before deploying.");
     }
-    if (ownerUserId !== context.userId && !project.file_storage_ready_at && !Object.keys(files).length) {
-      const driveFallback = await loadNormalUserProjectFilesFromDrive({ data: { projectId: data.projectId } });
-      if (driveFallback.handled && driveFallback.files) files = driveFallback.files;
-    }
-    }
-    }
+    const files: Record<string, string> = githubFiles.files;
 
     assertProjectSecurityPublishable(files);
 
