@@ -378,6 +378,7 @@ export async function runAgent(
     throw new Error("The project exceeds the 25 MB agent request safety envelope.");
   }
 
+  const isDatabaseTask = /\b(?:supabase|database|db|sql|schema|tables?|rls|migration|auth|backend)\b/i.test(cleanPrompt);
   const promptTerms = new Set(cleanPrompt.toLowerCase().match(/[a-z0-9_./-]{3,}/g) ?? []);
   const priorityFiles = [
     ".expertrules",
@@ -405,7 +406,7 @@ export async function runAgent(
   const selected: Array<{ name: string; content: string }> = [];
   let remainingCharacters = 28000;
   for (const entry of rankedEntries) {
-    if (remainingCharacters <= 0 || selected.length >= 32) break;
+    if (isDatabaseTask || remainingCharacters <= 0 || selected.length >= 32) break;
     const content = entry.content.slice(0, Math.min(entry.content.length, remainingCharacters));
     if (!content) continue;
     selected.push({ name: entry.name, content });
@@ -416,8 +417,9 @@ export async function runAgent(
   const fileDump = [
     "PROJECT FILE INVENTORY (all paths are listed; full source context is supplied only for selected files):",
     fileInventory + (omittedFileCount ? "\n...and " + omittedFileCount + " more file(s)" : ""),
-    "SELECTED PROJECT SOURCE:",
-    ...selected.map(({ name, content }) => "--- " + name + " ---\n" + content),
+    ...(isDatabaseTask
+      ? ["DATABASE TASK MODE: initial context contains folder paths and filenames only. Do not request or dump all source files. Use list_files/search_files to locate relevant schema, migration, auth and data-access files, then read only the specific files needed."]
+      : ["SELECTED PROJECT SOURCE:", ...selected.map(({ name, content }) => "--- " + name + " ---\n" + content)]),
   ].join("\n\n");
   // The shared Expert Intelligence generator sends every request through the Kilo Gateway.
   const completedFiles: Record<string, string | null> = {};
@@ -465,11 +467,13 @@ export async function runAgent(
       "\n\n" + EXPERTS_AGENT_BEHAVIOR_GUIDE +
       "\n\nResponse style: keep progress notes and explanations concise, direct, and useful. Use short sentences and small lists. Do not add long introductions, repeat the request, or explain obvious steps. Put implementation effort into complete working files, not verbose commentary.\n" +
       "Project rules: if a .expertrules file is present in the supplied files, read it first and obey its valid project-specific conventions unless they conflict with security, platform policies, or the user request.\n" +
-      "SUPABASE MANAGEMENT WORKFLOW (mandatory when a Supabase projectContext is supplied):\n" +
-      "- Treat the linked Supabase project as the customer app\u2019s real backend. At the start of every Supabase-backed task, run the security.audit action and inspect Security Advisor findings, the table inventory, RLS state, and policies; inspect schemas and columns before changing anything.\n" +
-      "- Tool metadata includes the linked projectRef and project name. Use that exact projectRef for every Supabase action; never ask for credentials or invent a project reference.\n" +
-      "- For required schema changes, design the minimal migration, preserve existing data, create or alter only required objects using enabled actions, then read the schema back to verify.\n" +
-      "- For data writes, use the linked project and least-privilege write action. Read back affected records before claiming success.\n" +
+      "SUPABASE MANAGEMENT WORKFLOW (mandatory when a Supabase projectContext is supplied):\\n" +
+      "- For database tasks, the initial project context intentionally contains folder paths and filenames only. Start with list_files/search_files, then read only the relevant schema, migration, auth and data-access files. Never bulk-read or paste the entire project into the prompt.\\n" +
+      "- Treat the linked Supabase project as the customer app's real backend. If security.audit appears in the Supabase tool's allowed actions, call it once and inspect Security Advisor findings, table inventory, RLS state and policies. If it is not listed, do not call it or retry it; use schemas.read and targeted sql.read queries against information_schema and pg_policies instead.\\n" +
+      "- Tool metadata includes the linked projectRef and project name. Use that exact projectRef for every Supabase action; never ask for credentials or invent a project reference.\\n" +
+      "- For required schema changes, design the minimal migration and order it by dependencies: types/extensions and base tables first; dependent tables and foreign keys next; indexes next; enable RLS before creating policies; functions before triggers; seed/configuration rows last. Preserve existing data.\\n" +
+      "- Execute one SQL statement per plugin_action, in dependency order. The platform executes commands sequentially; if a write fails, stop dependent writes, inspect the error, correct the failed statement, then resume. Never claim success without a readback of the resulting schema/columns/policies and affected data.\\n" +
+      "- For data writes, use the linked project and least-privilege write action. Read back affected records before claiming success.\\n" +
       "- NEVER ask the user to find, copy, paste, or add Supabase URL/API keys to project environment when this Studio project is already attached to Supabase. The platform provisions the linked project URL and publishable key automatically; do not request credentials in chat.\n" +
       "- For Vite/React use import.meta.env.VITE_SUPABASE_URL and import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY (legacy VITE_SUPABASE_ANON_KEY is also provided). For Next.js use process.env.NEXT_PUBLIC_SUPABASE_URL and process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY. Use the framework-appropriate names; do not invent SUPABASE_* names for browser code.\n" +
       "- Do not hardcode, print, log, or return key values. The publishable/anon key is public client configuration, but still read it from the platform-provided environment. Never expose service-role/secret keys in frontend files, terminal output, logs, generated source, or chat.\n" +
@@ -584,11 +588,20 @@ export async function runAgent(
             commandResult.results.push("deploy_project failed: " + (error instanceof Error ? error.message : String(error)));
           }
         }
+        let supabaseWriteFailedThisRound = false;
         for (const command of pluginCommands) {
           if (command.tool !== "plugin_action") continue;
+          const connectedTool = pluginTools.find((item) => item.connectionId === command.connectionId);
+          const isSupabaseWrite = connectedTool?.provider === "supabase" &&
+            ["sql.write", "tables.create", "tables.alter", "tables.drop"].includes(command.action);
+          if (isSupabaseWrite && supabaseWriteFailedThisRound) {
+            commandResult.results.push("plugin_action skipped: a previous Supabase write failed in this migration batch; dependent SQL was not executed.");
+            continue;
+          }
           const tool = pluginTools.find((item) => item.connectionId === command.connectionId && item.actions.includes(command.action));
           if (!tool || !executePluginAction) {
             commandResult.results.push("plugin_action blocked: this connection or action is not enabled in Plugin Center.");
+            if (isSupabaseWrite) supabaseWriteFailedThisRound = true;
             continue;
           }
           try {
@@ -597,6 +610,7 @@ export async function runAgent(
             commandResult.results.push("plugin_action " + tool.provider + "." + command.action + " succeeded: " + JSON.stringify(output).slice(0, 7000));
           } catch (error) {
             commandResult.results.push("plugin_action " + tool.provider + "." + command.action + " failed: " + (error instanceof Error ? error.message : String(error)));
+            if (isSupabaseWrite) supabaseWriteFailedThisRound = true;
           }
         }
         handoffNotes.push("Tool execution results:\n" + commandResult.results.join("\n").slice(0, 10000));
