@@ -338,13 +338,14 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const runtimeActiveRef = useRef(false);
   const [runtimeOutput, setRuntimeOutput] = useState("");
   const [previewDiagnostics, setPreviewDiagnostics] = useState<BrowserPreviewDiagnostic[]>([]);
+  const autoForwardedPreviewDiagnosticIdsRef = useRef(new Set<string>());
 
 
   const [runtimeReady, setRuntimeReady] = useState(false);
   const [terminalConnected, setTerminalConnected] = useState(false);
   const [terminalError, setTerminalError] = useState(false);
 
-  const sendPreviewDiagnosticToAgent = useCallback((diagnostic: BrowserPreviewDiagnostic) => {
+  const sendPreviewDiagnosticToAgent = useCallback((diagnostic: BrowserPreviewDiagnostic, automatic = false) => {
     const writeToAgent = chatTerminalInputRef.current;
     if (!terminalConnected || !writeToAgent) {
       setMobilePane("chat");
@@ -362,9 +363,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       diagnostic.stack ? "Stack: " + diagnostic.stack.slice(0, 1800) : "",
       "After fixing, run relevant tests/build checks and verify the preview again.",
     ].filter(Boolean).join(" ");
-    writeToAgent(prompt);
+    // Automatically submit captured errors to the active Agent session;
+    // manual handoff keeps the existing insert-and-review behavior.
+    writeToAgent(prompt + (automatic ? "\\r" : ""));
     setMobilePane("chat");
-    toast.info("Preview issue inserted into the Agent terminal. Review it and press Enter to submit.");
+    toast.info(automatic ? "Agent detected a preview error and is investigating it automatically." : "Preview issue inserted into the Agent terminal. Review it and press Enter to submit.");
   }, [terminalConnected]);
 
   const [agentLaunchRequested, setAgentLaunchRequested] = useState(false);
@@ -498,6 +501,17 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         : [...current, diagnostic].slice(-40));
     });
   }, [projectId]);
+
+  // Automatically forward each captured browser error once the Agent session
+  // is connected. Diagnostics captured earlier remain queued in component state.
+  useEffect(() => {
+    if (!terminalConnected || !chatTerminalInputRef.current) return;
+    for (const diagnostic of previewDiagnostics) {
+      if (autoForwardedPreviewDiagnosticIdsRef.current.has(diagnostic.id)) continue;
+      autoForwardedPreviewDiagnosticIdsRef.current.add(diagnostic.id);
+      sendPreviewDiagnosticToAgent(diagnostic, true);
+    }
+  }, [previewDiagnostics, terminalConnected, sendPreviewDiagnosticToAgent]);
 
   // Binary assets are not required to render the workspace UI or start the AI
   // panel. Fetch them in the background so large image/media projects do not
