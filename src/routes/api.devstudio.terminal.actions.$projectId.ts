@@ -82,7 +82,7 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
             codespace?.state === "Available" &&
             Number(codespace.kilo_runtime_version) >= 3 &&
             codespace.codespace_access_token_ciphertext &&
-            sameSecret(deriveCodespaceActionToken(projectId.data, codespace.codespace_name), token),
+            sameSecret(deriveCodespaceActionToken(projectId.data, codespace.codespace_name, codespace.user_id), token),
           );
           const session = instaBoxSession ?? (isCodespacesSession
             ? { user_id: codespace.user_id, project_id: projectId.data, machine_id: codespace.codespace_name }
