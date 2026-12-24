@@ -8,6 +8,7 @@ type KiloMessage = { info?: { id?: string; role?: string; time?: { created?: num
 type KiloModel = { id: string; name: string; isFree?: boolean };
 type KiloAgent = { name: string; description?: string };
 type KiloPermission = { id: string; sessionID: string; permission: string; patterns?: string[]; metadata?: Record<string, unknown> };
+type KiloQuestion = { id: string; sessionID: string; questions: Array<{ question: string; header?: string; multiple?: boolean; options?: Array<{ label: string; description?: string }> }> };
 
 function messageRole(message: KiloMessage) {
   return String(message.info?.role ?? message.role ?? "assistant");
@@ -48,6 +49,8 @@ export function EmbeddedKiloPanel({
   const [agents, setAgents] = useState<KiloAgent[]>([]);
   const [selectedAgent, setSelectedAgent] = useState("Code");
   const [permissions, setPermissions] = useState<KiloPermission[]>([]);
+  const [questions, setQuestions] = useState<KiloQuestion[]>([]);
+  const [questionSelections, setQuestionSelections] = useState<Record<string, string[][]>>({});
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastRefreshRef = useRef(0);
   const syncLockRef = useRef(false);
@@ -112,6 +115,11 @@ export function EmbeddedKiloPanel({
     setPermissions(Array.isArray(result) ? result : []);
   }, [kiloRequest]);
 
+  const loadQuestions = useCallback(async () => {
+    const result = await kiloRequest<KiloQuestion[]>("/question");
+    setQuestions(Array.isArray(result) ? result : []);
+  }, [kiloRequest]);
+
   const loadSessions = useCallback(async () => {
     const result = await kiloRequest<KiloSession[]>("/session?limit=30");
     const next = Array.isArray(result) ? result : [];
@@ -145,6 +153,7 @@ export function EmbeddedKiloPanel({
       loadModels().catch(() => undefined),
       loadAgents().catch(() => undefined),
       loadPermissions().catch(() => undefined),
+      loadQuestions().catch(() => undefined),
     ]).catch((cause) => {
       if (!cancelled) setError(cause instanceof Error ? cause.message : "Could not connect to Kilo.");
     }).finally(() => {
@@ -154,7 +163,7 @@ export function EmbeddedKiloPanel({
   // Initial connection is scoped to the project; activeSession is intentionally
   // excluded so selecting a different chat does not reload the session list.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, loadSessions, loadModels, loadAgents, loadPermissions]);
+  }, [projectId, loadSessions, loadModels, loadAgents, loadPermissions, loadQuestions]);
 
   useEffect(() => {
     if (!activeSession) { setMessages([]); return; }
@@ -174,7 +183,7 @@ export function EmbeddedKiloPanel({
       if (now - lastRefreshRef.current < 700) return;
       lastRefreshRef.current = now;
       try {
-        await Promise.all([loadMessages(activeSession), loadPermissions()]);
+        await Promise.all([loadMessages(activeSession), loadPermissions(), loadQuestions()]);
       } catch { /* a transient stream refresh must not break the conversation */ }
     };
     void (async () => {
@@ -222,7 +231,7 @@ export function EmbeddedKiloPanel({
       }
     })();
     return () => { cancelled = true; activeController?.abort(); };
-  }, [activeSession, kiloRequest, loadMessages, loadPermissions, onSyncFiles]);
+  }, [activeSession, kiloRequest, loadMessages, loadPermissions, loadQuestions, onSyncFiles]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -252,6 +261,41 @@ export function EmbeddedKiloPanel({
       setDraft(prompt);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const updateQuestionSelection = (requestId: string, questionIndex: number, value: string, multiple: boolean) => {
+    setQuestionSelections((current) => {
+      const next = [...(current[requestId] ?? [])];
+      const selected = next[questionIndex] ?? [];
+      next[questionIndex] = multiple
+        ? (selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value])
+        : [value];
+      return { ...current, [requestId]: next };
+    });
+  };
+
+  const answerQuestion = async (request: KiloQuestion) => {
+    const answers = request.questions.map((_, index) => questionSelections[request.id]?.[index] ?? []);
+    if (answers.some((answer) => !answer.length)) {
+      setError("Answer each Kilo question before submitting.");
+      return;
+    }
+    try {
+      await kiloRequest("/question/" + encodeURIComponent(request.id) + "/reply", "POST", { answers });
+      setQuestionSelections((current) => { const next = { ...current }; delete next[request.id]; return next; });
+      await loadQuestions();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not send your answer to Kilo.");
+    }
+  };
+
+  const rejectQuestion = async (requestId: string) => {
+    try {
+      await kiloRequest("/question/" + encodeURIComponent(requestId) + "/reject", "POST");
+      await loadQuestions();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not dismiss this Kilo question.");
     }
   };
 
@@ -307,6 +351,17 @@ export function EmbeddedKiloPanel({
           {connecting ? <div className="flex flex-1 items-center justify-center gap-2 text-xs text-[#94A3B8]"><LoaderCircle size={15} className="animate-spin"/>Connecting to your Codespace…</div> : <>
             <div ref={scrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 sm:p-4">
               {!messages.length && <div className="mx-auto mt-10 max-w-sm text-center"><div className="mx-auto grid h-11 w-11 place-items-center rounded-2xl border border-[#3B82F6]/30 bg-[#3B82F6]/10 text-[#60A5FA]"><Bot size={21}/></div><p className="mt-3 text-sm font-semibold text-[#E2E8F0]">What should Kilo build?</p><p className="mt-1 text-[11px] leading-5 text-[#94A3B8]">Kilo runs against the real project files in your private Codespace. Your chat stays here in DevStudio.</p></div>}
+              {questions.filter((question) => question.sessionID === activeSession).map((request) => <div key={request.id} className="rounded-xl border border-sky-400/30 bg-sky-400/5 p-3">
+                <p className="text-[10px] font-semibold text-sky-200">Kilo has a question</p>
+                {request.questions.map((question, questionIndex) => <div key={questionIndex} className="mt-2">
+                  <p className="text-[10px] leading-4 text-[#E2E8F0]">{question.header || question.question}</p>
+                  {question.options?.length ? <div className="mt-1.5 flex flex-wrap gap-1.5">{question.options.map((option) => {
+                    const selected = (questionSelections[request.id]?.[questionIndex] ?? []).includes(option.label);
+                    return <button key={option.label} type="button" onClick={() => updateQuestionSelection(request.id, questionIndex, option.label, Boolean(question.multiple))} className={`rounded-md border px-2 py-1 text-[10px] ${selected ? "border-sky-400 bg-sky-400/15 text-sky-100" : "border-white/10 text-[#CBD5E1] hover:bg-white/5"}`} title={option.description}>{option.label}</button>;
+                  })}</div> : <input value={questionSelections[request.id]?.[questionIndex]?.[0] ?? ""} onChange={(event) => updateQuestionSelection(request.id, questionIndex, event.target.value, false)} placeholder="Type your answer…" className="mt-1 w-full rounded-md border border-white/10 bg-[#0B0F17] px-2 py-1.5 text-[10px] text-[#E2E8F0] outline-none"/>}
+                </div>)}
+                <div className="mt-2 flex gap-2"><button type="button" onClick={() => void answerQuestion(request)} className="rounded-md bg-[#2563EB] px-2.5 py-1.5 text-[10px] font-semibold text-white">Send answer</button><button type="button" onClick={() => void rejectQuestion(request.id)} className="rounded-md border border-white/15 px-2.5 py-1.5 text-[10px] text-[#CBD5E1]">Dismiss</button></div>
+              </div>)}
               {permissions.filter((permission) => permission.sessionID === activeSession).map((permission) => <div key={permission.id} className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-3">
                 <p className="text-[10px] font-semibold text-amber-200">Kilo needs permission · {permission.permission}</p>
                 <p className="mt-1 break-words text-[10px] leading-4 text-[#CBD5E1]">{(permission.patterns ?? []).join(", ") || "Approve this requested action?"}</p>
