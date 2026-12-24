@@ -2165,7 +2165,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             framework={String(projectQuery.data?.project.framework ?? "")}
             files={files}
             onOpenTerminal={() => setAgentPanelMode("terminal")}
-          /> : <> <>
+          /> : <>
           <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
             <button type="button" onClick={() => setAgentPanelMode("chat")} className="flex items-center gap-2 text-[13px] font-semibold tracking-tight text-[#F1F5F9] hover:text-white"><ArrowLeft size={14} className="text-[#60A5FA]"/> Back to chat</button>
             <div className="flex items-center gap-2">
