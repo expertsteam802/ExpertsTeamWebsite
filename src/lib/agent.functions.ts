@@ -265,7 +265,11 @@ export const runCodingAgent = createServerFn({ method: "POST" })
       }));
       groundedPrompt += "\n\nVERIFIED NPM PACKAGE DOCUMENTATION (retrieved from registry.npmjs.org; use version and API details from this source):\n" + docs.join("\n\n");
     }
-    const frameworkPrompt = data.framework ? "\n\nTARGET FRAMEWORK (must follow exactly): " + data.framework + ". Generate a complete idiomatic multi-file project for this framework; do not substitute another stack." : "";
+    const frameworkPrompt = data.framework
+      ? data.mode === "build"
+        ? "\n\nTARGET FRAMEWORK (must follow exactly): " + data.framework + ". Generate a complete idiomatic multi-file project for this framework; do not substitute another stack."
+        : "\n\nCURRENT PROJECT FRAMEWORK: " + data.framework + ". Treat this as project context; do not generate or modify project files."
+      : "";
     const agentData = {
       ...data,
       projectId: data.projectId,
