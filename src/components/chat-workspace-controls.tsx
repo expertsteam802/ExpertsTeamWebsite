@@ -109,7 +109,7 @@ export function ChatWorkspaceControls({
         onContextChange({ customInstructions, memoryNotes, projectInstructions: activeProject?.instructions ?? "", responseStyle });
       });
     return () => { active = false; };
-  }, [user?.id, threadId, projects, customInstructions, responseStyle, loading, onContextChange]);
+  }, [user?.id, threadId, projects, customInstructions, memoryNotes, responseStyle, loading, onContextChange]);
 
   const updateContext = (nextProjectId: string, nextInstructions = customInstructions, nextStyle = responseStyle, nextMemory = memoryNotes) => {
     const project = projects.find((item) => item.id === nextProjectId);
@@ -160,7 +160,7 @@ export function ChatWorkspaceControls({
     if (error) { toast.error("Could not update this project."); return; }
     const nextProjects = projects.map((item) => item.id === selectedProject.id ? { ...item, name, instructions } : item);
     setProjects(nextProjects);
-    onContextChange({ customInstructions, projectInstructions: instructions, responseStyle });
+    onContextChange({ customInstructions, memoryNotes, projectInstructions: instructions, responseStyle });
     setProjectSettingsOpen(false);
     toast.success("Project context saved.");
   };
