@@ -1446,9 +1446,7 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
       if (!credential?.apiKey) throw new Error("Connect your own Daytona API key before launching this runtime.");
       const { startDaytonaProjectTerminal, daytonaTerminalSandboxName } = await import("./daytona-terminal.server");
       const terminalName = daytonaTerminalSandboxName(context.userId, data.projectId, "daytona1", randomUUID());
-      const terminalSettings = terminal.terminalSettings && typeof terminal.terminalSettings === "object" && !Array.isArray(terminal.terminalSettings)
-        ? terminal.terminalSettings as Record<string, unknown> : {};
-      const configuredIdle = Number(terminalSettings.idleTimeoutMinutes ?? 30);
+      const configuredIdle = Number(terminal.idleTimeoutMinutes ?? 30);
       const idleTimeoutMinutes = Number.isInteger(configuredIdle) && configuredIdle >= 0 && configuredIdle <= 1440 ? configuredIdle : 30;
       return startDaytonaProjectTerminal(
         terminalName, files, data.username ?? "ExpertsTeam", cli as "kilo" | "opencode" | "aider",
