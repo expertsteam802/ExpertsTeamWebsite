@@ -21,7 +21,7 @@ export function normalizeKiloBrowserPath(path: string, workspaceRoot?: string): 
   return clean;
 }
 
-function globMatches(pattern: string, path: string): boolean {
+export function matchesKiloBrowserGlob(pattern: string, path: string): boolean {
   const input = pattern.split(String.fromCharCode(92)).join("/");
   let source = "^";
   for (let index = 0; index < input.length; index++) {
@@ -127,7 +127,7 @@ export function parseKiloBrowserPatch(patchText: string): KiloPatchHunk[] {
   return hunks;
 }
 
-function applyKiloPatchChunks(original: string, chunks: KiloPatchChunk[], path: string): string {
+export function applyKiloPatchChunks(original: string, chunks: KiloPatchChunk[], path: string): string {
   const lines = original.replace(/\\r\\n/g, "\\n").split("\\n");
   if (lines.length && lines[lines.length - 1] === "") lines.pop();
   const replacements: Array<[number, number, string[]]> = [];
@@ -218,7 +218,7 @@ export async function executeKiloBrowserTool(
         const prefix = rawPrefix ? normalizeKiloBrowserPath(rawPrefix, root) : "";
         const files = await listFiles(root, prefix);
         const pattern = stringArg("pattern") || "**/*";
-        output = files.filter((file) => globMatches(pattern, file)).slice(0, 5000).join("\n") || "No project files found.";
+        output = files.filter((file) => matchesKiloBrowserGlob(pattern, file)).slice(0, 5000).join("\n") || "No project files found.";
         break;
       }
       case "read_file":
@@ -279,7 +279,7 @@ export async function executeKiloBrowserTool(
         const matcher = (() => { try { return new RegExp(query, "i"); } catch { return new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"); } })();
         const matches: string[] = [];
         for (const path of files) {
-          if (include && !globMatches(include, path.split("/").pop() ?? path)) continue;
+          if (include && !matchesKiloBrowserGlob(include, path.split("/").pop() ?? path)) continue;
           if (options.signal?.aborted) throw new Error("Search cancelled.");
           let text: string;
           try { text = String(await runtime.fs.readFile(`${root}/${path}`, "utf-8")); } catch { continue; }
