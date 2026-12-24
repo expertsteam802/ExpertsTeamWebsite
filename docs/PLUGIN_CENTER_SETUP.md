@@ -8,7 +8,7 @@ Set these as server-only environment variables on the production host. Never exp
 
 - `APP_URL`: set this to the canonical HTTPS origin configured for the ExpertsTeam deployment. See `docs/CENTRAL_DOMAIN_CONFIGURATION.md`.
 - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (or the existing supported Supabase secret-key variable)
-- Optional OAuth credentials if you prefer OAuth over personal/access tokens: `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`, `SUPABASE_OAUTH_CLIENT_ID` and `SUPABASE_OAUTH_CLIENT_SECRET`, plus `VERCEL_INTEGRATION_SLUG`, `VERCEL_INTEGRATION_CLIENT_ID`, and `VERCEL_INTEGRATION_CLIENT_SECRET`; Netlify OAuth uses `NETLIFY_OAUTH_CLIENT_ID` and `NETLIFY_OAUTH_CLIENT_SECRET`.
+- Optional OAuth credentials if you prefer OAuth over personal/access tokens: GitHub App user authorization uses `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET` (preferred); legacy OAuth App authorization uses `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`. Supabase uses `SUPABASE_OAUTH_CLIENT_ID` and `SUPABASE_OAUTH_CLIENT_SECRET`; Vercel uses `VERCEL_INTEGRATION_SLUG`, `VERCEL_INTEGRATION_CLIENT_ID`, and `VERCEL_INTEGRATION_CLIENT_SECRET`; Netlify uses `NETLIFY_OAUTH_CLIENT_ID` and `NETLIFY_OAUTH_CLIENT_SECRET`.
 - Google Drive OAuth: `GOOGLE_DRIVE_OAUTH_CLIENT_ID` and `GOOGLE_DRIVE_OAUTH_CLIENT_SECRET`.
 
 `PLUGIN_OAUTH_STATE_SECRET` and `PROJECT_SECRET_ENCRYPTION_KEY` are optional overrides. If omitted, the server derives their keys from the existing Supabase service-role/secret key, so no extra API credential is required.
@@ -26,6 +26,14 @@ Register an OAuth App in GitHub Developer Settings:
 - Requested scopes: `repo workflow delete_repo admin:repo_hook read:org read:user user:email`
 
 The `repo` scope enables private repository access. The additional scopes enable workflow access, repository hook management, organization reads, and the repository deletion action exposed by the permission system. Reauthorize the app after changing scopes.
+
+## GitHub App user authorization and project ownership transfer
+
+For repository ownership transfers, configure `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET` using the **Client ID** and **Client secret** from the existing ExpertsTeam GitHub App (not the numeric App ID). The OAuth callback remains `/api/plugins/github/callback`. Reconnect GitHub after setting these values; the resulting user access token must be a GitHub App user token (prefix `ghu_`).
+
+The GitHub App must have **Administration: Read and write** repository permission for the transfer endpoint, plus the existing contents/workflow permissions needed by DevStudio. The app must be installed on the source organization with access to the source repository. The authorizing GitHub user must have permission to transfer that repository, and must own the personal destination account or belong to the destination organization. GitHub's transfer endpoint accepts a GitHub App user access token, not an installation token or a classic OAuth App token. If these requirements are not met, the transfer is rejected and DevStudio leaves its saved repository link unchanged.
+
+Developer-role accounts create new private repositories directly in their connected GitHub account. Existing private repositories in `Expert-Dev-Studio` can be moved from the workspace GitHub panel after the user confirms the transfer. DevStudio pushes the latest saved files first, requests the GitHub-side repository transfer, verifies the destination, and only then updates the project link. GitHub performs the repository move, preserving the repository's commit history and branches. Normal member accounts continue using the platform organization.
 
 ## Supabase Management OAuth
 
