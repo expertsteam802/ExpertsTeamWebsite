@@ -422,7 +422,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
         binaryAssets,
         branch,
         message: "Sync from DevStudio Project Store",
-        expectedBaseSha: data.targetBranch ? ref.object.sha : (link.last_synced_sha || ref.object.sha),
+        expectedBaseSha: data.targetBranch && link.active_branch !== data.targetBranch ? ref.object.sha : (link.last_synced_sha || ref.object.sha),
         storageOnly: true,
       });
       const { error: syncMetadataError } = await context.supabase.from("project_repos")
