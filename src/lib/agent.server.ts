@@ -1082,7 +1082,7 @@ export async function runAgentChat(
     })
     .slice(0, 28);
   const projectInventory = Object.keys(files)
-    .filter((name) => !/node_modules|(^|\\/)dist\\//i.test(name) && !isSensitiveProjectPath(name))
+    .filter((name) => !name.split("/").some((part) => part === "node_modules" || part === "dist") && !isSensitiveProjectPath(name))
     .sort()
     .slice(0, 180)
     .join("\n");
