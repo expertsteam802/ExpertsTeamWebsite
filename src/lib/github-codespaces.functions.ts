@@ -251,7 +251,7 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
       state: String(created.state || "Queued"),
       machine_type: created.machine?.name || null,
       idle_timeout_minutes: 30,
-      retention_period_minutes: 43200,
+      retention_period_minutes: 10080,
       updated_at: new Date().toISOString(),
     };
     const { error: saveError } = await (supabaseAdmin as any).from("user_devstudio_codespaces").upsert(record, { onConflict: "project_id" });
