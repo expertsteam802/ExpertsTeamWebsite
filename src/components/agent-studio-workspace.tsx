@@ -2047,7 +2047,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
   return (
     <main className="devstudio-workspace flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#0B0F17] text-[#E2E8F0]">
->
       {showConnectionsCenter && <div className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-[2px]" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowConnectionsCenter(false); }}>
         <aside role="dialog" aria-modal="true" aria-labelledby="devstudio-connections-title" className="absolute inset-y-0 right-0 flex w-full max-w-[min(520px,94vw)] flex-col overflow-hidden border-l border-[#26364D] bg-[#0B0F17] shadow-2xl">
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#1E293B] px-5 py-4"><div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-[#60A5FA]">DevStudio workspace</p><h2 id="devstudio-connections-title" className="mt-1 text-lg font-semibold text-white">Connections</h2><p className="mt-1 text-xs text-[#94A3B8]">Connect the services this project uses.</p></div><button type="button" aria-label="Close connections" onClick={() => setShowConnectionsCenter(false)} className="rounded-lg border border-[#26364D] p-2 text-[#CBD5E1] hover:bg-white/5"><X size={16}/></button></div>
