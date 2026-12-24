@@ -2232,7 +2232,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="rounded-xl border border-[#26364D] bg-[#111827] p-3">
                   <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-[#E2E8F0]">InstaBox</p><span className={instaboxConnected ? "rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] text-emerald-300" : "rounded-full bg-white/5 px-2 py-0.5 text-[9px] text-[#94A3B8]"}>{instaboxConnected ? "Connected" : "Not connected"}</span></div>
-                  <p className="mt-1 min-h-[36px] text-[10px] leading-4 text-[#94A3B8]">Managed disposable Linux terminal. DevStudio handles machine creation and cleanup.</p>
+                  <p className="mt-1 min-h-[36px] text-[10px] leading-4 text-[#94A3B8]">Uses your connected InstaBox account and its billing. InstaBox manages payment; DevStudio never collects card details.</p>
                   {instaboxConnected ? <button type="button" disabled={!filesReady} onClick={() => launchAgentWithProvider("instabox")} className="mt-3 w-full rounded-lg bg-[#3B82F6] px-3 py-2 text-[11px] font-semibold text-white disabled:opacity-50">{filesReady ? "Launch with InstaBox" : "Loading project…"}</button> : <button type="button" onClick={() => void connectInstaBox()} className="mt-3 w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1] hover:border-[#3B82F6]/50">Connect InstaBox</button>}
                 </div>
                 <div className="rounded-xl border border-[#26364D] bg-[#111827] p-3">
