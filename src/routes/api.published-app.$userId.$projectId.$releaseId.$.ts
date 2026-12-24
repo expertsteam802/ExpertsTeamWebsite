@@ -21,7 +21,7 @@ const PUBLIC_APP_CORS_HEADERS = {
   "Access-Control-Allow-Headers": "*",
   "Access-Control-Max-Age": "86400",
   "Cross-Origin-Resource-Policy": "cross-origin",
-  "Content-Security-Policy": "frame-ancestors *",
+  "Content-Security-Policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads; frame-ancestors *",
 };
 
 export const Route = createFileRoute("/api/published-app/$userId/$projectId/$releaseId/$")({
@@ -40,6 +40,25 @@ export const Route = createFileRoute("/api/published-app/$userId/$projectId/$rel
       const segments = decoded.replace(/\\/g, "/").split("/");
       if (!decoded || decoded.startsWith("/") || segments.some((part) => !part || part === "." || part === ".." || part.includes("\\") || part.includes("\0"))) {
         return new Response("Not found", { status: 404 });
+      }
+      const [{ data: project, error: projectError }, { data: release, error: releaseError }] = await Promise.all([
+        supabaseAdmin.from("agent_projects")
+          .select("id")
+          .eq("id", projectId)
+          .eq("user_id", userId)
+          .eq("published", true)
+          .maybeSingle(),
+        supabaseAdmin.from("agent_project_deployments")
+          .select("id")
+          .eq("project_id", projectId)
+          .eq("user_id", userId)
+          .eq("release_id", releaseId)
+          .eq("environment", "production")
+          .eq("is_current", true)
+          .maybeSingle(),
+      ]);
+      if (projectError || releaseError || !project || !release) {
+        return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
       }
       const objectPath = "Published_Apps/" + userId + "/" + projectId + "/" + releaseId + "/" + decoded;
       const { data, error } = await (supabaseAdmin as any).from("platform_storage_objects")

@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { baseProjectSlug } from "@/lib/agent-project-slug";
-import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
+import { isInternalRuntimeProjectPath, isSensitiveProjectPath } from "@/lib/agent-project-paths";
 import { executePluginAction } from "@/lib/plugin-center.functions";
 import { assertProjectOwnership, getUserRoles } from "@/lib/agent-project-access.server";
 import { parseProjectDependencyLockfile, mapOsvAdvisories } from "@/lib/project-dependency-advisories";
@@ -1412,7 +1412,7 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
       .eq("user_id", ownerUserId);
     if (assetQueryError) throw new Error("Could not load the project's saved binary assets: " + assetQueryError.message);
     const binaryAssets: { filePath: string; buffer: Buffer; mimeType: string; sha256: string }[] = [];
-    for (const asset of (savedAssets ?? []).filter((item) => !isInternalRuntimeProjectPath(item.file_path))) {
+    for (const asset of (savedAssets ?? []).filter((item) => !isInternalRuntimeProjectPath(item.file_path) && !isSensitiveProjectPath(item.file_path))) {
       binaryAssets.push({
         filePath: asset.file_path,
         buffer: await downloadStoredProjectAsset(context.supabase, asset),
