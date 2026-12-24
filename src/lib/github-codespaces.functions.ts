@@ -178,8 +178,8 @@ export const prepareGitHubCodespaceBranch = createServerFn({ method: "POST" })
     if (error) throw new Error("Could not load the linked GitHub repository.");
     if (!repo) throw new Error("Link a GitHub repository to this project before launching Codespaces.");
     const activeBranch = String(repo.active_branch || "");
-    const branchPrefix = "devstudio/codespaces-" + data.projectId.slice(0, 8) + "-";
-    if (activeBranch.startsWith(branchPrefix)) {
+    const branchPattern = new RegExp("^devstudio/codespaces-" + data.projectId.slice(0, 8) + "-[a-f0-9]{6}$");
+    if (branchPattern.test(activeBranch)) {
       try {
         const configPath = ".devcontainer/" + activeBranch.split("/").at(-1) + "/devcontainer.json";
         const existingConfig = await githubCodespacesRequest<{ content?: string }>(
