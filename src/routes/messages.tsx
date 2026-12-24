@@ -921,7 +921,7 @@ function MessagesPage() {
 
   function chooseAttachment(file?: File) {
     if (!file) return;
-    const allowed = file.type.startsWith("image/") || file.type.startsWith("audio/") || /\\.(txt|md|json|js|jsx|ts|tsx|css|html|sql|py|java|c|cpp|sh|yml|yaml|xml|csv)$/i.test(file.name);
+    const allowed = file.type.startsWith("image/") || file.type.startsWith("audio/") || /\.(txt|md|json|js|jsx|ts|tsx|css|html|sql|py|java|c|cpp|sh|yml|yaml|xml|csv)$/i.test(file.name);
     if (!allowed || file.size > 8 * 1024 * 1024) {
       toast.error("Choose an image, audio, or code/text file up to 8 MB.");
       return;
@@ -1315,7 +1315,7 @@ function MessagesPage() {
                                 src={message.media_url}
                                 className="mb-2 max-w-full"
                               />
-                            ) : message.media_path?.match(/\\.(png|jpe?g|webp|gif|avif)$/i) ? (
+                            ) : message.media_path?.match(/\.(png|jpe?g|webp|gif|avif)$/i) ? (
                               <a href={message.media_url} target="_blank" rel="noreferrer"><img src={message.media_url} alt="Shared attachment" className="mb-2 max-h-80 rounded-2xl object-cover" /></a>
                             ) : (
                               <a href={message.media_url} target="_blank" rel="noreferrer" className="mb-2 inline-flex items-center gap-2 rounded-lg border border-current/15 px-3 py-2 text-xs underline underline-offset-2"><Paperclip className="h-3.5 w-3.5" /> {message.media_path?.split("/").pop() || "Download attachment"}</a>
