@@ -86,7 +86,7 @@ try {
   if (!result.includes("KILO_BROWSER_SMOKE_PASS")) {
     throw new Error("Browser smoke timed out. Last page result: " + result);
   }
-  process.stdout.write("KILO_BROWSER_SMOKE_PASS: IndexedDB reload, credential redaction, path safety, live Kilo catalogue and Kilo SSE stream.\\n");
+  process.stdout.write(result + " IndexedDB, WebContainer and SSE checks passed.\\n");
 } finally {
   try { socket?.close(); } catch { /* Ignore shutdown races. */ }
   chrome.kill("SIGTERM");
