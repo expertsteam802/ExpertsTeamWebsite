@@ -156,7 +156,7 @@ export const runCodingAgent = createServerFn({ method: "POST" })
     if (profileError) throw new Error(profileError.message);
     const userRoles = await getUserRoles(context.supabase, context.userId);
     const isAdmin = userRoles.has("admin");
-    const userProvider = await loadUserAiProvider(context.userId);
+    const userProvider = data.mode === "chat" ? undefined : await loadUserAiProvider(context.userId);
     const projectOwnerUserId = data.projectId
       ? await assertProjectOwnership(context.supabase, data.projectId, context.userId)
       : null;
@@ -236,7 +236,7 @@ export const runCodingAgent = createServerFn({ method: "POST" })
     }
     const creditCost = data.modelTier === "architect" ? 3
       : data.modelTier === "balanced" ? 2 : 1;
-    if (!isAdmin && !userProvider && profile.ai_credits < creditCost)
+    if (data.mode !== "chat" && !isAdmin && !userProvider && profile.ai_credits < creditCost)
       throw new Error(
         `This model requires ${creditCost} AI credits. Visit Credits to claim daily rewards, invite friends, or purchase more credits, or choose Fast.`,
       );
@@ -271,7 +271,7 @@ export const runCodingAgent = createServerFn({ method: "POST" })
       projectId: data.projectId,
       prompt: groundedPrompt + frameworkPrompt,
       userProvider,
-      allowProviderFallback: isAdmin || profile.ai_credits >= creditCost,
+      allowProviderFallback: data.mode !== "chat" && (isAdmin || profile.ai_credits >= creditCost),
       pluginTools,
       executePluginAction: async (input: { connectionId: string; action: string; payload: Record<string, unknown> }) =>
         executePluginAction({ data: { ...input, projectId: data.projectId, approved: false } }),
@@ -303,7 +303,7 @@ export const runCodingAgent = createServerFn({ method: "POST" })
       : data.mode === "chat"
         ? await runAgentChat(agentData)
         : await runAgent(agentData);
-    if (!isAdmin && (result.providerUsed ?? "experts") === "experts") {
+    if (data.mode !== "chat" && !isAdmin && (result.providerUsed ?? "experts") === "experts") {
       const consumeCredits = context.supabase.rpc as unknown as (
         functionName: string,
         args: Record<string, unknown>,
