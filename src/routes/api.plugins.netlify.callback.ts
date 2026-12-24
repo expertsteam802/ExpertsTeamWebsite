@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { verifyPluginOAuthState } from "@/lib/plugin-oauth.server";
+import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
 
 function callbackPage(): Response {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Netlify connection</title></head><body><p id="status">Finishing Netlify connection…</p><script>
@@ -41,12 +42,14 @@ export const Route = createFileRoute("/api/plugins/netlify/callback")({
           return Response.json({ success:false,error:"Invalid Netlify authorization response." },{status:400});
         }
         const signed = verifyPluginOAuthState(body.state,"netlify");
+        await assertPluginConnectionAllowed("netlify", signed.userId);
         const profileResponse = await fetch("https://api.netlify.com/api/v1/user",{
           headers:{Authorization:"Bearer "+body.token,Accept:"application/json"},
           signal:AbortSignal.timeout(20000),
         });
         const profile = await profileResponse.json().catch(()=>({})) as {id?:string|number;slug?:string;full_name?:string;email?:string};
         if(!profileResponse.ok||!profile.id) throw new Error("Netlify token validation failed. Reconnect your account.");
+        await assertPluginConnectionAllowed("netlify", signed.userId, String(profile.id));
         const {error} = await supabaseAdmin.rpc("store_plugin_oauth_connection",{
           p_user_id:signed.userId,p_provider:"netlify",
           p_display_name:profile.full_name||profile.slug||"Netlify",
