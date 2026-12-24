@@ -48,3 +48,15 @@ test("Kilo model catalog omits authorization and returns the full live model met
     globalThis.fetch = originalFetch;
   }
 });
+
+test("provider errors expose useful API response details", async () => {
+  globalThis.fetch = async () => Response.json({ error: { message: "Model access is not enabled for this account." } }, { status: 403, statusText: "Forbidden" });
+  try {
+    await assert.rejects(
+      fetchKiloBrowserModels("kilo", ""),
+      /Kilo request failed \(403\): Model access is not enabled for this account\./,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
