@@ -36,6 +36,8 @@ export class KiloBrowserRuntime {
   async restore() {
     const active = await kiloBrowserStorage.get<{ sessionId?: string }>("sessions", this.options.projectId, "active");
     this.sessionId = active?.sessionId || id("session");
+    const activeSession = await kiloBrowserStorage.get<KiloBrowserSession>("sessions", this.options.projectId, this.sessionId);
+    if (activeSession?.mode) this.options.mode = activeSession.mode;
     const saved = await kiloBrowserStorage.list<KiloBrowserMessage>("messages", this.options.projectId);
     this.messages = saved.map((record) => record.value).filter((message) => message.sessionId === this.sessionId).sort((a, b) => a.createdAt - b.createdAt);
     await this.saveSession();
