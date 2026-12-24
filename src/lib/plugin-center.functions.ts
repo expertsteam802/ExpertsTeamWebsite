@@ -397,7 +397,7 @@ async function executePluginActionCore(
         if (/\b(?:copy\s+[^;]*\bfrom\s+(?:program|['"])|pg_read_file|pg_read_binary_file|pg_ls_dir|lo_import|lo_export)\b/i.test(sql)) {
           throw new Error("Server filesystem and operating-system access is not available through DevStudio SQL.");
         }
-        if (/\b(?:drop\s+(?:table|schema|database)|truncate(?:\s+table)?|delete\s+from)\b/i.test(sql) && !data.approved) {
+        if (/\b(?:drop|truncate)\b|\bdelete\s+from\b/i.test(sql) && !data.approved) {
           throw new Error("Destructive database migrations require explicit user approval.");
         }
         result = await checkedJson(api + "/projects/" + encodeURIComponent(ref) + "/database/migrations", token, {
