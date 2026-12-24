@@ -45,40 +45,63 @@ export function ChatWorkspaceControls({
   const selectedProject = useMemo(() => projects.find((item) => item.id === projectId), [projects, projectId]);
 
   useEffect(() => {
-    if (!user) {
-      onContextChange({ customInstructions: "", projectInstructions: "", responseStyle: "balanced" });
-      return;
-    }
     let active = true;
+    if (!user) {
+      setProjects([]);
+      setFolders([]);
+      setShares([]);
+      setCustomInstructions("");
+      setInstructionsDraft("");
+      setResponseStyle("balanced");
+      onContextChange({ customInstructions: "", projectInstructions: "", responseStyle: "balanced" });
+      setLoading(false);
+      return () => { active = false; };
+    }
     setLoading(true);
     void Promise.all([
       supabase.from("ai_chat_projects").select("id,name,instructions").eq("user_id", user.id).order("updated_at", { ascending: false }),
       supabase.from("ai_chat_folders").select("id,name,color").eq("user_id", user.id).order("name"),
       supabase.from("ai_chat_preferences").select("custom_instructions,response_style").eq("user_id", user.id).maybeSingle(),
       supabase.from("ai_chat_shares").select("id,token,title,created_at,revoked_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(30),
-      threadId ? supabase.from("ai_chat_thread_metadata").select("project_id,folder_id").eq("user_id", user.id).eq("thread_id", threadId).maybeSingle() : Promise.resolve({ data: null, error: null }),
-    ]).then(([projectResult, folderResult, preferenceResult, sharesResult, metadataResult]) => {
+    ]).then(([projectResult, folderResult, preferenceResult, sharesResult]) => {
       if (!active) return;
-      if (projectResult.error || folderResult.error || preferenceResult.error || metadataResult.error) {
+      if (projectResult.error || folderResult.error || preferenceResult.error || sharesResult.error) {
         toast.error("Some chat workspace settings could not be loaded.");
       }
       const nextProjects = (projectResult.data ?? []) as Project[];
-      const nextFolders = (folderResult.data ?? []) as FolderRow[];
-      setShares((sharesResult.data ?? []) as ShareRow[]);
       const nextInstructions = preferenceResult.data?.custom_instructions ?? "";
       const nextStyle = preferenceResult.data?.response_style ?? "balanced";
       setProjects(nextProjects);
-      setFolders(nextFolders);
+      setFolders((folderResult.data ?? []) as FolderRow[]);
+      setShares((sharesResult.data ?? []) as ShareRow[]);
       setCustomInstructions(nextInstructions);
       setInstructionsDraft(nextInstructions);
       setResponseStyle(nextStyle);
-      setProjectId(metadataResult.data?.project_id ?? "");
-      setFolderId(metadataResult.data?.folder_id ?? "");
-      const activeProject = nextProjects.find((item) => item.id === metadataResult.data?.project_id);
-      onContextChange({ customInstructions: nextInstructions, projectInstructions: activeProject?.instructions ?? "", responseStyle: nextStyle });
+      onContextChange({ customInstructions: nextInstructions, projectInstructions: "", responseStyle: nextStyle });
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [user?.id, threadId]);
+  }, [user?.id, onContextChange]);
+
+  useEffect(() => {
+    if (!user || !threadId) {
+      setProjectId("");
+      setFolderId("");
+      onContextChange({ customInstructions, projectInstructions: "", responseStyle });
+      return;
+    }
+    let active = true;
+    void supabase.from("ai_chat_thread_metadata").select("project_id,folder_id").eq("user_id", user.id).eq("thread_id", threadId).maybeSingle()
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) { toast.error("Could not load this conversation's project and folder."); return; }
+        const nextProjectId = data?.project_id ?? "";
+        setProjectId(nextProjectId);
+        setFolderId(data?.folder_id ?? "");
+        const activeProject = projects.find((item) => item.id === nextProjectId);
+        onContextChange({ customInstructions, projectInstructions: activeProject?.instructions ?? "", responseStyle });
+      });
+    return () => { active = false; };
+  }, [user?.id, threadId, projects, customInstructions, responseStyle, onContextChange]);
 
   const updateContext = (nextProjectId: string, nextInstructions = customInstructions, nextStyle = responseStyle) => {
     const project = projects.find((item) => item.id === nextProjectId);
