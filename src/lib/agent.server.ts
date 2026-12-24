@@ -1066,7 +1066,7 @@ export async function runAgentSelfHeal(input: {
 
 /** Conversational Agent response. This path is read-only: it never returns file patches or invokes a terminal. */
 export async function runAgentChat(
-  { prompt, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider, allowProviderFallback = true }: AgentInput,
+  { prompt, files, history, referenceImage, referenceImages: suppliedReferenceImages }: AgentInput,
 ) {
   const visualReferences = suppliedReferenceImages?.length
     ? suppliedReferenceImages
