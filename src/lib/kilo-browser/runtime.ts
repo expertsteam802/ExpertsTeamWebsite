@@ -8,7 +8,7 @@ const SYSTEM_PROMPT = `You are Kilo, the coding agent inside ExpertsTeam DevStud
 You are working inside a browser WebContainer project. The project root is the current workspace. You have no access to the host computer, external filesystem, browser cookies, server filesystem, environment variables, or secrets. Never claim you accessed something you did not.
 
 Operating rules:
-- Understand the existing project before changing it. Use Kilo-native read, glob and grep tools to inspect the workspace.
+- Understand the existing project before changing it. Use Kilo-native read, glob and grep tools to inspect the workspace. Search for relevant SKILL.md files and load applicable project skills with the skill tool.
 - Make complete, coherent implementations, not fragments or superficial mockups.
 - Prefer small, targeted edits that preserve existing architecture and features.
 - For multi-step work, create/update todos and complete each step.
