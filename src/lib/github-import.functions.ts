@@ -798,20 +798,25 @@ export const transferProjectRepositoryToGitHub = createServerFn({ method: "POST"
       }
     }
 
+    // GitHub only permits repository transfers with a GitHub App user access
+    // token (ghu_...) carrying Administration: write. An installation token
+    // or a classic OAuth-app token cannot perform this operation.
+    if (!userToken.startsWith("ghu_")) {
+      throw new Error("Your connected GitHub authorization is not a GitHub App user token. Configure the GitHub App client ID/secret for GitHub OAuth, reconnect GitHub, then retry the transfer.");
+    }
     const sourcePath = "https://api.github.com/repos/" + encodeURIComponent(link.repo_owner) + "/" + encodeURIComponent(link.repo_name);
-    const appToken = await (await import("@/lib/github-token.server")).getGitHubAppInstallationToken();
     const transferResponse = await fetch(sourcePath + "/transfer", {
       method: "POST",
-      headers: { Authorization: "Bearer " + appToken, Accept: "application/vnd.github+json",
+      headers: { Authorization: "Bearer " + userToken, Accept: "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "ExpertsTeam-DevStudio",
         "Content-Type": "application/json" },
       body: JSON.stringify({ new_owner: destinationOwner }),
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(20000),
     });
     const transferBody = await transferResponse.json().catch(() => ({})) as { message?: string; full_name?: string };
     if (!transferResponse.ok) {
       const permissionHint = transferResponse.status === 403
-        ? " The central GitHub App needs repository Administration write permission and authority to transfer repositories from Expert-Dev-Studio."
+        ? " GitHub requires this GitHub App to have repository Administration: write permission, and the authorizing user must have permission to transfer this source repository."
         : "";
       throw new Error("GitHub could not transfer this repository (" + transferResponse.status + "): " +
         (transferBody.message || "Transfer request rejected.") + permissionHint);
@@ -819,17 +824,21 @@ export const transferProjectRepositoryToGitHub = createServerFn({ method: "POST"
 
     const newRepository = destinationOwner + "/" + link.repo_name;
     let verified = false;
-    for (let attempt = 0; attempt < 5; attempt += 1) {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
       const verifyResponse = await fetch("https://api.github.com/repos/" + encodeURIComponent(destinationOwner) + "/" + encodeURIComponent(link.repo_name), {
         headers: { Authorization: "Bearer " + userToken, Accept: "application/vnd.github+json",
           "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "ExpertsTeam-DevStudio" },
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(8000),
       });
-      if (verifyResponse.ok) { verified = true; break; }
-      await new Promise((resolve) => setTimeout(resolve, 1200));
+      if (verifyResponse.ok) {
+        const verifiedRepository = await verifyResponse.json() as { owner?: { login?: string } };
+        verified = verifiedRepository.owner?.login?.toLowerCase() === destinationOwner.toLowerCase();
+        if (verified) break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1500));
     }
     if (!verified) {
-      throw new Error("GitHub accepted the transfer request, but the new repository location is not visible yet. Refresh GitHub and retry the DevStudio link refresh before making changes.");
+      throw new Error("GitHub accepted the transfer request, but the destination repository is not visible yet. Do not create a duplicate. Refresh GitHub and check for a pending transfer invitation before retrying.");
     }
 
     const { error: updateError } = await context.supabase.from("project_repos")
