@@ -67,6 +67,15 @@
         globalThis.fetch = originalFetch;
       }
 
+      // This is a real cross-origin browser request to Kilo, not a mocked catalogue.
+      const liveModels = await fetchKiloBrowserModels("kilo", "");
+      if (liveModels.length < 1 || !liveModels.some((item) => item.id === "kilo-auto/free")) {
+        throw new Error("The live Kilo Gateway model catalogue did not return its public free routing model.");
+      }
+      if (!liveModels.some((item) => item.name && item.name !== item.id)) {
+        throw new Error("The live Kilo Gateway catalogue did not return display names.");
+      }
+
       const webContainer = await getBrowserRuntime();
       await syncBrowserProject("kilo-browser-smoke-project", { "src/App.tsx": "export default function App() { return recovered; }" });
       const syncedProjectFile = await webContainer.fs.readFile("src/App.tsx", "utf-8");
