@@ -153,9 +153,9 @@ export class KiloBrowserRuntime {
               ? await this.askUser(call, signal)
               : await executeKiloBrowserTool(call, {
                 projectId: this.options.projectId,
-                onPermission: this.options.requestPermission,
-                signal,
-                kiloApiKey: this.options.model.provider === "kilo" ? this.options.model.apiKey : undefined,
+                ...(this.options.requestPermission ? { onPermission: this.options.requestPermission } : {}),
+      ...(signal ? { signal } : {}),
+                ...(this.options.model.provider === "kilo" && this.options.model.apiKey ? { kiloApiKey: this.options.model.apiKey } : {}),
                 onTodos: (todos) => {
                   this.options.onTodos?.(todos);
                   void kiloBrowserStorage.put("todos", this.options.projectId, this.sessionId, todos);
@@ -258,17 +258,18 @@ export class KiloBrowserRuntime {
       input: { task_id: taskId, subagent_type: type, prompt },
       risk: "execute" as const,
     };
-    if (!this.options.requestPermission || !(await this.options.requestPermission(permission))) {
+    const requestPermission = this.options.requestPermission;
+    if (!requestPermission || !(await requestPermission(permission))) {
       return { toolCallId: call.id, name: call.name, output: "The user declined or approval is unavailable for this subagent.", isError: true as const };
     }
     const child = new KiloBrowserRuntime({
       projectId: `${this.options.projectId}:subagent:${taskId}`,
       model: this.options.model,
-      signal,
+      ...(signal ? { signal } : {}),
       maxSteps: 16,
       allowSubagents: false,
-      requestPermission: this.options.requestPermission,
-      onTodos: this.options.onTodos,
+      requestPermission,
+      ...(this.options.onTodos ? { onTodos: this.options.onTodos } : {}),
       onEvent: (event) => {
         if (event.type === "text") this.options.onEvent?.({ type: "tool-output", tool: `task:${type}`, text: event.text });
         if (event.type === "tool-output") this.options.onEvent?.(event);
