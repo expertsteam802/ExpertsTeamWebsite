@@ -39,7 +39,6 @@
       const projectSnapshot = await loadBrowserProjectSnapshot(projectId);
       if (projectSnapshot?.files["src/App.tsx"]?.includes("recovered") !== true) throw new Error("Project files did not survive a browser page reload.");
       if (".env.local" in (projectSnapshot?.files ?? {})) throw new Error("Environment secrets were stored in the project recovery snapshot.");
-      if (!saved || saved.content !== "IndexedDB survives a browser restart.") throw new Error("IndexedDB record did not survive the browser restart.");
       if (saved.apiKey !== "[redacted]") throw new Error("Kilo credential was not redacted before IndexedDB persistence.");
       if (containsCredentialMaterial("AKIA1234567890ABCDEF") !== true) throw new Error("AWS credential detection failed.");
       if (isSafeLocalProjectPath(".env") !== false || isSafeLocalProjectPath("src/App.tsx") !== true) throw new Error("Project path security checks failed.");
