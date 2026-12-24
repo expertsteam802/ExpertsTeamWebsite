@@ -612,7 +612,7 @@ export async function runAgent(
             : "";
           const isLegacySchemaWrite = connectedTool?.provider === "supabase" &&
             (["tables.create", "tables.alter", "tables.drop"].includes(command.action) ||
-              (command.action === "sql.write" && /^(?:create|alter|drop|truncate|comment|grant|revoke|do|begin)\\b/i.test(sqlWrite)));
+              (command.action === "sql.write" && /^(?:create|alter|drop|truncate|comment|grant|revoke|do|begin)\b/i.test(sqlWrite)));
           if (isLegacySchemaWrite) {
             commandResult.results.push("plugin_action blocked: schema changes must be combined into one migrations.apply request; no statement-by-statement schema writes were sent.");
             if (!hasSupabaseMigrationCommand) supabaseWriteFailedThisRound = true;
