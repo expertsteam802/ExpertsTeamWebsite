@@ -51,10 +51,10 @@
         "data: [DONE]\n\n",
       ].join("");
       const catalog = await fetchKiloBrowserModels("kilo", "", "https://ai-gateway.kilo.ai/api/v1");
-      if (!catalog.some((model) => model.id === "kilo-auto/free")) throw new Error("The live Kilo model catalog did not include its published auto-free option.");
+      if (!catalog.some((model) => model.isFree === true && !model.id.startsWith("kilo-auto/"))) throw new Error("The live Kilo model catalog did not expose an explicitly selectable free model.");
       if (!catalog.some((model) => model.isFree === true)) throw new Error("The live Kilo model catalog did not expose free-model metadata.");
       // The GUI still requires an explicit model selection; the catalog does not choose Auto Free for the user.
-      const explicitFreeModel = catalog.find((model) => model.isFree === true && model.id !== "kilo-auto/free");
+      const explicitFreeModel = catalog.find((model) => model.isFree === true && !model.id.startsWith("kilo-auto/"));
       if (!explicitFreeModel) throw new Error("No explicit free Kilo model was available for the live inference test.");
       const liveResponse = await requestKiloModel(
         { provider: "kilo", model: explicitFreeModel.id, apiKey: "", baseUrl: "https://ai-gateway.kilo.ai/api/v1" },
@@ -77,21 +77,13 @@
 
       // This is a real cross-origin browser request to Kilo, not a mocked catalogue.
       const liveModels = await fetchKiloBrowserModels("kilo", "");
-      if (liveModels.length < 1 || !liveModels.some((item) => item.id === "kilo-auto/free")) {
+      if (liveModels.length < 1 || !liveModels.some((item) => item.isFree === true && !item.id.startsWith("kilo-auto/"))) {
         throw new Error("The live Kilo Gateway model catalogue did not return its public free routing model.");
       }
       if (!liveModels.some((item) => item.name && item.name !== item.id)) {
         throw new Error("The live Kilo Gateway catalogue did not return display names.");
       }
 
-      if (new URLSearchParams(location.search).get("live") === "1") {
-        const liveReply = await requestKiloModel(
-          { provider: "kilo", model: "kilo-auto/free", apiKey: "", baseUrl: "https://ai-gateway.kilo.ai/api/v1" },
-          [{ id: "live-kilo-user", role: "user", content: "Reply with exactly READY.", createdAt: Date.now() }],
-          [],
-        );
-        if (!liveReply.text.trim()) throw new Error("Kilo Gateway accepted the live request but returned no assistant text.");
-      }
 
       const webContainer = await getBrowserRuntime();
       await syncBrowserProject("kilo-browser-smoke-project", { "src/App.tsx": "export default function App() { return recovered; }" });
