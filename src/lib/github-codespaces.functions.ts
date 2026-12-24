@@ -347,6 +347,10 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
     if (data.branchName && !branchPattern.test(branch)) throw new Error("This Codespaces branch does not belong to the current DevStudio project.");
     const existing = await getCodespaceRow(context.userId, data.projectId);
     const legacyUpgrade = Boolean(existing && existing.kilo_runtime_version < 3 && branch !== existing.branch_name);
+    const instructionBranch = existing && !legacyUpgrade ? existing.branch_name : branch;
+    if (branchPattern.test(instructionBranch)) {
+      await ensureCodespaceAgentInstructions(token, repo.repo_owner, repo.repo_name, instructionBranch);
+    }
     if (existing && !legacyUpgrade) {
       let current: CodespaceApiResponse | null = null;
       try {
