@@ -142,23 +142,23 @@ export function parseDuckDuckGoSearchHtml(
 }
 
 export function extractReadablePageText(html: string, maxLength = 8000): string {
-  const title = decodeSearchHtml(html.match(/<title\\b[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1] ?? "");
+  const title = decodeSearchHtml(html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "");
   const description = decodeSearchHtml(
-    html.match(/<meta\\b[^>]*name=["']description["'][^>]*content=["']([^"']*)["']/i)?.[1] ??
-    html.match(/<meta\\b[^>]*content=["']([^"']*)["'][^>]*name=["']description["']/i)?.[1] ?? "",
+    html.match(/<meta\b[^>]*name=["']description["'][^>]*content=["']([^"']*)["']/i)?.[1] ??
+    html.match(/<meta\b[^>]*content=["']([^"']*)["'][^>]*name=["']description["']/i)?.[1] ?? "",
   );
-  const main = html.match(/<(?:main|article)\\b[^>]*>([\\s\\S]*?)<\\/(?:main|article)>/i)?.[1] ?? html;
+  const main = html.match(/<(?:main|article)\b[^>]*>([\s\S]*?)<\/(?:main|article)>/i)?.[1] ?? html;
   const text = decodeSearchHtml(main
-    .replace(/<!--[\\s\\S]*?-->/g, " ")
-    .replace(/<(script|style|noscript|svg|nav|header|footer|aside|form)\\b[^>]*>[\\s\\S]*?<\\/\\1>/gi, " ")
-    .replace(/<(br|hr)\\b[^>]*>/gi, "\\n")
-    .replace(/<\\/(p|div|section|article|main|h[1-6]|li|tr|blockquote)>/gi, "\\n")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(script|style|noscript|svg|nav|header|footer|aside|form)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<(br|hr)\b[^>]*>/gi, "\n")
+    .replace(/<\/(p|div|section|article|main|h[1-6]|li|tr|blockquote)>/gi, "\n")
     .replace(/<[^>]*>/g, " ")
-    .replace(/[\\t\\f\\v ]+/g, " ")
-    .replace(/\\n\\s+/g, "\\n")
-    .replace(/\\n{3,}/g, "\\n\\n")
+    .replace(/[\t\f\v ]+/g, " ")
+    .replace(/\n\s+/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
     .trim());
-  return [title, description, text].filter(Boolean).join("\\n\\n").slice(0, maxLength);
+  return [title, description, text].filter(Boolean).join("\n\n").slice(0, maxLength);
 }
 
 export function serializeChatResearchEvidence(evidence: ChatResearchEvidence): string {
