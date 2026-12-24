@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 
 function secretKey(): Buffer {
-  const secret = process.env["SUPABASE_SERVICE_ROLE_KEY"];
+  const secret = process.env["SUPABASE_SERVICE_ROLE_KEY"] || process.env["SUPABASE_SECRET_KEY"] || process.env["SERVICE_ROLE_KEY"];
   if (!secret) throw new Error("Server-side Codespaces encryption is not configured.");
   return createHash("sha256").update(secret).digest();
 }
