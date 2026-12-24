@@ -962,33 +962,16 @@ function MessagesPage() {
 
   return (
     <PageShell hideFooter>
-      <section className="mx-auto flex h-full min-h-0 w-full max-w-7xl flex-1 flex-col overflow-hidden px-3 py-3 sm:px-5 lg:px-8">
-        <div className="mb-3 flex shrink-0 items-end justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">
-              Stay connected
-            </p>
-            <h1 className="mt-1 font-display text-3xl font-bold tracking-tight">Messages</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Private conversations, live presence and instant replies.
-            </p>
-            <p className="mt-2 inline-flex items-center gap-2 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              {onlineIds.length} {onlineIds.length === 1 ? "member" : "members"} active now
-            </p>
+      <section className="et-messages-shell flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden">
+        <div className="flex h-11 shrink-0 items-center justify-between border-b border-border/70 bg-background/90 px-3 sm:px-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <h1 className="text-sm font-bold tracking-tight">Messages</h1>
+            <span className="hidden h-4 w-px bg-border sm:block" />
+            <p className="inline-flex items-center gap-2 text-[11px] text-muted-foreground"><span className="h-2 w-2 rounded-full bg-emerald-500" /><span className="font-semibold tabular-nums text-foreground">{onlineIds.length}</span>{onlineIds.length === 1 ? "member" : "members"} active now</p>
           </div>
-          <Button
-            onClick={() => {
-              setPeopleOpen((open) => !open);
-              setSearch("");
-            }}
-            className="rounded-xl"
-          >
-            <MessageCircle className="mr-2 h-4 w-4" /> New message
-          </Button>
+          <Button size="sm" onClick={() => { setPeopleOpen((open) => !open); setSearch(""); }} className="h-8 rounded-lg px-3 text-xs"><MessageCircle className="mr-2 h-3.5 w-3.5" /> New message</Button>
         </div>
-
-        <section className="et-messages-workspace relative grid min-h-0 flex-1 overflow-hidden md:grid-cols-[320px_minmax(0,1fr)]">
+        <section className={"et-messages-workspace relative grid min-h-0 flex-1 overflow-hidden " + (profileOpen ? "md:grid-cols-[280px_minmax(0,1fr)_270px]" : "md:grid-cols-[280px_minmax(0,1fr)]")}>
           <aside
             className={`absolute inset-0 z-10 flex min-h-0 flex-col overflow-hidden border-r border-border/70 bg-background/70 transition-[transform,opacity] duration-300 ease-in-out md:relative md:inset-auto md:z-auto md:translate-x-0 md:opacity-100 ${mobileChatOpen ? "-translate-x-full opacity-0 pointer-events-none md:pointer-events-auto" : "translate-x-0 opacity-100"}`}
           >
