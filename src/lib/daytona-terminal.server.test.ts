@@ -135,6 +135,10 @@ test("DevStudio terminal action client is valid JavaScript and uses only the sco
   assert.match(source, /EXPERT_AGENT_ACCESS_TOKEN/);
   assert.match(source, /api\/devstudio\/terminal\/actions/);
   assert.match(source, /supabase\.sql\.write/);
+  assert.match(source, /supabase.*migrate/);
+  assert.match(source, /splitSqlStatements/);
+  assert.match(source, /await sendAction\(baseUrl, projectId, token, action, statement\)/);
+  assert.match(source, /Execution stopped immediately/);
   assert.match(source, /vercel\.deploy/);
   assert.doesNotMatch(source, /SUPABASE_SERVICE_ROLE_KEY|DATABASE_URL/);
 });
@@ -194,6 +198,10 @@ test("managed CLI instructions explicitly authorize public ExpertsTeam and Commu
   assert.match(instructions, /do not send the customer to SQL Editor as the default workaround/);
   assert.match(instructions, /DevStudio action bridge/);
   assert.match(instructions, /devstudio doctor/);
+  assert.match(instructions, /Project inventory \(folder paths and filenames only/);
+  assert.match(instructions, /Do not bulk-dump source contents/);
+  assert.match(instructions, /supabase migrate --file/);
+  assert.match(instructions, /dependency order/);
   assert.match(instructions, /supabase tables create/);
   assert.match(instructions, /vercel deploy/);
 });
