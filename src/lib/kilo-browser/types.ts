@@ -59,6 +59,7 @@ export type KiloBrowserSession = {
 };
 export type KiloBrowserRuntimeOptions = {
   projectId: string;
+  workspaceId?: string;
   model: KiloBrowserModel;
   mode?: KiloBrowserMode;
   onEvent?: (event: KiloBrowserEvent) => void;
