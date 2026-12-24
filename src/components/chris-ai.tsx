@@ -17,6 +17,9 @@ import {
   Search,
   Brain,
   Globe,
+  GitBranch,
+  Eye,
+  X,
   Send,
   Square,
   Trash2,
@@ -107,17 +110,35 @@ function renderInline(text: string, animateCharacters = false) {
   return nodes;
 }
 
-function MessageBody({ content, animateCharacters = false }: { content: string; animateCharacters?: boolean }) {
+function buildArtifactPreviewDocument(code: string, language: string): string {
+  const csp = "default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; frame-src 'none'; font-src data:";
+  const meta = '<meta http-equiv="Content-Security-Policy" content="' + csp + '">';
+  if (language === "svg") {
+    return '<!doctype html><html><head><meta charset="utf-8">' + meta + '</head><body style="margin:0;display:grid;place-items:center;min-height:100vh">' + code + '</body></html>';
+  }
+  if (/<head[\s>]/i.test(code)) return code.replace(/<head([^>]*)>/i, "<head$1>" + meta);
+  return '<!doctype html><html><head><meta charset="utf-8">' + meta + '</head><body>' + code + '</body></html>';
+}
+
+function MessageBody({ content, animateCharacters = false, onPreviewArtifact }: { content: string; animateCharacters?: boolean; onPreviewArtifact?: (code: string, language: string) => void }) {
   const parts = content.split(/```/);
   return (
     <div className="space-y-2 text-sm leading-relaxed">
       {parts.map((part, index) => {
         if (index % 2 === 1) {
-          const code = part.replace(/^[a-zA-Z0-9+#-]*\n/, "");
+          const language = (part.match(/^([a-zA-Z0-9+#.-]+)\n/)?.[1] ?? "").toLowerCase();
+          const code = part.replace(/^[a-zA-Z0-9+#.-]*\n/, "");
+          const previewable = language === "html" || language === "svg";
           return (
             <div key={index} className="overflow-hidden rounded-lg border border-border bg-background/80">
               <div className="flex items-center justify-between border-b border-border/70 px-3 py-1.5 text-[10px] text-muted-foreground">
-                <span>Code</span>
+                <span className="uppercase tracking-wider">{language || "Code"}</span>
+                <div className="flex items-center gap-1">
+                {previewable && onPreviewArtifact && (
+                  <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-[10px]" onClick={() => onPreviewArtifact(code, language)}>
+                    <Eye className="mr-1 h-3 w-3" /> Preview
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant="ghost"
@@ -127,6 +148,7 @@ function MessageBody({ content, animateCharacters = false }: { content: string; 
                 >
                   <Copy className="mr-1 h-3 w-3" /> Copy
                 </Button>
+                </div>
               </div>
               <pre className="overflow-x-auto p-3 text-xs"><code>{code}</code></pre>
             </div>
@@ -458,6 +480,8 @@ export function ChrisAiChat({
   const [threadSearch, setThreadSearch] = useState("");
   const [searchMode, setSearchMode] = useState(false);
   const [thinkingMode, setThinkingMode] = useState(false);
+  const [artifactPreview, setArtifactPreview] = useState<{ code: string; language: string } | null>(null);
+  const [isBranching, setIsBranching] = useState(false);
   const [chatNotice, setChatNotice] = useState("");
   const [chatLimitUnlocked, setChatLimitUnlocked] = useState(false);
   const [optimisticMessages, setOptimisticMessages] = useState<ChatRow[]>([]);
@@ -594,7 +618,7 @@ export function ChrisAiChat({
         .order("created_at", { ascending: false })
         .limit(500);
       if (error) throw error;
-      const grouped = new Map<string, { threadId: string; title: string; updatedAt: string }>();
+      const grouped = new Map<string, { threadId: string; title: string; updatedAt: string; searchText: string }>();
       for (const row of data ?? []) {
         if (!row.thread_id) continue;
         const current = grouped.get(row.thread_id);
@@ -606,16 +630,21 @@ export function ChrisAiChat({
                 ? String(row.content).replace(/\s+/g, " ").slice(0, 52)
                 : "New conversation",
             updatedAt: row.created_at,
+            searchText: String(row.content ?? ""),
           });
-        } else if (row.role === "user") {
-          current.title = String(row.content).replace(/\s+/g, " ").slice(0, 52) || current.title;
+        } else {
+          current.searchText += " " + String(row.content ?? "");
+          if (row.role === "user") current.title = String(row.content).replace(/\s+/g, " ").slice(0, 52) || current.title;
         }
       }
       return [...grouped.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     },
   });
   const visibleThreads = useMemo(
-    () => chatThreads.filter((thread) => thread.title.toLowerCase().includes(threadSearch.trim().toLowerCase())),
+    () => chatThreads.filter((thread) => {
+      const query = threadSearch.trim().toLowerCase();
+      return !query || thread.title.toLowerCase().includes(query) || thread.searchText.toLowerCase().includes(query);
+    }),
     [chatThreads, threadSearch],
   );
 
@@ -1364,6 +1393,32 @@ export function ChrisAiChat({
     toast.success("Chat limit lifted. Continue in this conversation.");
   }
 
+  async function branchConversationAt(messageIndex: number) {
+    if (!user || isBranching) return;
+    const branchMessages = messages.slice(0, messageIndex + 1);
+    if (!branchMessages.length) return;
+    setIsBranching(true);
+    const nextThreadId = crypto.randomUUID();
+    try {
+      const { error } = await supabase.from("ai_chats").insert(
+        branchMessages.map((message) => ({ user_id: user.id, thread_id: nextThreadId, role: message.role, content: message.content })),
+      );
+      if (error) throw error;
+      setThreadId(nextThreadId);
+      setOptimisticMessages([]);
+      setAttachments([]);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["ai-chats", user.id] }),
+        queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", user.id] }),
+      ]);
+      toast.success("Conversation branched. Your original chat is unchanged.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not create this conversation branch.");
+    } finally {
+      setIsBranching(false);
+    }
+  }
+
   function newChat() {
     setAttachments([]);
     setChatLimitUnlocked(false);
@@ -1397,6 +1452,28 @@ export function ChrisAiChat({
             <Paperclip className="mx-auto mb-2 h-8 w-8 text-primary" />
             <p className="font-semibold">Drop files to attach</p>
             <p className="mt-1 text-xs text-muted-foreground">Images, text, PDF, DOCX, PPTX and XLSX</p>
+          </div>
+        </div>
+      )}
+      {artifactPreview && (
+        <div className="fixed inset-0 z-[100] flex flex-col bg-[#080d16]/95 p-3 backdrop-blur-md sm:p-6" role="dialog" aria-modal="true" aria-label="Interactive artifact preview">
+          <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 rounded-t-xl border border-[#26364b] bg-[#101a29] px-4 py-3">
+            <div className="min-w-0"><p className="text-sm font-semibold text-white">Interactive preview</p><p className="text-[11px] text-slate-400">{artifactPreview.language.toUpperCase()} · isolated sandbox</p></div>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button type="button" size="sm" variant="secondary" onClick={() => {
+                const blob = new Blob([artifactPreview.code], { type: artifactPreview.language === "svg" ? "image/svg+xml;charset=utf-8" : "text/html;charset=utf-8" });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = artifactPreview.language === "svg" ? "expert-intelligence-artifact.svg" : "expert-intelligence-artifact.html";
+                link.click();
+                window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+              }}><Download className="mr-1.5 h-4 w-4" /> Export</Button>
+              <Button type="button" size="icon" variant="ghost" aria-label="Close preview" onClick={() => setArtifactPreview(null)}><X className="h-4 w-4" /></Button>
+            </div>
+          </div>
+          <div className="mx-auto min-h-0 w-full max-w-6xl flex-1 overflow-hidden rounded-b-xl border-x border-b border-[#26364b] bg-white">
+            <iframe title="Generated interactive artifact" className="h-full w-full border-0" sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={buildArtifactPreviewDocument(artifactPreview.code, artifactPreview.language)} />
           </div>
         </div>
       )}
@@ -1622,7 +1699,7 @@ export function ChrisAiChat({
                   }`}
                   data-role={message.role}
                 >
-                  <MessageBody content={message.content} />
+                  <MessageBody content={message.content} onPreviewArtifact={(code, language) => setArtifactPreview({ code, language })} />
                 </div>
                 <div className={`mt-1 flex items-center gap-1 px-1 ${message.role === "user" ? "justify-end" : "justify-start"}`}>
                   {message.role === "ai" ? (
@@ -1642,6 +1719,11 @@ export function ChrisAiChat({
                     >
                       <Copy className="h-3.5 w-3.5" />
                     </Button>
+                    {user && (
+                      <Button type="button" size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground" title="Branch conversation from this response" aria-label="Branch conversation from this response" disabled={isBranching || send.isPending} onClick={() => void branchConversationAt(messageIndex)}>
+                        <GitBranch className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       size="icon"
@@ -1716,7 +1798,7 @@ export function ChrisAiChat({
               </span>
               <div className="max-w-[80%] rounded-2xl border border-border bg-secondary px-4 py-2">
                 {streamingReply ? (
-                  <MessageBody content={streamingReply} animateCharacters />
+                  <MessageBody content={streamingReply} animateCharacters onPreviewArtifact={(code, language) => setArtifactPreview({ code, language })} />
                 ) : (
                   <p className="flex items-center gap-2 text-xs text-muted-foreground">
                     <Loader2 className="h-3 w-3 animate-spin" /> Expert Intelligence is thinking…
