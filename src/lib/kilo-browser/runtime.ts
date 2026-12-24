@@ -1,7 +1,7 @@
 import { kiloBrowserStorage } from "./storage";
 import { requestKiloModel } from "./provider";
 import { executeKiloBrowserTool, KILO_BROWSER_TOOLS } from "./tools";
-import type { KiloBrowserMessage, KiloBrowserRuntimeOptions, KiloBrowserToolCall } from "./types";
+import type { KiloBrowserMessage, KiloBrowserRuntimeOptions, KiloBrowserSession } from "./types";
 
 const SYSTEM_PROMPT = `You are Kilo, the coding agent inside ExpertsTeam DevStudio. You are based on the open-source Kilo CLI agent architecture and use its tool-driven agent workflow, session continuity, and explicit tool execution.
 
@@ -28,17 +28,46 @@ function id(prefix: string) {
 
 export class KiloBrowserRuntime {
   private messages: KiloBrowserMessage[] = [];
+  private sessionId = "";
   private running = false;
 
   constructor(private readonly options: KiloBrowserRuntimeOptions) {}
 
   async restore() {
+    const active = await kiloBrowserStorage.get<{ sessionId?: string }>("sessions", this.options.projectId, "active");
+    this.sessionId = active?.sessionId || id("session");
     const saved = await kiloBrowserStorage.list<KiloBrowserMessage>("messages", this.options.projectId);
-    this.messages = saved.map((record) => record.value).sort((a, b) => a.createdAt - b.createdAt);
+    this.messages = saved.map((record) => record.value).filter((message) => message.sessionId === this.sessionId).sort((a, b) => a.createdAt - b.createdAt);
+    await this.saveSession();
     if (!this.messages.some((message) => message.role === "system")) {
       this.messages.unshift({ id: "system", role: "system", content: SYSTEM_PROMPT, createdAt: Date.now() });
     }
     return this.messages.filter((message) => message.role !== "system");
+  }
+
+  getSessionId() { return this.sessionId; }
+
+  async listSessions(): Promise<KiloBrowserSession[]> {
+    const records = await kiloBrowserStorage.list<KiloBrowserSession>("sessions", this.options.projectId);
+    return records.map((record) => record.value).filter((session) => session?.id && session.id !== "active").sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  async newSession(title = "New session") {
+    this.sessionId = id("session");
+    this.messages = [{ id: "system", role: "system", content: SYSTEM_PROMPT, createdAt: Date.now() }];
+    await this.saveSession(title);
+    return this.sessionId;
+  }
+
+  async switchSession(sessionId: string) {
+    const session = await kiloBrowserStorage.get<KiloBrowserSession>("sessions", this.options.projectId, sessionId);
+    if (!session) throw new Error("That Kilo session could not be found in browser storage.");
+    this.sessionId = sessionId;
+    const saved = await kiloBrowserStorage.list<KiloBrowserMessage>("messages", this.options.projectId);
+    this.messages = saved.map((record) => record.value).filter((message) => message.sessionId === sessionId).sort((a, b) => a.createdAt - b.createdAt);
+    this.messages.unshift({ id: "system", sessionId, role: "system", content: SYSTEM_PROMPT, createdAt: Date.now() });
+    await kiloBrowserStorage.put("sessions", this.options.projectId, "active", { sessionId });
+    return this.getHistory();
   }
 
   getHistory() {
@@ -58,7 +87,7 @@ export class KiloBrowserRuntime {
       if (!this.messages.some((message) => message.role === "system")) {
         this.messages.unshift({ id: "system", role: "system", content: SYSTEM_PROMPT, createdAt: Date.now() });
       }
-      const userMessage: KiloBrowserMessage = { id: id("user"), role: "user", content: input, createdAt: Date.now() };
+      const userMessage: KiloBrowserMessage = { id: id("user"), sessionId: this.sessionId, role: "user", content: input, createdAt: Date.now() };
       this.messages.push(userMessage);
       await this.persist(userMessage);
       this.options.onEvent?.({ type: "status", status: "thinking" });
@@ -128,7 +157,7 @@ export class KiloBrowserRuntime {
     await kiloBrowserStorage.clearProject("sessions", this.options.projectId);
   }
 
-  private async persist(message: KiloBrowserMessage) {
+  private async saveSession(title?: string) {\n    if (!this.sessionId) return;\n    const existing = await kiloBrowserStorage.get<KiloBrowserSession>("sessions", this.options.projectId, this.sessionId);\n    const now = Date.now();\n    const session: KiloBrowserSession = {\n      id: this.sessionId, projectId: this.options.projectId, title: title ?? existing?.title ?? "New session",\n      model: { provider: this.options.model.provider, model: this.options.model.model },\n      createdAt: existing?.createdAt ?? now, updatedAt: now,\n    };\n    await kiloBrowserStorage.put("sessions", this.options.projectId, this.sessionId, session);\n    await kiloBrowserStorage.put("sessions", this.options.projectId, "active", { sessionId: this.sessionId });\n  }\n\n  private async persist(message: KiloBrowserMessage) {
     await kiloBrowserStorage.put("messages", this.options.projectId, message.id, message);
     await kiloBrowserStorage.put("sessions", this.options.projectId, "active", {
       projectId: this.options.projectId,
