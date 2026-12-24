@@ -29,7 +29,7 @@ jobs:
         run: cp tests/kilo-browser-smoke.html public/kilo-browser-smoke.html
       - name: Start Vite
         run: |
-          npm run dev -- --host 127.0.0.1 --port 4173 > /tmp/kilo-vite.log 2>&1 &
+          KILO_BROWSER_SMOKE=1 npm run dev -- --host 127.0.0.1 --port 4173 > /tmp/kilo-vite.log 2>&1 &
           for attempt in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:4173/kilo-browser-smoke.html >/dev/null; then exit 0; fi
             sleep 1
