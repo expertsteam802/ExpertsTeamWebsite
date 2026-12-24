@@ -1469,7 +1469,7 @@ function MessagesPage() {
             )}
           </div>
           {profileOpen && activeConversation && recipient && (
-            <aside className="hidden min-h-0 flex-col overflow-y-auto border-l border-border/70 bg-background/85 p-4 md:flex">
+            <aside className="absolute inset-y-0 right-0 z-30 flex w-[min(84vw,270px)] min-h-0 flex-col overflow-y-auto border-l border-border/70 bg-background p-4 shadow-2xl md:relative md:inset-auto md:z-auto md:w-auto md:shadow-none">
               <div className="mb-5 flex items-center justify-between"><p className="text-xs font-bold uppercase tracking-[0.16em] text-muted-foreground">Profile</p><Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label="Close profile panel" onClick={() => setProfileOpen(false)}><X className="h-4 w-4" /></Button></div>
               <div className="text-center">
                 <div className="relative mx-auto mb-3 w-fit"><Avatar className="h-20 w-20"><AvatarImage src={recipient.avatar_url ?? undefined} /><AvatarFallback>{initials(personName(recipient))}</AvatarFallback></Avatar><span className={"absolute bottom-1 right-1 h-3.5 w-3.5 rounded-full border-2 border-background " + (onlineIds.includes(recipient.id) ? "bg-emerald-500" : "bg-slate-500")} /></div>
