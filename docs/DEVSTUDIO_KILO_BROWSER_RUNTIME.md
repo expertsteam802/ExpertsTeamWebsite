@@ -38,7 +38,7 @@ The first browser port now contains a typed local API facade in `src/lib/kilo-br
 
 Browser-supported Kilo-style tool adapters currently include `read`, `write`, `edit`, `apply_patch`, `glob`, `grep`, `bash`, `task`, `question`, `skill`, `todowrite`, `websearch`, and `webfetch`. Writes, patches, deletes, commands, subagent starts, web reads and skill loads use explicit approval or user interaction. The project path adapter rejects traversal, dependency directories and credential files.
 
-Kilo Gateway is the default model provider. The model catalog can list public free model IDs without a token; authenticated Kilo Gateway access and other supported providers use a key held only in tab memory. The browser stream adapter handles Kilo Gateway's Anthropic-compatible SSE events as well as OpenAI-compatible SSE tool calls.
+Kilo Gateway is the default model provider. The Kilo Gateway catalog is loaded from its documented public `GET /api/v1/models` endpoint without a token. DevStudio displays the full returned catalog (including paid and free models), provider-supplied names, IDs, context lengths, and free labels where present; it does not filter the catalog to `:free` IDs. Authenticated inference keys stay in tab memory. The browser stream adapter handles OpenAI-compatible SSE tool calls and the supported content-block SSE event shape.
 
 Project text files now have an IndexedDB recovery snapshot. The workspace prefers a newer complete local snapshot over the server copy after refresh, then lets the existing debounced workspace autosave reconcile it. Kilo sessions, messages and todo lists are stored in a separate IndexedDB database. API keys and detected credential material are excluded from these stores.
 
@@ -50,7 +50,7 @@ The following upstream features remain outside the browser port until they have 
 
 ## Acceptance tests still required
 
-- Real-browser Kilo Gateway free-model catalog and inference request.
+- Real-browser live Kilo Gateway inference using an anonymous free model (manual workflow-dispatch path is added; not yet observed passing).
 - Real-browser authenticated Kilo Gateway inference and websearch.
 - File read/write/edit/apply_patch, bash process streaming/cancellation, question UI, subagent delegation and session recovery.
 - Refresh recovery for project files and transcript, including credential exclusion and quota failure.
@@ -65,6 +65,18 @@ The following upstream features remain outside the browser port until they have 
 - Do not store secrets in IndexedDB.
 - Do not claim that all Kilo CLI features work in the browser until each capability passes its acceptance test.
 
+## Upstream source research and feasibility
+
+Kilo's current architecture documentation identifies `packages/opencode/` as the core engine. The TUI, VS Code and JetBrains clients communicate with an editor-owned `kilo serve` process over HTTP + SSE (and selected WebSocket paths), using the official `@kilocode/sdk`. The CLI server composes `@effect/platform-node`, Node HTTP, SQLite, and runtime services for LSP, MCP, PTY, Git, snapshots, permissions and sessions. The published `kilo` launcher selects a platform-specific native CLI binary. The documented `--conditions=browser` development command still runs under Bun; it is not a browser JavaScript bundle.
+
+This means the supported no-remote-sandbox architecture cannot simply install the published CLI binary in a web page. The actual upstream runtime must either:
+- run inside WebContainer's Node process with its native/server dependencies replaced by tested WebContainer and browser adapters, then expose its own API to the GUI; or
+- have the upstream agent/session/provider/tool core selectively ported while retaining upstream behavior and schemas, with browser-native implementations for filesystem, process, persistence and permissions.
+
+Kilo Cloud Agent is a separate hosted execution product and uses billed remote containers, so it is not an acceptable substitute for the requested browser-only path. No server or paid remote sandbox is being added as a workaround.
+
 ## Current status
 
-The IndexedDB persistence foundation is being added. The Kilo agent core has not yet been ported or integrated by this change. The full browser runtime is not complete until milestones 2–8 pass.
+The browser adapter now loads the full live Kilo Gateway model catalogue, applies bounded provider/catalogue requests, surfaces provider error details, and caps a browser agent turn at two minutes. Chromium smoke coverage now checks the real cross-origin model catalogue; manual workflow-dispatch smoke can additionally test live anonymous `kilo-auto/free` inference. These checks do not establish upstream CLI parity.
+
+The original Kilo agent core has **not yet been ported or integrated**. The current runtime still has its own agent loop. The full browser runtime is not complete until the upstream core and milestones 2–8 pass. No merge or deployment should be made on the basis of this interim adapter.
