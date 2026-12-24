@@ -714,7 +714,7 @@ export const createPrivateGitHubRepositoryForProject = createServerFn({ method: 
       .select("id,name").eq("id",data.projectId).eq("user_id",ownerUserId).single();
     if (projectError || !project) throw new Error("Project not found.");
     const roles = await getUserRoles(context.supabase, context.userId);
-    const isDeveloper = roles.has("developer");
+    const isDeveloper = roles.has("developer") || roles.has("creator") || roles.has("admin");
     const slug = project.name.toLowerCase().replace(/[^a-z0-9_.-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 70) || "project";
     const repoName = data.name
       ? data.name.slice(0, 88) + "-" + data.projectId.slice(0, 8)
@@ -766,7 +766,7 @@ export const transferProjectRepositoryToGitHub = createServerFn({ method: "POST"
     const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
     if (ownerUserId !== context.userId) throw new Error("Only the project owner can transfer this repository.");
     const roles = await getUserRoles(context.supabase, context.userId);
-    if (!roles.has("developer")) throw new Error("GitHub ownership transfer is available to verified developer accounts.");
+    if (!roles.has("developer") && !roles.has("creator") && !roles.has("admin")) throw new Error("GitHub ownership transfer is available to developer accounts.");
     const { data: link, error: linkError } = await context.supabase.from("project_repos")
       .select("repo_owner,repo_name,default_branch,active_branch,last_synced_sha,storage_provider")
       .eq("project_id", data.projectId).eq("user_id", context.userId).maybeSingle();
