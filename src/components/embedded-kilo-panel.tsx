@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 
 type KiloSession = { id: string; title?: string; time?: { updated?: number } };
 type KiloMessage = { info?: { id?: string; role?: string; time?: { created?: number } }; role?: string; parts?: Array<Record<string, unknown>> };
-type KiloModel = { id: string; name: string };
+type KiloModel = { id: string; name: string; isFree?: boolean };
 type KiloAgent = { name: string; description?: string };
 type KiloPermission = { id: string; sessionID: string; permission: string; patterns?: string[]; metadata?: Record<string, unknown> };
 
@@ -90,10 +90,14 @@ export function EmbeddedKiloPanel({
     const result = await kiloRequest<{ all?: Array<{ id: string; models?: Record<string, { id?: string; name?: string }> }>; providers?: Array<{ id: string; models?: Record<string, { id?: string; name?: string }> }>; default?: Record<string, string> }>("/provider");
     const providers = result.all ?? result.providers ?? [];
     const kiloProvider = providers.find((provider) => provider.id === "kilo");
-    const nextModels = Object.entries(kiloProvider?.models ?? {}).map(([id, model]) => ({ id: model.id || id, name: model.name || model.id || id }));
+    const catalogModels = Object.entries(kiloProvider?.models ?? {}).map(([id, model]) => ({ id: model.id || id, name: model.name || model.id || id, isFree: model.isFree === true }));
+    const nextModels = catalogModels.filter((model) => model.id === "kilo-auto/free" || model.isFree || /:free$/i.test(model.id));
     setModels(nextModels);
-    const defaultModel = result.default?.kilo || (nextModels.some((model) => model.id === "kilo-auto/free") ? "kilo-auto/free" : nextModels[0]?.id);
-    if (defaultModel) setSelectedModel(defaultModel);
+    const preferredModel = result.default?.kilo;
+    const defaultModel = preferredModel && nextModels.some((model) => model.id === preferredModel)
+      ? preferredModel
+      : nextModels.find((model) => model.id === "kilo-auto/free")?.id ?? nextModels[0]?.id ?? "kilo-auto/free";
+    setSelectedModel(defaultModel);
   }, [kiloRequest]);
 
   const loadAgents = useCallback(async () => {
@@ -334,6 +338,7 @@ export function EmbeddedKiloPanel({
                   <span className="ml-auto text-[9px] text-[#64748B]">Enter to send · Shift+Enter for a new line</span>
                   <Button type="button" size="sm" onClick={() => void sendPrompt()} disabled={!draft.trim() || !activeSession || busy} className="h-7 bg-[#2563EB] px-3 text-[10px] hover:bg-[#3B82F6]">{busy ? <LoaderCircle size={12} className="animate-spin"/> : <Send size={12}/>}<span className="ml-1">Send</span></Button>
                 </div>
+                <p className="px-2 pb-2 text-[9px] leading-4 text-[#64748B]">Auto Free costs $0, but partner model providers may log prompts and outputs. Never paste passwords, API keys, or confidential data.</p>
               </div>
             </div>
           </>}
