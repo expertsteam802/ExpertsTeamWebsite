@@ -616,6 +616,27 @@ export function ChrisAiChat({
     () => chatThreads.filter((thread) => thread.title.toLowerCase().includes(threadSearch.trim().toLowerCase())),
     [chatThreads, threadSearch],
   );
+
+  // Keep the signed-in conversation synchronized across tabs and devices.
+  // The database table is explicitly enabled in the Supabase Realtime publication.
+  useEffect(() => {
+    if (!user?.id || !threadId) return;
+    const channel = supabase
+      .channel(`expert-chat:${user.id}:${threadId}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "ai_chats", filter: `user_id=eq.${user.id}` },
+        (payload) => {
+          const row = payload.new as Partial<ChatRow>;
+          if (row.thread_id !== threadId) return;
+          void queryClient.invalidateQueries({ queryKey: ["ai-chats", user.id, threadId] });
+          void queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", user.id] });
+        },
+      )
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [user?.id, threadId, queryClient]);
+
   const messages = user ? [...savedMessages, ...optimisticMessages] : guestMessages;
 
   useEffect(() => {
