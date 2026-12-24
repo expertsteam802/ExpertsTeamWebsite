@@ -34,7 +34,6 @@ import { getDevStudioProviderConnections, saveDevStudioProviderConnection, disco
 import { getGitHubCodespaceInfo, prepareGitHubCodespaceBranch, discardGitHubCodespaceBranch, createGitHubCodespace, stopGitHubCodespace, deleteGitHubCodespace } from "@/lib/github-codespaces.functions";
 import { syncAgentProjectGitHub } from "@/lib/github-import.functions";
 import { PluginCenterPanel } from "@/components/plugin-center";
-import { EmbeddedKiloPanel } from "@/components/embedded-kilo-panel";
 import "@xterm/xterm/css/xterm.css";
 
 type ProjectFiles = Record<string, string>;
@@ -307,7 +306,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [daytonaApiKey, setDaytonaApiKey] = useState("");
   const [upstashRestUrl, setUpstashRestUrl] = useState("");
   const [upstashRestToken, setUpstashRestToken] = useState("");
-  const [selectedAgentProvider, setSelectedAgentProvider] = useState<"instabox" | "daytona">("instabox");
+  const [selectedAgentProvider, setSelectedAgentProvider] = useState<"instabox" | "daytona" | "codespaces">("codespaces");
   const [savingConnection, setSavingConnection] = useState<"daytona" | "upstash" | null>(null);
   const [codespaceBusy, setCodespaceBusy] = useState<"sync" | "create" | "stop" | "delete" | null>(null);
   const [confirmDeleteCodespace, setConfirmDeleteCodespace] = useState(false);
@@ -384,7 +383,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
   const launchGitHubCodespace = async () => {
     if (saveStatus !== "saved") {
-      toast.error("Save your current DevStudio edits before starting or upgrading Kilo, so nothing is missed.");
+      toast.error("Save your current DevStudio edits before starting or upgrading the Codespaces runtime.");
       return;
     }
     if (codespaceBusy) return;
@@ -401,49 +400,55 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           throw syncError;
         }
       } else {
-        toast.info("Your previous Codespace branch is being carried forward without overwriting its committed work. The old workspace will be stopped and kept for recovery.");
+        toast.info("The previous Codespace branch is being carried forward without overwriting its committed work.");
       }
       setCodespaceBusy("create");
       const result = await createCodespace({ data: { projectId, branchName: prepared.branchName } });
       await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
-      setAgentPanelMode("kilo");
-      if (result.upgraded) {
-        toast.success(result.previousStopped ? "Embedded Kilo is ready. Your previous Codespace was stopped and kept for recovery." : "Embedded Kilo is ready. Your previous Codespace may still be running; check its usage in GitHub.");
-      } else {
-        toast.success(result.reused ? "Your embedded Kilo workspace is ready." : "GitHub is creating your embedded Kilo workspace.");
-        if (prepared.upgradeExisting && !prepared.preserveExistingWorkspace) toast.info("Your previous Codespace will be stopped and kept for recovery. Any uncommitted work remains in that older workspace.");
+      let lastState = result.state;
+      for (let attempt = 0; attempt < 36; attempt += 1) {
+        const info = await getCodespaceInfo({ data: { projectId } });
+        queryClient.setQueryData(["devstudio-github-codespace", projectId], info);
+        const codespace = info.codespace;
+        if (!codespace) throw new Error("GitHub no longer has this Codespace. Refresh the workspace and try again.");
+        lastState = codespace.state;
+        if (codespace.runtime_version >= 2 && codespace.runtime_bootstrap_ready && codespace.state === "Available") {
+          launchAgentWithProvider("codespaces");
+          toast.success("Your headless Expert Agent runtime is ready. The CLI is opening in the existing DevStudio terminal.");
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 3500));
       }
-    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not launch GitHub Codespaces."); }
-    finally { setCodespaceBusy(null); }
+      throw new Error(lastState === "Available"
+        ? "The Codespace is running, but the Expert Agent server is still booting. Press Resume again in a moment; your project files are safe."
+        : "GitHub is still preparing your Codespace (" + lastState + "). Press Resume again shortly; your project files are safe.");
+    } catch (error) {
+      await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
+      toast.error(error instanceof Error ? error.message : "Could not launch the headless Expert Agent Codespace.");
+    } finally { setCodespaceBusy(null); }
   };
   const resumeGitHubCodespace = async () => {
     if (codespaceBusy) return;
     setCodespaceBusy("create");
     try {
       await createCodespace({ data: { projectId } });
-      let bootstrapRetryRequested = false;
       let lastState = "Starting";
-      for (let attempt = 0; attempt < 24; attempt += 1) {
+      for (let attempt = 0; attempt < 36; attempt += 1) {
         const info = await getCodespaceInfo({ data: { projectId } });
         queryClient.setQueryData(["devstudio-github-codespace", projectId], info);
         const codespace = info.codespace;
         if (!codespace) throw new Error("GitHub no longer has this Codespace. Refresh the workspace and try again.");
         lastState = codespace.state;
-        if (codespace.kilo_bootstrap_ready) {
-          setAgentPanelMode("kilo");
-          toast.success("Your embedded Kilo workspace is connected and ready.");
+        if (codespace.runtime_version >= 2 && codespace.runtime_bootstrap_ready && codespace.state === "Available") {
+          launchAgentWithProvider("codespaces");
+          toast.success("Your headless Expert Agent CLI is connected in DevStudio.");
           return;
         }
-        if (codespace.state === "Available" && !bootstrapRetryRequested) {
-          bootstrapRetryRequested = true;
-          await createCodespace({ data: { projectId } });
-        }
-        await new Promise((resolve) => setTimeout(resolve, 3000));
+        await new Promise((resolve) => setTimeout(resolve, 3500));
       }
-      await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
       throw new Error(lastState === "Available"
-        ? "The Codespace is running, but its secure Kilo bootstrap has not completed. Try Resume again; your workspace and files are safe."
-        : "GitHub is still preparing your Codespace (" + lastState + "). Wait a little, then press Resume again. Your workspace has not been deleted.");
+        ? "The Codespace is running, but its secure Expert Agent connection is not ready yet. Retry Resume in a moment."
+        : "GitHub is still starting your Codespace (" + lastState + "). Retry Resume shortly.");
     } catch (error) {
       await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
       toast.error(error instanceof Error ? error.message : "Could not resume GitHub Codespaces.");
@@ -471,7 +476,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not delete Codespace."); }
     finally { setCodespaceBusy(null); }
   };
-  const launchAgentWithProvider = (provider: "instabox" | "daytona") => {
+  const launchAgentWithProvider = (provider: "instabox" | "daytona" | "codespaces") => {
     setSelectedAgentProvider(provider);
     setTerminalError(false);
     setTerminalStartupSeconds(0);
@@ -558,7 +563,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   }, [terminalConnected]);
 
   const [agentLaunchRequested, setAgentLaunchRequested] = useState(false);
-  const [agentPanelMode, setAgentPanelMode] = useState<"terminal" | "kilo">("terminal");
+  
   const [agentLaunchProgress, setAgentLaunchProgress] = useState(0);
   const [agentLaunchStage, setAgentLaunchStage] = useState("Waiting to launch");
   const [terminalStartupSeconds, setTerminalStartupSeconds] = useState(0);
@@ -605,17 +610,17 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   });
 
   const workspaceOwnerId = projectQuery.data?.project.user_id ?? user?.id ?? "";
-  const kiloBranchName = codespaceInfoQuery.data?.codespace?.branch_name;
+  const Expert AgentBranchName = codespaceInfoQuery.data?.codespace?.branch_name;
   const lastSyncedFileRevision = codespaceInfoQuery.data?.repository?.last_synced_file_revision;
-  const syncKiloWorkspaceFiles = useCallback(async () => {
-    if (!kiloBranchName) throw new Error("Launch the GitHub Codespace before syncing Kilo changes.");
-    if (saveStatus !== "saved") throw new Error("Save your pending DevStudio edits before syncing Kilo's changes, so nothing gets overwritten.");
+  const syncExpert AgentWorkspaceFiles = useCallback(async () => {
+    if (!Expert AgentBranchName) throw new Error("Launch the GitHub Codespace before syncing Expert Agent changes.");
+    if (saveStatus !== "saved") throw new Error("Save your pending DevStudio edits before syncing Expert Agent's changes, so nothing gets overwritten.");
     const { data: currentRevision, error: revisionError } = await supabase.from("agent_projects")
       .select("file_revision").eq("id", projectId).maybeSingle();
     if (revisionError || !currentRevision || typeof lastSyncedFileRevision !== "number" || currentRevision.file_revision !== lastSyncedFileRevision) {
-      throw new Error("DevStudio has saved edits that are not in GitHub yet. I won't overwrite them with Kilo's branch. Sync or reconcile those changes first.");
+      throw new Error("DevStudio has saved edits that are not in GitHub yet. I won't overwrite them with Expert Agent's branch. Sync or reconcile those changes first.");
     }
-    await syncProjectToGitHub({ data: { projectId, direction: "pull", targetBranch: kiloBranchName } });
+    await syncProjectToGitHub({ data: { projectId, direction: "pull", targetBranch: Expert AgentBranchName } });
     await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
     const [nextFiles, nextAssets] = await Promise.all([
       loadProjectFiles(projectId),
@@ -626,7 +631,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setBinaryAssets(nextAssets);
     setActivePath(preferredProjectPath(nextFiles));
     setSaveStatus("saved");
-  }, [kiloBranchName, lastSyncedFileRevision, projectId, queryClient, saveStatus, syncProjectToGitHub, workspaceOwnerId]);
+  }, [Expert AgentBranchName, lastSyncedFileRevision, projectId, queryClient, saveStatus, syncProjectToGitHub, workspaceOwnerId]);
 
   // Project routes can reuse this component instance. Reset readiness before
   // the next project's query result is committed so stale files can never autosave.
@@ -636,7 +641,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setSaveStatus("loading");
     setHydratedFilesKey("");
     setAgentLaunchRequested(false);
-    setAgentPanelMode("terminal");
     setTerminalConnected(false);
     setTerminalError(false);
     hydratedRef.current = "";
@@ -1081,7 +1085,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
   // Keep Project Chat lightweight: start the browser runtime only when the user
   // explicitly opens Preview or clicks Run preview. This avoids background
-  // WebContainer startup competing with chat, Advanced Terminal, or Kilo.
+  // WebContainer startup competing with chat, Advanced Terminal, or Expert Agent.
 
   // Keep the active InstaBox filesystem in sync with editor changes without
   // overwriting unrelated files changed by the coding agent.
@@ -1403,7 +1407,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         const entries = await runtime.fs.readdir(directory);
         for (const entry of entries) {
           const name = typeof entry === "string" ? entry : String(entry);
-          if (["node_modules", ".git", ".next", ".turbo", ".kilo", ".kilocode", ".config", ".supabase", ".aws", ".ssh", ".firebase", "coverage"].includes(name)) continue;
+          if (["node_modules", ".git", ".next", ".turbo", ".Expert Agent", ".Expert Agentcode", ".config", ".supabase", ".aws", ".ssh", ".firebase", "coverage"].includes(name)) continue;
           const absolute = directory + "/" + name;
           const nextRelative = relative ? relative + "/" + name : name;
           const childEntries = await runtime.fs.readdir(absolute).catch(() => null);
@@ -1874,7 +1878,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           setTerminalError(false);
           setAgentLaunchProgress(100);
           setAgentLaunchStage("5/5 · READY");
-          if (!connectedBefore) terminal.writeln("\r\n\x1b[90mConnected · " + (activeSession.cli === "opencode" ? "Expert Agent" : activeSession.cli === "kilo" ? "Kilo" : "Aider") + " · project workspace" + "\x1b[0m");
+          if (!connectedBefore) terminal.writeln("\r\n\x1b[90mConnected · " + (activeSession.cli === "opencode" ? "Expert Agent" : activeSession.cli === "Expert Agent" ? "Expert Agent" : "Aider") + " · project workspace" + "\x1b[0m");
           connectedBefore = true;
           if (pendingInput) {
             try { nextSocket.send(pendingInput); pendingInput = ""; }
@@ -1996,11 +2000,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         let replacement: AgentTerminalSession | null = null;
         try {
           replacement = await startAgentTerminal({
-            data: { projectId, username: profile?.username || "ExpertsTeam", cli: failedSession.cli, provider: failedSession.provider === "daytona" ? "daytona" : "instabox" },
+            data: { projectId, username: profile?.username || "ExpertsTeam", cli: failedSession.cli, provider: failedSession.provider === "daytona" ? "daytona" : failedSession.provider === "codespaces" ? "codespaces" : "instabox" },
           });
           if (disposed) return;
           session = replacement;
-          setSelectedAgentProvider(replacement.provider === "daytona" ? "daytona" : "instabox");
+          setSelectedAgentProvider(replacement.provider === "daytona" ? "daytona" : replacement.provider === "codespaces" ? "codespaces" : "instabox");
           setAgentSandboxName(replacement.sandboxName);
           reconnectAttempts = 0;
           retryDelay = 1000;
@@ -2102,7 +2106,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         return;
       }
       session = startedSession;
-      setSelectedAgentProvider(startedSession.provider === "daytona" ? "daytona" : "instabox");
+      setSelectedAgentProvider(startedSession.provider === "daytona" ? "daytona" : startedSession.provider === "codespaces" ? "codespaces" : "instabox");
       setAgentLaunchProgress(82);
       setAgentLaunchStage("4/5 · CONNECT");
       setAgentSandboxName(startedSession.sandboxName);
@@ -2295,11 +2299,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           setSaveStatus("saved");
         }} onPublish={() => void publishProject()} publishing={publishing} publishedUrl={publishedUrl} onFocusChat={() => { setMobilePane("chat"); chatTerminalHost.current?.scrollIntoView({ block: "nearest" }); }} modal={workspaceModal} onModalChange={setWorkspaceModal}/>
         <aside ref={chatTerminalPanel} style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[50vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0B0F17] max-lg:!w-full lg:min-w-[340px] lg:flex`}>
-          {agentPanelMode === "kilo" ? <EmbeddedKiloPanel
+          {agentPanelMode === "Expert Agent" ? <EmbeddedExpert AgentPanel
             projectId={projectId}
             onBack={() => setAgentPanelMode("terminal")}
-            onSyncFiles={syncKiloWorkspaceFiles}
-            onResume={async () => { if ((codespaceInfoQuery.data?.codespace?.kilo_runtime_version ?? 0) < 1) await launchGitHubCodespace(); else await resumeGitHubCodespace(); }}
+            onSyncFiles={syncExpert AgentWorkspaceFiles}
+            onResume={async () => { if ((codespaceInfoQuery.data?.codespace?.runtime_version ?? 0) < 1) await launchGitHubCodespace(); else await resumeGitHubCodespace(); }}
           /> : <>
           <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
             <span className="text-[13px] font-semibold tracking-tight text-[#F1F5F9]"><TerminalSquare size={14} className="mr-2 inline text-[#60A5FA]"/> CLI Workspace</span>
@@ -2336,8 +2340,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
                 </div>
                 <div className="rounded-xl border border-[#26364D] bg-[#111827] p-3">
                   <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-[#E2E8F0]">GitHub Codespaces</p><span className={githubConnection ? "rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] text-emerald-300" : "rounded-full bg-white/5 px-2 py-0.5 text-[9px] text-[#94A3B8]"}>{githubConnection ? "GitHub connected" : "Connect GitHub"}</span></div>
-                  <p className="mt-1 min-h-[36px] text-[10px] leading-4 text-[#94A3B8]">Uses your GitHub Codespaces allowance and billing as the private execution host. The official Kilo CLI runs in the Codespace, while the CLI stays embedded in DevStudio. Kilo uses the Kilo Gateway free model by default; no separate provider key is required. Project changes are pushed to the linked branch and synced back into the DevStudio editor when a task finishes. GitHub's editor is not required.</p>
-                  {codespaceInfoQuery.data?.codespace && !githubConnection ? <div className="mt-3 space-y-2"><p className="text-[10px] leading-4 text-amber-200">GitHub is disconnected. Reconnect to manage this Codespace and use the embedded Kilo workspace.</p><button type="button" onClick={() => void connectGitHub()} className="w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1]">Reconnect GitHub</button></div> : !githubConnection ? <button type="button" onClick={() => void connectGitHub()} className="mt-3 w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1] hover:border-[#3B82F6]/50">Connect GitHub</button> : !codespaceInfoQuery.data?.repository ? <div className="mt-3 space-y-2"><button type="button" onClick={() => setWorkspaceModal("github")} className="w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1]">Link project repository</button><button type="button" onClick={() => void connectGitHub()} className="w-full text-[10px] text-[#94A3B8] underline">Reauthorize GitHub with Codespaces access</button></div> : <div className="mt-3 space-y-2"><div className="flex items-center justify-between gap-2"><span className="truncate text-[10px] text-[#94A3B8]">{codespaceInfoQuery.data.codespace?.repo_full_name || codespaceInfoQuery.data.repository.fullName} · {codespaceInfoQuery.data.codespace?.branch_name || codespaceInfoQuery.data.repository.branch}</span><button type="button" onClick={() => setWorkspaceModal("github")} className="shrink-0 text-[10px] text-[#94A3B8] underline">Change</button></div>{codespaceInfoQuery.data.codespace ? <><div className="flex items-center justify-between gap-2"><span className="text-[10px] text-[#94A3B8]">State: {codespaceInfoQuery.data.codespace.state}</span><span className="text-[9px] text-[#64748B]">{codespaceInfoQuery.data.codespace.machine_type || "Default machine"}</span></div><div className="flex gap-2">{codespaceInfoQuery.data.codespace.kilo_runtime_version >= 1 ? <><button type="button" onClick={() => setAgentPanelMode("kilo")} className="flex-1 rounded-lg bg-[#3B82F6] px-2 py-2 text-center text-[10px] font-semibold text-white">Open embedded Kilo</button><button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void resumeGitHubCodespace()} className="rounded-lg border border-white/10 px-2 py-2 text-[10px] text-[#CBD5E1] disabled:opacity-50">{codespaceBusy === "create" ? "Resuming…" : "Resume"}</button></> : <button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void launchGitHubCodespace()} className="flex-1 rounded-lg bg-[#3B82F6] px-2 py-2 text-center text-[10px] font-semibold text-white disabled:opacity-50">{codespaceBusy === "sync" ? "Preparing upgrade…" : codespaceBusy === "create" ? "Upgrading…" : "Upgrade to embedded Kilo"}</button>}<button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void stopGitHubCodespaceSession()} className="rounded-lg border border-white/10 px-2 py-2 text-[10px] text-[#CBD5E1] disabled:opacity-50">{codespaceBusy === "stop" ? "Stopping…" : "Stop"}</button></div>{codespaceInfoQuery.data.codespace.kilo_runtime_version < 1 && <p className="text-[9px] leading-4 text-amber-200">This is the older editor-only Codespace. Upgrade creates the embedded Kilo runtime and keeps the previous workspace stopped for recovery.</p>}{!confirmDeleteCodespace ? <button type="button" disabled={Boolean(codespaceBusy)} onClick={() => setConfirmDeleteCodespace(true)} className="w-full text-[10px] text-[#94A3B8] underline disabled:opacity-50">Delete Codespace</button> : <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-2"><p className="text-[10px] leading-4 text-[#CBD5E1]">Delete this cloud workspace? Uncommitted changes will be lost. Its GitHub branch will remain.</p><div className="mt-2 flex gap-2"><button type="button" onClick={() => setConfirmDeleteCodespace(false)} className="flex-1 rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-[#94A3B8]">Cancel</button><button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void deleteGitHubCodespaceSession()} className="flex-1 rounded-md bg-red-500/80 px-2 py-1.5 text-[10px] font-semibold text-white disabled:opacity-50">{codespaceBusy === "delete" ? "Deleting…" : "Confirm delete"}</button></div></div>}</> : <button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void launchGitHubCodespace()} className="w-full rounded-lg bg-[#3B82F6] px-3 py-2 text-[11px] font-semibold text-white disabled:opacity-50">{codespaceBusy === "sync" ? "Preparing project…" : codespaceBusy === "create" ? "Starting Kilo…"  : "Start Kilo in DevStudio"}</button>}<button type="button" onClick={() => void connectGitHub()} className="w-full text-[10px] text-[#94A3B8] underline">Refresh GitHub permissions</button></div>}
+                  <p className="mt-1 min-h-[36px] text-[10px] leading-4 text-[#94A3B8]">Uses your GitHub Codespaces allowance and billing as the private execution host. The official Expert Agent CLI runs in the Codespace, while the CLI stays embedded in DevStudio. Expert Agent uses the Expert Agent Gateway free model by default; no separate provider key is required. Project changes are pushed to the linked branch and synced back into the DevStudio editor when a task finishes. GitHub's editor is not required.</p>
+                  {codespaceInfoQuery.data?.codespace && !githubConnection ? <div className="mt-3 space-y-2"><p className="text-[10px] leading-4 text-amber-200">GitHub is disconnected. Reconnect to manage this Codespace and use the embedded Expert Agent workspace.</p><button type="button" onClick={() => void connectGitHub()} className="w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1]">Reconnect GitHub</button></div> : !githubConnection ? <button type="button" onClick={() => void connectGitHub()} className="mt-3 w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1] hover:border-[#3B82F6]/50">Connect GitHub</button> : !codespaceInfoQuery.data?.repository ? <div className="mt-3 space-y-2"><button type="button" onClick={() => setWorkspaceModal("github")} className="w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1]">Link project repository</button><button type="button" onClick={() => void connectGitHub()} className="w-full text-[10px] text-[#94A3B8] underline">Reauthorize GitHub with Codespaces access</button></div> : <div className="mt-3 space-y-2"><div className="flex items-center justify-between gap-2"><span className="truncate text-[10px] text-[#94A3B8]">{codespaceInfoQuery.data.codespace?.repo_full_name || codespaceInfoQuery.data.repository.fullName} · {codespaceInfoQuery.data.codespace?.branch_name || codespaceInfoQuery.data.repository.branch}</span><button type="button" onClick={() => setWorkspaceModal("github")} className="shrink-0 text-[10px] text-[#94A3B8] underline">Change</button></div>{codespaceInfoQuery.data.codespace ? <><div className="flex items-center justify-between gap-2"><span className="text-[10px] text-[#94A3B8]">State: {codespaceInfoQuery.data.codespace.state}</span><span className="text-[9px] text-[#64748B]">{codespaceInfoQuery.data.codespace.machine_type || "Default machine"}</span></div><div className="flex gap-2">{codespaceInfoQuery.data.codespace.Expert Agent_runtime_version >= 1 ? <><button type="button" onClick={() => setAgentPanelMode("Expert Agent")} className="flex-1 rounded-lg bg-[#3B82F6] px-2 py-2 text-center text-[10px] font-semibold text-white">Open embedded Expert Agent</button><button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void resumeGitHubCodespace()} className="rounded-lg border border-white/10 px-2 py-2 text-[10px] text-[#CBD5E1] disabled:opacity-50">{codespaceBusy === "create" ? "Resuming…" : "Resume"}</button></> : <button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void launchGitHubCodespace()} className="flex-1 rounded-lg bg-[#3B82F6] px-2 py-2 text-center text-[10px] font-semibold text-white disabled:opacity-50">{codespaceBusy === "sync" ? "Preparing upgrade…" : codespaceBusy === "create" ? "Upgrading…" : "Upgrade to embedded Expert Agent"}</button>}<button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void stopGitHubCodespaceSession()} className="rounded-lg border border-white/10 px-2 py-2 text-[10px] text-[#CBD5E1] disabled:opacity-50">{codespaceBusy === "stop" ? "Stopping…" : "Stop"}</button></div>{codespaceInfoQuery.data.codespace.Expert Agent_runtime_version < 1 && <p className="text-[9px] leading-4 text-amber-200">This is the older editor-only Codespace. Upgrade creates the embedded Expert Agent runtime and keeps the previous workspace stopped for recovery.</p>}{!confirmDeleteCodespace ? <button type="button" disabled={Boolean(codespaceBusy)} onClick={() => setConfirmDeleteCodespace(true)} className="w-full text-[10px] text-[#94A3B8] underline disabled:opacity-50">Delete Codespace</button> : <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-2"><p className="text-[10px] leading-4 text-[#CBD5E1]">Delete this cloud workspace? Uncommitted changes will be lost. Its GitHub branch will remain.</p><div className="mt-2 flex gap-2"><button type="button" onClick={() => setConfirmDeleteCodespace(false)} className="flex-1 rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-[#94A3B8]">Cancel</button><button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void deleteGitHubCodespaceSession()} className="flex-1 rounded-md bg-red-500/80 px-2 py-1.5 text-[10px] font-semibold text-white disabled:opacity-50">{codespaceBusy === "delete" ? "Deleting…" : "Confirm delete"}</button></div></div>}</> : <button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void launchGitHubCodespace()} className="w-full rounded-lg bg-[#3B82F6] px-3 py-2 text-[11px] font-semibold text-white disabled:opacity-50">{codespaceBusy === "sync" ? "Preparing project…" : codespaceBusy === "create" ? "Starting Expert Agent…"  : "Start Expert Agent in DevStudio"}</button>}<button type="button" onClick={() => void connectGitHub()} className="w-full text-[10px] text-[#94A3B8] underline">Refresh GitHub permissions</button></div>}
                 </div>
               </div>
               
