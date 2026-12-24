@@ -1775,6 +1775,47 @@ export async function startDaytonaProjectTerminal(
   }
 }
 
+export async function patchDaytonaProjectFiles(
+  name: string,
+  sourceFiles: AgentProjectFiles,
+  deletePaths: string[] = [],
+  apiKeyOverride?: string,
+) {
+  const textEntries = Object.entries(sourceFiles);
+  if (textEntries.some(([filePath]) => !safePreviewPath(filePath)) || deletePaths.some((filePath) => !safePreviewPath(filePath))) {
+    throw new Error("The project contains a file path that cannot be synchronized to the terminal.");
+  }
+  const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name, apiKeyOverride);
+  if (!sandbox) throw new Error("Your connected Daytona terminal workspace could not be found. Reconnect the Terminal before syncing changes.");
+  if (["stopped", "archived"].includes(String(sandbox.state ?? "").toLowerCase())) await sandbox.start(120);
+  const workdir = await workspacePath(sandbox);
+  const previousText = await readText(sandbox, path.join(workdir, META_FILE));
+  let previousManifest: Record<string, string> = {};
+  try { previousManifest = previousText ? JSON.parse(previousText) as Record<string, string> : {}; } catch { previousManifest = {}; }
+  const nextManifest = { ...previousManifest };
+  for (const filePath of deletePaths) delete nextManifest[filePath];
+  const changedText = textEntries.filter(([filePath, content]) => {
+    const hash = createHash("sha256").update(content).digest("hex");
+    const changed = nextManifest[filePath] !== hash;
+    nextManifest[filePath] = hash;
+    return changed;
+  });
+  const removedPaths = deletePaths.filter((filePath) => Object.prototype.hasOwnProperty.call(previousManifest, filePath));
+  if (removedPaths.length) {
+    await command(sandbox, "rm -rf -- " + removedPaths.map((filePath) => shellQuote(path.join(workdir, filePath))).join(" "), workdir, undefined, 60);
+  }
+  if (changedText.length) {
+    const directories = [...new Set(changedText.map(([filePath]) => path.dirname(path.join(workdir, filePath))))];
+    await command(sandbox, "mkdir -p " + directories.map(shellQuote).join(" "), workdir, undefined, 30);
+    await uploadFiles(sandbox, changedText.map(([filePath, content]) => ({
+      destination: path.join(workdir, filePath),
+      source: Buffer.from(content, "utf8"),
+    })));
+  }
+  await sandbox.fs.uploadFile(Buffer.from(JSON.stringify(nextManifest), "utf8"), path.join(workdir, META_FILE));
+  return { syncedFiles: textEntries.length, changedFiles: changedText.length, removedFiles: removedPaths.length };
+}
+
 export async function writeDaytonaProjectFiles(
   name: string,
   sourceFiles: AgentProjectFiles,
