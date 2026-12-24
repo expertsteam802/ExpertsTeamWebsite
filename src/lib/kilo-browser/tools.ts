@@ -62,6 +62,8 @@ export const KILO_BROWSER_TOOLS: KiloProviderTool[] = [
   { type: "function", function: { name: "grep", description: "Search project file contents using a regular expression.", parameters: { type: "object", properties: { pattern: { type: "string" }, path: { type: "string" }, include: { type: "string" } }, required: ["pattern"], additionalProperties: false } } },
   { type: "function", function: { name: "bash", description: "Run a bash command in the browser WebContainer project. Use workdir for a project-relative working directory. Requires user approval.", parameters: { type: "object", properties: { command: { type: "string" }, timeout: { type: "number" }, workdir: { type: "string" }, description: { type: "string" } }, required: ["command"], additionalProperties: false } } },
   { type: "function", function: { name: "delete_file", description: "Delete a project file. Requires user approval.", parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false } } },
+  { type: "function", function: { name: "websearch", description: "Search the web using Kilo's Exa-backed search service. Requires a Kilo API token.", parameters: { type: "object", properties: { query: { type: "string" }, numResults: { type: "number" }, type: { type: "string", enum: ["auto", "fast", "deep"] } }, required: ["query"], additionalProperties: false } } },
+  { type: "function", function: { name: "webfetch", description: "Fetch a public HTTP or HTTPS webpage from the browser and extract readable text. Some sites block browser CORS requests.", parameters: { type: "object", properties: { url: { type: "string" }, format: { type: "string", enum: ["text", "markdown", "html"] }, timeout: { type: "number" } }, required: ["url"], additionalProperties: false } } },
   { type: "function", function: { name: "task", description: "Delegate a focused coding or research task to a specialist subagent. The subagent shares this project workspace and requests approval for writes and commands.", parameters: { type: "object", properties: { description: { type: "string" }, prompt: { type: "string" }, subagent_type: { type: "string" }, task_id: { type: "string" }, command: { type: "string" } }, required: ["description", "prompt", "subagent_type"], additionalProperties: false } } },
   { type: "function", function: { name: "todowrite", description: "Update the current task checklist.", parameters: { type: "object", properties: { todos: { type: "array", items: { type: "object", properties: { text: { type: "string" }, status: { type: "string", enum: ["pending", "in_progress", "completed"] } }, required: ["text", "status"], additionalProperties: false } } }, required: ["todos"], additionalProperties: false } } },
   { type: "function", function: { name: "list_files", description: "List project files. Use a path prefix to narrow the listing.", parameters: { type: "object", properties: { path: { type: "string", description: "Optional directory path relative to the project root." } }, additionalProperties: false } } },
@@ -81,6 +83,7 @@ export async function executeKiloBrowserTool(
     onOutput?: (chunk: string) => void;
     signal?: AbortSignal;
     onTodos?: (todos: Array<{ text: string; status: "pending" | "in_progress" | "completed" }>) => void;
+    kiloApiKey?: string;
   },
 ): Promise<KiloBrowserToolResult> {
   const runtime = await getBrowserRuntime();
@@ -176,6 +179,69 @@ export async function executeKiloBrowserTool(
           if (matches.length >= MAX_SEARCH_RESULTS) break;
         }
         output = matches.join("\n") || "No matches found.";
+        break;
+      }
+      case "websearch": {
+        const query = stringArg("query").trim();
+        if (!query) throw new Error("A web search query is required.");
+        if (!options.kiloApiKey) throw new Error("Kilo web search requires a Kilo API token. Connect Kilo Gateway with a personal access token to enable search.");
+        await requirePermission("read", `Search the web for: ${query.slice(0, 160)}`);
+        const response = await fetch("https://api.kilo.ai/api/exa/search", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${options.kiloApiKey}` },
+          body: JSON.stringify({ query, type: ["auto", "fast", "deep"].includes(stringArg("type")) ? stringArg("type") : "auto", numResults: Math.min(10, Math.max(1, Number(args.numResults ?? 8))), contents: { highlights: true } }),
+          signal: options.signal,
+          credentials: "omit",
+          referrerPolicy: "no-referrer",
+        });
+        if (!response.ok) throw new Error(`Kilo web search failed (${response.status}).`);
+        const data = await response.json() as { results?: Array<{ title?: string; url?: string; publishedDate?: string; highlights?: string[] }> };
+        output = (data.results ?? []).map((item, index) => `[${index + 1}] ${item.title ?? item.url ?? "Result"}\n${item.url ?? ""}${item.publishedDate ? ` (${item.publishedDate})` : ""}${item.highlights?.length ? `\n${item.highlights.join("\\n")}` : ""}`).join("\\n\\n") || "No search results found.";
+        break;
+      }
+      case "webfetch": {
+        const value = stringArg("url").trim();
+        let url: URL;
+        try { url = new URL(value); } catch { throw new Error("Enter a valid public webpage URL."); }
+        if (!["http:", "https:"].includes(url.protocol) || /^(?:localhost|.*\\.local)$/i.test(url.hostname) || /^(?:127\\.|10\\.|192\\.168\\.|169\\.254\\.)/.test(url.hostname) || /^172\\.(?:1[6-9]|2[0-9]|3[01])\\./.test(url.hostname)) {
+          throw new Error("Only public HTTP or HTTPS webpages can be fetched.");
+        }
+        await requirePermission("read", `Fetch public webpage: ${url.hostname}`);
+        const controller = new AbortController();
+        const abort = () => controller.abort();
+        options.signal?.addEventListener("abort", abort, { once: true });
+        const timeout = Math.min(120_000, Math.max(1000, Number(args.timeout ?? 30) * 1000));
+        const timer = setTimeout(abort, timeout);
+        try {
+          const response = await fetch(url.toString(), { signal: controller.signal, credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" });
+          if (!response.ok) throw new Error(`Web fetch failed (${response.status}).`);
+          if (!response.body) throw new Error("The webpage returned no readable response body.");
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let body = "";
+          try {
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              body += decoder.decode(value, { stream: true });
+              if (body.length > 1_000_000) { await reader.cancel(); throw new Error("Webpage content exceeded the 1 MB browser-fetch limit."); }
+            }
+            body += decoder.decode();
+          } finally { reader.releaseLock(); }
+          const type = response.headers.get("content-type") ?? "";
+          if (type.includes("html") && args.format !== "html") {
+            const document = new DOMParser().parseFromString(body, "text/html");
+            document.querySelectorAll("script,style,noscript,svg,nav,footer,header,form").forEach((node) => node.remove());
+            body = (document.body?.innerText ?? document.body?.textContent ?? "").replace(/\\n{3,}/g, "\\n\\n");
+          }
+          output = body.slice(0, 100_000);
+        } catch (error) {
+          if (error instanceof TypeError) throw new Error("This website blocks browser CORS access. The browser runtime cannot bypass that site restriction.");
+          throw error;
+        } finally {
+          clearTimeout(timer);
+          options.signal?.removeEventListener("abort", abort);
+        }
         break;
       }
       case "delete_file": {
