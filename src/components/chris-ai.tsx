@@ -45,6 +45,7 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { formatDateOnly } from "@/lib/format";
+import { ChatWorkspaceControls, ChatMessageFeedback } from "@/components/chat-workspace-controls";
 
 type ChatRow = {
   id: string;
@@ -524,6 +525,8 @@ export function ChrisAiChat({
   const [showArchivedThreads, setShowArchivedThreads] = useState(false);
   const [searchMode, setSearchMode] = useState(false);
   const [thinkingMode, setThinkingMode] = useState(false);
+  const [responseMode, setResponseMode] = useState("auto");
+  const [chatContext, setChatContext] = useState({ customInstructions: "", projectInstructions: "", responseStyle: "balanced" });
   const [artifactPreview, setArtifactPreview] = useState<{ code: string; language: string } | null>(null);
   const [isBranching, setIsBranching] = useState(false);
   const [chatNotice, setChatNotice] = useState("");
@@ -1003,7 +1006,7 @@ export function ChrisAiChat({
       const response = await fetch("/api/ai/stream", {
         method: "POST",
         headers,
-        body: JSON.stringify({ prompt, history, attachments, messageId: persistedUserMessageId, searchMode, thinkingMode }),
+        body: JSON.stringify({ prompt, history, attachments, messageId: persistedUserMessageId, searchMode, thinkingMode, responseMode, customInstructions: chatContext.customInstructions, projectInstructions: chatContext.projectInstructions, responseStyle: chatContext.responseStyle }),
         signal: controller.signal,
       });
       if (!response.ok) {
@@ -1885,6 +1888,7 @@ export function ChrisAiChat({
           </div>
         </div>
 
+        <ChatWorkspaceControls user={user ? { id: user.id, email: user.email } : null} threadId={threadId} messages={messages} onContextChange={setChatContext} responseMode={responseMode} onResponseModeChange={setResponseMode} />
         <div ref={messagesContainerRef} className="expert-chat-messages min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
           {chatNotice && (
             <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
@@ -1999,6 +2003,7 @@ export function ChrisAiChat({
                     >
                       <Volume2 className="h-3.5 w-3.5" />
                     </Button>
+                    <ChatMessageFeedback userId={user?.id} messageId={message.id} threadId={message.thread_id ?? threadId ?? undefined} />
                     {messageIndex === messages.length - 1 && (
                       <Button
                         type="button"
