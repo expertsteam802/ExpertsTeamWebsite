@@ -133,7 +133,7 @@ async function getCodespaceRow(userId: string, projectId: string) {
     project_id: string; user_id: string; codespace_name: string; repo_full_name: string;
     branch_name: string; web_url: string; state: string; machine_type: string | null;
     idle_timeout_minutes: number; retention_period_minutes: number; created_at: string; updated_at: string;
-    codespace_access_token_ciphertext: string | null; kilo_runtime_version: number;
+    codespace_access_token_ciphertext: string | null; expertAgent_runtime_version: number;
   } | null;
 }
 
@@ -200,7 +200,7 @@ export const prepareGitHubCodespaceBranch = createServerFn({ method: "POST" })
     const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     if (ownerUserId !== context.userId) throw new Error("Only the project owner can prepare a Codespaces branch.");
     const existingCodespace = await getCodespaceRow(context.userId, data.projectId);
-    if (existingCodespace && existingCodespace.kilo_runtime_version >= 2) {
+    if (existingCodespace && existingCodespace.expertAgent_runtime_version >= 2) {
       throw new Error("This project already has an headless Expert Agent Codespace. Open it or resume it instead of creating another one.");
     }
     const token = await getGitHubAccessToken(context.userId);
@@ -312,7 +312,7 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
     const branchPattern = new RegExp("^devstudio/codespaces-" + data.projectId.slice(0, 8) + "-[a-f0-9]{6}$");
     if (data.branchName && !branchPattern.test(branch)) throw new Error("This Codespaces branch does not belong to the current DevStudio project.");
     const existing = await getCodespaceRow(context.userId, data.projectId);
-    const legacyUpgrade = Boolean(existing && existing.kilo_runtime_version < 1 && branch !== existing.branch_name);
+    const legacyUpgrade = Boolean(existing && existing.expertAgent_runtime_version < 2 && branch !== existing.branch_name);
     if (existing && !legacyUpgrade) {
       let current: CodespaceApiResponse | null = null;
       try {
@@ -394,7 +394,7 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
       idle_timeout_minutes: 30,
       retention_period_minutes: 10080,
       codespace_access_token_ciphertext: null,
-      kilo_runtime_version: 2,
+      expertAgent_runtime_version: 2,
       updated_at: new Date().toISOString(),
     };
     const { error: saveError } = await (supabaseAdmin as any).from("user_devstudio_codespaces").upsert(record, { onConflict: "project_id" });
