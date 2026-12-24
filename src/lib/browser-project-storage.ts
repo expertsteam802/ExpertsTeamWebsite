@@ -24,8 +24,13 @@ function isSafeLocalProjectPath(path: string) {
   const name = parts[parts.length - 1] ?? "";
   if (!normalized || normalized.startsWith("/") || parts.some((part) => part === ".." || part === ".")) return false;
   if (parts.some((part) => ["node_modules", ".git", ".next", "dist", "build", ".vercel"].includes(part))) return false;
-  if (/^(?:\.env(?:$|\.(?!example$|sample$|template$))|\.npmrc|\.netrc|\.pypirc|id_rsa|id_ed25519|credentials?(?:\..*)?|secrets?(?:\..*)?)$/i.test(name)) return false;
+  if (/^(?:\.env(?:$|\.(?!example$|sample$|template$))|\.npmrc|\.netrc|\.pypirc|\.git-credentials|\.dockerconfigjson|id_rsa|id_ed25519|.*\.(?:pem|p12|pfx|key|keystore)|credentials?(?:\..*)?|secrets?(?:\..*)?|service-account.*\.json|firebase-adminsdk.*\.json)$/i.test(name)) return false;
   return true;
+}
+
+function containsCredentialMaterial(value: string) {
+  return /\\b(?:sk-[A-Za-z0-9_-]{20,}|kilo_(?:pat|bot)_[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|AIza[0-9A-Za-z_-]{30,})\\b/.test(value)
+    || /(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key|password)\\s*[:=]\\s*["'`][^"'`]{8,}["'`]/i.test(value);
 }
 
 function openDatabase(): Promise<IDBDatabase> {
@@ -89,7 +94,7 @@ export async function saveBrowserProjectSnapshot(
   files: Record<string, string>,
 ): Promise<boolean> {
   try {
-    const entries = Object.entries(files).filter(([path, value]) => isSafeLocalProjectPath(path) && typeof value === "string");
+    const entries = Object.entries(files).filter(([path, value]) => isSafeLocalProjectPath(path) && typeof value === "string" && !containsCredentialMaterial(value));
     if (entries.length > MAX_FILES) return false;
     const total = entries.reduce((size, [, value]) => size + value.length, 0);
     if (total > MAX_TOTAL_CHARACTERS) return false;
