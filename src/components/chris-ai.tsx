@@ -159,7 +159,7 @@ function buildArtifactPreviewDocument(code: string, language: string): string {
   }
   if (react) {
     const safeCode = JSON.stringify(code);
-    return \`<!doctype html><html><head><meta charset="utf-8">\${meta}<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;padding:24px;background:#fff;color:#111;font:14px system-ui}#root{min-height:80vh}</style></head><body><div id="root"></div><script src="https://unpkg.com/react@18/umd/react.development.js"></script><script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script><script src="https://unpkg.com/@babel/standalone/babel.min.js"></script><script>try{const source=\${safeCode};const compiled=Babel.transform(source,{presets:["typescript","react"]}).code;const getApp=new Function("React","ReactDOM",compiled+";return typeof App !== 'undefined' ? App : null;");const App=getApp(React,ReactDOM);if(App)ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(App));else document.getElementById("root").textContent="Define a component named App to render this preview.";}catch(error){document.getElementById("root").textContent="Preview error: "+error.message;}</script></body></html>\`;
+    return `<!doctype html><html><head><meta charset="utf-8">${meta}<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;padding:24px;background:#fff;color:#111;font:14px system-ui}#root{min-height:80vh}</style></head><body><div id="root"></div><script src="https://unpkg.com/react@18/umd/react.development.js"></script><script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script><script src="https://unpkg.com/@babel/standalone/babel.min.js"></script><script>try{const source=${safeCode};const compiled=Babel.transform(source,{presets:["typescript","react"]}).code;const getApp=new Function("React","ReactDOM",compiled+";return typeof App !== 'undefined' ? App : null;");const App=getApp(React,ReactDOM);if(App)ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(App));else document.getElementById("root").textContent="Define a component named App to render this preview.";}catch(error){document.getElementById("root").textContent="Preview error: "+error.message;}</script></body></html>`;
   }
   if (mermaid) {
     const escapedDiagram = code.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -181,7 +181,7 @@ function MessageBody({ content, animateCharacters = false, onPreviewArtifact }: 
         if (index % 2 === 1) {
           const language = (part.match(/^([a-zA-Z0-9+#.-]+)\n/)?.[1] ?? "").toLowerCase();
           const code = part.replace(/^[a-zA-Z0-9+#.-]*\n/, "");
-          const previewable = language === "html" || language === "svg" || language === "mermaid";
+          const previewable = language === "html" || language === "svg" || language === "mermaid" || language === "react" || language === "jsx" || language === "tsx";
           return (
             <div key={index} className="overflow-hidden rounded-lg border border-border bg-background/80">
               <div className="flex items-center justify-between border-b border-border/70 px-3 py-1.5 text-[10px] text-muted-foreground">
