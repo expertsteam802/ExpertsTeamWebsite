@@ -563,12 +563,12 @@ export async function startGitHubCodespaceTerminalForProject(userId: string, pro
   if (!/^[a-zA-Z0-9._-]{1,100}$/.test(repoName)) throw new Error("The linked GitHub repository name is invalid.");
   const terminalOrigin = "https://" + codespace.codespace_name.toLowerCase() + "-" + DEVSTUDIO_CODESPACES_TERMINAL_PORT + ".app.github.dev";
   let bridgeReady = false;
-  for (let attempt = 0; attempt < 10; attempt += 1) {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
     try {
-      const health = await fetch(terminalOrigin + "/health", { cache: "no-store", signal: AbortSignal.timeout(2000) });
+      const health = await fetch(terminalOrigin + "/health", { cache: "no-store", signal: AbortSignal.timeout(1200) });
       if (health.ok && (await health.text()).trim() === "ok") { bridgeReady = true; break; }
     } catch { /* Codespaces port forwarding may need a few seconds after the VM becomes available. */ }
-    if (attempt < 9) await new Promise((resolve) => setTimeout(resolve, 1200));
+    if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 700));
   }
   if (!bridgeReady) throw new Error("The Codespaces VM is available, but the authenticated DevStudio terminal bridge is still starting. Retry the connection in a moment.");
   const url = new URL("/terminal", terminalOrigin);
