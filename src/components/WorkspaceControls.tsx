@@ -314,6 +314,8 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
       } else {
         toast.success("Transferred all " + transferred.length + " project repositories to your GitHub account.");
       }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Bulk project transfer could not finish.");
     } finally {
       setBusy(false);
     }
