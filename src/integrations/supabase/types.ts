@@ -928,6 +928,8 @@ export type Database = {
       }
       ai_chat_thread_metadata: {
         Row: {
+          folder_id: string | null
+          project_id: string | null
           created_at: string
           is_archived: boolean
           is_pinned: boolean
@@ -938,6 +940,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          folder_id?: string | null
+          project_id?: string | null
           created_at?: string
           is_archived?: boolean
           is_pinned?: boolean
@@ -955,6 +959,38 @@ export type Database = {
           updated_at?: string
           user_id?: string
         }
+        Relationships: []
+      }
+      ai_chat_folders: {
+        Row: { color: string; created_at: string; id: string; name: string; updated_at: string; user_id: string }
+        Insert: { color?: string; created_at?: string; id?: string; name: string; updated_at?: string; user_id: string }
+        Update: { color?: string; created_at?: string; id?: string; name?: string; updated_at?: string; user_id?: string }
+        Relationships: []
+      }
+      ai_chat_projects: {
+        Row: { created_at: string; id: string; instructions: string; name: string; updated_at: string; user_id: string }
+        Insert: { created_at?: string; id?: string; instructions?: string; name: string; updated_at?: string; user_id: string }
+        Update: { created_at?: string; id?: string; instructions?: string; name?: string; updated_at?: string; user_id?: string }
+        Relationships: []
+      }
+      ai_chat_preferences: {
+        Row: { custom_instructions: string; response_style: string; updated_at: string; user_id: string }
+        Insert: { custom_instructions?: string; response_style?: string; updated_at?: string; user_id: string }
+        Update: { custom_instructions?: string; response_style?: string; updated_at?: string; user_id?: string }
+        Relationships: []
+      }
+      ai_chat_message_feedback: {
+        Row: { comment: string; created_at: string; id: string; message_id: string; rating: number; thread_id: string; updated_at: string; user_id: string }
+        Insert: { comment?: string; created_at?: string; id?: string; message_id: string; rating: number; thread_id: string; updated_at?: string; user_id: string }
+        Update: { comment?: string; created_at?: string; id?: string; message_id?: string; rating?: number; thread_id?: string; updated_at?: string; user_id?: string }
+        Relationships: [
+          { foreignKeyName: "ai_chat_message_feedback_message_id_fkey"; columns: ["message_id"]; isOneToOne: false; referencedRelation: "ai_chats"; referencedColumns: ["id"] }
+        ]
+      }
+      ai_chat_shares: {
+        Row: { created_at: string; id: string; messages: Json; revoked_at: string | null; thread_id: string; title: string; token: string; user_id: string }
+        Insert: { created_at?: string; id?: string; messages: Json; revoked_at?: string | null; thread_id: string; title?: string; token?: string; user_id: string }
+        Update: { created_at?: string; id?: string; messages?: Json; revoked_at?: string | null; thread_id?: string; title?: string; token?: string; user_id?: string }
         Relationships: []
       }
       ai_credit_transactions: {
@@ -3129,6 +3165,11 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_public_ai_chat_share: {
+        Args: { p_token: string }
+        Returns: { created_at: string; messages: Json; title: string }[]
+      }
+
       count_unread_conversations: { Args: { p_active_conversation_id?: string | null }; Returns: number }
       create_studio_subscription_order: { Args: { p_plan_code: string }; Returns: Json }
       complete_flutterwave_studio_subscription: {
