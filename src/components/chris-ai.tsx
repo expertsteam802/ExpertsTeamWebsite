@@ -127,7 +127,7 @@ function renderInline(text: string, animateCharacters = false) {
 function extractMarkdownSources(content: string): { title: string; url: string }[] {
   const sources: { title: string; url: string }[] = [];
   const seen = new Set<string>();
-  const pattern = /\\[([^\\]]{1,100})\\]\\((https?:\\/\\/[^\\s)]+)\\)/g;
+  const pattern = /\[([^\]]{1,100})\]\((https?:\/\/[^\s)]+)\)/g;
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(content)) && sources.length < 8) {
     const title = match[1]?.trim() ?? "";
