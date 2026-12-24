@@ -294,6 +294,7 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
     const transferred: string[] = [];
     const failed: string[] = [];
     try {
+      await onSave();
       for (const item of projects) {
         try {
           await syncGitHub({ data: { projectId: item.projectId, direction: "push" } });
