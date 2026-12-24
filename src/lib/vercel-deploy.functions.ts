@@ -11,6 +11,7 @@ import { getUserSupabaseConnectionCredentials } from "@/lib/cloud-connections.se
 import { isInternalRuntimeProjectPath, isSensitiveProjectPath } from "@/lib/agent-project-paths";
 import { getVercelAccessToken } from "@/lib/vercel-token.server";
 import { loadNormalUserProjectBinaryAssetsFromDrive, loadNormalUserProjectFilesFromDrive } from "@/lib/platform-storage.functions";
+import { loadProjectFilesFromGitHub } from "@/lib/github-import.functions";
 
 type VercelProject = { id: string; name: string };
 type VercelDeployment = {
@@ -346,6 +347,18 @@ async function deployProjectToVercelCore(
 
     let files: Record<string, string> = workspaceSnapshot?.files ?? {};
     if (!workspaceSnapshot) {
+    // GitHub Project Store is a first-class source of truth when a project
+    // has storage_provider="github". The editor already restores from GitHub,
+    // but the old Vercel path skipped that provider and looked only in Drive,
+    // agent_project_files, or agent_projects.files. That made GitHub-backed
+    // projects (including projects connected to Supabase for their app backend)
+    // appear empty at deployment time.
+    const githubFiles = ownerUserId === context.userId
+      ? await loadProjectFilesFromGitHub({ data: { projectId: data.projectId } })
+      : { handled: false as const, files: null };
+    if (githubFiles.handled && githubFiles.files) {
+      files = githubFiles.files;
+    } else {
     // Normal user projects use the platform Drive manifest as their source of
     // truth. Read it before the legacy Supabase tables, otherwise deployments
     // see an empty file tree even while the workspace correctly displays files.
@@ -383,6 +396,7 @@ async function deployProjectToVercelCore(
     if (ownerUserId !== context.userId && !project.file_storage_ready_at && !Object.keys(files).length) {
       const driveFallback = await loadNormalUserProjectFilesFromDrive({ data: { projectId: data.projectId } });
       if (driveFallback.handled && driveFallback.files) files = driveFallback.files;
+    }
     }
     }
 
@@ -548,7 +562,7 @@ async function deployProjectToVercelCore(
     }
 
     const environment = await loadProjectEnvironment(
-      context.supabase as Parameters<typeof loadProjectEnvironment>[0],
+      supabaseAdmin as Parameters<typeof loadProjectEnvironment>[0],
       ownerUserId,
       data.projectId,
     );
