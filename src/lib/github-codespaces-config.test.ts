@@ -32,8 +32,8 @@ test("Codespaces installs the official Kilo CLI and starts the authenticated hea
 test("Kilo API port is forwarded privately for the DevStudio server proxy", () => {
   const config = createDevStudioCodespaceDevcontainerConfig(projectId, startupScript);
   assert.deepEqual(config.forwardPorts, [4096]);
-  assert.equal(config.portsAttributes["4096"].visibility, "private");
-  assert.equal(config.portsAttributes["4096"].onAutoForward, "silent");
+  assert.equal(config.portsAttributes["4096"]?.visibility, "private");
+  assert.equal(config.portsAttributes["4096"]?.onAutoForward, "silent");
 });
 
 test("startup script fetches a per-Codespace password and starts Kilo with Basic auth", () => {
@@ -59,5 +59,5 @@ test("Codespaces config contains no runtime credentials and never exposes Kilo p
   const config = createDevStudioCodespaceDevcontainerConfig(projectId, startupScript);
   const serialized = JSON.stringify(config);
   assert.doesNotMatch(serialized, /api[_-]?key|password|secret|gh[pousr]_/i);
-  assert.equal(config.portsAttributes["4096"].visibility, "private");
+  assert.equal(config.portsAttributes["4096"]?.visibility, "private");
 });
