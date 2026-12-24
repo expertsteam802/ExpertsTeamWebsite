@@ -580,6 +580,14 @@ export function ChrisAiChat({
   const voiceCaptureSuppressedRef = useRef(false);
   const voiceGeneratingRef = useRef(false);
 
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 768px)");
+    setSidebarOpen(media.matches);
+    const sync = () => setSidebarOpen(media.matches);
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+
   useEffect(() => () => {
     voiceModeRef.current = false;
     recognitionRef.current?.stop();
@@ -1724,9 +1732,10 @@ export function ChrisAiChat({
 .expert-chat-composer textarea:focus { border-color: transparent; box-shadow: none; }
 .expert-chat-composer button { transition: transform .16s ease, background .16s ease, border-color .16s ease; }
 .expert-chat-composer button:active { transform: scale(.96); }
-@media (max-width: 767px) { .expert-chat-shell aside { display:none; } .expert-chat-header { min-height:58px; padding-inline:12px; } .expert-chat-messages { padding:18px 12px; } .expert-chat-message-wrap { max-width:91%; } .expert-chat-composer { padding:12px 10px max(14px, env(safe-area-inset-bottom)); } .expert-chat-composer > div { gap:7px; } }`}</style>
+@media (max-width: 767px) { .expert-chat-shell aside { display:flex; } .expert-chat-header { min-height:58px; padding-inline:12px; } .expert-chat-messages { padding:18px 12px; } .expert-chat-message-wrap { max-width:91%; } .expert-chat-composer { padding:12px 10px max(14px, env(safe-area-inset-bottom)); } .expert-chat-composer > div { gap:7px; } }`}</style>
+      {user && !compact && sidebarOpen && <button type="button" aria-label="Close chat sidebar" className="absolute inset-0 z-30 bg-black/45 md:hidden" onClick={() => setSidebarOpen(false)} />}
       {user && !compact && sidebarOpen && (
-        <aside className="hidden w-64 shrink-0 flex-col border-r border-border/70 bg-card/70 transition-[width] duration-200 md:flex">
+        <aside className="absolute inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col border-r border-border/70 bg-card shadow-2xl transition-[width] duration-200 md:relative md:inset-auto md:z-auto md:w-64 md:shadow-none">
           <div className="flex items-center justify-between border-b border-border/70 p-3">
             <div className="flex min-w-0 items-center gap-2 text-sm font-semibold">
               <MessageSquare className="h-4 w-4 shrink-0 text-primary" />
