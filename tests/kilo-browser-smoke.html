@@ -11,6 +11,7 @@
     import { kiloBrowserStorage } from "/src/lib/kilo-browser/storage.ts";
     import { requestKiloModel } from "/src/lib/kilo-browser/provider.ts";
     import { getBrowserRuntime } from "/src/lib/browser-webcontainer.ts";
+    import { syncBrowserProject } from "/src/lib/browser-webcontainer.ts";
     import { containsCredentialMaterial, isSafeLocalProjectPath, saveBrowserProjectSnapshot, loadBrowserProjectSnapshot } from "/src/lib/browser-project-storage.ts";
 
     const result = document.querySelector("#result");
@@ -65,6 +66,9 @@
       }
 
       const webContainer = await getBrowserRuntime();
+      await syncBrowserProject("kilo-browser-smoke-project", { "src/App.tsx": "export default function App() { return recovered; }" });
+      const syncedProjectFile = await webContainer.fs.readFile("src/App.tsx", "utf-8");
+      if (!String(syncedProjectFile).includes("recovered")) throw new Error("WebContainer did not hydrate project files from the browser workspace sync.");
       const smokeFile = "kilo-browser-smoke.txt";
       await webContainer.fs.writeFile(smokeFile, "WebContainer browser filesystem is writable.");
       const process = await webContainer.spawn("node", ["-e", "console.log('WEB_CONTAINER_SMOKE_PASS')"]);
