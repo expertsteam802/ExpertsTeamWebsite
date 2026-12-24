@@ -26,7 +26,7 @@ export function matchesKiloBrowserGlob(pattern: string, path: string): boolean {
   const input = pattern.split(String.fromCharCode(92)).join("/");
   let source = "^";
   for (let index = 0; index < input.length; index++) {
-    const char = input[index];
+    const char = input[index] ?? "";
     if (char === "*" && input[index + 1] === "*") {
       index++;
       if (input[index + 1] === "/") { index++; source += "(?:.*/)?"; }
@@ -40,16 +40,17 @@ export function matchesKiloBrowserGlob(pattern: string, path: string): boolean {
 }
 async function listFiles(root: string, prefix = ""): Promise<string[]> {
   const runtime = await getBrowserRuntime();
-  const directory = prefix ? `${root}/${prefix}` : root;
-  let entries: Awaited<ReturnType<typeof runtime.fs.readdir>>;
-  try { entries = await runtime.fs.readdir(directory, { withFileTypes: true }); } catch { return []; }
+  const directory = prefix ? root + "/" + prefix : root;
+  let entries: string[];
+  try { entries = await runtime.fs.readdir(directory); } catch { return []; }
   const results: string[] = [];
-  for (const entry of entries) {
-    const name = typeof entry.name === "string" ? entry.name : new TextDecoder().decode(entry.name);
+  for (const name of entries) {
     if (!name || IGNORED.has(name)) continue;
-    const relative = prefix ? `${prefix}/${name}` : name;
-    if (entry.isDirectory()) results.push(...await listFiles(root, relative));
-    else if (entry.isFile() && !SECRET_FILE.test(name)) results.push(relative);
+    const relative = prefix ? prefix + "/" + name : name;
+    let isDirectory = false;
+    try { await runtime.fs.readdir(root + "/" + relative); isDirectory = true; } catch { /* Files cannot be listed as directories. */ }
+    if (isDirectory) results.push(...await listFiles(root, relative));
+    else if (!SECRET_FILE.test(name)) results.push(relative);
     if (results.length >= 5000) break;
   }
   return results;
@@ -69,14 +70,14 @@ export function parseKiloBrowserPatch(patchText: string): KiloPatchHunk[] {
   const hunks: KiloPatchHunk[] = [];
   let i = begin + 1;
   while (i < end) {
-    const header = lines[i];
+    const header = lines[i] ?? "";
     if (header.startsWith("*** Add File:")) {
       const path = header.slice("*** Add File:".length).trim();
       if (!path) throw new Error("Add File patch is missing its path.");
       i++;
       const content: string[] = [];
-      while (i < end && !lines[i].startsWith("***")) {
-        if (lines[i].startsWith("+")) content.push(lines[i].slice(1));
+      while (i < end) {
+        const line = lines[i] ?? ""; if (line.startsWith("***")) break; if (line.startsWith("+")) content.push(line.slice(1));
         else throw new Error("Add File patch lines must start with '+'.");
         i++;
       }
@@ -95,20 +96,20 @@ export function parseKiloBrowserPatch(patchText: string): KiloPatchHunk[] {
       if (!path) throw new Error("Update File patch is missing its path.");
       i++;
       let movePath: string | undefined;
-      if (lines[i]?.startsWith("*** Move to:")) {
-        movePath = lines[i].slice("*** Move to:".length).trim();
+      const moveHeader = lines[i] ?? ""; if (moveHeader.startsWith("*** Move to:")) {
+        movePath = moveHeader.slice("*** Move to:".length).trim();
         i++;
       }
       const chunks: KiloPatchChunk[] = [];
-      while (i < end && !lines[i].startsWith("***")) {
-        if (!lines[i].startsWith("@@")) { i++; continue; }
-        const context = lines[i].slice(2).trim();
+      while (i < end) {
+        const headerLine = lines[i] ?? ""; if (headerLine.startsWith("***")) break; if (!headerLine.startsWith("@@")) { i++; continue; }
+        const context = headerLine.slice(2).trim();
         i++;
         const oldLines: string[] = [];
         const newLines: string[] = [];
         let eof = false;
-        while (i < end && !lines[i].startsWith("@@") && !lines[i].startsWith("***")) {
-          const line = lines[i];
+        while (i < end) {
+          const line = lines[i] ?? ""; if (line.startsWith("@@") || line.startsWith("***")) break;
           if (line === "*** End of File") { eof = true; i++; break; }
           if (line.startsWith(" ")) { oldLines.push(line.slice(1)); newLines.push(line.slice(1)); }
           else if (line.startsWith("-")) oldLines.push(line.slice(1));
@@ -130,7 +131,7 @@ export function parseKiloBrowserPatch(patchText: string): KiloPatchHunk[] {
 
 export function applyKiloPatchChunks(original: string, chunks: KiloPatchChunk[], path: string): string {
   const lines = original.replace(/\r\n/g, "\n").split("\n");
-  if (lines.length && lines[lines.length - 1] === "") lines.pop();
+  if (lines.at(-1) === "") lines.pop();
   const replacements: Array<[number, number, string[]]> = [];
   let cursor = 0;
   const find = (pattern: string[], start: number, eof = false) => {
@@ -153,9 +154,9 @@ export function applyKiloPatchChunks(original: string, chunks: KiloPatchChunk[],
     let oldLines = chunk.oldLines;
     let newLines = chunk.newLines;
     let at = find(oldLines, cursor, chunk.eof);
-    if (at < 0 && oldLines[oldLines.length - 1] === "") {
+    if (at < 0 && oldLines.at(-1) === "") {
       oldLines = oldLines.slice(0, -1);
-      if (newLines[newLines.length - 1] === "") newLines = newLines.slice(0, -1);
+      if (newLines.at(-1) === "") newLines = newLines.slice(0, -1);
       at = find(oldLines, cursor, chunk.eof);
     }
     if (at < 0) throw new Error(`Patch could not find the expected lines in ${path}:\\n${chunk.oldLines.join("\n")}`);
@@ -215,6 +216,12 @@ export const KILO_BROWSER_TOOLS: KiloProviderTool[] = [
   { type: "function", function: { name: "run_command", description: "Run a project command in the browser's WebContainer. Use package scripts for install, test, build and dev. This executes code and requires approval.", parameters: { type: "object", properties: { command: { type: "string", description: "Command and arguments to run in the project shell." }, timeout_ms: { type: "number" } }, required: ["command"], additionalProperties: false } } },
   { type: "function", function: { name: "update_todos", description: "Update the task checklist for the current agent session.", parameters: { type: "object", properties: { todos: { type: "array", items: { type: "object", properties: { text: { type: "string" }, status: { type: "string", enum: ["pending", "in_progress", "completed"] } }, required: ["text", "status"], additionalProperties: false } } }, required: ["todos"], additionalProperties: false } } },
 ];
+
+async function browserPathExists(runtime: Awaited<ReturnType<typeof getBrowserRuntime>>, path: string): Promise<boolean> {
+  try { await runtime.fs.readdir(path); return true; } catch {
+    try { await runtime.fs.readFile(path); return true; } catch { return false; }
+  }
+}
 
 export async function executeKiloBrowserTool(
   call: KiloBrowserToolCall,
@@ -330,12 +337,12 @@ export async function executeKiloBrowserTool(
           const path = normalizeKiloBrowserPath(hunk.path, root);
           if (!path) throw new Error("Patch paths must point to files inside the project.");
           if (hunk.type === "add") {
-            try { await runtime.fs.stat(`${root}/${path}`); throw new Error(`Cannot add ${path}: the file already exists.`); } catch (error) {
+            if (await browserPathExists(runtime, root + "/" + path)) throw new Error("Cannot add " + path + ": the file already exists.");
               if (error instanceof Error && error.message.startsWith("Cannot add")) throw error;
             }
             planned.push({ type: "add", path, target: path, content: hunk.content });
           } else if (hunk.type === "delete") {
-            await runtime.fs.stat(`${root}/${path}`);
+            if (!(await browserPathExists(runtime, root + "/" + path))) throw new Error("Cannot delete " + path + ": the file does not exist.");
             planned.push({ type: "delete", path, target: path });
           } else {
             const current = String(await runtime.fs.readFile(`${root}/${path}`, "utf-8"));
@@ -363,7 +370,7 @@ export async function executeKiloBrowserTool(
         const files = await listFiles(root);
         const matches = files.filter((file) => file.split("/").pop()?.toLowerCase() === "skill.md" && file.split("/").slice(-2, -1)[0]?.toLowerCase() === name.toLowerCase());
         if (!matches.length) throw new Error(`Skill '${name}' was not found. Discover project skills with glob pattern **/SKILL.md.`);
-        const path = matches[0];
+        const path = matches[0]; if (!path) throw new Error("The selected project skill could not be found.");
         await requirePermission("read", `Load project skill: ${name}`);
         const content = String(await runtime.fs.readFile(`${root}/${path}`, "utf-8")).slice(0, 80_000);
         const directory = path.slice(0, path.lastIndexOf("/"));
@@ -380,7 +387,7 @@ export async function executeKiloBrowserTool(
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${options.kiloApiKey}` },
           body: JSON.stringify({ query, type: ["auto", "fast", "deep"].includes(stringArg("type")) ? stringArg("type") : "auto", numResults: Math.min(10, Math.max(1, Number(args.numResults ?? 8))), contents: { highlights: true } }),
-          signal: options.signal,
+          ...(options.signal ? { signal: options.signal } : {}),
           credentials: "omit",
           referrerPolicy: "no-referrer",
         });
