@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { APP_URL } from "@/lib/app-url";
 import { posix as path } from "node:path";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
 import { isSensitiveProjectPath, isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 import {
   buildExpertsCliInstructions,
@@ -71,6 +72,7 @@ async function pluginConnection(userId: string) {
   if (error) throw new Error("Could not verify your InstaBox connection: " + error.message);
   if (!data) return null;
   const connectionRow = readObject(data);
+  await assertPluginConnectionAllowed("instabox", userId, typeof connectionRow.provider_account_id === "string" ? connectionRow.provider_account_id : null);
   const scopes = Array.isArray(connectionRow.scopes) ? connectionRow.scopes as string[] : [];
   for (const scope of ["machines:read", "machines:write", "machines:delete"]) {
     if (!scopes.includes(scope)) throw new Error("Your InstaBox connection is missing the " + scope + " permission. Reconnect InstaBox and approve all terminal permissions.");
