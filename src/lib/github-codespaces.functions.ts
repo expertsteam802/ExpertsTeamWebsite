@@ -184,7 +184,7 @@ export const prepareGitHubCodespaceBranch = createServerFn({ method: "POST" })
     }
     const token = await getGitHubAccessToken(context.userId);
     const { data: repo, error } = await (supabaseAdmin as any).from("project_repos")
-      .select("repo_owner,repo_name,default_branch,active_branch,last_synced_sha")
+      .select("repo_owner,repo_name,default_branch,active_branch,last_synced_sha,last_synced_file_revision")
       .eq("project_id", data.projectId).eq("user_id", context.userId).maybeSingle();
     if (error) throw new Error("Could not load the linked GitHub repository.");
     if (!repo) throw new Error("Link a GitHub repository to this project before launching Codespaces.");
@@ -219,12 +219,21 @@ export const prepareGitHubCodespaceBranch = createServerFn({ method: "POST" })
     const baseBranch = existingCodespace?.branch_name || String(repo.active_branch || repo.default_branch || "main");
     let preserveExistingWorkspace = false;
     if (existingCodespace) {
-      const baseRef = await githubCodespacesRequest<{ object?: { sha?: string } }>(
-        token,
-        "/repos/" + encodeURIComponent(repo.repo_owner) + "/" + encodeURIComponent(repo.repo_name) +
-          "/git/ref/heads/" + encodeURIComponent(baseBranch),
-      );
-      preserveExistingWorkspace = !repo.last_synced_sha || baseRef.object?.sha !== repo.last_synced_sha;
+      const [baseRef, projectRevisionResult] = await Promise.all([
+        githubCodespacesRequest<{ object?: { sha?: string } }>(
+          token,
+          "/repos/" + encodeURIComponent(repo.repo_owner) + "/" + encodeURIComponent(repo.repo_name) +
+            "/git/ref/heads/" + encodeURIComponent(baseBranch),
+        ),
+        supabaseAdmin.from("agent_projects").select("file_revision").eq("id", data.projectId).eq("user_id", context.userId).maybeSingle(),
+      ]);
+      if (projectRevisionResult.error || !projectRevisionResult.data) throw new Error("Could not compare DevStudio and Codespaces revisions before upgrading.");
+      const remoteChanged = !repo.last_synced_sha || baseRef.object?.sha !== repo.last_synced_sha;
+      const localChanged = projectRevisionResult.data.file_revision !== repo.last_synced_file_revision;
+      if (remoteChanged && localChanged) {
+        throw new Error("Your old Codespace branch and DevStudio both contain changes that have not been synced to each other. I won't overwrite either workspace. Sync or recover one side before upgrading Kilo.");
+      }
+      preserveExistingWorkspace = remoteChanged;
     }
     const branchName = await ensureCodespaceBranch(token, repo.repo_owner, repo.repo_name, baseBranch, data.projectId);
     return { branchName, reused: false, upgradeExisting: Boolean(existingCodespace), preserveExistingWorkspace };
