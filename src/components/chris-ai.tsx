@@ -112,10 +112,21 @@ function renderInline(text: string, animateCharacters = false) {
 }
 
 function buildArtifactPreviewDocument(code: string, language: string): string {
-  const csp = "default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; frame-src 'none'; font-src data:";
+  const mermaid = language === "mermaid";
+  const csp = "default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" +
+    (mermaid ? " https://cdn.jsdelivr.net" : "") +
+    "; connect-src 'none'; frame-src 'none'; font-src data:";
   const meta = '<meta http-equiv="Content-Security-Policy" content="' + csp + '">';
   if (language === "svg") {
     return '<!doctype html><html><head><meta charset="utf-8">' + meta + '</head><body style="margin:0;display:grid;place-items:center;min-height:100vh">' + code + '</body></html>';
+  }
+  if (mermaid) {
+    const escapedDiagram = code.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    return '<!doctype html><html><head><meta charset="utf-8">' + meta +
+      '<style>body{margin:0;padding:24px;background:#fff;color:#111;font:14px system-ui}.mermaid{max-width:100%;overflow:auto}</style></head><body>' +
+      '<pre class="mermaid">' + escapedDiagram + '</pre>' +
+      '<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>' +
+      '<script>mermaid.initialize({startOnLoad:true,securityLevel:"strict",theme:"neutral"});</script></body></html>';
   }
   if (/<head[\s>]/i.test(code)) return code.replace(/<head([^>]*)>/i, "<head$1>" + meta);
   return '<!doctype html><html><head><meta charset="utf-8">' + meta + '</head><body>' + code + '</body></html>';
@@ -129,7 +140,7 @@ function MessageBody({ content, animateCharacters = false, onPreviewArtifact }: 
         if (index % 2 === 1) {
           const language = (part.match(/^([a-zA-Z0-9+#.-]+)\n/)?.[1] ?? "").toLowerCase();
           const code = part.replace(/^[a-zA-Z0-9+#.-]*\n/, "");
-          const previewable = language === "html" || language === "svg";
+          const previewable = language === "html" || language === "svg" || language === "mermaid";
           return (
             <div key={index} className="overflow-hidden rounded-lg border border-border bg-background/80">
               <div className="flex items-center justify-between border-b border-border/70 px-3 py-1.5 text-[10px] text-muted-foreground">
@@ -1519,11 +1530,15 @@ export function ChrisAiChat({
             <div className="min-w-0"><p className="text-sm font-semibold text-white">Interactive preview</p><p className="text-[11px] text-slate-400">{artifactPreview.language.toUpperCase()} · isolated sandbox</p></div>
             <div className="flex shrink-0 items-center gap-2">
               <Button type="button" size="sm" variant="secondary" onClick={() => {
-                const blob = new Blob([artifactPreview.code], { type: artifactPreview.language === "svg" ? "image/svg+xml;charset=utf-8" : "text/html;charset=utf-8" });
+                const isSvg = artifactPreview.language === "svg";
+                const exportContent = artifactPreview.language === "mermaid"
+                  ? buildArtifactPreviewDocument(artifactPreview.code, artifactPreview.language)
+                  : artifactPreview.code;
+                const blob = new Blob([exportContent], { type: isSvg ? "image/svg+xml;charset=utf-8" : "text/html;charset=utf-8" });
                 const url = URL.createObjectURL(blob);
                 const link = document.createElement("a");
                 link.href = url;
-                link.download = artifactPreview.language === "svg" ? "expert-intelligence-artifact.svg" : "expert-intelligence-artifact.html";
+                link.download = isSvg ? "expert-intelligence-artifact.svg" : "expert-intelligence-artifact.html";
                 link.click();
                 window.setTimeout(() => URL.revokeObjectURL(url), 1000);
               }}><Download className="mr-1.5 h-4 w-4" /> Export</Button>
