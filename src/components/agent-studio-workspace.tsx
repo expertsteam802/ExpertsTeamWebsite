@@ -381,6 +381,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       toast.success(provider === "daytona" ? "Daytona credentials removed. Existing workspaces may remain until their idle-stop/TTL." : "Upstash account disconnected. Remove project variables separately if you no longer want the project to use them.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not disconnect provider."); }
   };
+  const [saveStatus, setSaveStatus] = useState<"loading" | "saving" | "saved" | "error">("loading");
+  const workspaceOwnerId = projectQuery.data?.project.user_id ?? user?.id ?? "";
+
   const launchGitHubCodespace = async () => {
     if (saveStatus !== "saved") {
       toast.error("Save your current DevStudio edits before starting or upgrading Kilo, so nothing is missed.");
@@ -463,7 +466,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setCodespaceBusy("delete");
     try {
       await deleteCodespace({ data: { projectId } });
-      setCodespaceUrl(null);
       setConfirmDeleteCodespace(false);
       await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
       toast.success("GitHub Codespace deleted.");
@@ -495,7 +497,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const explorerResizeStart = useRef<{ x: number; width: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [filesReady, setFilesReady] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<"loading" | "saving" | "saved" | "error">("loading");
   const [previewBooting, setPreviewBooting] = useState(false);
   const previewBootingRef = useRef(false);
   const [previewVisualEdit, setPreviewVisualEdit] = useState(false);
@@ -603,7 +604,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       return { project: data, files };
     },
   });
-  const workspaceOwnerId = projectQuery.data?.project.user_id ?? user?.id ?? "";
 
   // Project routes can reuse this component instance. Reset readiness before
   // the next project's query result is committed so stale files can never autosave.
