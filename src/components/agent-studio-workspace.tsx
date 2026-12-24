@@ -2144,15 +2144,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             framework={String(projectQuery.data?.project.framework ?? "")}
             files={files}
             onApplyChanges={async (nextFiles) => {
-              setSaveStatus("saving");
-              await saveProjectFiles(projectId, workspaceOwnerId, nextFiles);
-              persistedFilesRef.current = nextFiles;
               setFiles(nextFiles);
               setActivePath(preferredProjectPath(nextFiles));
-              if (runtimeActiveRef.current) {
-                await syncBrowserProject(projectId, withVisualInspector({ ...nextFiles, ...latestBinaryAssetsRef.current }));
-              }
-              setSaveStatus("saved");
             }}
             onOpenTerminal={() => setAgentPanelMode("terminal")}
           /> : <>
