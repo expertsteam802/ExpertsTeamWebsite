@@ -35,6 +35,7 @@ import { getGitHubCodespaceInfo, prepareGitHubCodespaceBranch, discardGitHubCode
 import { syncAgentProjectGitHub } from "@/lib/github-import.functions";
 import { PluginCenterPanel } from "@/components/plugin-center";
 import { ExpertAgentChatPanel } from "@/components/expert-agent-chat";
+import { EmbeddedKiloPanel } from "@/components/embedded-kilo-panel";
 import "@xterm/xterm/css/xterm.css";
 
 type ProjectFiles = Record<string, string>;
@@ -423,6 +424,20 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not stop Codespace."); }
     finally { setCodespaceBusy(null); }
   };
+  const syncKiloWorkspaceFiles = async () => {
+    const branchName = codespaceInfoQuery.data?.codespace?.branch_name;
+    if (!branchName) throw new Error("Launch the GitHub Codespace before syncing Kilo changes.");
+    await syncProjectToGitHub({ data: { projectId, direction: "pull", targetBranch: branchName } });
+    const [nextFiles, nextAssets] = await Promise.all([
+      loadProjectFiles(projectId),
+      loadProjectBinaryAssets(projectId, workspaceOwnerId),
+    ]);
+    setFiles(nextFiles);
+    persistedFilesRef.current = nextFiles;
+    setBinaryAssets(nextAssets);
+    setActivePath(preferredProjectPath(nextFiles));
+    setSaveStatus("saved");
+  };
   const deleteGitHubCodespaceSession = async () => {
     if (codespaceBusy) return;
     setCodespaceBusy("delete");
@@ -523,7 +538,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   }, [terminalConnected]);
 
   const [agentLaunchRequested, setAgentLaunchRequested] = useState(false);
-  const [agentPanelMode, setAgentPanelMode] = useState<"chat" | "terminal">("chat");
+  const [agentPanelMode, setAgentPanelMode] = useState<"chat" | "terminal" | "kilo">("chat");
   const [agentLaunchProgress, setAgentLaunchProgress] = useState(0);
   const [agentLaunchStage, setAgentLaunchStage] = useState("Waiting to launch");
   const [terminalStartupSeconds, setTerminalStartupSeconds] = useState(0);
@@ -2241,12 +2256,24 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           setSaveStatus("saved");
         }} onPublish={() => void publishProject()} publishing={publishing} publishedUrl={publishedUrl} onFocusChat={() => { setMobilePane("chat"); chatTerminalHost.current?.scrollIntoView({ block: "nearest" }); }} modal={workspaceModal} onModalChange={setWorkspaceModal}/>
         <aside ref={chatTerminalPanel} style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[50vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0B0F17] max-lg:!w-full lg:min-w-[340px] lg:flex`}>
-          {agentPanelMode === "chat" ? <ExpertAgentChatPanel
+          {agentPanelMode === "chat" ? <>
+            <div className="flex h-9 shrink-0 items-center justify-between border-b border-[#1E293B] bg-[#0D1420] px-3">
+              <span className="text-[10px] font-semibold text-[#94A3B8]">Expert Agent</span>
+              <button type="button" onClick={() => setAgentPanelMode("kilo")} className="rounded-md border border-[#3B82F6]/30 bg-[#3B82F6]/10 px-2.5 py-1 text-[10px] font-semibold text-[#93C5FD] hover:bg-[#3B82F6]/20">Open Kilo</button>
+            </div>
+            <div className="min-h-0 flex-1">
+              <ExpertAgentChatPanel
+                projectId={projectId}
+                projectName={projectQuery.data.project.name}
+                framework={String(projectQuery.data?.project.framework ?? "")}
+                files={files}
+                onOpenTerminal={() => setAgentPanelMode("terminal")}
+              />
+            </div>
+          </> : agentPanelMode === "kilo" ? <EmbeddedKiloPanel
             projectId={projectId}
-            projectName={projectQuery.data.project.name}
-            framework={String(projectQuery.data?.project.framework ?? "")}
-            files={files}
-            onOpenTerminal={() => setAgentPanelMode("terminal")}
+            onBack={() => setAgentPanelMode("chat")}
+            onSyncFiles={syncKiloWorkspaceFiles}
           /> : <>
           <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
             <button type="button" onClick={() => setAgentPanelMode("chat")} className="flex items-center gap-2 text-[13px] font-semibold tracking-tight text-[#F1F5F9] hover:text-white"><ArrowLeft size={14} className="text-[#60A5FA]"/> Back to chat</button>
