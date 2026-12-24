@@ -549,7 +549,15 @@ async function main() {
         return;
       }
     }
-    process.stdout.write(JSON.stringify({ ok: true, migrationFile: file, executedStatements: completed.length, completed }, null, 2) + "\n");
+    const verification = await sendAction(baseUrl, projectId, token, "supabase.schemas.read");
+    process.stdout.write(JSON.stringify({
+      ok: true,
+      migrationFile: file,
+      executedStatements: completed.length,
+      completed,
+      schemaReadbackVerified: verification.ok === true,
+      schemaReadback: verification.result,
+    }, null, 2) + "\n");
     return;
   }
   let action;
