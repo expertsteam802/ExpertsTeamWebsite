@@ -6,7 +6,6 @@ import type { KiloProviderTool } from "./provider";
 const MAX_READ_CHARS = 100_000;
 const MAX_SEARCH_RESULTS = 120;
 const IGNORED = new Set(["node_modules", ".git", ".next", "dist", "build", ".vercel", ".turbo"]);
-const SECRET_FILE = /^(?:\.env(?:$|\.(?!example$|sample$|template$))|\.npmrc|\.netrc|id_rsa|id_ed25519|credentials?(?:\..*)?|secrets?(?:\..*)?)$/i;
 
 export function normalizeKiloBrowserPath(path: string, workspaceRoot?: string): string {
   let candidate = path.replace(/\\/g, "/").replace(/^\.\//, "");
