@@ -1,0 +1,47 @@
+/**
+ * Browser runtime contracts for the Kilo CLI adaptation.
+ * Based on the Kilo CLI agent/session/tool concepts (MIT):
+ * https://github.com/Kilo-Org/kilocode
+ */
+export type KiloBrowserRole = "system" | "user" | "assistant" | "tool";
+export type KiloBrowserMessage = {
+  id: string;
+  role: KiloBrowserRole;
+  content: string;
+  toolCallId?: string;
+  toolName?: string;
+  toolCalls?: Array<{ id: string; name: string; arguments: string }>;
+  createdAt: number;
+};
+export type KiloBrowserProvider =
+  | "openai" | "openrouter" | "groq" | "together" | "deepseek"
+  | "mistral" | "xai" | "custom" | "anthropic" | "gemini";
+export type KiloBrowserModel = {
+  provider: KiloBrowserProvider;
+  model: string;
+  baseUrl: string;
+  apiKey: string;
+  displayName?: string;
+};
+export type KiloBrowserToolCall = { id: string; name: string; arguments: Record<string, unknown> };
+export type KiloBrowserToolResult = { toolCallId: string; name: string; output: string; isError?: boolean };
+export type KiloBrowserEvent =
+  | { type: "text"; text: string }
+  | { type: "tool-start"; tool: string; input: Record<string, unknown> }
+  | { type: "tool-result"; result: KiloBrowserToolResult }
+  | { type: "status"; status: "thinking" | "running-tool" | "complete" | "cancelled" }
+  | { type: "error"; error: string };
+export type KiloBrowserPermission = {
+  tool: string;
+  description: string;
+  input: Record<string, unknown>;
+  risk: "read" | "write" | "execute";
+};
+export type KiloBrowserRuntimeOptions = {
+  projectId: string;
+  model: KiloBrowserModel;
+  onEvent?: (event: KiloBrowserEvent) => void;
+  requestPermission?: (permission: KiloBrowserPermission) => Promise<boolean>;
+  signal?: AbortSignal;
+  maxSteps?: number;
+};
