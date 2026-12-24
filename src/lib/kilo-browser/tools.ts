@@ -109,9 +109,9 @@ export function parseKiloBrowserPatch(patchText: string): KiloPatchHunk[] {
         const newLines: string[] = [];
         let eof = false;
         while (i < end) {
-          const line = lines[i] ?? ""; if (line.startsWith("@@") || line.startsWith("***")) break;
+          const line = lines[i] ?? "";
           if (line === "*** End of File") { eof = true; i++; break; }
-          if (line.startsWith(" ")) { oldLines.push(line.slice(1)); newLines.push(line.slice(1)); }
+          if (line.startsWith("@@") || line.startsWith("***")) break;
           else if (line.startsWith("-")) oldLines.push(line.slice(1));
           else if (line.startsWith("+")) newLines.push(line.slice(1));
           else throw new Error("Invalid update hunk line. Prefix context with space, removals with '-', additions with '+'.");
@@ -166,6 +166,19 @@ export function applyKiloPatchChunks(original: string, chunks: KiloPatchChunk[],
   replacements.sort((a, b) => b[0] - a[0]);
   for (const [at, removeCount, insert] of replacements) lines.splice(at, removeCount, ...insert);
   return lines.join("\n") + (lines.length ? "\n" : "");
+}
+
+function isPublicWebHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return false;
+  if (host.includes(":")) return false;
+  const parts = host.split(".");
+  if (parts.length === 4 && parts.every((part) => /^\d{1,3}$/.test(part))) {
+    const [a, b] = parts.map(Number);
+    if (a === undefined || b === undefined) return false;
+    if (a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19))) return false;
+  }
+  return true;
 }
 
 export async function loadKiloBrowserProjectInstructions(): Promise<string> {
@@ -386,7 +399,7 @@ export async function executeKiloBrowserTool(
         const response = await fetch("https://api.kilo.ai/api/exa/search", {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${options.kiloApiKey}` },
-          body: JSON.stringify({ query, type: ["auto", "fast", "deep"].includes(stringArg("type")) ? stringArg("type") : "auto", numResults: Math.min(10, Math.max(1, Number(args.numResults ?? 8))), contents: { highlights: true } }),
+          body: JSON.stringify({ query, type: ["auto", "fast", "deep"].includes(stringArg("type")) ? stringArg("type") : "auto", numResults: Math.min(10, Math.max(1, Number.isFinite(Number(args.numResults ?? 8)) ? Number(args.numResults ?? 8) : 8)), contents: { highlights: true } }),
           ...(options.signal ? { signal: options.signal } : {}),
           credentials: "omit",
           referrerPolicy: "no-referrer",
@@ -405,14 +418,15 @@ export async function executeKiloBrowserTool(
         const value = stringArg("url").trim();
         let url: URL;
         try { url = new URL(value); } catch { throw new Error("Enter a valid public webpage URL."); }
-        if (!["http:", "https:"].includes(url.protocol) || /^(?:localhost|.*\.local)$/i.test(url.hostname) || /^(?:127\.|10\.|192\.168\.|169\.254\.)/.test(url.hostname) || /^172\.(?:1[6-9]|2[0-9]|3[01])\./.test(url.hostname)) {
+        if (!["http:", "https:"].includes(url.protocol) || !isPublicWebHost(url.hostname)) {
           throw new Error("Only public HTTP or HTTPS webpages can be fetched.");
         }
         if (options.signal?.aborted) throw new DOMException("The webpage request was cancelled.", "AbortError");
         const controller = new AbortController();
         const abort = () => controller.abort();
         options.signal?.addEventListener("abort", abort, { once: true });
-        const timeout = Math.min(120_000, Math.max(1000, Number(args.timeout ?? 30) * 1000));
+        const requestedTimeout = Number(args.timeout ?? 30) * 1000;
+        const timeout = Math.min(120_000, Math.max(1000, Number.isFinite(requestedTimeout) ? requestedTimeout : 30_000));
         const timer = setTimeout(abort, timeout);
         try {
           const response = await fetch(url.toString(), { signal: controller.signal, credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" });
@@ -460,9 +474,11 @@ export async function executeKiloBrowserTool(
         const command = stringArg("command").trim();
         if (!command) throw new Error("A command is required.");
         await requirePermission("execute", `Run project command: ${command.slice(0, 200)}`);
-        const timeout = Math.min(300_000, Math.max(1000, Number(args.timeout ?? args.timeout_ms ?? 120_000)));
+        const requestedTimeout = Number(args.timeout ?? args.timeout_ms ?? 120_000);
+        const timeout = Math.min(300_000, Math.max(1000, Number.isFinite(requestedTimeout) ? requestedTimeout : 120_000));
         const workdir = stringArg("workdir");
         const cwd = workdir ? `${root}/${normalizeKiloBrowserPath(workdir, root)}` : root;
+        if (options.signal?.aborted) throw new DOMException("The command was cancelled.", "AbortError");
         const process = await runtime.spawn("/bin/jsh", ["-c", command], { cwd, env: { CI: "1", FORCE_COLOR: "0" } });
         let outputText = "";
         let timer: ReturnType<typeof setTimeout> | undefined;
