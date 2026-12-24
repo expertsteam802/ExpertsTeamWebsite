@@ -54,6 +54,118 @@ async function listFiles(root: string, prefix = ""): Promise<string[]> {
   return results;
 }
 
+type KiloPatchChunk = { oldLines: string[]; newLines: string[]; context?: string; eof?: boolean };
+type KiloPatchHunk =
+  | { type: "add"; path: string; content: string }
+  | { type: "delete"; path: string }
+  | { type: "update"; path: string; movePath?: string; chunks: KiloPatchChunk[] };
+
+export function parseKiloBrowserPatch(patchText: string): KiloPatchHunk[] {
+  const lines = patchText.trim().replace(/\\r\\n/g, "\\n").split("\\n");
+  const begin = lines.findIndex((line) => line.trim() === "*** Begin Patch");
+  const end = lines.findIndex((line) => line.trim() === "*** End Patch");
+  if (begin < 0 || end <= begin) throw new Error("Invalid patch format: missing Begin/End markers.");
+  const hunks: KiloPatchHunk[] = [];
+  let i = begin + 1;
+  while (i < end) {
+    const header = lines[i];
+    if (header.startsWith("*** Add File:")) {
+      const path = header.slice("*** Add File:".length).trim();
+      if (!path) throw new Error("Add File patch is missing its path.");
+      i++;
+      const content: string[] = [];
+      while (i < end && !lines[i].startsWith("***")) {
+        if (lines[i].startsWith("+")) content.push(lines[i].slice(1));
+        else throw new Error("Add File patch lines must start with '+'.");
+        i++;
+      }
+      hunks.push({ type: "add", path, content: content.join("\\n") + (content.length ? "\\n" : "") });
+      continue;
+    }
+    if (header.startsWith("*** Delete File:")) {
+      const path = header.slice("*** Delete File:".length).trim();
+      if (!path) throw new Error("Delete File patch is missing its path.");
+      hunks.push({ type: "delete", path });
+      i++;
+      continue;
+    }
+    if (header.startsWith("*** Update File:")) {
+      const path = header.slice("*** Update File:".length).trim();
+      if (!path) throw new Error("Update File patch is missing its path.");
+      i++;
+      let movePath: string | undefined;
+      if (lines[i]?.startsWith("*** Move to:")) {
+        movePath = lines[i].slice("*** Move to:".length).trim();
+        i++;
+      }
+      const chunks: KiloPatchChunk[] = [];
+      while (i < end && !lines[i].startsWith("***")) {
+        if (!lines[i].startsWith("@@")) { i++; continue; }
+        const context = lines[i].slice(2).trim();
+        i++;
+        const oldLines: string[] = [];
+        const newLines: string[] = [];
+        let eof = false;
+        while (i < end && !lines[i].startsWith("@@") && !lines[i].startsWith("***")) {
+          const line = lines[i];
+          if (line === "*** End of File") { eof = true; i++; break; }
+          if (line.startsWith(" ")) { oldLines.push(line.slice(1)); newLines.push(line.slice(1)); }
+          else if (line.startsWith("-")) oldLines.push(line.slice(1));
+          else if (line.startsWith("+")) newLines.push(line.slice(1));
+          else throw new Error("Invalid update hunk line. Prefix context with space, removals with '-', additions with '+'.");
+          i++;
+        }
+        chunks.push({ oldLines, newLines, ...(context ? { context } : {}), ...(eof ? { eof } : {}) });
+      }
+      if (!chunks.length) throw new Error(`Update patch for ${path} contains no hunks.`);
+      hunks.push({ type: "update", path, ...(movePath ? { movePath } : {}), chunks });
+      continue;
+    }
+    i++;
+  }
+  if (!hunks.length) throw new Error("Patch contains no file changes.");
+  return hunks;
+}
+
+function applyKiloPatchChunks(original: string, chunks: KiloPatchChunk[], path: string): string {
+  const lines = original.replace(/\\r\\n/g, "\\n").split("\\n");
+  if (lines.length && lines[lines.length - 1] === "") lines.pop();
+  const replacements: Array<[number, number, string[]]> = [];
+  let cursor = 0;
+  const find = (pattern: string[], start: number, eof = false) => {
+    const matches = (at: number) => pattern.every((line, index) => (lines[at + index] ?? "").trimEnd() === line.trimEnd());
+    if (!pattern.length) return -1;
+    if (eof) { const fromEnd = lines.length - pattern.length; if (fromEnd >= start && matches(fromEnd)) return fromEnd; }
+    for (let at = start; at <= lines.length - pattern.length; at++) if (matches(at)) return at;
+    return -1;
+  };
+  for (const chunk of chunks) {
+    if (chunk.context) {
+      const contextAt = find([chunk.context], cursor);
+      if (contextAt < 0) throw new Error(`Patch context '${chunk.context}' was not found in ${path}.`);
+      cursor = contextAt + 1;
+    }
+    if (!chunk.oldLines.length) {
+      replacements.push([lines.length, 0, chunk.newLines]);
+      continue;
+    }
+    let oldLines = chunk.oldLines;
+    let newLines = chunk.newLines;
+    let at = find(oldLines, cursor, chunk.eof);
+    if (at < 0 && oldLines[oldLines.length - 1] === "") {
+      oldLines = oldLines.slice(0, -1);
+      if (newLines[newLines.length - 1] === "") newLines = newLines.slice(0, -1);
+      at = find(oldLines, cursor, chunk.eof);
+    }
+    if (at < 0) throw new Error(`Patch could not find the expected lines in ${path}:\\n${chunk.oldLines.join("\\n")}`);
+    replacements.push([at, oldLines.length, newLines]);
+    cursor = at + oldLines.length;
+  }
+  replacements.sort((a, b) => b[0] - a[0]);
+  for (const [at, removeCount, insert] of replacements) lines.splice(at, removeCount, ...insert);
+  return lines.join("\\n") + (lines.length ? "\\n" : "");
+}
+
 export const KILO_BROWSER_TOOLS: KiloProviderTool[] = [
   { type: "function", function: { name: "read", description: "Read a project file or directory. Never access credentials or environment secrets.", parameters: { type: "object", properties: { filePath: { type: "string" }, offset: { type: "number" }, limit: { type: "number" } }, required: ["filePath"], additionalProperties: false } } },
   { type: "function", function: { name: "write", description: "Write a complete project file. Requires user approval.", parameters: { type: "object", properties: { filePath: { type: "string" }, content: { type: "string" } }, required: ["filePath", "content"], additionalProperties: false } } },
@@ -62,6 +174,7 @@ export const KILO_BROWSER_TOOLS: KiloProviderTool[] = [
   { type: "function", function: { name: "grep", description: "Search project file contents using a regular expression.", parameters: { type: "object", properties: { pattern: { type: "string" }, path: { type: "string" }, include: { type: "string" } }, required: ["pattern"], additionalProperties: false } } },
   { type: "function", function: { name: "bash", description: "Run a bash command in the browser WebContainer project. Use workdir for a project-relative working directory. Requires user approval.", parameters: { type: "object", properties: { command: { type: "string" }, timeout: { type: "number" }, workdir: { type: "string" }, description: { type: "string" } }, required: ["command"], additionalProperties: false } } },
   { type: "function", function: { name: "delete_file", description: "Delete a project file. Requires user approval.", parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false } } },
+  { type: "function", function: { name: "apply_patch", description: "Apply a Kilo patch containing Add File, Update File and Delete File sections. Requires approval.", parameters: { type: "object", properties: { patchText: { type: "string" } }, required: ["patchText"], additionalProperties: false } } },
   { type: "function", function: { name: "websearch", description: "Search the web using Kilo's Exa-backed search service. Requires a Kilo API token.", parameters: { type: "object", properties: { query: { type: "string" }, numResults: { type: "number" }, type: { type: "string", enum: ["auto", "fast", "deep"] } }, required: ["query"], additionalProperties: false } } },
   { type: "function", function: { name: "webfetch", description: "Fetch a public HTTP or HTTPS webpage from the browser and extract readable text. Some sites block browser CORS requests.", parameters: { type: "object", properties: { url: { type: "string" }, format: { type: "string", enum: ["text", "markdown", "html"] }, timeout: { type: "number" } }, required: ["url"], additionalProperties: false } } },
   { type: "function", function: { name: "task", description: "Delegate a focused coding or research task to a specialist subagent. The subagent shares this project workspace and requests approval for writes and commands.", parameters: { type: "object", properties: { description: { type: "string" }, prompt: { type: "string" }, subagent_type: { type: "string" }, task_id: { type: "string" }, command: { type: "string" } }, required: ["description", "prompt", "subagent_type"], additionalProperties: false } } },
@@ -179,6 +292,41 @@ export async function executeKiloBrowserTool(
           if (matches.length >= MAX_SEARCH_RESULTS) break;
         }
         output = matches.join("\n") || "No matches found.";
+        break;
+      }
+      case "apply_patch": {
+        const patchText = stringArg("patchText");
+        const hunks = parseKiloBrowserPatch(patchText);
+        const planned: Array<{ type: KiloPatchHunk["type"]; path: string; target: string; content?: string }> = [];
+        for (const hunk of hunks) {
+          const path = normalizeKiloBrowserPath(hunk.path, root);
+          if (!path) throw new Error("Patch paths must point to files inside the project.");
+          if (hunk.type === "add") {
+            try { await runtime.fs.stat(`${root}/${path}`); throw new Error(`Cannot add ${path}: the file already exists.`); } catch (error) {
+              if (error instanceof Error && error.message.startsWith("Cannot add")) throw error;
+            }
+            planned.push({ type: "add", path, target: path, content: hunk.content });
+          } else if (hunk.type === "delete") {
+            await runtime.fs.stat(`${root}/${path}`);
+            planned.push({ type: "delete", path, target: path });
+          } else {
+            const current = String(await runtime.fs.readFile(`${root}/${path}`, "utf-8"));
+            const content = applyKiloPatchChunks(current, hunk.chunks, path);
+            const target = hunk.movePath ? normalizeKiloBrowserPath(hunk.movePath, root) : path;
+            if (!target) throw new Error("Patch move target must point to a file inside the project.");
+            planned.push({ type: "update", path, target, content });
+          }
+        }
+        await requirePermission("write", `Apply ${planned.length} file change(s): ${planned.map((item) => item.path).join(", ").slice(0, 400)}`);
+        for (const item of planned) {
+          const targetPath = `${root}/${item.target}`;
+          if (item.type === "delete") { await runtime.fs.rm(`${root}/${item.path}`); continue; }
+          const parent = targetPath.slice(0, targetPath.lastIndexOf("/"));
+          await runtime.fs.mkdir(parent, { recursive: true });
+          await runtime.fs.writeFile(targetPath, item.content ?? "");
+          if (item.target !== item.path) await runtime.fs.rm(`${root}/${item.path}`);
+        }
+        output = `Applied patch to ${planned.length} file(s): ${planned.map((item) => item.path).join(", ")}`;
         break;
       }
       case "websearch": {
