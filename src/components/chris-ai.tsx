@@ -1397,7 +1397,7 @@ export function ChrisAiChat({
     toast.success("Preparing private voice chat. Speak when the microphone indicator appears.");
   }
 
-  function startVoiceInput() {
+  async function startVoiceInput() {
     if (recognitionRef.current) {
       const activeRecognition = recognitionRef.current;
       recognitionRef.current = null;
@@ -1407,10 +1407,19 @@ export function ChrisAiChat({
     }
     const SpeechRecognitionApi = getSpeechRecognitionConstructor();
     if (!SpeechRecognitionApi) {
-      toast.error("Voice typing is unavailable in this browser. Use Chrome or Edge and allow microphone access.");
+      toast.error("This browser does not support on-device speech recognition. Text input is still available.");
+      return;
+    }
+    if (voiceLocalPreparingRef.current) return;
+    voiceLocalPreparingRef.current = true;
+    const localReady = await prepareOnDeviceSpeechRecognition(SpeechRecognitionApi);
+    voiceLocalPreparingRef.current = false;
+    if (!localReady) {
+      toast.error("On-device speech recognition is unavailable for your browser language. Microphone audio was not sent to a remote transcription service.");
       return;
     }
     const recognition = new SpeechRecognitionApi();
+    recognition.processLocally = true;
     recognition.lang = navigator.language || "en-US";
     recognition.interimResults = true;
     recognition.continuous = false;
