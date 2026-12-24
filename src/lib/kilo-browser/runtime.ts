@@ -206,13 +206,18 @@ export class KiloBrowserRuntime {
     const nonPrimary = this.messages.filter((message) => message.id !== "system");
     const totalCharacters = this.messages.reduce((sum, message) => sum + message.content.length, 0);
     if (nonPrimary.length <= 80 && totalCharacters <= 100_000) return;
-    const recent = nonPrimary.filter((message) => message.role !== "system").slice(-24);
-    const older = nonPrimary.filter((message) => !recent.some((item) => item.id === message.id));
+    const conversation = nonPrimary.filter((message) => message.role !== "system");
+    let recentStart = Math.max(0, conversation.length - 24);
+    while (recentStart > 0 && conversation[recentStart]?.role !== "user") recentStart--;
+    const recent = conversation.slice(recentStart);
+    const recentIds = new Set(recent.map((message) => message.id));
+    const older = nonPrimary.filter((message) => !recentIds.has(message.id));
     if (!older.length) return;
+    const separator = String.fromCharCode(10) + String.fromCharCode(10);
     const transcript = older.map((message) => {
       const label = message.role === "tool" ? `Tool result (${message.toolName ?? "tool"})` : message.role;
       return `${label}: ${message.content.slice(0, 4_000)}`;
-    }).join("\\n\\n").slice(-45_000);
+    }).join(separator).slice(-45_000);
     let summary = "";
     try {
       const response = await requestKiloModel(this.options.model, [
@@ -228,7 +233,7 @@ export class KiloBrowserRuntime {
       id: id("summary"),
       sessionId: this.sessionId,
       role: "system",
-      content: "Earlier session context summary (retain these constraints and decisions):\\n\\n" + summary.slice(0, 20_000),
+      content: "Earlier session context summary (retain these constraints and decisions):" + separator + summary.slice(0, 20_000),
       createdAt: Date.now(),
     };
     this.messages = [ ...(system ? [system] : []), summaryMessage, ...recent ];
