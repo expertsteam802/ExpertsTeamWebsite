@@ -1094,16 +1094,14 @@ function MessagesPage() {
                       setActiveId(conversation.id);
                       setMobileChatOpen(true);
                     }}
-                    className={`mb-1 flex w-full items-center gap-3 rounded-2xl p-3 text-left transition ${conversation.id === activeConversation?.id ? "bg-primary/10 ring-1 ring-primary/20" : "hover:bg-secondary/70"}`}
+                    className={"group relative mb-1 flex w-full items-center gap-3 rounded-xl p-2.5 pr-10 text-left transition " + (conversation.id === activeConversation?.id ? "bg-primary/10 ring-1 ring-primary/20" : "hover:bg-secondary/70")}
                   >
                     <div className="relative shrink-0">
                       <Avatar className="h-12 w-12">
                         <AvatarImage src={person?.avatar_url ?? undefined} />
                         <AvatarFallback>{initials(personName(person))}</AvatarFallback>
                       </Avatar>
-                      {onlineIds.includes(person?.id ?? "") && (
-                        <span className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-background bg-emerald-500" />
-                      )}
+                      <span className={"absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-background " + (onlineIds.includes(person?.id ?? "") ? "bg-emerald-500" : "bg-slate-500")} />
                     </div>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center justify-between gap-2">
@@ -1120,6 +1118,10 @@ function MessagesPage() {
                       </span>
                     </span>
                     {unread && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-primary" />}
+                    <span className="absolute right-1 top-1/2 -translate-y-1/2" onClick={(event) => event.stopPropagation()}>
+                      <Button type="button" size="icon" variant="ghost" aria-label="Conversation options" title="Conversation options" className="h-8 w-8 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100" onClick={() => setMenuConversationId((current) => current === conversation.id ? null : conversation.id)}><MoreVertical className="h-4 w-4" /></Button>
+                      {menuConversationId === conversation.id && <div className="absolute right-0 top-9 z-40 w-44 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-xl"><button type="button" className="w-full rounded-md px-3 py-2 text-left text-xs hover:bg-secondary" onClick={() => { setMenuConversationId(null); deleteConversation.mutate(conversation.id); }}>Close conversation</button></div>}
+                    </span>
                   </button>
                 );
               })}
@@ -1148,9 +1150,7 @@ function MessagesPage() {
                         <AvatarImage src={recipient.avatar_url ?? undefined} />
                         <AvatarFallback>{initials(personName(recipient))}</AvatarFallback>
                       </Avatar>
-                      {onlineIds.includes(recipient.id) && (
-                        <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-background bg-emerald-500" />
-                      )}
+                      <span className={"absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-background " + (onlineIds.includes(recipient.id) ? "bg-emerald-500" : "bg-slate-500")} />
                     </div>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold">{personName(recipient)}</p>
