@@ -285,7 +285,7 @@ export function ChatWorkspaceControls({
   );
 }
 
-export function ChatMessageFeedback({ userId, messageId, threadId }: { userId?: string; messageId: string; threadId?: string }) {
+export function ChatMessageFeedback({ userId, messageId, threadId }: { userId: string | undefined; messageId: string; threadId: string | undefined }) {
   const [rating, setRating] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   if (!userId || !threadId) return null;
