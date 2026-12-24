@@ -10,6 +10,7 @@ export const beginGitHubPluginOAuth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ projectId: z.string().uuid().optional() }).parse(input))
   .handler(async ({ data, context }) => {
+    await assertPluginConnectionAllowed("github", context.userId);
     const clientId = process.env["GITHUB_OAUTH_CLIENT_ID"];
     if (!clientId) throw new Error("GitHub plugin is not configured yet. Add GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET to the production server environment.");
     if (!process.env["GITHUB_OAUTH_CLIENT_SECRET"]) throw new Error("GitHub OAuth client secret is missing.");
@@ -27,6 +28,7 @@ export const beginSupabasePluginOAuth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ organizationSlug: z.string().trim().max(100).optional(), projectId: z.string().uuid().optional() }).parse(input))
   .handler(async ({ data, context }) => {
+    await assertPluginConnectionAllowed("supabase", context.userId);
     const clientId = process.env["SUPABASE_OAUTH_CLIENT_ID"];
     if (!clientId) throw new Error("Supabase Management OAuth is not configured yet. Register the ExpertsTeam integration in Supabase and add SUPABASE_OAUTH_CLIENT_ID and SUPABASE_OAUTH_CLIENT_SECRET.");
     if (!process.env["SUPABASE_OAUTH_CLIENT_SECRET"]) throw new Error("Supabase OAuth client secret is missing.");
@@ -78,6 +80,7 @@ export const beginNetlifyPluginOAuth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({}).parse(input))
   .handler(async ({ context }) => {
+    await assertPluginConnectionAllowed("netlify", context.userId);
     const clientId = process.env["NETLIFY_OAUTH_CLIENT_ID"];
     if (!clientId || !process.env["NETLIFY_OAUTH_CLIENT_SECRET"]) {
       throw new Error("Netlify OAuth is not configured. Add NETLIFY_OAUTH_CLIENT_ID and NETLIFY_OAUTH_CLIENT_SECRET to the production server environment.");
@@ -97,6 +100,7 @@ export const beginInstaBoxPluginOAuth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ projectId: z.string().uuid().optional() }).parse(input))
   .handler(async ({ data, context }) => {
+    await assertPluginConnectionAllowed("instabox", context.userId);
     const clientId = process.env["INSTABOX_OAUTH_CLIENT_ID"];
     if (!clientId) throw new Error("InstaBox OAuth is not configured yet. Publish the DevStudio OAuth app in InstaBox and add INSTABOX_OAUTH_CLIENT_ID to the production server environment.");
     const { createPluginOAuthState, pluginOAuthRedirect, supabaseOAuthChallenge } = await import("@/lib/plugin-oauth.server");
@@ -117,6 +121,7 @@ export const beginGoogleDrivePluginOAuth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({}).parse(input))
   .handler(async ({ context }) => {
+    await assertPluginConnectionAllowed("google_drive", context.userId);
     const clientId = process.env["GOOGLE_DRIVE_OAUTH_CLIENT_ID"];
     const clientSecret = process.env["GOOGLE_DRIVE_OAUTH_CLIENT_SECRET"];
     if (!clientId || !clientSecret) {
