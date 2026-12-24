@@ -9,9 +9,9 @@ const IGNORED = new Set(["node_modules", ".git", ".next", "dist", "build", ".ver
 
 export function normalizeKiloBrowserPath(path: string, workspaceRoot?: string): string {
   let candidate = path.replace(/\\/g, "/").replace(/^\.\//, "");
-  const root = workspaceRoot?.replaceAll(String.fromCharCode(92), "/").replace(/\/$/, "");
+  const root = workspaceRoot?.replaceAll(String.fromCharCode(92), "/").replace(/^\/+/, "").replace(/\/$/, "");
   if (root && candidate === root) return "";
-  if (root && candidate.startsWith(root + "/")) candidate = candidate.slice(root.length + 1);
+  if (root && candidate.startsWith("/" + root + "/")) candidate = candidate.slice(root.length + 2);\n  else if (root && candidate.startsWith(root + "/")) candidate = candidate.slice(root.length + 1);\n  else if (candidate.startsWith("/")) candidate = candidate.slice(1);
   const clean = candidate;
   if (clean.startsWith("/") || clean.split("/").some((part) => part === ".." || part === ".")) {
     throw new Error("The requested path is outside the project workspace.");
@@ -183,7 +183,7 @@ function isPublicWebHost(hostname: string): boolean {
 
 export async function loadKiloBrowserProjectInstructions(): Promise<string> {
   const runtime = await getBrowserRuntime();
-  const files = await listFiles(runtime.workdir);
+  const root = ".";\n  const files = await listFiles(root);
   const instructionFiles = files.filter((path) => {
     const name = path.split("/").pop()?.toLowerCase() ?? "";
     return name === "agents.md" || name === "claude.md" || name === ".cursorrules"
@@ -195,7 +195,7 @@ export async function loadKiloBrowserProjectInstructions(): Promise<string> {
   let total = 0;
   for (const path of instructionFiles) {
     try {
-      const content = String(await runtime.fs.readFile(`${runtime.workdir}/${path}`, "utf-8"));
+      const content = String(await runtime.fs.readFile(`${root}/${path}`, "utf-8"));
       if (containsCredentialMaterial(content)) continue;
       const section = "### " + path + String.fromCharCode(10) + content.slice(0, 12_000);
       if (total + section.length > 48_000) break;
@@ -248,7 +248,7 @@ export async function executeKiloBrowserTool(
   },
 ): Promise<KiloBrowserToolResult> {
   const runtime = await getBrowserRuntime();
-  const root = runtime.workdir;
+  const root = ".";\n  const workspaceRoot = runtime.workdir;
   const args = call.arguments;
   const stringArg = (key: string) => typeof args[key] === "string" ? args[key] as string : "";
   const requirePermission = async (risk: KiloBrowserPermission["risk"], description: string) => {
@@ -263,7 +263,7 @@ export async function executeKiloBrowserTool(
       case "list_files":
       case "glob": {
         const rawPrefix = stringArg("path");
-        const prefix = rawPrefix ? normalizeKiloBrowserPath(rawPrefix, root) : "";
+        const prefix = rawPrefix ? normalizeKiloBrowserPath(rawPrefix, workspaceRoot) : "";
         const files = await listFiles(root, prefix);
         const pattern = stringArg("pattern") || "**/*";
         output = files.filter((file) => matchesKiloBrowserGlob(pattern, file)).slice(0, 5000).join("\n") || "No project files found.";
@@ -271,7 +271,7 @@ export async function executeKiloBrowserTool(
       }
       case "read_file":
       case "read": {
-        const path = normalizeKiloBrowserPath(stringArg("path") || stringArg("filePath"), root);
+        const path = normalizeKiloBrowserPath(stringArg("path") || stringArg("filePath"), workspaceRoot);
         try {
           const entries = await runtime.fs.readdir(`${root}/${path}`);
           output = entries.map((entry) => typeof entry === "string" ? entry : new TextDecoder().decode(entry)).join("\n") || "Directory is empty.";
@@ -321,7 +321,7 @@ export async function executeKiloBrowserTool(
         const query = stringArg("query") || stringArg("pattern");
         if (!query) throw new Error("A search query is required.");
         const prefix = stringArg("path");
-        if (prefix) normalizeKiloBrowserPath(prefix);
+        if (prefix) normalizeKiloBrowserPath(prefix, workspaceRoot);
         const files = await listFiles(root, prefix);
         const include = stringArg("include");
         const matcher = (() => { try { return new RegExp(query, "i"); } catch { return new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"); } })();
@@ -347,7 +347,7 @@ export async function executeKiloBrowserTool(
         const hunks = parseKiloBrowserPatch(patchText);
         const planned: Array<{ type: KiloPatchHunk["type"]; path: string; target: string; content?: string }> = [];
         for (const hunk of hunks) {
-          const path = normalizeKiloBrowserPath(hunk.path, root);
+          const path = normalizeKiloBrowserPath(hunk.path, workspaceRoot);
           if (!path) throw new Error("Patch paths must point to files inside the project.");
           if (hunk.type === "add") {
             if (await browserPathExists(runtime, root + "/" + path)) throw new Error("Cannot add " + path + ": the file already exists.");
@@ -358,7 +358,7 @@ export async function executeKiloBrowserTool(
           } else {
             const current = String(await runtime.fs.readFile(`${root}/${path}`, "utf-8"));
             const content = applyKiloPatchChunks(current, hunk.chunks, path);
-            const target = hunk.movePath ? normalizeKiloBrowserPath(hunk.movePath, root) : path;
+            const target = hunk.movePath ? normalizeKiloBrowserPath(hunk.movePath, workspaceRoot) : path;
             if (!target) throw new Error("Patch move target must point to a file inside the project.");
             if (target !== path && await browserPathExists(runtime, root + "/" + target)) throw new Error("Cannot move " + path + ": target " + target + " already exists.");
             planned.push({ type: "update", path, target, content });
@@ -460,7 +460,7 @@ export async function executeKiloBrowserTool(
         break;
       }
       case "delete_file": {
-        const path = normalizeKiloBrowserPath(stringArg("path"), root);
+        const path = normalizeKiloBrowserPath(stringArg("path"), workspaceRoot);
         if (!path) throw new Error("A file path inside the project is required.");
         await requirePermission("write", `Delete ${path}`);
         await runtime.fs.rm(`${root}/${path}`);
