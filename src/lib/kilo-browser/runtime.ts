@@ -1,7 +1,7 @@
 import { kiloBrowserStorage } from "./storage";
 import { requestKiloModel } from "./provider";
 import { executeKiloBrowserTool, KILO_BROWSER_TOOLS } from "./tools";
-import type { KiloBrowserMessage, KiloBrowserRuntimeOptions, KiloBrowserSession } from "./types";
+import type { KiloBrowserMessage, KiloBrowserQuestion, KiloBrowserRuntimeOptions, KiloBrowserSession } from "./types";
 
 const SYSTEM_PROMPT = `You are Kilo, the coding agent inside ExpertsTeam DevStudio. You are based on the open-source Kilo CLI agent architecture and use its tool-driven agent workflow, session continuity, and explicit tool execution.
 
@@ -132,7 +132,9 @@ export class KiloBrowserRuntime {
           this.options.onEvent?.({ type: "tool-start", tool: call.name, input: call.arguments });
           const result = call.name === "task"
             ? await this.runSubagent(call, signal)
-            : await executeKiloBrowserTool(call, {
+            : call.name === "question"
+              ? await this.askUser(call, signal)
+              : await executeKiloBrowserTool(call, {
                 projectId: this.options.projectId,
                 onPermission: this.options.requestPermission,
                 signal,
@@ -164,6 +166,21 @@ export class KiloBrowserRuntime {
       throw error;
     } finally {
       this.running = false;
+    }
+  }
+
+  private async askUser(call: import("./types").KiloBrowserToolCall, signal?: AbortSignal) {
+    const questions = Array.isArray(call.arguments.questions) ? call.arguments.questions as KiloBrowserQuestion[] : [];
+    if (!questions.length) return { toolCallId: call.id, name: call.name, output: "At least one question is required.", isError: true as const };
+    if (!this.options.requestQuestions) return { toolCallId: call.id, name: call.name, output: "The question UI is unavailable; continue using reasonable assumptions and explain them.", isError: true as const };
+    if (signal?.aborted) return { toolCallId: call.id, name: call.name, output: "The user dismissed the question.", isError: true as const };
+    try {
+      const answers = await this.options.requestQuestions(questions);
+      if (signal?.aborted) return { toolCallId: call.id, name: call.name, output: "The user dismissed the question.", isError: true as const };
+      const formatted = questions.map((question, index) => `"${question.question}"="${answers[index]?.length ? answers[index].join(", ") : "Unanswered"}"`).join(", ");
+      return { toolCallId: call.id, name: call.name, output: `User has answered the questions: ${formatted}. Continue with these answers in mind.` };
+    } catch (error) {
+      return { toolCallId: call.id, name: call.name, output: error instanceof Error ? error.message : "The user dismissed the question.", isError: true as const };
     }
   }
 
