@@ -101,7 +101,7 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
       .then((found) => {
         if (!cancelled) {
           setModels(found);
-          setModel((current) => current || found[0]?.id || "");
+          setModel((current) => current || found.find((item) => item.isFree && !item.id.startsWith("kilo-auto/"))?.id || found.find((item) => item.isFree)?.id || found[0]?.id || "");
         }
       })
       .catch((error) => {
@@ -114,7 +114,7 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
   const loadModels = async () => {
     if (!apiKey.trim() && provider !== "kilo") { toast.error("Enter your API key first."); return; }
     setLoadingModels(true);
-    try { const found=await KiloBrowserAPI.models.list(provider,apiKey.trim(),baseUrl.trim()); setModels(found); if(!model && found[0]) setModel(found[0].id); }
+    try { const found=await KiloBrowserAPI.models.list(provider,apiKey.trim(),baseUrl.trim()); setModels(found); if(!model && found[0]) setModel(found.find((item) => item.isFree && !item.id.startsWith("kilo-auto/"))?.id || found.find((item) => item.isFree)?.id || found[0].id); }
     catch(error) { toast.error(error instanceof Error ? error.message : "Could not load models; enter a model ID manually."); }
     finally { setLoadingModels(false); }
   };
@@ -144,7 +144,7 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
     </div>
     {settingsOpen && <div className="shrink-0 border-b border-[#26364D] bg-[#101827] px-4 py-3"><div className="mx-auto grid max-w-[680px] gap-2 sm:grid-cols-2">
       <label className="grid gap-1 text-[10px] text-[#91A3BA]">Agent mode<select value={mode} onChange={e=>changeMode(e.target.value as KiloBrowserMode)} className="h-9 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white"><option value="code">Code · Build and edit</option><option value="architect">Architect · Plan only</option><option value="ask">Ask · Explain only</option><option value="debug">Debug · Find and fix issues</option><option value="orchestrator">Orchestrator · Delegate tasks</option></select></label>
-      <label className="grid gap-1 text-[10px] text-[#91A3BA]">Provider<select value={provider} onChange={e=>{const p=e.target.value as KiloBrowserProvider;setProvider(p);setBaseUrl(defaultProviderBaseUrl(p));setModels([]);}} className="h-9 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white">{PROVIDERS.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
+      <label className="grid gap-1 text-[10px] text-[#91A3BA]">Provider<select value={provider} onChange={e=>{const p=e.target.value as KiloBrowserProvider;setProvider(p);setBaseUrl(defaultProviderBaseUrl(p));setModels([]);setModel("");}} className="h-9 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white">{PROVIDERS.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
       <label className="grid gap-1 text-[10px] text-[#91A3BA]">Model ID<div className="flex gap-1">{models.length ? <select value={model} onChange={e=>setModel(e.target.value)} className="h-9 min-w-0 flex-1 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white">{models.map(m=><option key={m.id} value={m.id}>{m.name !== m.id ? `${m.name} · ` : ""}{m.id}{m.isFree ? " · FREE" : ""}</option>)}</select> : <input value={model} onChange={e=>setModel(e.target.value)} placeholder="e.g. gpt-4.1" className="h-9 min-w-0 flex-1 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white"/>}<button onClick={()=>void loadModels()} disabled={loadingModels} className="grid h-9 w-9 place-items-center rounded-lg border border-[#2A3A50] bg-[#0B111B] text-[#AFC0D6]">{loadingModels?<LoaderCircle size={13} className="animate-spin"/>:<RefreshCw size={13}/>}</button></div></label>
       <label className="grid gap-1 text-[10px] text-[#91A3BA] sm:col-span-2">{provider === "kilo" ? "Kilo Gateway API key (optional for free models)" : "Provider API key"}<input type="password" autoComplete="off" value={apiKey} onChange={e=>setApiKey(e.target.value)} placeholder={provider === "kilo" ? "Optional for free models; never saved" : "Used in this tab only; never saved to IndexedDB"} className="h-9 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white"/></label>
       {provider==="custom" && <label className="grid gap-1 text-[10px] text-[#91A3BA] sm:col-span-2">API base URL<input value={baseUrl} onChange={e=>setBaseUrl(e.target.value)} placeholder="https://provider.example/v1" className="h-9 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white"/></label>}
