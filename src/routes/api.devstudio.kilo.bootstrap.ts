@@ -58,7 +58,7 @@ export const Route = createFileRoute("/api/devstudio/kilo/bootstrap")({
           .maybeSingle();
         if (connectionError) return Response.json({ error: "Could not verify the linked GitHub account." }, { status: 503 });
         if (!connection) return Response.json({ error: "Reconnect GitHub to use this Codespace." }, { status: 403 });
-        const accountIdMatches = connection.provider_account_id === String(githubUser.id);
+        const accountIdMatches = String(connection.provider_account_id ?? "") === String(githubUser.id);
         const usernameMatches = String(connection.provider_username ?? "").toLowerCase() === githubUser.login.toLowerCase();
         if (!accountIdMatches && !usernameMatches) {
           return Response.json({ error: "This Codespace belongs to a different GitHub account." }, { status: 403 });
