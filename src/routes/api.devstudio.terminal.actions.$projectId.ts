@@ -47,6 +47,18 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
           } catch { return Response.json({ ok: false, error: "Invalid action request JSON." }, { status: 400 }); }
           const parsed = actionSchema.safeParse(raw);
           if (!parsed.success) return Response.json({ ok: false, error: "Unsupported or invalid DevStudio action." }, { status: 400 });
+          const legacyDdlAction = ["supabase.tables.create", "supabase.tables.alter", "supabase.tables.drop"].includes(parsed.data.action);
+          const sqlWrite = parsed.data.action === "supabase.sql.write"
+            ? parsed.data.sql.replace(/^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)+/g, "").trim()
+            : "";
+          const sqlWriteChangesSchema = parsed.data.action === "supabase.sql.write" &&
+            /^(?:create|alter|drop|truncate|comment|grant|revoke|do|begin)\b/i.test(sqlWrite);
+          if (legacyDdlAction || sqlWriteChangesSchema) {
+            return Response.json({
+              ok: false,
+              error: "Schema changes must be combined into one SQL migration file and applied with devstudio supabase migrate --file <path>.",
+            }, { status: 400 });
+          }
 
           const db = supabaseAdmin as any;
           const { data: sessions, error: sessionError } = await db.from("instabox_terminal_sessions")
