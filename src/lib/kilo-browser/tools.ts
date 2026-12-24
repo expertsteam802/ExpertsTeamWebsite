@@ -149,7 +149,7 @@ export async function executeKiloBrowserTool(
       case "delete_file": {
         const path = normalizePath(stringArg("path"));
         await requirePermission("write", `Delete ${path}`);
-        await runtime.fs.rm(`${root}/${path`);
+        await runtime.fs.rm(`${root}/${path}`);
         output = `Deleted ${path}.`;
         break;
       }
