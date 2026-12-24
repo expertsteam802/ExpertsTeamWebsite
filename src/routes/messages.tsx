@@ -179,6 +179,36 @@ function MessagesPage() {
   const recipient = otherMember?.profiles ?? null;
   const activeConversationId = activeConversation?.id ?? null;
 
+  const { data: profileDetails } = useQuery({
+    queryKey: ["dm-profile-details", user?.id, recipient?.id],
+    enabled: Boolean(profileOpen && user?.id && recipient?.id),
+    queryFn: async () => {
+      const ids = [user!.id, recipient!.id];
+      const [messagesResult, rolesResult] = await Promise.all([
+        supabase.from("workspace_messages").select("group_id,user_id").in("user_id", ids).limit(500),
+        supabase.from("workspace_roles").select("user_id,role").in("user_id", ids),
+      ]);
+      if (messagesResult.error || rolesResult.error) return { spaces: [] as string[], roles: [] as string[] };
+      const membersByGroup = new Map<string, Set<string>>();
+      for (const row of messagesResult.data ?? []) {
+        const members = membersByGroup.get(row.group_id) ?? new Set<string>();
+        members.add(row.user_id);
+        membersByGroup.set(row.group_id, members);
+      }
+      const mutualGroupIds = [...membersByGroup.entries()].filter(([, members]) => ids.every((id) => members.has(id))).map(([id]) => id);
+      const spacesResult = mutualGroupIds.length ? await supabase.from("workspace_groups").select("id,name").in("id", mutualGroupIds) : { data: [], error: null };
+      const rolesByUser = new Map<string, Set<string>>();
+      for (const row of rolesResult.data ?? []) {
+        const roles = rolesByUser.get(row.user_id) ?? new Set<string>();
+        roles.add(row.role);
+        rolesByUser.set(row.user_id, roles);
+      }
+      const myRoles = rolesByUser.get(user!.id) ?? new Set<string>();
+      const sharedRoles = [...(rolesByUser.get(recipient!.id) ?? new Set<string>())].filter((role) => myRoles.has(role));
+      return { spaces: spacesResult.error ? [] : (spacesResult.data ?? []).map((space) => space.name), roles: sharedRoles };
+    },
+  });
+
   // Keep the selected chat addressable by global notification handlers and
   // exclude it from the unread badge while it is the conversation on screen.
   useEffect(() => {
@@ -1478,8 +1508,8 @@ function MessagesPage() {
               <div className="mt-6 space-y-5">
                 <section><p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">About</p><p className="text-xs leading-5 text-foreground/85">{recipient.bio?.trim() || "This member hasn’t added a bio yet."}</p></section>
                 <section><p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Member since</p><p className="text-xs text-foreground/85">{recipient.created_at ? new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(new Date(recipient.created_at)) : "Not available"}</p></section>
-                <section><p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Mutual spaces</p><p className="text-xs text-muted-foreground">Shared spaces will appear here when available.</p></section>
-                <section><p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Shared roles</p><p className="text-xs text-muted-foreground">Shared roles will appear here when available.</p></section>
+                <section><p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Mutual spaces</p><p className="text-xs text-muted-foreground">{profileDetails?.spaces.length ? profileDetails.spaces.join(", ") : "No mutual spaces found."}</p></section>
+                <section><p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Shared roles</p><p className="text-xs text-muted-foreground">{profileDetails?.roles.length ? profileDetails.roles.join(", ") : "No shared roles found."}</p></section>
               </div>
             </aside>
           )}
