@@ -197,12 +197,14 @@ export const runCodingAgent = createServerFn({ method: "POST" })
         }
         const defaultSupabaseActions = [
           "organizations.read", "projects.read", "schemas.read", "security.audit", "sql.read",
-          "sql.write", "migrations.apply", "tables.create", "tables.alter",
+          "sql.write", "migrations.apply",
         ];
         // A missing row on an older attachment inherits attachment consent.
         // An existing row, including an empty one, remains authoritative.
         const effectiveSupabaseActions = linkedPermission
-          ? (Array.isArray(linkedPermission.actions) ? [...linkedPermission.actions] : [])
+          ? (Array.isArray(linkedPermission.actions)
+              ? linkedPermission.actions.filter((action: string) => !["tables.create", "tables.alter", "tables.drop"].includes(action))
+              : [])
           : [...defaultSupabaseActions];
         // Attached-project Agent autonomy includes transactional migrations even
         // for older saved permission rows that predate this action.
