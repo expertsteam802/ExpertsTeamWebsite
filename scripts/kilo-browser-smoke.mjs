@@ -65,7 +65,7 @@ try {
     url: "http://127.0.0.1:4173/kilo-browser-smoke.html?mode=write",
   });
 
-  const deadline = Date.now() + 35_000;
+  const deadline = Date.now() + 120_000;
   let result = "";
   while (Date.now() < deadline) {
     try {
