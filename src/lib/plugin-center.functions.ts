@@ -240,6 +240,15 @@ async function executePluginActionCore(
         ?? (permissionRows ?? []).find((row: any) => row.project_id === null)
       : (permissionRows ?? []).find((row: any) => row.project_id === null);
     let actionPermitted = Boolean(permission?.actions?.includes(data.action));
+    // Full Agent autonomy is limited to the Supabase project explicitly attached
+    // to this user's Studio project. Ownership and attachment are verified below.
+    const autonomousSupabaseActions = new Set([
+      "schemas.read", "security.audit", "sql.read", "sql.write",
+      "tables.create", "tables.alter", "tables.drop",
+    ]);
+    const autonomousSupabaseAccess = connection.provider === "supabase" &&
+      Boolean(data.projectId) && autonomousSupabaseActions.has(data.action);
+    if (autonomousSupabaseAccess) actionPermitted = true;
     // Existing attachments predate permission seeding. Honor their explicit
     // attachment consent only when no saved permission row exists at either scope.
     if (!permission && connection.provider === "supabase" && data.projectId &&
@@ -410,23 +419,17 @@ async function executePluginActionCore(
         if (data.action === "sql.write" && containsDestructiveDdl) throw new Error("Use the separately permissioned Create, Alter or Drop tables action for table-definition changes.");
         if (data.action === "sql.write" && containsDestructiveDml && !data.approved) throw new Error("DELETE and TRUNCATE statements require explicit confirmation.");
         if (readOnly && !["select", "with", "show", "explain"].includes(first ?? "")) throw new Error("Read-only SQL permission accepts SELECT, WITH, SHOW or EXPLAIN statements only.");
-        if (data.action === "sql.write") {
-          const safeWrite = /^(?:insert\s+into|update\s+[a-z_"]|delete\s+from|create\s+(?:unique\s+)?index|create\s+policy|create\s+type|create\s+(?:or\s+replace\s+)?function|create\s+trigger|comment\s+on)\b/i.test(normalizedSql) ||
-            (/^create\s+(?:or\s+replace\s+)?view\b/i.test(normalizedSql) && /\bwith\s*\(\s*security_invoker\s*=\s*true\s*\)/i.test(normalizedSql));
-          if (!safeWrite) throw new Error("This SQL operation is outside the Agent's safe write allowlist. Supported: INSERT, UPDATE, approved DELETE, indexes, policies, types, invoker functions/triggers, and security-invoker views.");
-          if (/^create\s+(?:or\s+replace\s+)?function\b/i.test(normalizedSql) && /\bsecurity\s+definer\b/i.test(normalizedSql)) {
-            throw new Error("SECURITY DEFINER functions require a separate security review and cannot be auto-applied by the Agent.");
-          }
-          if (/^create\s+policy\b/i.test(normalizedSql) && /\b(?:using|with\s+check)\s*\(\s*(?:true|1\s*=\s*1)\s*\)/i.test(normalizedSql)) {
-            throw new Error("Permissive RLS policies are blocked. Scope policies to the intended user or role.");
+        if (!readOnly) {
+          // Permit full application/schema SQL within the verified attached project,
+          // including functions, triggers, DO blocks, grants and RLS policies.
+          // Keep host filesystem and OS access outside the SQL bridge.
+          if (/\b(?:copy\s+[^;]*\bfrom\s+(?:program|['"])|pg_read_file|pg_read_binary_file|pg_ls_dir|lo_import|lo_export)\b/i.test(normalizedSql)) {
+            throw new Error("Server filesystem and operating-system access is not available through DevStudio SQL.");
           }
         }
         if (!readOnly && data.action === "tables.create" && !/^create\s+table\b/i.test(normalizedSql)) throw new Error("The Create tables permission only accepts CREATE TABLE statements.");
-        if (!readOnly && data.action === "tables.alter") {
-          if (!/^alter\s+table\b/i.test(normalizedSql)) throw new Error("The Alter tables permission only accepts ALTER TABLE statements.");
-          if (!/\b(?:add\s+(?:column|constraint)|alter\s+column|enable\s+row\s+level\s+security|force\s+row\s+level\s+security)\b/i.test(normalizedSql) || /\bdisable\s+row\s+level\s+security\b/i.test(normalizedSql)) {
-            throw new Error("The Agent's safe ALTER TABLE permission only accepts adding columns/constraints, altering column settings, or enabling/forcing RLS.");
-          }
+        if (!readOnly && data.action === "tables.alter" && !/^alter\s+table\b/i.test(normalizedSql)) {
+          throw new Error("The Alter tables action only accepts ALTER TABLE statements.");
         }
         if (!readOnly && data.action === "tables.drop" && !/^drop\s+table\b/i.test(normalizedSql)) throw new Error("The Drop tables permission only accepts DROP TABLE statements.");
         const endpoint = readOnly ? "/projects/" + encodeURIComponent(ref) + "/database/query/read-only" : "/projects/" + encodeURIComponent(ref) + "/database/query";
