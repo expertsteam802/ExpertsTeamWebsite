@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Archive,
   Bot,
   Copy,
   Download,
@@ -13,6 +14,7 @@ import {
   Plus,
   Paperclip,
   Pencil,
+  Pin,
   RefreshCw,
   Search,
   Brain,
@@ -491,6 +493,7 @@ export function ChrisAiChat({
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [threadSearch, setThreadSearch] = useState("");
+  const [showArchivedThreads, setShowArchivedThreads] = useState(false);
   const [searchMode, setSearchMode] = useState(false);
   const [thinkingMode, setThinkingMode] = useState(false);
   const [artifactPreview, setArtifactPreview] = useState<{ code: string; language: string } | null>(null);
@@ -624,15 +627,22 @@ export function ChrisAiChat({
     queryKey: ["ai-chat-threads", user?.id],
     enabled: !!user,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("ai_chats")
-        .select("thread_id, role, content, created_at")
-        .eq("user_id", user!.id)
-        .order("created_at", { ascending: false })
-        .limit(500);
-      if (error) throw error;
+      const [messagesResult, metadataResult] = await Promise.all([
+        supabase
+          .from("ai_chats")
+          .select("thread_id, role, content, created_at")
+          .eq("user_id", user!.id)
+          .order("created_at", { ascending: false })
+          .limit(500),
+        supabase
+          .from("ai_chat_thread_metadata")
+          .select("thread_id, title, is_pinned, is_archived")
+          .eq("user_id", user!.id),
+      ]);
+      if (messagesResult.error) throw messagesResult.error;
+      if (metadataResult.error) throw metadataResult.error;
       const grouped = new Map<string, { threadId: string; title: string; updatedAt: string; searchText: string }>();
-      for (const row of data ?? []) {
+      for (const row of messagesResult.data ?? []) {
         if (!row.thread_id) continue;
         const current = grouped.get(row.thread_id);
         if (!current) {
@@ -650,16 +660,41 @@ export function ChrisAiChat({
           if (row.role === "user") current.title = String(row.content).replace(/\s+/g, " ").slice(0, 52) || current.title;
         }
       }
-      return [...grouped.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      const metadataByThread = new Map((metadataResult.data ?? []).map((row) => [row.thread_id, row]));
+      return [...grouped.values()]
+        .map((thread) => {
+          const metadata = metadataByThread.get(thread.threadId);
+          return {
+            ...thread,
+            title: metadata?.title?.trim() || thread.title,
+            isPinned: metadata?.is_pinned ?? false,
+            isArchived: metadata?.is_archived ?? false,
+          };
+        })
+        .sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || b.updatedAt.localeCompare(a.updatedAt));
     },
   });
   const visibleThreads = useMemo(
     () => chatThreads.filter((thread) => {
+      if (showArchivedThreads !== thread.isArchived) return false;
       const query = threadSearch.trim().toLowerCase();
       return !query || thread.title.toLowerCase().includes(query) || thread.searchText.toLowerCase().includes(query);
     }),
-    [chatThreads, threadSearch],
+    [chatThreads, threadSearch, showArchivedThreads],
   );
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const channel = supabase
+      .channel(`expert-chat-thread-metadata:${user.id}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "ai_chat_thread_metadata", filter: `user_id=eq.${user.id}` },
+        () => void queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", user.id] }),
+      )
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [user?.id, queryClient]);
 
   // Keep the signed-in conversation synchronized across tabs and devices.
   // The database table is explicitly enabled in the Supabase Realtime publication.
@@ -1103,12 +1138,12 @@ export function ChrisAiChat({
       }
       const activeThreadId = threadId ?? crypto.randomUUID();
       if (!threadId) setThreadId(activeThreadId);
-      const { error } = await supabase
-        .from("ai_chats")
-        .delete()
-        .eq("user_id", user.id)
-        .eq("thread_id", activeThreadId);
-      if (error) throw error;
+      const [messagesDelete, metadataDelete] = await Promise.all([
+        supabase.from("ai_chats").delete().eq("user_id", user.id).eq("thread_id", activeThreadId),
+        supabase.from("ai_chat_thread_metadata").delete().eq("user_id", user.id).eq("thread_id", activeThreadId),
+      ]);
+      if (messagesDelete.error) throw messagesDelete.error;
+      if (metadataDelete.error) throw metadataDelete.error;
     },
     onSuccess: () => {
       toast.success("Chat cleared");
@@ -1121,12 +1156,12 @@ export function ChrisAiChat({
   const deleteThread = useMutation({
     mutationFn: async (targetThreadId: string) => {
       if (!user) return;
-      const { error } = await supabase
-        .from("ai_chats")
-        .delete()
-        .eq("user_id", user.id)
-        .eq("thread_id", targetThreadId);
-      if (error) throw error;
+      const [messagesDelete, metadataDelete] = await Promise.all([
+        supabase.from("ai_chats").delete().eq("user_id", user.id).eq("thread_id", targetThreadId),
+        supabase.from("ai_chat_thread_metadata").delete().eq("user_id", user.id).eq("thread_id", targetThreadId),
+      ]);
+      if (messagesDelete.error) throw messagesDelete.error;
+      if (metadataDelete.error) throw metadataDelete.error;
       return targetThreadId;
     },
     onSuccess: (deletedThreadId) => {
@@ -1135,6 +1170,24 @@ export function ChrisAiChat({
       void queryClient.invalidateQueries({ queryKey: ["ai-chats", user?.id] });
       toast.success("Conversation deleted");
     },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  const updateThreadMetadata = useMutation({
+    mutationFn: async (input: {
+      threadId: string;
+      patch: { title?: string; is_pinned?: boolean; is_archived?: boolean };
+    }) => {
+      if (!user) throw new Error("Sign in to organize saved conversations.");
+      const { error } = await supabase.from("ai_chat_thread_metadata").upsert({
+        user_id: user.id,
+        thread_id: input.threadId,
+        ...input.patch,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "user_id,thread_id" });
+      if (error) throw error;
+    },
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", user?.id] }),
     onError: (error: Error) => toast.error(error.message),
   });
 
@@ -1490,6 +1543,9 @@ export function ChrisAiChat({
 
   function newChat() {
     setAttachments([]);
+    setInput("");
+    setEditingMessageId(null);
+    setShowArchivedThreads(false);
     setChatLimitUnlocked(false);
     if (user) {
       setThreadId(crypto.randomUUID());
@@ -1599,6 +1655,18 @@ export function ChrisAiChat({
                 className="h-8 pl-8 text-xs"
               />
             </div>
+            <div className="mt-2 flex items-center justify-between px-1">
+              <button
+                type="button"
+                onClick={() => setShowArchivedThreads((current) => !current)}
+                className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-secondary hover:text-foreground"
+                aria-pressed={showArchivedThreads}
+              >
+                <Archive className="h-3.5 w-3.5" />
+                {showArchivedThreads ? "Back to chats" : "Archived chats"}
+              </button>
+              <span className="text-[10px] text-muted-foreground">{visibleThreads.length}</span>
+            </div>
           </div>
           <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
             {visibleThreads.length === 0 && (
@@ -1620,12 +1688,45 @@ export function ChrisAiChat({
                   className="min-w-0 flex-1 px-3 py-2.5 text-left"
                   title={thread.title}
                 >
-                  <span className="block truncate text-xs font-medium">
-                    {thread.title || "New conversation"}
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    {thread.isPinned && <Pin className="h-3 w-3 shrink-0 text-primary" />}
+                    <span className="block truncate text-xs font-medium">{thread.title || "New conversation"}</span>
                   </span>
                   <span className="mt-1 block text-[10px] text-muted-foreground">
                     {formatDateOnly(thread.updatedAt)}
                   </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={thread.isPinned ? `Unpin conversation ${thread.title}` : `Pin conversation ${thread.title}`}
+                  title={thread.isPinned ? "Unpin conversation" : "Pin conversation"}
+                  onClick={() => updateThreadMetadata.mutate({ threadId: thread.threadId, patch: { is_pinned: !thread.isPinned } })}
+                  disabled={updateThreadMetadata.isPending}
+                  className="rounded-md p-2 text-muted-foreground opacity-0 transition hover:bg-secondary hover:text-primary group-hover:opacity-100 focus:opacity-100"
+                >
+                  <Pin className={`h-3.5 w-3.5 ${thread.isPinned ? "fill-current text-primary" : ""}`} />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Rename conversation ${thread.title}`}
+                  title="Rename conversation"
+                  onClick={() => {
+                    const nextTitle = window.prompt("Rename conversation", thread.title);
+                    if (nextTitle === null) return;
+                    updateThreadMetadata.mutate({ threadId: thread.threadId, patch: { title: nextTitle.trim().slice(0, 120) } });
+                  }}
+                  className="rounded-md p-2 text-muted-foreground opacity-0 transition hover:bg-secondary hover:text-foreground group-hover:opacity-100 focus:opacity-100"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={thread.isArchived ? `Unarchive conversation ${thread.title}` : `Archive conversation ${thread.title}`}
+                  title={thread.isArchived ? "Unarchive conversation" : "Archive conversation"}
+                  onClick={() => updateThreadMetadata.mutate({ threadId: thread.threadId, patch: { is_archived: !thread.isArchived } })}
+                  className="rounded-md p-2 text-muted-foreground opacity-0 transition hover:bg-secondary hover:text-foreground group-hover:opacity-100 focus:opacity-100"
+                >
+                  <Archive className="h-3.5 w-3.5" />
                 </button>
                 <button
                   type="button"
