@@ -382,7 +382,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not disconnect provider."); }
   };
   const [saveStatus, setSaveStatus] = useState<"loading" | "saving" | "saved" | "error">("loading");
-  const workspaceOwnerId = projectQuery.data?.project.user_id ?? user?.id ?? "";
 
   const launchGitHubCodespace = async () => {
     if (saveStatus !== "saved") {
@@ -439,28 +438,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not stop Codespace."); }
     finally { setCodespaceBusy(null); }
   };
-  const kiloBranchName = codespaceInfoQuery.data?.codespace?.branch_name;
-  const lastSyncedFileRevision = codespaceInfoQuery.data?.repository?.last_synced_file_revision;
-  const syncKiloWorkspaceFiles = useCallback(async () => {
-    if (!kiloBranchName) throw new Error("Launch the GitHub Codespace before syncing Kilo changes.");
-    if (saveStatus !== "saved") throw new Error("Save your pending DevStudio edits before syncing Kilo's changes, so nothing gets overwritten.");
-    const { data: currentRevision, error: revisionError } = await supabase.from("agent_projects")
-      .select("file_revision").eq("id", projectId).maybeSingle();
-    if (revisionError || !currentRevision || typeof lastSyncedFileRevision !== "number" || currentRevision.file_revision !== lastSyncedFileRevision) {
-      throw new Error("DevStudio has saved edits that are not in GitHub yet. I won't overwrite them with Kilo's branch. Sync or reconcile those changes first.");
-    }
-    await syncProjectToGitHub({ data: { projectId, direction: "pull", targetBranch: kiloBranchName } });
-    await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
-    const [nextFiles, nextAssets] = await Promise.all([
-      loadProjectFiles(projectId),
-      loadProjectBinaryAssets(projectId, workspaceOwnerId),
-    ]);
-    setFiles(nextFiles);
-    persistedFilesRef.current = nextFiles;
-    setBinaryAssets(nextAssets);
-    setActivePath(preferredProjectPath(nextFiles));
-    setSaveStatus("saved");
-  }, [kiloBranchName, lastSyncedFileRevision, projectId, queryClient, saveStatus, syncProjectToGitHub, workspaceOwnerId]);
+
   const deleteGitHubCodespaceSession = async () => {
     if (codespaceBusy) return;
     setCodespaceBusy("delete");
@@ -604,6 +582,30 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       return { project: data, files };
     },
   });
+
+  const workspaceOwnerId = projectQuery.data?.project.user_id ?? user?.id ?? "";
+  const kiloBranchName = codespaceInfoQuery.data?.codespace?.branch_name;
+  const lastSyncedFileRevision = codespaceInfoQuery.data?.repository?.last_synced_file_revision;
+  const syncKiloWorkspaceFiles = useCallback(async () => {
+    if (!kiloBranchName) throw new Error("Launch the GitHub Codespace before syncing Kilo changes.");
+    if (saveStatus !== "saved") throw new Error("Save your pending DevStudio edits before syncing Kilo's changes, so nothing gets overwritten.");
+    const { data: currentRevision, error: revisionError } = await supabase.from("agent_projects")
+      .select("file_revision").eq("id", projectId).maybeSingle();
+    if (revisionError || !currentRevision || typeof lastSyncedFileRevision !== "number" || currentRevision.file_revision !== lastSyncedFileRevision) {
+      throw new Error("DevStudio has saved edits that are not in GitHub yet. I won't overwrite them with Kilo's branch. Sync or reconcile those changes first.");
+    }
+    await syncProjectToGitHub({ data: { projectId, direction: "pull", targetBranch: kiloBranchName } });
+    await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
+    const [nextFiles, nextAssets] = await Promise.all([
+      loadProjectFiles(projectId),
+      loadProjectBinaryAssets(projectId, workspaceOwnerId),
+    ]);
+    setFiles(nextFiles);
+    persistedFilesRef.current = nextFiles;
+    setBinaryAssets(nextAssets);
+    setActivePath(preferredProjectPath(nextFiles));
+    setSaveStatus("saved");
+  }, [kiloBranchName, lastSyncedFileRevision, projectId, queryClient, saveStatus, syncProjectToGitHub, workspaceOwnerId]);
 
   // Project routes can reuse this component instance. Reset readiness before
   // the next project's query result is committed so stale files can never autosave.
