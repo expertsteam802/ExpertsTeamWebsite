@@ -250,7 +250,10 @@ export const discardGitHubCodespaceBranch = createServerFn({ method: "POST" })
 
 export const createGitHubCodespace = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
+  .validator((input: unknown) => z.object({
+    projectId: z.string().uuid(),
+    branchName: z.string().regex(/^devstudio\\/codespaces-[a-f0-9]{8}-[a-f0-9]{6}$/).optional(),
+  }).parse(input))
   .handler(async ({ data, context }) => {
     await assertPluginConnectionAllowed("github", context.userId);
     const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
@@ -265,7 +268,9 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
     if (repoError || projectError) throw new Error("Could not load the linked project repository.");
     if (!repo) throw new Error("Link a GitHub repository to this project before launching Codespaces.");
     const fullName = repo.repo_owner + "/" + repo.repo_name;
-    const branch = String(repo.active_branch || repo.default_branch || "main");
+    const branch = String(data.branchName || repo.active_branch || repo.default_branch || "main");
+    const branchPattern = new RegExp("^devstudio/codespaces-" + data.projectId.slice(0, 8) + "-[a-f0-9]{6}$");
+    if (data.branchName && !branchPattern.test(branch)) throw new Error("This Codespaces branch does not belong to the current DevStudio project.");
     const existing = await getCodespaceRow(context.userId, data.projectId);
     const legacyUpgrade = Boolean(existing && existing.kilo_runtime_version < 1 && branch !== existing.branch_name);
     if (existing && !legacyUpgrade) {
@@ -338,12 +343,20 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
       await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(created.name), "DELETE").catch(() => undefined);
       throw new Error("Codespace was created, but its session record could not be saved. Try launching again.");
     }
+    let previousStopped = false;
     if (legacyUpgrade && existing) {
-      await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name) + "/stop", "POST").catch((error) => {
+      try {
+        await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name) + "/stop", "POST");
+        previousStopped = true;
+      } catch (error) {
         console.warn("[DevStudio] Could not stop the previous Codespace after upgrade:", error);
-      });
+      }
     }
-    return { codespaceName: created.name, webUrl, state: record.state, reused: false, upgraded: legacyUpgrade };
+    const { error: activeBranchError } = await (supabaseAdmin as any).from("project_repos")
+      .update({ active_branch: branch, updated_at: new Date().toISOString() })
+      .eq("project_id", data.projectId).eq("user_id", context.userId);
+    if (activeBranchError) console.warn("[DevStudio] Could not update active Codespaces branch metadata:", activeBranchError);
+    return { codespaceName: created.name, webUrl, state: record.state, reused: false, upgraded: legacyUpgrade, previousStopped };
   });
 
 export const stopGitHubCodespace = createServerFn({ method: "POST" })
