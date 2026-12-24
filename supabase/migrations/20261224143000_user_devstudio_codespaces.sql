@@ -9,7 +9,7 @@ create table if not exists public.user_devstudio_codespaces (
   state text not null default 'Queued' check (length(state) between 1 and 40),
   machine_type text,
   idle_timeout_minutes integer not null default 30 check (idle_timeout_minutes between 5 and 240),
-  retention_period_minutes integer not null default 43200 check (retention_period_minutes between 60 and 43200),
+  retention_period_minutes integer not null default 10080 check (retention_period_minutes between 60 and 43200),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
