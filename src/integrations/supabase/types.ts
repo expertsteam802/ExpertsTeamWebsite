@@ -2758,6 +2758,36 @@ export type Database = {
         }
         Relationships: []
       }
+      plugin_connection_blocks: {
+        Row: {
+          id: string
+          provider: string
+          scope: string
+          target_id: string | null
+          reason: string
+          created_by: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          provider: string
+          scope: string
+          target_id?: string | null
+          reason?: string
+          created_by: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          provider?: string
+          scope?: string
+          target_id?: string | null
+          reason?: string
+          created_by?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       user_plugin_connections: {
         Row: {
           connected_at: string
