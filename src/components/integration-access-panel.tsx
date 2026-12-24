@@ -22,6 +22,7 @@ export function IntegrationAccessPanel() {
   const setBlock = useServerFn(setPluginAccessBlock);
   const [userId, setUserId] = useState("");
   const [provider, setProvider] = useState<Provider>("vercel");
+  const [scope, setScope] = useState<"user"|"account">("user");
   const [accountId, setAccountId] = useState("");
   const [reason, setReason] = useState("");
   const query = useQuery({ queryKey: ["integration-access-controls"], queryFn: () => getControls({ data: {} }) });
@@ -62,13 +63,13 @@ export function IntegrationAccessPanel() {
       <div><h3 className="font-semibold">Restrict a specific user or provider account</h3><p className="text-xs text-muted-foreground">Use an ExpertsTeam user ID or a provider account ID / Vercel installation ID. For Vercel, installation IDs begin with <code>icfg_</code>.</p></div>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="space-y-1 text-xs"><span className="font-medium">Service</span><select value={provider} onChange={e=>setProvider(e.target.value as Provider)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">{PROVIDERS.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
-        <label className="space-y-1 text-xs"><span className="font-medium">Restriction type</span><select id="integration-scope" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" defaultValue="user"><option value="user">ExpertsTeam user</option><option value="account">Provider account</option></select></label>
+        <label className="space-y-1 text-xs"><span className="font-medium">Restriction type</span><select value={scope} onChange={e=>setScope(e.target.value as "user"|"account")} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="user">ExpertsTeam user</option><option value="account">Provider account</option></select></label>
         <label className="space-y-1 text-xs sm:col-span-2"><span className="font-medium">Target ID</span><Input value={userId} onChange={e=>setUserId(e.target.value)} placeholder="Paste the user ID or provider account ID"/></label>
         <label className="space-y-1 text-xs sm:col-span-2"><span className="font-medium">Reason (optional)</span><Input value={reason} onChange={e=>setReason(e.target.value)} placeholder="Why is this connection restricted?"/></label>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="destructive" disabled={!userId.trim()||mutation.isPending} onClick={() => { const scope=(document.getElementById("integration-scope") as HTMLSelectElement | null)?.value as "user"|"account"|"provider"||"user"; mutation.mutate({provider,scope,targetId:userId.trim(),blocked:true}); }}>Block target</Button>
-        <Button size="sm" variant="outline" disabled={!userId.trim()||mutation.isPending} onClick={() => { const scope=(document.getElementById("integration-scope") as HTMLSelectElement | null)?.value as "user"|"account"|"provider"||"user"; mutation.mutate({provider,scope,targetId:userId.trim(),blocked:false}); }}>Unblock target</Button>
+        <Button size="sm" variant="destructive" disabled={!userId.trim()||mutation.isPending} onClick={() => { mutation.mutate({provider,scope,targetId:userId.trim(),blocked:true}); }}>Block target</Button>
+        <Button size="sm" variant="outline" disabled={!userId.trim()||mutation.isPending} onClick={() => { mutation.mutate({provider,scope,targetId:userId.trim(),blocked:false}); }}>Unblock target</Button>
       </div>
     </Card>
     <Card className="gap-3 p-4">
