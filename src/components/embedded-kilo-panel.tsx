@@ -99,7 +99,7 @@ export function EmbeddedKiloPanel({
     const result = await kiloRequest<KiloAgent[]>("/agent");
     const next = Array.isArray(result) ? result : [];
     setAgents(next);
-    if (next.length) setSelectedAgent((current) => next.some((agent) => agent.name.toLowerCase() === current.toLowerCase()) ? current : next[0].name);
+    if (next.length) setSelectedAgent((current) => next.find((agent) => agent.name.toLowerCase() === current.toLowerCase())?.name ?? next[0].name);
   }, [kiloRequest]);
 
   const loadPermissions = useCallback(async () => {
