@@ -10,7 +10,7 @@ export async function getUserDevStudioProviderCredential(
   userId: string,
   provider: "daytona" | "upstash",
 ): Promise<DevStudioProviderCredential | null> {
-  const { data, error } = await supabaseAdmin.rpc("get_user_devstudio_provider_credential", {
+  const { data, error } = await (supabaseAdmin as any).rpc("get_user_devstudio_provider_credential", {
     p_user_id: userId,
     p_provider: provider,
   });
