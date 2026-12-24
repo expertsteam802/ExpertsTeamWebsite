@@ -1394,6 +1394,7 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     projectId: z.string().uuid(),
     username: z.string().trim().min(1).max(39).regex(/^[a-zA-Z0-9_-]+$/).optional(),
     cli: z.enum(["kilo", "opencode", "aider"]).optional(),
+    provider: z.enum(["instabox", "daytona"]).default("instabox"),
   }).parse(input))
   .handler(async ({ data, context }) => {
     const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
@@ -1439,6 +1440,22 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     const cli = data.cli ?? defaultCli;
     if (!enabledClis.includes(cli)) throw new Error("This coding CLI is not enabled by the administrator.");
 
+    if (data.provider === "daytona") {
+      const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
+      const credential = await getUserDevStudioProviderCredential(context.userId, "daytona");
+      if (!credential?.apiKey) throw new Error("Connect your own Daytona API key before launching this runtime.");
+      const { startDaytonaProjectTerminal, daytonaTerminalSandboxName } = await import("./daytona-terminal.server");
+      const terminalName = daytonaTerminalSandboxName(context.userId, data.projectId, "daytona1", randomUUID());
+      const terminalSettings = terminal.terminalSettings && typeof terminal.terminalSettings === "object" && !Array.isArray(terminal.terminalSettings)
+        ? terminal.terminalSettings as Record<string, unknown> : {};
+      const configuredIdle = Number(terminalSettings.idleTimeoutMinutes ?? 30);
+      const idleTimeoutMinutes = Number.isInteger(configuredIdle) && configuredIdle >= 0 && configuredIdle <= 1440 ? configuredIdle : 30;
+      return startDaytonaProjectTerminal(
+        terminalName, files, data.username ?? "ExpertsTeam", cli as "kilo" | "opencode" | "aider",
+        binaryAssets, {}, "daytona1", idleTimeoutMinutes, credential.apiKey,
+      );
+    }
+
     // Expert Agent runs in the user's connected InstaBox workspace. The separate Terminal tab uses the browser WebContainer.
     const instabox = await import("./instabox-terminal.server");
     return instabox.startInstaBoxProjectTerminal(
@@ -1455,7 +1472,13 @@ export const touchAgentTerminal = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({ data, context }) => {
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
-    if (!data.sandboxName.startsWith("instabox:")) return { ok: true, skipped: true };
+    if (!data.sandboxName.startsWith("instabox:")) {
+      const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
+      const credential = await getUserDevStudioProviderCredential(context.userId, "daytona");
+      if (!credential?.apiKey) throw new Error("Your Daytona connection is missing. Reconnect it before continuing this terminal.");
+      const { assertDaytonaTerminalSandboxName, touchDaytonaProjectTerminal } = await import("./daytona-terminal.server");
+      return touchDaytonaProjectTerminal(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId), credential.apiKey);
+    }
     return (await import("./instabox-terminal.server")).touchInstaBoxTerminalSession(
       context.userId, data.projectId, data.sandboxName.slice("instabox:".length),
     );
@@ -1471,9 +1494,20 @@ export const pushAgentTerminalFiles = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({ data, context }) => {
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
-    if (!data.sandboxName.startsWith("instabox:")) return { synced: 0, skipped: true };
     const totalBytes = Object.values(data.files).reduce((sum, value) => sum + Buffer.byteLength(value, "utf8"), 0);
     if (totalBytes > 12 * 1024 * 1024) throw new Error("Editor sync exceeds the 12 MiB session limit. Save smaller file changes and retry.");
+    if (!data.sandboxName.startsWith("instabox:")) {
+      const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
+      const credential = await getUserDevStudioProviderCredential(context.userId, "daytona");
+      if (!credential?.apiKey) throw new Error("Your Daytona connection is missing. Reconnect it before syncing files.");
+      const { assertDaytonaTerminalSandboxName, readDaytonaProjectFiles, writeDaytonaProjectFiles } = await import("./daytona-terminal.server");
+      const name = assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId);
+      const snapshot = await readDaytonaProjectFiles(name, 0, credential.apiKey);
+      const nextFiles = { ...snapshot.files, ...data.files };
+      for (const filePath of data.deletePaths) delete nextFiles[filePath];
+      const result = await writeDaytonaProjectFiles(name, nextFiles, snapshot.binaryAssets, credential.apiKey);
+      return { synced: Object.keys(data.files).length, ...result };
+    }
     const result = await (await import("./instabox-terminal.server")).writeInstaBoxTerminalFiles(
       context.userId, data.projectId, data.sandboxName.slice("instabox:".length), data.files, [], data.deletePaths,
     );
@@ -1492,7 +1526,10 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
         : await (async () => {
             const { assertDaytonaTerminalSandboxName, readDaytonaProjectFiles } = await import("./daytona-terminal.server");
             stage = "reading files from your Daytona workspace";
-            return readDaytonaProjectFiles(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId));
+            const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
+            const credential = await getUserDevStudioProviderCredential(context.userId, "daytona");
+            if (!credential?.apiKey) throw new Error("Your Daytona connection is missing. Reconnect it before syncing files.");
+            return readDaytonaProjectFiles(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId), 0, credential.apiKey);
           })();
       const safeBinaryAssets = snapshot.binaryAssets.filter((asset) => !isInternalRuntimeProjectPath(asset.filePath));
       stage = "checking project storage limits";
@@ -1753,8 +1790,11 @@ export const stopAgentTerminal = createServerFn({ method: "POST" })
     if (data.sandboxName.startsWith("instabox:")) {
       return (await import("./instabox-terminal.server")).stopInstaBoxTerminalSession(context.userId, data.projectId, data.sandboxName.slice("instabox:".length));
     }
+    const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
+    const credential = await getUserDevStudioProviderCredential(context.userId, "daytona");
+    if (!credential?.apiKey) throw new Error("Your Daytona connection is missing. Reconnect it before stopping this terminal.");
     const { assertDaytonaTerminalSandboxName, stopDaytonaProjectTerminal } = await import("./daytona-terminal.server");
-    return stopDaytonaProjectTerminal(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId));
+    return stopDaytonaProjectTerminal(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId), credential.apiKey);
   });
 
 
@@ -1816,8 +1856,11 @@ export const refreshAgentTerminal = createServerFn({ method: "POST" })
     if (data.sandboxName.startsWith("instabox:")) {
       return (await import("./instabox-terminal.server")).refreshInstaBoxTerminalSession(context.userId, data.projectId, data.sandboxName.slice("instabox:".length));
     }
+    const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
+    const credential = await getUserDevStudioProviderCredential(context.userId, "daytona");
+    if (!credential?.apiKey) throw new Error("Your Daytona connection is missing. Reconnect it before restoring this terminal.");
     const { assertDaytonaTerminalSandboxName, refreshDaytonaProjectTerminal } = await import("./daytona-terminal.server");
-    return refreshDaytonaProjectTerminal(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId));
+    return refreshDaytonaProjectTerminal(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId), credential.apiKey);
   });
 
 const aiProviderInput = z.object({
