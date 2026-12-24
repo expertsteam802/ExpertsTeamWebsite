@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Clock3, Copy, Database, ExternalLink, Github, KeyRound, Layers3, MessageSquare, Plus, RotateCcw, Save, Share2, Trash2, X, Globe, GitBranch, Settings } from "lucide-react";
+import { Clock3, Copy, Database, ExternalLink, Github, KeyRound, Layers3, TerminalSquare, Plus, RotateCcw, Save, Share2, Trash2, X, Globe, GitBranch, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { DeploymentHistoryPanel } from "@/components/deployment-history-panel";
 import { ProjectSecurityPanel } from "@/components/project-security-panel";
