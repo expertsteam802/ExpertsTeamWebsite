@@ -73,7 +73,7 @@ async function callOpenAICompatible(
   signal?: AbortSignal,
   onText?: (text: string) => void,
 ): Promise<KiloProviderResponse> {
-  const baseUrl = (model.baseUrl || defaultProviderBaseUrl(model.provider)).replace(/\/+$/, "");
+  const baseUrl = (model.baseUrl || defaultProviderBaseUrl(model.provider)).replace(/\\/+$/, "");
   if (!baseUrl) throw new Error("Add a provider API base URL before starting the browser agent.");
   const response = await fetch(`${baseUrl}/chat/completions`, {
     method: "POST",
@@ -99,38 +99,99 @@ async function callOpenAICompatible(
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let eventName = "";
+  let dataLines: string[] = [];
   let text = "";
   let finishReason = "stop";
   const calls = new Map<number, { id: string; name: string; arguments: string }>();
+  const consume = (payload: string, event: string) => {
+    if (!payload || payload === "[DONE]") return;
+    let data: Record<string, any>;
+    try { data = JSON.parse(payload); } catch { return; }
+
+    // OpenAI-compatible SSE (OpenAI, OpenRouter, Groq, etc.).
+    const choice = (data.choices as Array<any> | undefined)?.[0];
+    if (choice) {
+      if (choice.finish_reason) finishReason = choice.finish_reason;
+      const delta = choice.delta ?? {};
+      if (typeof delta.content === "string" && delta.content) {
+        text += delta.content;
+        onText?.(delta.content);
+      }
+      for (const part of (delta.tool_calls ?? []) as Array<any>) {
+        const index = Number(part.index ?? 0);
+        const current = calls.get(index) ?? { id: "", name: "", arguments: "" };
+        if (part.id) current.id = part.id;
+        if (part.function?.name) current.name += part.function.name;
+        if (part.function?.arguments) current.arguments += part.function.arguments;
+        calls.set(index, current);
+      }
+      return;
+    }
+
+    // Kilo Gateway streams Anthropic-compatible message/content-block events.
+    const type = String(data.type ?? event);
+    if (type === "content_block_start") {
+      const block = data.content_block ?? {};
+      if (block.type === "tool_use") {
+        const index = Number(data.index ?? calls.size);
+        calls.set(index, {
+          id: String(block.id ?? `kilo-tool-${index}`),
+          name: String(block.name ?? ""),
+          arguments: block.input && Object.keys(block.input).length ? JSON.stringify(block.input) : "",
+        });
+      }
+      return;
+    }
+    if (type === "content_block_delta") {
+      const delta = data.delta ?? {};
+      if (delta.type === "text_delta" && typeof delta.text === "string") {
+        text += delta.text;
+        onText?.(delta.text);
+      } else if (delta.type === "input_json_delta") {
+        const index = Number(data.index ?? Math.max(0, calls.size - 1));
+        const current = calls.get(index);
+        if (current && typeof delta.partial_json === "string") current.arguments += delta.partial_json;
+      }
+      return;
+    }
+    if (type === "message_delta") {
+      const reason = data.delta?.stop_reason;
+      if (reason) finishReason = String(reason);
+      return;
+    }
+    if (type === "error") {
+      const message = data.error?.message ?? data.message ?? "The Kilo Gateway stream failed.";
+      throw new Error(String(message));
+    }
+  };
+  const flushEvent = () => {
+    if (dataLines.length) consume(dataLines.join("\\n"), eventName);
+    dataLines = [];
+    eventName = "";
+  };
   try {
     while (true) {
+      if (signal?.aborted) throw new DOMException("The request was cancelled.", "AbortError");
       const { value, done } = await reader.read();
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
+      const lines = buffer.split("\\n");
       buffer = lines.pop() ?? "";
       for (const raw of lines) {
-        const line = raw.trim();
-        if (!line.startsWith("data:")) continue;
-        const payload = line.slice(5).trim();
-        if (!payload || payload === "[DONE]") continue;
-        let data: { choices?: Array<{ delta?: { content?: string; tool_calls?: Array<{ index?: number; id?: string; function?: { name?: string; arguments?: string } }> }; finish_reason?: string }> };
-        try { data = JSON.parse(payload); } catch { continue; }
-        const choice = data.choices?.[0];
-        if (!choice) continue;
-        if (choice.finish_reason) finishReason = choice.finish_reason;
-        const delta = choice.delta;
-        if (delta?.content) { text += delta.content; onText?.(delta.content); }
-        for (const part of delta?.tool_calls ?? []) {
-          const index = part.index ?? 0;
-          const current = calls.get(index) ?? { id: "", name: "", arguments: "" };
-          if (part.id) current.id = part.id;
-          if (part.function?.name) current.name += part.function.name;
-          if (part.function?.arguments) current.arguments += part.function.arguments;
-          calls.set(index, current);
-        }
+        const line = raw.replace(/\\r$/, "");
+        if (!line) { flushEvent(); continue; }
+        if (line.startsWith(":")) continue;
+        if (line.startsWith("event:")) eventName = line.slice(6).trim();
+        else if (line.startsWith("data:")) dataLines.push(line.slice(5).trimStart());
       }
     }
+    buffer += decoder.decode();
+    if (buffer.trim()) {
+      if (buffer.startsWith("data:")) dataLines.push(buffer.slice(5).trimStart());
+      else if (buffer.startsWith("event:")) eventName = buffer.slice(6).trim();
+    }
+    flushEvent();
   } finally {
     reader.releaseLock();
   }
