@@ -50,7 +50,7 @@ export function EmbeddedKiloPanel({
   const [models, setModels] = useState<KiloModel[]>([]);
   const [selectedModel, setSelectedModel] = useState("kilo-auto/free");
   const [agents, setAgents] = useState<KiloAgent[]>([]);
-  const [selectedAgent, setSelectedAgent] = useState("Code");
+  const [selectedAgent, setSelectedAgent] = useState("code");
   const [permissions, setPermissions] = useState<KiloPermission[]>([]);
   const [questions, setQuestions] = useState<KiloQuestion[]>([]);
   const [questionSelections, setQuestionSelections] = useState<Record<string, string[][]>>({});
@@ -410,7 +410,7 @@ export function EmbeddedKiloPanel({
                 <textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendPrompt(); } }} placeholder="Ask Kilo to build, fix, or explain something…" rows={3} className="max-h-36 min-h-[72px] w-full resize-y bg-transparent px-3 py-2.5 text-[11px] leading-5 text-[#E2E8F0] outline-none placeholder:text-[#64748B]" />
                 <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] px-2 py-2">
                   <label className="flex items-center gap-1 text-[9px] text-[#64748B]">Model <select value={selectedModel} onChange={(event) => setSelectedModel(event.target.value)} className="max-w-[150px] rounded border border-white/10 bg-[#0B0F17] px-1.5 py-1 text-[9px] text-[#CBD5E1]">{(models.length ? models : [{ id: "kilo-auto/free", name: "Kilo Auto · Free" }]).map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}</select></label>
-                  <label className="flex items-center gap-1 text-[9px] text-[#64748B]">Agent <select value={selectedAgent} onChange={(event) => setSelectedAgent(event.target.value)} className="max-w-[100px] rounded border border-white/10 bg-[#0B0F17] px-1.5 py-1 text-[9px] text-[#CBD5E1]">{(agents.length ? agents : [{ name: "Code" }]).map((agent) => <option key={agent.name} value={agent.name}>{agent.name}</option>)}</select></label>
+                  <label className="flex items-center gap-1 text-[9px] text-[#64748B]">Agent <select value={selectedAgent} onChange={(event) => setSelectedAgent(event.target.value)} className="max-w-[100px] rounded border border-white/10 bg-[#0B0F17] px-1.5 py-1 text-[9px] text-[#CBD5E1]">{(agents.length ? agents : [{ name: "code" }]).map((agent) => <option key={agent.name} value={agent.name}>{agent.name.charAt(0).toUpperCase() + agent.name.slice(1)}</option>)}</select></label>
                   <span className="ml-auto text-[9px] text-[#64748B]">Enter to send · Shift+Enter for a new line</span>
                   <Button type="button" size="sm" onClick={() => void sendPrompt()} disabled={!draft.trim() || !activeSession || busy} className="h-7 bg-[#2563EB] px-3 text-[10px] hover:bg-[#3B82F6]">{busy ? <LoaderCircle size={12} className="animate-spin"/> : <Send size={12}/>}<span className="ml-1">Send</span></Button>
                 </div>
