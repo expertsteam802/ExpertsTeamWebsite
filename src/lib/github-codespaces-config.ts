@@ -56,6 +56,7 @@ export function createDevStudioCodespaceKiloStartupScript(): string {
     "fi",
     'if [[ -z "${GITHUB_TOKEN:-}" || -z "${CODESPACE_NAME:-}" || -z "${DEVSTUDIO_PROJECT_ID:-}" || -z "${DEVSTUDIO_BOOTSTRAP_URL:-}" ]]; then echo "DevStudio Kilo bootstrap environment is incomplete." >&2; exit 1; fi',
     'bootstrap_json="$(curl --silent --show-error --fail -H "Authorization: Bearer ${GITHUB_TOKEN}" "${DEVSTUDIO_BOOTSTRAP_URL}/api/devstudio/kilo/bootstrap?projectId=${DEVSTUDIO_PROJECT_ID}&codespaceName=${CODESPACE_NAME}")"',
+    'export KILO_ENABLE_QUESTION_TOOL=1',
     'export KILO_SERVER_PASSWORD="$(node -e \'let data="";process.stdin.on("data",c=>data+=c).on("end",()=>process.stdout.write(JSON.parse(data).password))\' <<< "$bootstrap_json")"',
     'if [[ -z "$KILO_SERVER_PASSWORD" ]]; then echo "DevStudio did not issue a Kilo runtime credential." >&2; exit 1; fi',
     'if ! curl --silent --fail --user "kilo:${KILO_SERVER_PASSWORD}" http://127.0.0.1:4096/global/health >/dev/null 2>&1; then',
