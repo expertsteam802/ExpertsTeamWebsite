@@ -115,7 +115,7 @@ export function EmbeddedKiloPanel({
     const result = await kiloRequest<KiloAgent[]>("/agent");
     const next = Array.isArray(result) ? result : [];
     setAgents(next);
-    if (next.length) setSelectedAgent((current) => next.find((agent) => agent.name.toLowerCase() === current.toLowerCase())?.name ?? next[0].name);
+    if (next.length) setSelectedAgent((current) => next.find((agent) => agent.name.toLowerCase() === current.toLowerCase())?.name ?? next[0]?.name ?? "code");
   }, [kiloRequest]);
 
   const loadSessions = useCallback(async () => {
@@ -149,13 +149,14 @@ export function EmbeddedKiloPanel({
 
   const createSession = useCallback(async () => {
     setBusy(true);
-    setIsRunning(true);
+    setIsRunning(false);
     setError("");
     try {
       const created = await kiloRequest<KiloSession>("/session", "POST", { title: "DevStudio · Kilo" });
       if (!created?.id) throw new Error("Kilo did not return a session ID.");
       setSessions((current) => [created, ...current.filter((item) => item.id !== created.id)]);
       setActiveSession(created.id);
+      setIsRunning(false);
       setMessages([]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not create a Kilo session.");
@@ -225,7 +226,7 @@ export function EmbeddedKiloPanel({
                 void refresh();
                 try {
                   const event = JSON.parse(line.slice(5).trim()) as { payload?: { type?: string; sessionID?: string; properties?: { sessionID?: string; status?: { type?: string } } }; type?: string; sessionID?: string };
-                  const payload = event.payload ?? event;
+                  const payload = (event.payload ?? event) as { type?: string; sessionID?: string; properties?: { sessionID?: string; status?: { type?: string } } };
                   const eventSession = payload.sessionID ?? payload.properties?.sessionID;
                   const status = payload.properties?.status?.type;
                   if (!eventSession || eventSession === activeSession) {
@@ -265,6 +266,7 @@ export function EmbeddedKiloPanel({
     if (!prompt || !activeSession || busy) return;
     setDraft("");
     setBusy(true);
+    setIsRunning(true);
     setError("");
     try {
       const devStudioRules = [
