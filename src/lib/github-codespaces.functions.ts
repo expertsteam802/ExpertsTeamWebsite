@@ -177,9 +177,22 @@ export const prepareGitHubCodespaceBranch = createServerFn({ method: "POST" })
       .eq("project_id", data.projectId).eq("user_id", context.userId).maybeSingle();
     if (error) throw new Error("Could not load the linked GitHub repository.");
     if (!repo) throw new Error("Link a GitHub repository to this project before launching Codespaces.");
+    const activeBranch = String(repo.active_branch || "");
+    const branchPrefix = "devstudio/codespaces-" + data.projectId.slice(0, 8) + "-";
+    if (activeBranch.startsWith(branchPrefix)) {
+      try {
+        const existingConfig = await githubCodespacesRequest<{ content?: string }>(
+          token,
+          "/repos/" + encodeURIComponent(repo.repo_owner) + "/" + encodeURIComponent(repo.repo_name) +
+            "/contents/.devcontainer/devstudio-codespaces/devcontainer.json?ref=" + encodeURIComponent(activeBranch),
+        );
+        const decoded = Buffer.from((existingConfig.content || "").replace(/\n/g, ""), "base64").toString("utf8");
+        if (decoded.includes('"devstudio.generated": true')) return { branchName: activeBranch, reused: true };
+      } catch { /* create a fresh isolated branch below */ }
+    }
     const baseBranch = String(repo.active_branch || repo.default_branch || "main");
     const branchName = await ensureCodespaceBranch(token, repo.repo_owner, repo.repo_name, baseBranch, data.projectId);
-    return { branchName };
+    return { branchName, reused: false };
   });
 
 export const discardGitHubCodespaceBranch = createServerFn({ method: "POST" })
@@ -191,6 +204,9 @@ export const discardGitHubCodespaceBranch = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     if (ownerUserId !== context.userId) throw new Error("Only the project owner can remove a temporary Codespaces branch.");
+    if (!data.branchName.startsWith("devstudio/codespaces-" + data.projectId.slice(0, 8) + "-")) {
+      throw new Error("This branch does not belong to the current DevStudio project.");
+    }
     const token = await getGitHubAccessToken(context.userId);
     const { data: repo, error } = await (supabaseAdmin as any).from("project_repos")
       .select("repo_owner,repo_name")
