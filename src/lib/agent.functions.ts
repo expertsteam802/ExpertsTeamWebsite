@@ -1398,7 +1398,7 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     projectId: z.string().uuid(),
     username: z.string().trim().min(1).max(39).regex(/^[a-zA-Z0-9_-]+$/).optional(),
     cli: z.enum(["kilo", "opencode", "aider"]).optional(),
-    provider: z.enum(["instabox", "daytona"]).default("instabox"),
+    provider: z.enum(["instabox", "daytona", "codespaces"]).default("instabox"),
   }).parse(input))
   .handler(async ({ data, context }) => {
     const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
@@ -1441,8 +1441,12 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     const enabledClis = configuredClis.length ? configuredClis : ["kilo", "opencode", "aider"];
     const defaultCli = typeof terminal.defaultCli === "string" && enabledClis.includes(terminal.defaultCli)
       ? terminal.defaultCli : (enabledClis[0] ?? "kilo");
-    const cli = data.cli ?? defaultCli;
+    const cli = data.provider === "codespaces" ? "opencode" : (data.cli ?? defaultCli);
     if (!enabledClis.includes(cli)) throw new Error("This coding CLI is not enabled by the administrator.");
+    if (data.provider === "codespaces") {
+      const { startGitHubCodespaceTerminalForProject } = await import("./github-codespaces.functions");
+      return startGitHubCodespaceTerminalForProject(context.userId, data.projectId);
+    }
 
     if (data.provider === "daytona") {
       const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
@@ -1611,7 +1615,7 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
       return { files: snapshot.files, binaryAssetCount: safeBinaryAssets.length };
     } catch (error) {
       const reason = getAgentErrorMessage(error);
-      const providerLabel = data.sandboxName.startsWith("instabox:") ? "InstaBox" : "Daytona";
+      const providerLabel = data.sandboxName.startsWith("codespaces:") ? "GitHub Codespaces" : data.sandboxName.startsWith("instabox:") ? "InstaBox" : "Daytona";
       console.error("[Agent Studio] " + providerLabel + " file sync failed during " + stage + ":", error);
       throw new Error(providerLabel + " file sync failed while " + stage + ". " + reason);
     }
