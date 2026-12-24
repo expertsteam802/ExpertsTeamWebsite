@@ -5,6 +5,22 @@ export type KiloProviderTool = {
   function: { name: string; description: string; parameters: Record<string, unknown> };
 };
 
+type KiloSsePayload = {
+  type?: string;
+  index?: number;
+  message?: string;
+  error?: { message?: string };
+  choices?: Array<{
+    finish_reason?: string | null;
+    delta?: {
+      content?: string;
+      tool_calls?: Array<{ index?: number; id?: string; function?: { name?: string; arguments?: string } }>;
+    };
+  }>;
+  content_block?: { type?: string; id?: string; name?: string; input?: Record<string, unknown> };
+  delta?: { type?: string; text?: string; partial_json?: string; stop_reason?: string | null };
+};
+
 export type KiloProviderResponse = {
   text: string;
   toolCalls: KiloBrowserToolCall[];
@@ -106,11 +122,11 @@ async function callOpenAICompatible(
   const calls = new Map<number, { id: string; name: string; arguments: string }>();
   const consume = (payload: string, event: string) => {
     if (!payload || payload === "[DONE]") return;
-    let data: Record<string, any>;
+    let data: KiloSsePayload;
     try { data = JSON.parse(payload); } catch { return; }
 
     // OpenAI-compatible SSE (OpenAI, OpenRouter, Groq, etc.).
-    const choice = (data.choices as Array<any> | undefined)?.[0];
+    const choice = data.choices?.[0];
     if (choice) {
       if (choice.finish_reason) finishReason = choice.finish_reason;
       const delta = choice.delta ?? {};
@@ -118,7 +134,7 @@ async function callOpenAICompatible(
         text += delta.content;
         onText?.(delta.content);
       }
-      for (const part of (delta.tool_calls ?? []) as Array<any>) {
+      for (const part of delta.tool_calls ?? []) {
         const index = Number(part.index ?? 0);
         const current = calls.get(index) ?? { id: "", name: "", arguments: "" };
         if (part.id) current.id = part.id;
