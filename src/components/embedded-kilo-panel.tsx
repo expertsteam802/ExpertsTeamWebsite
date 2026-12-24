@@ -186,7 +186,7 @@ export function EmbeddedKiloPanel({
             const { value, done } = await reader.read();
             if (done) break;
             buffer += decoder.decode(value, { stream: true });
-            let newline = buffer.indexOf("\\n");
+            let newline = buffer.indexOf("\n");
             while (newline >= 0) {
               const line = buffer.slice(0, newline).trim();
               buffer = buffer.slice(newline + 1);
@@ -206,7 +206,7 @@ export function EmbeddedKiloPanel({
                   }
                 } catch { /* ignore non-JSON keepalive events */ }
               }
-              newline = buffer.indexOf("\\n");
+              newline = buffer.indexOf("\n");
             }
           }
         } catch {
