@@ -7,7 +7,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
 import { assertProjectOwnership } from "@/lib/agent-project-access.server";
 import { getGitHubAccessToken } from "@/lib/github-token.server";
-import { createDevStudioCodespaceDevcontainerConfig } from "@/lib/github-codespaces-config";
+import { createDevStudioCodespaceDevcontainerConfig, createDevStudioCodespaceKiloStartupScript } from "@/lib/github-codespaces-config";
 
 type CodespaceApiResponse = {
   name?: string;
@@ -70,8 +70,7 @@ async function ensureCodespaceBranch(
   baseBranch: string,
   projectId: string,
 ): Promise<string> {
-  const config = createDevStudioCodespaceDevcontainerConfig();
-  const encodedConfig = Buffer.from(JSON.stringify(config, null, 2) + "\n", "utf8").toString("base64");
+");
   const baseRef = await githubCodespacesRequest<{ object?: { sha?: string } }>(
     token,
     "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/git/ref/heads/" + encodeURIComponent(baseBranch),
@@ -79,7 +78,12 @@ async function ensureCodespaceBranch(
   if (!baseRef.object?.sha) throw new Error("Could not read the linked GitHub branch to prepare Codespaces.");
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const branchName = "devstudio/codespaces-" + projectId.slice(0, 8) + "-" + randomUUID().slice(0, 6);
-    const configPath = ".devcontainer/" + branchName.split("/").at(-1) + "/devcontainer.json";
+    const configDirectory = ".devcontainer/" + branchName.split("/").at(-1);
+    const configPath = configDirectory + "/devcontainer.json";
+    const startupScriptPath = configDirectory + "/start-kilo.sh";
+    const config = createDevStudioCodespaceDevcontainerConfig(projectId, startupScriptPath);
+    const encodedConfig = Buffer.from(JSON.stringify(config, null, 2) + "\n", "utf8").toString("base64");
+    const encodedStartupScript = Buffer.from(createDevStudioCodespaceKiloStartupScript(), "utf8").toString("base64");
     try {
       await githubCodespacesRequest(token,
         "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/git/refs",
@@ -97,6 +101,15 @@ async function ensureCodespaceBranch(
         {
           message: "chore(devstudio): prepare GitHub Codespaces with Kilo CLI",
           content: encodedConfig,
+          branch: branchName,
+        },
+      );
+      await githubCodespacesRequest(token,
+        "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/contents/" + startupScriptPath,
+        "PUT",
+        {
+          message: "chore(devstudio): add private Kilo runtime bootstrap",
+          content: encodedStartupScript,
           branch: branchName,
         },
       );
