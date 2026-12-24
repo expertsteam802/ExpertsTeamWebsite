@@ -84,6 +84,15 @@
         throw new Error("The live Kilo Gateway catalogue did not return display names.");
       }
 
+      if (new URLSearchParams(location.search).get("live") === "1") {
+        const liveReply = await requestKiloModel(
+          { provider: "kilo", model: "kilo-auto/free", apiKey: "", baseUrl: "https://ai-gateway.kilo.ai/api/v1" },
+          [{ id: "live-kilo-user", role: "user", content: "Reply with exactly READY.", createdAt: Date.now() }],
+          [],
+        );
+        if (!liveReply.text.trim()) throw new Error("Kilo Gateway accepted the live request but returned no assistant text.");
+      }
+
       const webContainer = await getBrowserRuntime();
       await syncBrowserProject("kilo-browser-smoke-project", { "src/App.tsx": "export default function App() { return recovered; }" });
       const syncedProjectFile = await webContainer.fs.readFile("src/App.tsx", "utf-8");
