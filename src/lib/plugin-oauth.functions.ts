@@ -11,15 +11,15 @@ export const beginGitHubPluginOAuth = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ projectId: z.string().uuid().optional() }).parse(input))
   .handler(async ({ data, context }) => {
     await assertPluginConnectionAllowed("github", context.userId);
-    const clientId = process.env["GITHUB_OAUTH_CLIENT_ID"];
+    const clientId = process.env["GITHUB_APP_CLIENT_ID"] || process.env["GITHUB_OAUTH_CLIENT_ID"];
     if (!clientId) throw new Error("GitHub plugin is not configured yet. Add GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET to the production server environment.");
-    if (!process.env["GITHUB_OAUTH_CLIENT_SECRET"]) throw new Error("GitHub OAuth client secret is missing.");
+    if (!(process.env["GITHUB_APP_CLIENT_SECRET"] || process.env["GITHUB_OAUTH_CLIENT_SECRET"])) throw new Error("GitHub App client secret is missing.");
     const { createPluginOAuthState, pluginOAuthRedirect } = await import("@/lib/plugin-oauth.server");
     const state = createPluginOAuthState("github", context.userId, undefined, data.projectId ? "/studio/" + data.projectId : "/devstudio");
     const url = new URL("https://github.com/login/oauth/authorize");
     url.searchParams.set("client_id", clientId);
     url.searchParams.set("redirect_uri", pluginOAuthRedirect("github"));
-    url.searchParams.set("scope", "repo workflow delete_repo admin:repo_hook read:org read:user user:email offline_access");
+    if (!process.env["GITHUB_APP_CLIENT_ID"]) url.searchParams.set("scope", "repo workflow delete_repo admin:repo_hook read:org read:user user:email offline_access");
     url.searchParams.set("state", state);
     return { url: url.toString() };
   });
