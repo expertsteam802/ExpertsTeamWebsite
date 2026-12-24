@@ -45,7 +45,7 @@ export function ExpertAgentChatPanel({
   const [modelTier, setModelTier] = useState<ModelTier>("fast");
   const [working, setWorking] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [historyLoadedProjectId, setHistoryLoadedProjectId] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([{
     id: 1,
     role: "assistant",
@@ -62,7 +62,7 @@ export function ExpertAgentChatPanel({
 
   useEffect(() => {
     let active = true;
-    setHistoryLoaded(false);
+    setHistoryLoadedProjectId("");
     setMessages([{
       id: 1,
       role: "assistant",
@@ -71,18 +71,18 @@ export function ExpertAgentChatPanel({
     void loadBrowserAgentMessages<ChatMessage>(projectId).then((saved) => {
       if (active && saved?.length) setMessages(saved);
     }).finally(() => {
-      if (active) setHistoryLoaded(true);
+      if (active) setHistoryLoadedProjectId(projectId);
     });
     return () => { active = false; };
   }, [projectId]);
 
   useEffect(() => {
-    if (historyLoaded) void saveBrowserAgentMessages(projectId, messages);
-  }, [historyLoaded, messages, projectId]);
+    if (historyLoadedProjectId === projectId) void saveBrowserAgentMessages(projectId, messages);
+  }, [historyLoadedProjectId, messages, projectId]);
 
   const send = async () => {
     const request = prompt.trim();
-    if (!request || working || !historyLoaded) return;
+    if (!request || working || historyLoadedProjectId !== projectId) return;
     setPrompt("");
     const userMessage: ChatMessage = { id: Date.now(), role: "user", content: request };
     const frameworkValue = resolveFramework(framework);
@@ -209,7 +209,7 @@ export function ExpertAgentChatPanel({
             onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }}
             placeholder="Describe what you want to build…"
             rows={3}
-            disabled={working || !historyLoaded}
+            disabled={working || historyLoadedProjectId !== projectId}
             className="max-h-36 min-h-[76px] w-full resize-y bg-transparent px-4 py-3 text-[13px] leading-6 text-[#F1F5F9] outline-none placeholder:text-[#73849B] disabled:opacity-60"
           />
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] px-3 py-2">
@@ -219,7 +219,7 @@ export function ExpertAgentChatPanel({
                 {modelOptions.map((option) => <option key={option.value} value={option.value}>{option.label} · {option.detail}</option>)}
               </select>
             </div>
-            <button type="button" onClick={() => void send()} disabled={!prompt.trim() || working || !historyLoaded} className="inline-flex h-9 items-center gap-2 rounded-xl bg-[#3B82F6] px-4 text-[11px] font-semibold text-white shadow-md shadow-blue-950/30 transition hover:bg-[#4B91FF] disabled:cursor-not-allowed disabled:opacity-40">
+            <button type="button" onClick={() => void send()} disabled={!prompt.trim() || working || historyLoadedProjectId !== projectId} className="inline-flex h-9 items-center gap-2 rounded-xl bg-[#3B82F6] px-4 text-[11px] font-semibold text-white shadow-md shadow-blue-950/30 transition hover:bg-[#4B91FF] disabled:cursor-not-allowed disabled:opacity-40">
               {working ? <LoaderCircle size={13} className="animate-spin"/> : <ArrowUp size={14}/>}
               {working ? "Working…" : "Send"}
             </button>
