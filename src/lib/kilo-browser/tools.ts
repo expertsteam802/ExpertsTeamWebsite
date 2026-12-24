@@ -93,7 +93,7 @@ export async function executeKiloBrowserTool(
       }
       case "write_file":
       case "write": {
-        const path = normalizePath(stringArg("path"));
+        const path = normalizePath(stringArg("path") || stringArg("filePath"));
         await requirePermission("write", `Create or replace ${path}`);
         const content = stringArg("content");
         if (content.length > 2_000_000) throw new Error("File exceeds the 2 MB per-write safety limit.");
@@ -106,7 +106,7 @@ export async function executeKiloBrowserTool(
       }
       case "edit_file":
       case "edit": {
-        const path = normalizePath(stringArg("path"));
+        const path = normalizePath(stringArg("path") || stringArg("filePath"));
         await requirePermission("write", `Edit ${path}`);
         const target = `${root}/${path}`;
         const current = String(await runtime.fs.readFile(target, "utf-8"));
