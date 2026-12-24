@@ -54,7 +54,10 @@ async function githubCodespacesRequest<T>(
     throw new Error("GitHub Codespaces request failed (HTTP " + response.status + "). Try again.");
   }
   if (response.status === 204) return {} as T;
-  return await response.json() as T;
+  const responseText = await response.text();
+  if (!responseText.trim()) return {} as T;
+  try { return JSON.parse(responseText) as T; }
+  catch { throw new Error("GitHub returned an unreadable Codespaces response."); }
 }
 
 async function getCodespaceRow(userId: string, projectId: string) {
@@ -111,9 +114,17 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
     const branch = String(repo.active_branch || repo.default_branch || "main");
     const existing = await getCodespaceRow(context.userId, data.projectId);
     if (existing) {
-      const current = await githubCodespacesRequest<CodespaceApiResponse>(
-        token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name),
-      );
+      let current: CodespaceApiResponse | null = null;
+      try {
+        current = await githubCodespacesRequest<CodespaceApiResponse>(
+          token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name),
+        );
+      } catch (error) {
+        if (!(error instanceof Error) || !error.message.startsWith("GitHub could not access the linked repository or Codespace.")) throw error;
+        await (supabaseAdmin as any).from("user_devstudio_codespaces").delete()
+          .eq("project_id", data.projectId).eq("user_id", context.userId);
+      }
+      if (current) {
       const state = String(current.state || existing.state);
       if (state === "Shutdown" || state === "Stopped") {
         const restarted = await githubCodespacesRequest<CodespaceApiResponse>(
@@ -124,13 +135,14 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
           .eq("project_id", data.projectId).eq("user_id", context.userId);
         return { codespaceName: existing.codespace_name, webUrl: codespaceWebUrl(existing.codespace_name, current.web_url || existing.web_url), state: nextState, reused: true };
       }
-      if (["Available", "Starting", "Queued", "Provisioning"].includes(state)) {
+      if (["Available", "Starting", "Queued", "Provisioning", "ShuttingDown"].includes(state)) {
         await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state, updated_at: new Date().toISOString() })
           .eq("project_id", data.projectId).eq("user_id", context.userId);
         return { codespaceName: existing.codespace_name, webUrl: codespaceWebUrl(existing.codespace_name, current.web_url || existing.web_url), state, reused: true };
       }
       await (supabaseAdmin as any).from("user_devstudio_codespaces").delete()
         .eq("project_id", data.projectId).eq("user_id", context.userId);
+      }
     }
     const created = await githubCodespacesRequest<CodespaceApiResponse>(
       token,
