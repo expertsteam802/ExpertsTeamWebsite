@@ -1,5 +1,5 @@
 import { getBrowserRuntime } from "../browser-webcontainer";
-import { containsCredentialMaterial } from "../browser-project-storage";
+import { containsCredentialMaterial, isSafeLocalProjectPath } from "../browser-project-storage";
 import type { KiloBrowserPermission, KiloBrowserToolCall, KiloBrowserToolResult } from "./types";
 import type { KiloProviderTool } from "./provider";
 
@@ -18,7 +18,7 @@ export function normalizeKiloBrowserPath(path: string, workspaceRoot?: string): 
     throw new Error("The requested path is outside the project workspace.");
   }
   if (clean.split("/").some((part) => IGNORED.has(part))) throw new Error("Access to generated or dependency directories is blocked.");
-  if (SECRET_FILE.test(clean.split("/").pop() ?? "")) throw new Error("The agent cannot read or write credential files or environment secrets.");
+  if (clean && !isSafeLocalProjectPath(clean)) throw new Error("The agent cannot read or write generated, credential or environment-secret files.");
   return clean;
 }
 
@@ -50,7 +50,7 @@ async function listFiles(root: string, prefix = ""): Promise<string[]> {
     let isDirectory = false;
     try { await runtime.fs.readdir(root + "/" + relative); isDirectory = true; } catch { /* Files cannot be listed as directories. */ }
     if (isDirectory) results.push(...await listFiles(root, relative));
-    else if (!SECRET_FILE.test(name)) results.push(relative);
+    else if (isSafeLocalProjectPath(relative)) results.push(relative);
     if (results.length >= 5000) break;
   }
   return results;
