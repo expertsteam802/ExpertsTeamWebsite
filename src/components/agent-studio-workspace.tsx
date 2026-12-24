@@ -375,7 +375,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     try {
       await disconnectProvider({ data: { provider } });
       await queryClient.invalidateQueries({ queryKey: ["devstudio-provider-connections", user?.id] });
-      toast.success(provider === "daytona" ? "Daytona disconnected." : "Upstash disconnected.");
+      toast.success(provider === "daytona" ? "Daytona credentials removed. Existing workspaces may remain until their idle-stop/TTL." : "Upstash account disconnected. Remove project variables separately if you no longer want the project to use them.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not disconnect provider."); }
   };
   const launchGitHubCodespace = async () => {
