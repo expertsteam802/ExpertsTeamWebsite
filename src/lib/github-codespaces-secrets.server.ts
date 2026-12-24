@@ -25,8 +25,17 @@ export function decryptCodespaceAccessToken(value: string): string {
   return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
 }
 
-export function deriveKiloServerPassword(projectId: string, codespaceName: string): string {
+export function deriveExpertAgentServerPassword(projectId: string, codespaceName: string): string {
   return createHmac("sha256", secretKey())
-    .update("experts-team-devstudio-kilo-v1:" + projectId.toLowerCase() + ":" + codespaceName.toLowerCase())
+    .update("experts-team-devstudio-expert-agent-v1:" + projectId.toLowerCase() + ":" + codespaceName.toLowerCase())
     .digest("hex");
 }
+
+export function deriveCodespaceTerminalToken(projectId: string, codespaceName: string): string {
+  return createHmac("sha256", secretKey())
+    .update("experts-team-devstudio-terminal-v1:" + projectId.toLowerCase() + ":" + codespaceName.toLowerCase())
+    .digest("hex");
+}
+
+// Retained for the legacy Kilo bootstrap route while old Codespaces are upgraded.
+export const deriveKiloServerPassword = deriveExpertAgentServerPassword;
