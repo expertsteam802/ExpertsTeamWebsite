@@ -19,7 +19,7 @@ test("Codespaces uses a headless Expert Agent runtime and does not install a web
   assert.equal("customizations" in config, false);
 });
 
-test("Expert Agent API and terminal bridge ports stay private", () => {
+test("Expert Agent API stays private and terminal bridge is authenticated", () => {
   const config = createDevStudioCodespaceDevcontainerConfig(projectId, startupScript);
   assert.deepEqual(config.forwardPorts, [DEVSTUDIO_EXPERT_AGENT_SERVER_PORT, DEVSTUDIO_CODESPACES_TERMINAL_PORT]);
   assert.equal(DEVSTUDIO_EXPERT_AGENT_SERVER_PORT, 4096);
@@ -51,7 +51,7 @@ test("startup creates the existing DevStudio terminal bridge and authenticates i
   assert.match(script, /TERMINAL_CLI_RELAUNCH_ENABLED=1/);
   assert.match(script, /node_modules\/ws/);
   assert.match(script, /127\.0\.0\.1:4175\/health/);
-  assert.match(script, /DevStudio headless Expert Agent runtime is ready/);
+  assert.match(script, /api\\/devstudio\\/codespaces\\/bootstrap\\?projectId=.*ready=1/);\n  assert.match(script, /DevStudio headless Expert Agent runtime is ready/);
 });
 
 test("repository names are validated before becoming Codespaces work paths", () => {
