@@ -344,17 +344,17 @@ export async function executeKiloBrowserTool(
         });
         if (!response.ok) throw new Error(`Kilo web search failed (${response.status}).`);
         const data = await response.json() as { results?: Array<{ title?: string; url?: string; publishedDate?: string; highlights?: string[] }> };
-        output = (data.results ?? []).map((item, index) => `[${index + 1}] ${item.title ?? item.url ?? "Result"}\n${item.url ?? ""}${item.publishedDate ? ` (${item.publishedDate})` : ""}${item.highlights?.length ? `\n${item.highlights.join("\n")}` : ""}`).join("\\n\\n") || "No search results found.";
+        output = (data.results ?? []).map((item, index) => \`[\${index + 1}] \${item.title ?? item.url ?? "Result"}\n\${item.url ?? ""}\${item.publishedDate ? \` (\${item.publishedDate})\` : ""}\${item.highlights?.length ? \`\n\${item.highlights.join("\n")}\` : ""}\`).join("\n\n") || "No search results found.";
         break;
       }
       case "webfetch": {
         const value = stringArg("url").trim();
         let url: URL;
         try { url = new URL(value); } catch { throw new Error("Enter a valid public webpage URL."); }
-        if (!["http:", "https:"].includes(url.protocol) || /^(?:localhost|.*\\.local)$/i.test(url.hostname) || /^(?:127\\.|10\\.|192\\.168\\.|169\\.254\\.)/.test(url.hostname) || /^172\\.(?:1[6-9]|2[0-9]|3[01])\\./.test(url.hostname)) {
+        if (!["http:", "https:"].includes(url.protocol) || /^(?:localhost|.*\.local)$/i.test(url.hostname) || /^(?:127\.|10\.|192\.168\.|169\.254\.)/.test(url.hostname) || /^172\.(?:1[6-9]|2[0-9]|3[01])\./.test(url.hostname)) {
           throw new Error("Only public HTTP or HTTPS webpages can be fetched.");
         }
-        await requirePermission("read", `Fetch public webpage: ${url.hostname}`);
+        if (!["http:", "https:"].includes(url.protocol) || /^(?:localhost|.*\.local)$/i.test(url.hostname) || /^(?:127\.|10\.|192\.168\.|169\.254\.)/.test(url.hostname) || /^172\.(?:1[6-9]|2[0-9]|3[01])\./.test(url.hostname)) {
         const controller = new AbortController();
         const abort = () => controller.abort();
         options.signal?.addEventListener("abort", abort, { once: true });
@@ -380,7 +380,7 @@ export async function executeKiloBrowserTool(
           if (type.includes("html") && args.format !== "html") {
             const document = new DOMParser().parseFromString(body, "text/html");
             document.querySelectorAll("script,style,noscript,svg,nav,footer,header,form").forEach((node) => node.remove());
-            body = (document.body?.innerText ?? document.body?.textContent ?? "").replace(/\\n{3,}/g, "\\n\\n");
+            body = (document.body?.innerText ?? document.body?.textContent ?? "").replace(/\n{3,}/g, "\n\n");
           }
           output = body.slice(0, 100_000);
         } catch (error) {
