@@ -268,49 +268,60 @@ test("Supabase build requests send the project file inventory without source con
   assert.match(requestBody, /folder paths and filenames only/);
 });
 
-test("Supabase migration writes stop after the first failed statement in a batch", async () => {
+test("Supabase schema changes use exactly one complete migration action", async () => {
   let modelCalls = 0;
-  const executedActions: string[] = [];
+  const executed: Array<{ action: string; payload: Record<string, unknown> }> = [];
+  const migrationSql = [
+    "create table public.saved_items (id uuid primary key, user_id uuid not null);",
+    "alter table public.saved_items enable row level security;",
+    "create policy saved_items_owner on public.saved_items for all using (auth.uid() = user_id) with check (auth.uid() = user_id);",
+  ].join("\\n");
   globalThis.fetch = (async () => {
     modelCalls += 1;
     const responseContent = modelCalls === 1
       ? JSON.stringify({
-          message: "Apply the two statements in order.",
-          commands: [
-            { tool: "plugin_action", connectionId: "123e4567-e89b-12d3-a456-426614174000", action: "tables.create", payload: { projectRef: "abcdefghijklmnopqrst", sql: "create table public.first_items (id uuid primary key)" } },
-            { tool: "plugin_action", connectionId: "123e4567-e89b-12d3-a456-426614174000", action: "tables.create", payload: { projectRef: "abcdefghijklmnopqrst", sql: "create table public.second_items (id uuid primary key)" } },
-          ],
+          message: "Applying the complete schema migration.",
+          commands: [{
+            tool: "plugin_action",
+            connectionId: "123e4567-e89b-12d3-a456-426614174000",
+            action: "migrations.apply",
+            payload: { projectRef: "abcdefghijklmnopqrst", name: "create_saved_items", sql: migrationSql },
+          }],
           complete: false,
         })
       : JSON.stringify({
-          message: "The failed statement was isolated.",
-          files: { "README.md": "Database action sequence reviewed." },
+          message: "Migration applied and verified.",
+          files: { "README.md": "Database migration verified." },
           complete: true,
         });
     return Response.json({ choices: [{ finish_reason: "stop", message: { content: responseContent } }] });
   }) as typeof fetch;
 
-  await runAgent({
-    prompt: "Create two Supabase tables in order.",
+  const result = await runAgent({
+    prompt: "Create saved items with owner-only RLS.",
     files: {},
     history: [],
     pluginTools: [{
       connectionId: "123e4567-e89b-12d3-a456-426614174000",
       provider: "supabase",
       displayName: "Supabase",
-      actions: ["tables.create", "sql.write"],
+      actions: ["schemas.read", "migrations.apply"],
       projectContext: { projectRef: "abcdefghijklmnopqrst", projectName: "Customer DB" },
     }],
-    executePluginAction: async ({ action }) => {
-      executedActions.push(action);
-      throw new Error("Simulated first statement failure");
+    executePluginAction: async ({ action, payload }) => {
+      executed.push({ action, payload });
+      return { ok: true, result: { migration: "applied" } };
     },
   });
 
   assert.equal(modelCalls, 2);
-  assert.deepEqual(executedActions, ["tables.create"]);
+  assert.equal(executed.length, 1);
+  assert.equal(executed[0]?.action, "migrations.apply");
+  assert.equal(executed[0]?.payload.sql, migrationSql);
+  assert.equal(executed[0]?.payload.projectRef, "abcdefghijklmnopqrst");
+  assert.equal(executed[0]?.payload.name, "create_saved_items");
+  assert.match(result.message, /Migration applied and verified/);
 });
-
 test("coding agent stops immediately when ExpertAI's IP quota is exhausted", async () => {
   let calls = 0;
   globalThis.fetch = (async () => {
