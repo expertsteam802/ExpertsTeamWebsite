@@ -39,7 +39,7 @@ export const setPluginAccessBlock = createServerFn({ method: "POST" })
     await requireIntegrationManager(context.userId);
     const targetId = data.scope === "provider" ? null : data.targetId!;
     if (data.scope === "user") {
-      const { data: user, error } = await supabaseAdmin.from("profiles").select("id").eq("id", targetId).maybeSingle();
+      const { data: user, error } = await supabaseAdmin.from("profiles").select("id").eq("id", data.targetId!).maybeSingle();
       if (error || !user) throw new Error("The selected ExpertsTeam user could not be found.");
     }
     const lookup = supabaseAdmin.from("plugin_connection_blocks").select("id")
