@@ -211,9 +211,11 @@ async function executePluginActionCore(
 ) {
     const db = context.supabase as any;
     const { data: connection, error: connectionError } = await db.from("user_plugin_connections")
-      .select("id,provider,display_name,status").eq("id", data.connectionId).eq("user_id", context.userId).maybeSingle();
+      .select("id,provider,display_name,provider_account_id,status").eq("id", data.connectionId).eq("user_id", context.userId).maybeSingle();
     if (connectionError) throw new Error(connectionError.message);
     if (!connection || connection.status !== "connected") throw new Error("Plugin is disconnected or needs reauthorization.");
+    const { assertPluginConnectionAllowed } = await import("@/lib/plugin-access-policy.server");
+    await assertPluginConnectionAllowed(connection.provider, context.userId, connection.provider_account_id);
 
     const payload = data.payload as Record<string, unknown>;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
