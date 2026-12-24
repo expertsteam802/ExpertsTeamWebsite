@@ -23,6 +23,15 @@ type VercelDeployment = {
 
 type DeploymentFile = { file: string; bytes: Buffer };
 
+function normalizeDeploymentProjectPath(filePath: string): string | null {
+  const normalized = filePath.replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
+  if (!normalized || normalized.startsWith("/") || /^[a-z]:\//i.test(normalized)) return null;
+  const segments = normalized.split("/");
+  if (segments.some((segment) => !segment || segment === "." || segment === "..")) return null;
+  if (isInternalRuntimeProjectPath(normalized) || isSensitiveProjectPath(normalized) || segments[0] === ".git") return null;
+  return normalized;
+}
+
 type DetectedDeploymentConfig = { framework: string | null; buildCommand?: string; installCommand?: string; outputDirectory?: string; rootDirectory?: string | null; detectedStack: string; repairs: string[] };
 
 function detectAndRepairDeployment(files: DeploymentFile[], declaredFramework: string | null): DetectedDeploymentConfig {
@@ -362,9 +371,8 @@ async function deployProjectToVercelCore(
 
     const deploymentFileMap = new Map<string, DeploymentFile>();
     for (const [path, content] of Object.entries(files)) {
-      if (isInternalRuntimeProjectPath(path) || isSensitiveProjectPath(path) || path.startsWith(".git/")) continue;
-      const normalizedPath = path.replace(/^\.\//, "").replace(/\\/g, "/");
-      if (!normalizedPath || normalizedPath.startsWith("/") || normalizedPath.split("/").some((part) => !part || part === "." || part === "..")) continue;
+      const normalizedPath = normalizeDeploymentProjectPath(path);
+      if (!normalizedPath) continue;
       deploymentFileMap.set(normalizedPath, { file: normalizedPath, bytes: Buffer.from(content, "utf8") });
     }
 
@@ -373,9 +381,8 @@ async function deployProjectToVercelCore(
     // fonts, and game data files are included in the deployment.
     if (workspaceSnapshot?.binaryAssets) {
       for (const asset of workspaceSnapshot.binaryAssets) {
-        if (isInternalRuntimeProjectPath(asset.filePath) || isSensitiveProjectPath(asset.filePath)) continue;
-        const normalizedPath = asset.filePath.replace(/^\.\//, "").replace(/\\/g, "/");
-        if (!normalizedPath || normalizedPath.startsWith("/") || normalizedPath.split("/").some((part) => !part || part === "." || part === "..")) continue;
+        const normalizedPath = normalizeDeploymentProjectPath(asset.filePath);
+        if (!normalizedPath) continue;
         deploymentFileMap.set(normalizedPath, { file: normalizedPath, bytes: Buffer.from(asset.buffer) });
       }
     } else {
@@ -384,9 +391,8 @@ async function deployProjectToVercelCore(
       });
       if (driveAssets.handled) {
         for (const asset of driveAssets.assets) {
-          if (isInternalRuntimeProjectPath(asset.filePath) || isSensitiveProjectPath(asset.filePath)) continue;
-          const normalizedPath = asset.filePath.replace(/^\.\//, "").replace(/\\/g, "/");
-          if (!normalizedPath || normalizedPath.startsWith("/") || normalizedPath.split("/").some((part) => !part || part === "." || part === "..")) continue;
+          const normalizedPath = normalizeDeploymentProjectPath(asset.filePath);
+          if (!normalizedPath) continue;
           deploymentFileMap.set(normalizedPath, {
             file: normalizedPath,
             bytes: Buffer.from(asset.base64, "base64"),
@@ -400,9 +406,8 @@ async function deployProjectToVercelCore(
           .eq("user_id", ownerUserId);
         if (assetError) throw new Error("Could not load project assets: " + assetError.message);
         for (const asset of assets ?? []) {
-          if (isInternalRuntimeProjectPath(asset.file_path)) continue;
-          const normalizedPath = asset.file_path.replace(/^\.\//, "").replace(/\\/g, "/");
-          if (!normalizedPath || normalizedPath.startsWith("/") || normalizedPath.split("/").some((part) => !part || part === "." || part === "..")) continue;
+          const normalizedPath = normalizeDeploymentProjectPath(asset.file_path);
+          if (!normalizedPath) continue;
           const { data: blob, error } = await supabaseAdmin.storage
             .from("builder-project-assets")
             .download(asset.storage_path);
