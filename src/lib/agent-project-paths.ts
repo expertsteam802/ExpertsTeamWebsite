@@ -30,7 +30,10 @@ export function isInternalRuntimeProjectPath(filePath: string): boolean {
   const normalized = filePath.replace(/\\/g, "/");
   const parts = normalized.split("/").filter(Boolean);
   const fileName = parts.at(-1) ?? "";
-  return INTERNAL_RUNTIME_FILES.has(fileName) || parts.some((part) =>
+  const devStudioCodespacesBootstrap = parts.some((part, index) =>
+    part === ".devcontainer" && /^codespaces-[a-z0-9-]+$/i.test(parts[index + 1] ?? ""),
+  );
+  return devStudioCodespacesBootstrap || INTERNAL_RUNTIME_FILES.has(fileName) || parts.some((part) =>
     INTERNAL_RUNTIME_DIRECTORIES.has(part) || part.startsWith(".experts-"),
   );
 }
