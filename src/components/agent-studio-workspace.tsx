@@ -2297,7 +2297,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         <aside ref={chatTerminalPanel} style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[50vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0B0F17] max-lg:!w-full lg:min-w-[340px] lg:flex`}>
           {agentPanelMode === "kilo" ? <EmbeddedKiloPanel
             projectId={projectId}
-            onBack={() => setAgentPanelMode("chat")}
+            onBack={() => setAgentPanelMode("terminal")}
             onSyncFiles={syncKiloWorkspaceFiles}
             onResume={async () => { if ((codespaceInfoQuery.data?.codespace?.kilo_runtime_version ?? 0) < 1) await launchGitHubCodespace(); else await resumeGitHubCodespace(); }}
           /> : <>
