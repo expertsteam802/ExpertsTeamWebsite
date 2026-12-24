@@ -14,6 +14,15 @@ test("credential files are excluded from coding-agent workspaces but safe env ex
   }
 });
 
+test("internal runtime and SSH directories are excluded from project sync", () => {
+  for (const filePath of [".git/config", ".ssh/config", ".kilo/settings.json", ".kilocode/state.json", ".expert-agent/usage/ledger.jsonl", "node_modules/pkg/index.js"]) {
+    assert.equal(isInternalRuntimeProjectPath(filePath), true, filePath);
+  }
+  for (const filePath of ["src/App.tsx", ".devcontainer/devcontainer.json", ".github/workflows/deploy.yml"]) {
+    assert.equal(isInternalRuntimeProjectPath(filePath), false, filePath);
+  }
+});
+
 test("Daytona terminal uses its documented free default and a hard session TTL", () => {
   assert.deepEqual(DAYTONA_FREE_TERMINAL_RESOURCES, { cpu: 1, memory: 1 });
   assert.equal(DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES, 1024 * 1024 * 1024);
