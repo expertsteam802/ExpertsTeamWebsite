@@ -243,6 +243,7 @@ export async function executeKiloBrowserTool(
   call: KiloBrowserToolCall,
   options: {
     projectId: string;
+    workspaceId?: string;
     onPermission?: (permission: KiloBrowserPermission) => Promise<boolean>;
     onOutput?: (chunk: string) => void;
     signal?: AbortSignal;
@@ -253,6 +254,8 @@ export async function executeKiloBrowserTool(
   const runtime = await getBrowserRuntime();
   const root = ".";
   const workspaceRoot = runtime.workdir;
+  const snapshotProjectId = options.workspaceId ?? options.projectId;
+  const checkpoint = (label: string) => createKiloBrowserSnapshot(snapshotProjectId, runtime, label);
   const args = call.arguments;
   const stringArg = (key: string) => typeof args[key] === "string" ? args[key] as string : "";
   const requirePermission = async (risk: KiloBrowserPermission["risk"], description: string) => {
@@ -295,6 +298,7 @@ export async function executeKiloBrowserTool(
         const path = normalizeKiloBrowserPath(stringArg("path") || stringArg("filePath"), workspaceRoot);
         if (!path) throw new Error("A file path inside the project is required.");
         await requirePermission("write", `Create or replace ${path}`);
+        await checkpoint("Before writing " + path);
         const content = stringArg("content");
         if (content.length > 2_000_000) throw new Error("File exceeds the 2 MB per-write safety limit.");
         const target = `${root}/${path}`;
@@ -309,6 +313,7 @@ export async function executeKiloBrowserTool(
         const path = normalizeKiloBrowserPath(stringArg("path") || stringArg("filePath"), workspaceRoot);
         if (!path) throw new Error("A file path inside the project is required.");
         await requirePermission("write", `Edit ${path}`);
+        await checkpoint("Before editing " + path);
         const target = `${root}/${path}`;
         const current = String(await runtime.fs.readFile(target, "utf-8"));
         const oldText = stringArg("old_text") || stringArg("oldString");
@@ -369,6 +374,7 @@ export async function executeKiloBrowserTool(
           }
         }
         await requirePermission("write", `Apply ${planned.length} file change(s): ${planned.map((item) => item.path).join(", ").slice(0, 400)}`);
+        await checkpoint("Before applying a patch");
         for (const item of planned) {
           const targetPath = `${root}/${item.target}`;
           if (item.type === "delete") { await runtime.fs.rm(`${root}/${item.path}`); continue; }
@@ -467,6 +473,7 @@ export async function executeKiloBrowserTool(
         const path = normalizeKiloBrowserPath(stringArg("path"), workspaceRoot);
         if (!path) throw new Error("A file path inside the project is required.");
         await requirePermission("write", `Delete ${path}`);
+        await checkpoint("Before deleting " + path);
         await runtime.fs.rm(`${root}/${path}`);
         output = `Deleted ${path}.`;
         break;
@@ -477,6 +484,7 @@ export async function executeKiloBrowserTool(
         const command = stringArg("command").trim();
         if (!command) throw new Error("A command is required.");
         await requirePermission("execute", `Run project command: ${command.slice(0, 200)}`);
+        await checkpoint("Before command: " + command.slice(0, 80));
         const requestedTimeout = Number(args.timeout ?? args.timeout_ms ?? 120_000);
         const timeout = Math.min(300_000, Math.max(1000, Number.isFinite(requestedTimeout) ? requestedTimeout : 120_000));
         const workdir = stringArg("workdir");
