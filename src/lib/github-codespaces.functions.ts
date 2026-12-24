@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createServerFn } from "@tanstack/react-start";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -19,7 +20,7 @@ function codespaceWebUrl(name: string, value?: string): string {
   if (value) {
     try {
       const url = new URL(value);
-      if (url.protocol === "https:" && ["github.com", "github.dev", "codespaces.new"].includes(url.hostname)) return url.toString();
+      if (url.protocol === "https:" && (["github.com", "codespaces.new"].includes(url.hostname) || url.hostname.endsWith(".github.dev"))) return url.toString();
     } catch { /* fall through to the canonical GitHub Codespaces URL */ }
   }
   return "https://github.com/codespaces/" + encodeURIComponent(name);
@@ -58,6 +59,78 @@ async function githubCodespacesRequest<T>(
   if (!responseText.trim()) return {} as T;
   try { return JSON.parse(responseText) as T; }
   catch { throw new Error("GitHub returned an unreadable Codespaces response."); }
+}
+
+async function ensureCodespaceBranch(
+  token: string,
+  owner: string,
+  repo: string,
+  baseBranch: string,
+  projectId: string,
+): Promise<string> {
+  const configPath = ".devcontainer/devstudio-codespaces.json";
+  const config = {
+    name: "DevStudio Kilo CLI",
+    image: "mcr.microsoft.com/devcontainers/universal:2",
+    postCreateCommand: "npm install --global @kilocode/cli && echo 'Kilo CLI installed. Run kilo in the terminal and authenticate with your Kilo account to choose a model.'",
+    customizations: { vscode: { settings: { "devstudio.generated": true } } },
+  };
+  const encodedConfig = Buffer.from(JSON.stringify(config, null, 2) + "\n", "utf8").toString("base64");
+  const baseRef = await githubCodespacesRequest<{ object?: { sha?: string } }>(
+    token,
+    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/git/ref/heads/" + encodeURIComponent(baseBranch),
+  );
+  if (!baseRef.object?.sha) throw new Error("Could not read the linked GitHub branch to prepare Codespaces.");
+  const candidates = [
+    "devstudio/codespaces-" + projectId.slice(0, 8),
+    "devstudio/codespaces-" + projectId.slice(0, 8) + "-" + randomUUID().slice(0, 6),
+  ];
+  for (const branchName of candidates) {
+    let branchExists = false;
+    try {
+      await githubCodespacesRequest(token,
+        "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/git/ref/heads/" + encodeURIComponent(branchName));
+      branchExists = true;
+    } catch (error) {
+      if (!(error instanceof Error) || !error.message.startsWith("GitHub could not access the linked repository or Codespace.")) throw error;
+    }
+    if (!branchExists) {
+      try {
+        await githubCodespacesRequest(token,
+          "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/git/refs",
+          "POST",
+          { ref: "refs/heads/" + branchName, sha: baseRef.object.sha },
+        );
+      } catch (error) {
+        if (!(error instanceof Error) || !error.message.includes("422")) throw error;
+      }
+    }
+    let existingFile: { sha?: string; content?: string } | null = null;
+    try {
+      existingFile = await githubCodespacesRequest<{ sha?: string; content?: string }>(
+        token,
+        "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/contents/" + configPath + "?ref=" + encodeURIComponent(branchName),
+      );
+    } catch (error) {
+      if (!(error instanceof Error) || !error.message.startsWith("GitHub could not access the linked repository or Codespace.")) throw error;
+    }
+    if (existingFile?.content) {
+      const decoded = Buffer.from(existingFile.content.replace(/\n/g, ""), "base64").toString("utf8");
+      if (!decoded.includes('"devstudio.generated": true')) continue;
+    }
+    await githubCodespacesRequest(token,
+      "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/contents/" + configPath,
+      "PUT",
+      {
+        message: "chore(devstudio): prepare GitHub Codespaces with Kilo CLI",
+        content: encodedConfig,
+        branch: branchName,
+        ...(existingFile?.sha ? { sha: existingFile.sha } : {}),
+      },
+    );
+    return branchName;
+  }
+  throw new Error("Could not create a dedicated Codespaces branch without overwriting an existing devcontainer configuration.");
 }
 
 async function getCodespaceRow(userId: string, projectId: string) {
@@ -111,7 +184,7 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
     if (repoError || projectError) throw new Error("Could not load the linked project repository.");
     if (!repo) throw new Error("Link a GitHub repository to this project before launching Codespaces.");
     const fullName = repo.repo_owner + "/" + repo.repo_name;
-    const branch = String(repo.active_branch || repo.default_branch || "main");
+    const baseBranch = String(repo.active_branch || repo.default_branch || "main");
     const existing = await getCodespaceRow(context.userId, data.projectId);
     if (existing) {
       let current: CodespaceApiResponse | null = null;
@@ -144,12 +217,14 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
         .eq("project_id", data.projectId).eq("user_id", context.userId);
       }
     }
+    const codespaceBranch = await ensureCodespaceBranch(token, repo.repo_owner, repo.repo_name, baseBranch, data.projectId);
     const created = await githubCodespacesRequest<CodespaceApiResponse>(
       token,
       "/repos/" + encodeURIComponent(repo.repo_owner) + "/" + encodeURIComponent(repo.repo_name) + "/codespaces",
       "POST",
       {
-        ref: branch,
+        ref: codespaceBranch,
+        devcontainer_path: ".devcontainer/devstudio-codespaces.json",
         display_name: "DevStudio · " + String(project?.name || repo.repo_name).slice(0, 48),
         idle_timeout_minutes: 30,
         retention_period_minutes: 43200,
@@ -162,7 +237,7 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
       user_id: context.userId,
       codespace_name: created.name,
       repo_full_name: fullName,
-      branch_name: branch,
+      branch_name: codespaceBranch,
       web_url: webUrl,
       state: String(created.state || "Queued"),
       machine_type: created.machine?.name || null,
