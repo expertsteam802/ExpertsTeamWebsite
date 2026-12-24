@@ -22,7 +22,7 @@ export function createDevStudioCodespaceDevcontainerConfig() {
     postCreateCommand:
       "npm install --global @kilocode/cli && kilo --version",
     postStartCommand:
-      "bash -lc 'if ! curl --silent --fail http://127.0.0.1:4096/global/health >/dev/null 2>&1; then (nohup kilo serve --hostname 0.0.0.0 --port 4096 >/tmp/devstudio-kilo-serve.log 2>&1 </dev/null &); fi'",
+      "bash -lc 'export KILO_PROVIDER=kilocode KILOCODE_MODEL=kilo-auto/free; if ! curl --silent --fail http://127.0.0.1:4096/global/health >/dev/null 2>&1; then (nohup env KILO_PROVIDER=kilocode KILOCODE_MODEL=kilo-auto/free kilo serve --hostname 0.0.0.0 --port 4096 >/tmp/devstudio-kilo-serve.log 2>&1 </dev/null &); fi'",
     customizations: {
       vscode: {
         extensions: [DEVSTUDIO_KILO_VSCODE_EXTENSION],
