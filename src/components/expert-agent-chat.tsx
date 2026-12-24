@@ -32,30 +32,53 @@ export function ExpertAgentChatPanel({
   files,
   onApplyChanges,
   onOpenTerminal,
+  onOpenPreview,
 }: {
   projectId: string;
   framework: string;
   files: Record<string, string>;
   onApplyChanges: (nextFiles: Record<string, string>) => Promise<void>;
   onOpenTerminal: () => void;
+  onOpenPreview: (files: Record<string, string>) => void;
 }) {
   const [prompt, setPrompt] = useState("");
   const [modelTier, setModelTier] = useState<ModelTier>("fast");
-  const [working, setWorking] = useState(false);\n  const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [working, setWorking] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([{
     id: 1,
     role: "assistant",
     content: "Hi! Tell me what you want to build or change. I can create pages, improve the design, fix problems, connect your database, and prepare your project to go live. You don't need to know code or commands.",
   }]);
   const endRef = useRef<HTMLDivElement>(null);
-  const runAgent = useServerFn(runCodingAgent);\n\n  useEffect(() => {\n    let active = true;\n    void loadBrowserAgentMessages<ChatMessage>(projectId).then((saved) => {\n      if (active && saved?.length) setMessages(saved);\n    }).finally(() => { if (active) setHistoryLoaded(true); });\n    return () => { active = false; };\n  }, [projectId]);\n\n  useEffect(() => {\n    if (historyLoaded) void saveBrowserAgentMessages(projectId, messages);\n  }, [historyLoaded, messages, projectId]);\n\n  useEffect(() => {\n    let active = true;\n    void loadBrowserAgentMessages<ChatMessage>(projectId).then((saved) => {\n      if (active && saved?.length) setMessages(saved);\n    }).finally(() => { if (active) setHistoryLoaded(true); });\n    return () => { active = false; };\n  }, [projectId]);\n\n  useEffect(() => {\n    if (historyLoaded) void saveBrowserAgentMessages(projectId, messages);\n  }, [historyLoaded, messages, projectId]);
+  const runAgent = useServerFn(runCodingAgent);
 
   const modelOptions = useMemo(() => [
     { value: "fast" as const, label: "Quick", detail: "1 credit · Faster replies" },
     { value: "balanced" as const, label: "Balanced", detail: "2 credits · Everyday building" },
     { value: "architect" as const, label: "Deep", detail: "3 credits · Complex projects" },
   ], []);
+
+  useEffect(() => {
+    let active = true;
+    setHistoryLoaded(false);
+    setMessages([{
+      id: 1,
+      role: "assistant",
+      content: "Hi! Tell me what you want to build or change. I can create pages, improve the design, fix problems, connect your database, and prepare your project to go live. You don't need to know code or commands.",
+    }]);
+    void loadBrowserAgentMessages<ChatMessage>(projectId).then((saved) => {
+      if (active && saved?.length) setMessages(saved);
+    }).finally(() => {
+      if (active) setHistoryLoaded(true);
+    });
+    return () => { active = false; };
+  }, [projectId]);
+
+  useEffect(() => {
+    if (historyLoaded) void saveBrowserAgentMessages(projectId, messages);
+  }, [historyLoaded, messages, projectId]);
 
   const send = async () => {
     const request = prompt.trim();
@@ -87,11 +110,12 @@ export function ExpertAgentChatPanel({
       if (changedPaths.length) {
         setSaving(true);
         const nextFiles = { ...files };
-        for (const [path, content] of Object.entries(changed)) {
-          if (content === null) delete nextFiles[path];
-          else nextFiles[path] = content;
+        for (const [path, value] of Object.entries(changed)) {
+          if (value === null) delete nextFiles[path];
+          else nextFiles[path] = value;
         }
-        await onApplyChanges(nextFiles);\n        onOpenPreview(nextFiles);\n        onOpenPreview(nextFiles);
+        await onApplyChanges(nextFiles);
+        onOpenPreview(nextFiles);
       }
       setMessages((current) => [...current, {
         id: Date.now() + 1,
@@ -99,7 +123,7 @@ export function ExpertAgentChatPanel({
         content: result.message || (changedPaths.length ? "Your changes are saved in the project." : "I checked your request. No project files needed changing."),
         changedFiles: changedPaths,
       }]);
-      if (changedPaths.length) toast.success("Your changes are saved to GitHub.");
+      if (changedPaths.length) toast.success("Changes saved. Starting the browser preview…");
     } catch (error) {
       const message = error instanceof Error ? error.message : "I couldn't finish that request.";
       setMessages((current) => [...current, {
@@ -125,8 +149,8 @@ export function ExpertAgentChatPanel({
             <p className="truncate text-[10px] text-[#8292A9]">Browser-powered project builder</p>
           </div>
         </div>
-        <button type="button" onClick={onOpenTerminal} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#26364D] bg-[#111827] px-2.5 text-[10px] font-medium text-[#AEBBD0] transition hover:border-[#477FCB]/60 hover:text-white" title="Open the advanced command terminal">
-          <TerminalSquare size={13}/> Advanced terminal
+        <button type="button" onClick={onOpenTerminal} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#26364D] bg-[#111827] px-2.5 text-[10px] font-medium text-[#AEBBD0] transition hover:border-[#477FCB]/60 hover:text-white" title="Open the browser terminal">
+          <TerminalSquare size={13}/> Terminal
         </button>
       </div>
 
@@ -138,7 +162,7 @@ export function ExpertAgentChatPanel({
               <h2 className="text-[21px] font-semibold leading-tight tracking-[-0.03em] text-white">What should we work on?</h2>
               <p className="mt-2 max-w-[470px] text-[12px] leading-6 text-[#98A8BE]">Describe the result you want in everyday language. I'll work with the files and services already connected to this project.</p>
               <div className="mt-4 flex flex-wrap gap-2">
-                {["Make the design look more professional","Fix the current errors","Add sign in and a database","Make this ready to publish"].map((suggestion) => (
+                {["Make the design look more professional", "Fix the current errors", "Add sign in and a database", "Make this ready to publish"].map((suggestion) => (
                   <button key={suggestion} type="button" onClick={() => setPrompt(suggestion)} className="rounded-full border border-[#26364D] bg-[#101827] px-3 py-2 text-left text-[10px] text-[#B8C7DA] transition hover:border-[#3B82F6]/50 hover:bg-[#142137] hover:text-white">{suggestion}</button>
                 ))}
               </div>
@@ -185,7 +209,7 @@ export function ExpertAgentChatPanel({
             onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }}
             placeholder="Describe what you want to build…"
             rows={3}
-            disabled={working}
+            disabled={working || !historyLoaded}
             className="max-h-36 min-h-[76px] w-full resize-y bg-transparent px-4 py-3 text-[13px] leading-6 text-[#F1F5F9] outline-none placeholder:text-[#73849B] disabled:opacity-60"
           />
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] px-3 py-2">
