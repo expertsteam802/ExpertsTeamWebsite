@@ -97,6 +97,7 @@ export class KiloBrowserRuntime {
             projectId: this.options.projectId,
             onPermission: this.options.requestPermission,
             signal,
+            onTodos: this.options.onTodos,
           });
           this.options.onEvent?.({ type: "tool-result", result });
           const toolMessage: KiloBrowserMessage = {
