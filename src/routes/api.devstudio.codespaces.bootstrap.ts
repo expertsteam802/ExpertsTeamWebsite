@@ -11,7 +11,7 @@ export const Route = createFileRoute("/api/devstudio/codespaces/bootstrap")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const bearer = /^Bearer\\s+(.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1]?.trim() ?? "";
+        const bearer = /^Bearer\s+(.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1]?.trim() ?? "";
         if (!bearer) return Response.json({ error: "Codespaces runtime authentication is required." }, { status: 401 });
 
         const url = new URL(request.url);
