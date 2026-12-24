@@ -187,6 +187,7 @@ export class KiloBrowserRuntime {
     const child = new KiloBrowserRuntime({
       projectId: `${this.options.projectId}:subagent:${taskId}`,
       model: this.options.model,
+      signal,
       maxSteps: 16,
       allowSubagents: false,
       requestPermission: this.options.requestPermission,
@@ -199,7 +200,7 @@ export class KiloBrowserRuntime {
     });
     try {
       await child.restore();
-      await child.send(`You are the ${type} specialist subagent. Complete this delegated task only: ${prompt}`);
+      await child.send(`You are the ${type} specialist subagent. Complete this delegated task only: ${prompt}`, signal);
       const answer = child.getHistory().filter((message) => message.role === "assistant" && message.content.trim()).map((message) => message.content).join("\\n\\n");
       return { toolCallId: call.id, name: call.name, output: `Subagent ${description} (${taskId}) completed.\\n\\n${answer || "The subagent made workspace changes but returned no final text."}` };
     } catch (error) {
@@ -211,6 +212,9 @@ export class KiloBrowserRuntime {
     this.messages = [];
     await kiloBrowserStorage.clearProject("messages", this.options.projectId);
     await kiloBrowserStorage.clearProject("sessions", this.options.projectId);
+    await kiloBrowserStorage.clearProject("todos", this.options.projectId);
+    await kiloBrowserStorage.clearProject("permissions", this.options.projectId);
+    await kiloBrowserStorage.clearProject("agent-state", this.options.projectId);
   }
 
   private async saveSession(title?: string) {
