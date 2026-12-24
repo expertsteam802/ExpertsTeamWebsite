@@ -84,7 +84,7 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
     });
     try {
       const restored = await instance.restore();
-      runtime.current = instance; setMessages(restored); setSessions(await instance.listSessions()); setConnected(true); setSettingsOpen(false);
+      runtime.current = instance; setMessages(restored); setSessions(await instance.listSessions()); setMode(instance.getMode()); setConnected(true); setSettingsOpen(false);
       toast.success("Kilo browser runtime connected.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not start Kilo."); }
   };
