@@ -9,7 +9,7 @@ const SECRET_FILE = /^(?:\.env(?:$|\.(?!example$|sample$|template$))|\.npmrc|\.n
 
 export function normalizeKiloBrowserPath(path: string, workspaceRoot?: string): string {
   let candidate = path.replace(/\\/g, "/").replace(/^\.\//, "");
-  const root = workspaceRoot?.replace(/\\/g, "/").replace(/\\/$/, "");
+  const root = workspaceRoot?.replaceAll(String.fromCharCode(92), "/").replace(/\/$/, "");
   if (root && candidate === root) return "";
   if (root && candidate.startsWith(root + "/")) candidate = candidate.slice(root.length + 1);
   const clean = candidate;
