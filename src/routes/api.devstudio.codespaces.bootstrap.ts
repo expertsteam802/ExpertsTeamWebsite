@@ -4,6 +4,7 @@ import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server
 import {
   deriveExpertAgentServerPassword,
   deriveCodespaceTerminalToken,
+  deriveCodespaceActionToken,
   encryptCodespaceAccessToken,
 } from "@/lib/github-codespaces-secrets.server";
 
@@ -79,6 +80,7 @@ export const Route = createFileRoute("/api/devstudio/codespaces/bootstrap")({
           return Response.json({
             password: deriveExpertAgentServerPassword(projectId, codespaceName),
             terminalToken: deriveCodespaceTerminalToken(projectId, codespaceName),
+            actionToken: deriveCodespaceActionToken(projectId, codespaceName),
           }, {
             headers: { "cache-control": "no-store, private", "pragma": "no-cache" },
           });
