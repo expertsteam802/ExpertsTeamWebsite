@@ -388,7 +388,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
       }
       if (ownerUserId !== context.userId && !projectSnapshot.file_storage_ready_at && !Object.keys(files).length) {
         const driveFallback = await loadNormalUserProjectFilesFromDrive({ data: { projectId: data.projectId } });
-        if (driveFallback.handled && driveFallback.files) files = driveFallback.files;
+        if (driveFallback.handled && driveFallback.files) files = Object.fromEntries(Object.entries(driveFallback.files).filter(([path]) => !isInternalRuntimeProjectPath(path) && !isSensitiveProjectPath(path)));
       }
       const binaryAssets: Array<{ path: string; buffer: Buffer }> = [];
       const driveAssets = await loadNormalUserProjectBinaryAssetsFromDrive({ data: { projectId: data.projectId } });
