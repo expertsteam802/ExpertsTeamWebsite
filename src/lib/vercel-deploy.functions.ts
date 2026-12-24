@@ -281,8 +281,8 @@ async function deployProjectToVercelCore(
   projectId: string,
   context: { supabase: typeof supabaseAdmin; userId: string },
   workspaceSnapshot?: {
-    files: Record<string, string>;
-    binaryAssets: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }>;
+    files?: Record<string, string>;
+    binaryAssets?: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }>;
   },
 ) {
   const data = { projectId };
@@ -345,13 +345,18 @@ async function deployProjectToVercelCore(
       .replace(/^-+|-+$/g, "")
       .slice(0, 80) || "expertsteam-app";
 
-    // Deploy from the same GitHub repository that owns the project source.
-    // Never deploy a workspace snapshot or fall back to Drive/Supabase copies.
+    // GitHub remains the durable source of truth. When the workspace submits its
+    // freshly saved editor snapshot, use that exact tree for this deployment so
+    // recent edits (including Supabase integration files) are not lost to a
+    // stale GitHub read or a delayed terminal-to-editor sync.
     const githubFiles = await loadProjectFilesFromGitHub({ data: { projectId: data.projectId } });
     if (!githubFiles.handled || !githubFiles.files) {
-      throw new Error("This project has no connected GitHub Project Store. Connect or restore its GitHub repository before deploying.");
+      throw new Error("This project is not linked to its GitHub Project Store. Reconnect or restore its GitHub repository before deploying.");
     }
-    const files: Record<string, string> = githubFiles.files;
+    const files: Record<string, string> = workspaceSnapshot?.files ?? githubFiles.files;
+    if (!Object.keys(files).length) {
+      throw new Error("GitHub is connected, but this project has no saved source files yet. Return to Code, wait for the save indicator, and retry deployment.");
+    }
 
     assertProjectSecurityPublishable(files);
 
@@ -366,7 +371,7 @@ async function deployProjectToVercelCore(
     // Normal-user binary assets live in platform Drive, not the Supabase
     // Storage bucket. Use the same loader as project restore so images, audio,
     // fonts, and game data files are included in the deployment.
-    if (workspaceSnapshot) {
+    if (workspaceSnapshot?.binaryAssets) {
       for (const asset of workspaceSnapshot.binaryAssets) {
         if (isInternalRuntimeProjectPath(asset.filePath) || isSensitiveProjectPath(asset.filePath)) continue;
         const normalizedPath = asset.filePath.replace(/^\.\//, "").replace(/\\/g, "/");
@@ -747,8 +752,18 @@ export async function deployProjectToVercelForTerminal(
 
 export const deployProjectToVercel = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
-  .handler(async ({ data, context }) => deployProjectToVercelCore(data.projectId, context));
+  .validator((input: unknown) => z.object({
+    projectId: z.string().uuid(),
+    files: z.record(z.string().max(1024), z.string().max(10_000_000)).optional(),
+  }).refine((value) => !value.files || (
+    Object.keys(value.files).length <= 2_000 &&
+    Object.values(value.files).reduce((total, content) => total + Buffer.byteLength(content, "utf8"), 0) <= 25_000_000
+  ), "The current project snapshot exceeds the safe deployment input limit.").parse(input))
+  .handler(async ({ data, context }) => deployProjectToVercelCore(
+    data.projectId,
+    context,
+    data.files ? { files: data.files } : undefined,
+  ));
 
 
 
