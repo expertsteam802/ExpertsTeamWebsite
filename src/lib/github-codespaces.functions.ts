@@ -575,7 +575,7 @@ export async function startGitHubCodespaceTerminalForProject(userId: string, pro
   return {
     sandboxName: "codespaces:" + codespace.codespace_name,
     url: url.toString().replace(/^https:/, "wss:"),
-    token: deriveCodespaceTerminalToken(projectId, codespace.codespace_name),
+    token: deriveCodespaceTerminalToken(projectId, codespace.codespace_name, userId),
     toolkitStatus: "skipped" as const,
     cli: "opencode" as const,
     provider: "codespaces" as const,
@@ -668,7 +668,7 @@ export async function writeGitHubCodespaceProjectFiles(
     try {
       const response = await fetch(terminalOrigin + "/sync", {
         method: "POST",
-        headers: { Authorization: "Bearer " + deriveCodespaceTerminalToken(projectId, context.codespaceName) },
+        headers: { Authorization: "Bearer " + deriveCodespaceTerminalToken(projectId, context.codespaceName, userId) },
         cache: "no-store",
         signal: AbortSignal.timeout(9000),
       });
