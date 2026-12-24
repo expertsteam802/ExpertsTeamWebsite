@@ -187,7 +187,7 @@ test("Expert Agent CLI branding preserves the OpenCode engine and hosted web sea
 });
 
 test("managed CLI instructions explicitly authorize public ExpertsTeam and Community research", () => {
-  const instructions = buildExpertsCliInstructions({ "package.json": "{}" });
+  const instructions = buildExpertsCliInstructions({ "package.json": "{}", "src/App.tsx": "DO_NOT_INCLUDE_THIS_SOURCE_BODY" });
   assert.match(instructions, /https:\/\/expertsteam\.us\.ci/);
   assert.match(instructions, /public Community pages/);
   assert.match(instructions, /Kilo-native websearch and webfetch/);
@@ -199,9 +199,11 @@ test("managed CLI instructions explicitly authorize public ExpertsTeam and Commu
   assert.match(instructions, /DevStudio action bridge/);
   assert.match(instructions, /devstudio doctor/);
   assert.match(instructions, /Project inventory \(folder paths and filenames only/);
+  assert.match(instructions, /src\/App\.tsx/);
+  assert.doesNotMatch(instructions, /DO_NOT_INCLUDE_THIS_SOURCE_BODY/);
   assert.match(instructions, /Do not bulk-dump source contents/);
   assert.match(instructions, /supabase migrate --file/);
-  assert.match(instructions, /dependency order/);
+  assert.match(instructions, /Order statements by dependency/);
   assert.match(instructions, /supabase tables create/);
   assert.match(instructions, /vercel deploy/);
 });
