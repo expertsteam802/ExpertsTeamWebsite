@@ -42,6 +42,8 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
   const permissionResolver = useRef<((ok:boolean)=>void)|null>(null);
   const questionResolver = useRef<{ resolve: (answers: string[][]) => void; reject: (error: Error) => void } | null>(null);
   const latestFiles = useRef(files);
+  const currentProjectId = useRef(projectId);
+  currentProjectId.current = projectId;
   const saveQueue = useRef(Promise.resolve());
   const onApplyChangesRef = useRef(onApplyChanges);
   useEffect(() => { latestFiles.current = files; }, [files]);
@@ -50,11 +52,11 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
   useEffect(() => {
     let stop: (()=>void)|undefined; let disposed=false;
     void watchBrowserProject((path, contents) => {
-      if (disposed) return;
+      if (disposed || currentProjectId.current !== projectId) return;
       const next = {...latestFiles.current};
       if (contents === null) delete next[path]; else next[path] = contents;
       latestFiles.current = next;
-      saveQueue.current = saveQueue.current.catch(()=>undefined).then(()=>onApplyChangesRef.current(next))
+      saveQueue.current = saveQueue.current.catch(()=>undefined).then(()=>currentProjectId.current === projectId ? onApplyChangesRef.current(next) : undefined)
         .catch((error)=>console.warn("[DevStudio] Browser agent file sync failed:",error));
     }).then((unsubscribe)=>{ if(disposed) unsubscribe(); else stop=unsubscribe; })
       .catch((error)=>console.warn("[DevStudio] Browser project watcher unavailable:",error));
