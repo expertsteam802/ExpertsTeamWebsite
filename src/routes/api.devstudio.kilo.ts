@@ -68,6 +68,8 @@ async function proxyKiloRequest(request: Request): Promise<Response> {
     });
     const contentType = request.headers.get("content-type");
     if (contentType) headers.set("Content-Type", contentType);
+    const repositoryName = String(codespace.repo_full_name).split("/").at(-1) || "";
+    headers.set("x-kilo-directory", "/workspaces/" + repositoryName);
     const isEventStream = upstreamUrl.pathname.endsWith("/event");
     const init: RequestInit = {
       method: request.method,
