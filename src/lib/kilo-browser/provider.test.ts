@@ -34,15 +34,18 @@ test("Kilo Gateway Anthropic-compatible SSE streams text and native tool calls",
   }
 });
 
-test("Kilo free model catalog omits authorization and filters to free model IDs", async () => {
+test("Kilo model catalog omits authorization and returns the full live model metadata", async () => {
   let headers: HeadersInit | undefined;
   globalThis.fetch = async (_input, init) => {
     headers = init?.headers;
-    return Response.json({ data: [{ id: "vendor/paid-model" }, { id: "vendor/free-model:free" }] });
+    return Response.json({ data: [{ id: "vendor/paid-model", name: "Paid model", context_length: 128000, isFree: false }, { id: "vendor/free-model:free", name: "Free model", context_length: 64000, isFree: true }] });
   };
   try {
     const models = await fetchKiloBrowserModels("kilo", "");
-    assert.deepEqual(models, ["vendor/free-model:free"]);
+    assert.deepEqual(models, [
+      { id: "vendor/free-model:free", name: "Free model", contextLength: 64000, isFree: true },
+      { id: "vendor/paid-model", name: "Paid model", contextLength: 128000, isFree: false },
+    ]);
     assert.deepEqual(headers ?? {}, {});
   } finally {
     globalThis.fetch = originalFetch;
