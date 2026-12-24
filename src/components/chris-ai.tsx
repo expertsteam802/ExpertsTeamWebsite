@@ -29,6 +29,12 @@ import {
   User,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import CodeMirror from "@uiw/react-codemirror";
+import { javascript } from "@codemirror/lang-javascript";
+import { html } from "@codemirror/lang-html";
+import { css } from "@codemirror/lang-css";
+import { json } from "@codemirror/lang-json";
+import { oneDark } from "@codemirror/theme-one-dark";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -191,7 +197,7 @@ function MessageBody({ content, animateCharacters = false, onPreviewArtifact }: 
                 </Button>
                 </div>
               </div>
-              <pre className="overflow-x-auto p-3 text-xs"><code>{code}</code></pre>
+              <CodeMirror value={code} theme={oneDark} editable={false} basicSetup={{ lineNumbers: true, foldGutter: true, highlightActiveLine: false }} extensions={language === "html" || language === "svg" ? [html()] : language === "css" ? [css()] : language === "json" ? [json()] : ["js", "jsx", "ts", "tsx"].includes(language) ? [javascript({ jsx: language === "jsx" || language === "tsx", typescript: language === "ts" || language === "tsx" })] : []} className="text-xs [&_.cm-editor]:bg-[#0b111b] [&_.cm-gutters]:bg-[#0b111b]" />
             </div>
           );
         }
