@@ -43,7 +43,7 @@ function headersFor(contentType: string, cacheControl: string) {
     "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
     "Access-Control-Allow-Headers": "Range, Content-Type",
     "Accept-Ranges": "bytes",
-    "Content-Security-Policy": "frame-ancestors *",
+    "Content-Security-Policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads; frame-ancestors *",
   };
 }
 
@@ -101,6 +101,39 @@ Deno.serve(async (request: Request) => {
   ) {
     return new Response("Invalid path", { status: 400 });
   }
+
+  // Only serve a published project when the requested release is the current production release.
+  // Accept both project UUIDs and legacy slugs in existing public URLs.
+  const [userId, projectRef, releaseId] = segments[0] === "Published_Apps" ? segments.slice(1, 4) : segments.slice(0, 3);
+  if (!SERVICE_ROLE_KEY || !userId || !/^[0-9a-f-]{36}$/i.test(userId) ||
+      !projectRef || !releaseId || !/^[a-zA-Z0-9-]{8,80}$/.test(releaseId)) {
+    return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
+  }
+  const serviceHeaders = new Headers({ apikey: SERVICE_ROLE_KEY });
+  if (!SERVICE_ROLE_KEY.startsWith("sb_secret_")) serviceHeaders.set("Authorization", "Bearer " + SERVICE_ROLE_KEY);
+  const apiBase = SUPABASE_URL.endsWith("/") ? SUPABASE_URL.slice(0, -1) : SUPABASE_URL;
+  const projectLookup = new URL("/rest/v1/agent_projects", apiBase);
+  projectLookup.searchParams.set("select", "id");
+  projectLookup.searchParams.set("user_id", "eq." + userId);
+  projectLookup.searchParams.set("published", "eq.true");
+  if (/^[0-9a-f-]{36}$/i.test(projectRef)) projectLookup.searchParams.set("id", "eq." + projectRef);
+  else projectLookup.searchParams.set("slug", "eq." + projectRef);
+  const projectResponse = await fetch(projectLookup, { headers: serviceHeaders, cache: "no-store" });
+  if (!projectResponse.ok) return new Response("Published project verification unavailable", { status: 503, headers: { "Cache-Control": "no-store" } });
+  const projects = await projectResponse.json() as Array<{ id?: string }>;
+  const projectId = projects[0]?.id;
+  if (!projectId) return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
+  const deploymentLookup = new URL("/rest/v1/agent_project_deployments", apiBase);
+  deploymentLookup.searchParams.set("select", "id");
+  deploymentLookup.searchParams.set("project_id", "eq." + projectId);
+  deploymentLookup.searchParams.set("user_id", "eq." + userId);
+  deploymentLookup.searchParams.set("release_id", "eq." + releaseId);
+  deploymentLookup.searchParams.set("environment", "eq.production");
+  deploymentLookup.searchParams.set("is_current", "eq.true");
+  const deploymentResponse = await fetch(deploymentLookup, { headers: serviceHeaders, cache: "no-store" });
+  if (!deploymentResponse.ok) return new Response("Published release verification unavailable", { status: 503, headers: { "Cache-Control": "no-store" } });
+  const deployments = await deploymentResponse.json() as Array<{ id?: string }>;
+  if (!deployments.length) return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
 
   const extension = (path: string) => path.split("/").pop()?.split(".").pop()?.toLowerCase() ?? "";
   const makeStorageUrl = (path: string) =>
