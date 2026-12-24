@@ -219,7 +219,7 @@ export class KiloBrowserRuntime {
       await child.restore();
       await child.send(`You are the ${type} specialist subagent. Complete this delegated task only: ${prompt}`, signal);
       const answer = child.getHistory().filter((message) => message.role === "assistant" && message.content.trim()).map((message) => message.content).join("\n\n");
-      return { toolCallId: call.id, name: call.name, output: \`Subagent \${description} (\${taskId}) completed.\n\n\${answer || "The subagent made workspace changes but returned no final text."}\` };
+      return { toolCallId: call.id, name: call.name, output: "Subagent " + description + " (" + taskId + ") completed.\n\n" + (answer || "The subagent made workspace changes but returned no final text.") };
     } catch (error) {
       return { toolCallId: call.id, name: call.name, output: `Subagent ${taskId} failed: ${error instanceof Error ? error.message : String(error)}`, isError: true as const };
     }
