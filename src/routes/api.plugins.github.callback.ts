@@ -42,8 +42,8 @@ export const Route = createFileRoute("/api/plugins/github/callback")({
     try {
       const signed = verifyPluginOAuthState(state, "github");
       if (signed.returnTo && (signed.returnTo === "/devstudio" || /^\/(?:agent|studio)\/[0-9a-f-]{36}$/i.test(signed.returnTo))) fallbackPath = signed.returnTo;
-      const clientId = process.env["GITHUB_OAUTH_CLIENT_ID"];
-      const clientSecret = process.env["GITHUB_OAUTH_CLIENT_SECRET"];
+      const clientId = process.env["GITHUB_APP_CLIENT_ID"] || process.env["GITHUB_OAUTH_CLIENT_ID"];
+      const clientSecret = process.env["GITHUB_APP_CLIENT_SECRET"] || process.env["GITHUB_OAUTH_CLIENT_SECRET"];
       if (!clientId || !clientSecret) throw new Error("GitHub OAuth is not configured.");
       const tokenResponse = await fetch("https://github.com/login/oauth/access_token", {
         method: "POST",
