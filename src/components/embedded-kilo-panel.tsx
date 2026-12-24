@@ -86,10 +86,14 @@ export function EmbeddedKiloPanel({
     catch { return responseText as T; }
   }, [projectId]);
 
-  const loadMessages = useCallback(async (sessionId: string) => {
+  const loadSnapshot = useCallback(async (sessionId: string) => {
     if (!sessionId) return;
-    const result = await kiloRequest<KiloMessage[]>("/session/" + encodeURIComponent(sessionId) + "/message?limit=100");
-    setMessages(Array.isArray(result) ? result : []);
+    const result = await kiloRequest<{ messages?: KiloMessage[]; permissions?: KiloPermission[]; questions?: KiloQuestion[] }>(
+      "/_devstudio/snapshot?sessionId=" + encodeURIComponent(sessionId),
+    );
+    setMessages(Array.isArray(result.messages) ? result.messages : []);
+    setPermissions(Array.isArray(result.permissions) ? result.permissions : []);
+    setQuestions(Array.isArray(result.questions) ? result.questions : []);
   }, [kiloRequest]);
 
   const loadModels = useCallback(async () => {
@@ -189,11 +193,11 @@ export function EmbeddedKiloPanel({
   useEffect(() => {
     if (!activeSession) { setMessages([]); return; }
     let cancelled = false;
-    void loadMessages(activeSession).catch((cause) => {
+    void loadSnapshot(activeSession).catch((cause) => {
       if (!cancelled) setError(cause instanceof Error ? cause.message : "Could not load this Kilo conversation.");
     });
     return () => { cancelled = true; };
-  }, [activeSession, loadMessages]);
+  }, [activeSession, loadSnapshot]);
 
   useEffect(() => {
     if (!activeSession) return;
@@ -201,10 +205,10 @@ export function EmbeddedKiloPanel({
     let activeController: AbortController | null = null;
     const refresh = async () => {
       const now = Date.now();
-      if (now - lastRefreshRef.current < 700) return;
+      if (now - lastRefreshRef.current < 1200) return;
       lastRefreshRef.current = now;
       try {
-        await Promise.all([loadMessages(activeSession), loadPermissions(), loadQuestions()]);
+        await loadSnapshot(activeSession);
       } catch { /* a transient stream refresh must not break the conversation */ }
     };
     void (async () => {
@@ -252,7 +256,7 @@ export function EmbeddedKiloPanel({
       }
     })();
     return () => { cancelled = true; activeController?.abort(); };
-  }, [activeSession, kiloRequest, loadMessages, loadPermissions, loadQuestions, onSyncFiles]);
+  }, [activeSession, kiloRequest, loadSnapshot, onSyncFiles]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -305,7 +309,7 @@ export function EmbeddedKiloPanel({
     try {
       await kiloRequest("/question/" + encodeURIComponent(request.id) + "/reply", "POST", { answers });
       setQuestionSelections((current) => { const next = { ...current }; delete next[request.id]; return next; });
-      await loadQuestions();
+      await loadSnapshot(activeSession);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not send your answer to Kilo.");
     }
@@ -323,7 +327,7 @@ export function EmbeddedKiloPanel({
   const respondToPermission = async (permissionId: string, reply: "once" | "always" | "reject") => {
     try {
       await kiloRequest("/permission/" + encodeURIComponent(permissionId) + "/reply", "POST", { reply });
-      await loadPermissions();
+      await loadSnapshot(activeSession);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not update the Kilo permission.");
     }
