@@ -338,6 +338,7 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
 const projectSyncInput = z.object({
   projectId: z.string().uuid(),
   direction: z.enum(["push", "pull"]),
+  targetBranch: z.string().regex(/^devstudio\\/codespaces-[a-f0-9]{8}-[a-f0-9]{6}$/).optional(),
   files: z.record(z.string().min(1).max(512), z.string().max(25_000_000)).optional(),
 }).refine(({ files }) => !files || (Object.keys(files).length <= 2_000 && Object.values(files).reduce((total, content) => total + content.length, 0) <= 100_000_000), "This GitHub sync exceeds the 100 MB transport safety envelope.");
 
@@ -357,7 +358,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
     const token = link.repo_owner.toLowerCase() === "expert-dev-studio"
       ? await (await import("@/lib/github-token.server")).getGitHubAppInstallationToken()
       : await getGitHubToken(context.userId);
-    const branch = link.active_branch || link.default_branch || "main";
+    const branch = data.targetBranch || link.active_branch || link.default_branch || "main";
     const prefix = "/repos/" + encodeURIComponent(link.repo_owner) + "/" + encodeURIComponent(link.repo_name);
     const ref = await githubRequest<{ object: { sha: string } }>(prefix + "/git/ref/heads/" + encodeURIComponent(branch), token);
 
@@ -421,7 +422,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
         binaryAssets,
         branch,
         message: "Sync from DevStudio Project Store",
-        expectedBaseSha: link.last_synced_sha || ref.object.sha,
+        expectedBaseSha: data.targetBranch ? ref.object.sha : (link.last_synced_sha || ref.object.sha),
         storageOnly: true,
       });
       const { error: syncMetadataError } = await context.supabase.from("project_repos")
