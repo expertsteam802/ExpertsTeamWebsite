@@ -53,7 +53,7 @@ export function ExpertAgentChatPanel({
   const messageIdRef = useRef(2);
   const runAgent = useServerFn(runCodingAgent);
   const frameworkValue = resolveFramework(framework);
-  const fileCount = Object.keys(files).filter((path) => !/(^|\\/)(node_modules|dist)(\\/|$)/i.test(path)).length;
+  const fileCount = Object.keys(files).filter((path) => !path.split("/").some((part) => part === "node_modules" || part === "dist")).length;
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
