@@ -46,6 +46,10 @@ test("startup downloads the user's Expert Agent OpenCode fork and verifies its r
 test("startup creates the existing DevStudio terminal bridge and authenticates it", () => {
   const script = createDevStudioCodespaceExpertAgentStartupScript("ExpertsTeamWebsite", startupScript);
   assert.match(script, /TERMINAL_TOKEN/);
+  assert.match(script, /EXPERT_AGENT_ACTION_TOKEN/);
+  assert.ok(script.includes(".experts-terminal-bridge/action.cjs"));
+  assert.ok(script.includes("LOCAL_BIN/devstudio"));
+  assert.ok(script.includes("EXPERT_AGENT_ACCESS_TOKEN"));
   assert.match(script, /TERMINAL_PORT=4175/);
   assert.match(script, /TERMINAL_CWD="\\$WORKDIR"/);
   assert.match(script, /TERMINAL_CLI_RELAUNCH_ENABLED=1/);
