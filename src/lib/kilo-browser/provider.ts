@@ -12,7 +12,7 @@ export type KiloProviderResponse = {
   streamed?: boolean;
 };
 
-const DEFAULT_BASE_URL: Record<string, string> = {
+const DEFAULT_BASE_URL: Record<string, string> = {\n  kilo: "https://ai-gateway.kilo.ai/api/v1",
   openai: "https://api.openai.com/v1",
   openrouter: "https://openrouter.ai/api/v1",
   groq: "https://api.groq.com/openai/v1",
@@ -79,7 +79,7 @@ async function callOpenAICompatible(
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${model.apiKey}`,
-      ...(model.provider === "openrouter" ? { "HTTP-Referer": location.origin, "X-Title": "ExpertsTeam DevStudio" } : {}),
+      ...(model.provider === "openrouter" ? { "HTTP-Referer": location.origin, "X-Title": "ExpertsTeam DevStudio" } : {}),\n      ...(model.provider === "kilo" ? { "X-KILOCODE-EDITORNAME": "ExpertsTeam DevStudio", "X-KILOCODE-FEATURE": "devstudio" } : {}),
     },
     body: JSON.stringify({
       model: model.model,
