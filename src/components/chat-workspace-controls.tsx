@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, Folder, FolderPlus, Plus, Settings2, Share2, ThumbsDown, ThumbsUp, Link2, Pencil, Trash2 } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Check, Folder, FolderPlus, Plus, Settings2, Share2, ThumbsDown, ThumbsUp, Link2, Pencil, Trash2, User } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -164,8 +165,9 @@ export function ChatWorkspaceControls({
       user_id: user.id, thread_id: threadId,
       title: firstPrompt.replace(/\s+/g, " ").slice(0, 120) || "Shared conversation",
       messages: safeMessages,
-    }).select("token").single();
+    }).select("id,token,title,created_at,revoked_at").single();
     if (error || !data?.token) { toast.error("Could not create a public share link."); return; }
+    setShares((current) => [data as ShareRow, ...current]);
     const url = window.location.origin + "/chat/share/" + data.token;
     try {
       await navigator.clipboard.writeText(url);
@@ -211,6 +213,7 @@ export function ChatWorkspaceControls({
             <DropdownMenuContent align="end" className="w-64">
               <DropdownMenuLabel className="truncate text-xs font-normal text-muted-foreground">{user.email ?? "Your account"}</DropdownMenuLabel>
               <DropdownMenuSeparator />
+              <DropdownMenuItem asChild><Link to="/dashboard"><User className="h-4 w-4" /> Account dashboard</Link></DropdownMenuItem>
               <DropdownMenuItem onSelect={() => { setInstructionsDraft(customInstructions); setSettingsOpen(true); }}><Settings2 className="h-4 w-4" /> Personal instructions & style</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setShareManagerOpen(true)}><Link2 className="h-4 w-4" /> Manage public links</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => toast.message("Your saved chats and workspace settings are private to your account.")}><Folder className="h-4 w-4" /> Private workspace</DropdownMenuItem>
