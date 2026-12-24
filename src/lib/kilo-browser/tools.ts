@@ -112,6 +112,7 @@ export function parseKiloBrowserPatch(patchText: string): KiloPatchHunk[] {
           const line = lines[i] ?? "";
           if (line === "*** End of File") { eof = true; i++; break; }
           if (line.startsWith("@@") || line.startsWith("***")) break;
+          if (line.startsWith(" ")) { oldLines.push(line.slice(1)); newLines.push(line.slice(1)); }
           else if (line.startsWith("-")) oldLines.push(line.slice(1));
           else if (line.startsWith("+")) newLines.push(line.slice(1));
           else throw new Error("Invalid update hunk line. Prefix context with space, removals with '-', additions with '+'.");
