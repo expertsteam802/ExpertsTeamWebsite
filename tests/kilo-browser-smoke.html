@@ -109,7 +109,9 @@
       const exitCode = await process.exit;
       const commandOutput = await outputPromise;
       if (exitCode !== 0 || !commandOutput.includes("WEB_CONTAINER_SMOKE_PASS")) throw new Error("WebContainer command execution failed: " + commandOutput);
-      const runtimeInfo = JSON.parse(commandOutput.split("WEB_CONTAINER_SMOKE_PASS ")[1]?.trim() ?? "{}");
+      const runtimeInfoMatch = commandOutput.match(/WEB_CONTAINER_SMOKE_PASS (\{[^\r\n]*\})/);
+      if (!runtimeInfoMatch?.[1]) throw new Error("WebContainer runtime compatibility probe returned invalid output: " + commandOutput);
+      const runtimeInfo = JSON.parse(runtimeInfoMatch[1]);
       await webContainer.fs.rm(smokeFile);
       await kiloBrowserStorage.clearProject("messages", projectId);
       result.textContent = "KILO_BROWSER_SMOKE_PASS: live Kilo model " + explicitFreeModel.id + " returned assistant text; WebContainer runtime " + JSON.stringify(runtimeInfo) + ".";
