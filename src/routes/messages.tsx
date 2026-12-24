@@ -921,8 +921,9 @@ function MessagesPage() {
 
   function chooseAttachment(file?: File) {
     if (!file) return;
-    if (!file.type.startsWith("image/") || file.size > 8 * 1024 * 1024) {
-      toast.error("Choose an image up to 8 MB.");
+    const allowed = file.type.startsWith("image/") || file.type.startsWith("audio/") || /\\.(txt|md|json|js|jsx|ts|tsx|css|html|sql|py|java|c|cpp|sh|yml|yaml|xml|csv)$/i.test(file.name);
+    if (!allowed || file.size > 8 * 1024 * 1024) {
+      toast.error("Choose an image, audio, or code/text file up to 8 MB.");
       return;
     }
     if (attachmentPreview) URL.revokeObjectURL(attachmentPreview);
