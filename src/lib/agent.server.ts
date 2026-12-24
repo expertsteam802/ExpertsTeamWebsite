@@ -594,6 +594,10 @@ export async function runAgent(
         }
         let supabaseWriteFailedThisRound = false;
         let migrationActionExecutedThisRound = false;
+        const hasSupabaseMigrationCommand = pluginCommands.some((command) => {
+          if (command.tool !== "plugin_action" || command.action !== "migrations.apply") return false;
+          return pluginTools.some((item) => item.connectionId === command.connectionId && item.provider === "supabase");
+        });
         const orderedPluginCommands = [...pluginCommands].sort((left, right) =>
           Number(right.tool === "plugin_action" && right.action === "migrations.apply") -
           Number(left.tool === "plugin_action" && left.action === "migrations.apply"),
@@ -604,13 +608,14 @@ export async function runAgent(
           const isSupabaseWrite = connectedTool?.provider === "supabase" &&
             ["sql.write", "tables.create", "tables.alter", "tables.drop", "migrations.apply"].includes(command.action);
           const sqlWrite = command.action === "sql.write" && typeof command.payload.sql === "string"
-            ? command.payload.sql.replace(/^(?:\\s|--[^\\n]*(?:\\n|$)|\\/\\*[\\s\\S]*?\\*\\/)+/g, "").trim()
+            ? command.payload.sql.replace(/^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)+/g, "").trim()
             : "";
           const isLegacySchemaWrite = connectedTool?.provider === "supabase" &&
             (["tables.create", "tables.alter", "tables.drop"].includes(command.action) ||
               (command.action === "sql.write" && /^(?:create|alter|drop|truncate|comment|grant|revoke|do|begin)\\b/i.test(sqlWrite)));
           if (isLegacySchemaWrite) {
             commandResult.results.push("plugin_action blocked: schema changes must be combined into one migrations.apply request; no statement-by-statement schema writes were sent.");
+            if (!hasSupabaseMigrationCommand) supabaseWriteFailedThisRound = true;
             continue;
           }
           if (command.action === "migrations.apply" && migrationActionExecutedThisRound) {
