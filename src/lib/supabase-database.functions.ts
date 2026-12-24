@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json } from "@/integrations/supabase/types";
+import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
 
 const identifier = z.string().min(1).max(63).regex(/^[A-Za-z_][A-Za-z0-9_]*$/);
 const databaseInput = z.object({
@@ -44,6 +45,7 @@ async function getSupabaseManagementToken(userId: string, needsWrite: boolean): 
   if (!connection) throw new Error("Connect Supabase Management under Connections & Integrations first.");
   const providerAccountId = connection.provider_account_id;
   if (!providerAccountId) throw new Error("The connected Supabase account is missing its provider account ID. Reconnect Supabase.");
+  await assertPluginConnectionAllowed("supabase", userId, providerAccountId);
   const readSecret = supabaseAdmin.rpc as unknown as (
     name: string,
     args: Record<string, unknown>,
