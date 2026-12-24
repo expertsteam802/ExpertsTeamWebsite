@@ -158,7 +158,7 @@ function buildArtifactPreviewDocument(code: string, language: string): string {
     return '<!doctype html><html><head><meta charset="utf-8">' + meta + '</head><body style="margin:0;display:grid;place-items:center;min-height:100vh">' + code + '</body></html>';
   }
   if (react) {
-    const safeCode = JSON.stringify(code);
+    const safeCode = JSON.stringify(code).replace(/</g, "\\u003c");
     return `<!doctype html><html><head><meta charset="utf-8">${meta}<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;padding:24px;background:#fff;color:#111;font:14px system-ui}#root{min-height:80vh}</style></head><body><div id="root"></div><script src="https://unpkg.com/react@18/umd/react.development.js"></script><script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script><script src="https://unpkg.com/@babel/standalone/babel.min.js"></script><script>try{const source=${safeCode};const compiled=Babel.transform(source,{presets:["typescript","react"]}).code;const getApp=new Function("React","ReactDOM",compiled+";return typeof App !== 'undefined' ? App : null;");const App=getApp(React,ReactDOM);if(App)ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(App));else document.getElementById("root").textContent="Define a component named App to render this preview.";}catch(error){document.getElementById("root").textContent="Preview error: "+error.message;}</script></body></html>`;
   }
   if (mermaid) {
