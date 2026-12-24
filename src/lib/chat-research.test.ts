@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  extractReadablePageText,
   isSafeResearchUrl,
   normalizeKiloSearchPayload,
   parseDuckDuckGoSearchHtml,
@@ -59,4 +60,22 @@ test("DuckDuckGo entity decoding handles named entities and invalid numeric code
   const result = parseDuckDuckGoSearchHtml(html, "entity");
   assert.match(result.results[0]?.title ?? "", /A B 😀/);
   assert.match(result.results[0]?.highlights[0] ?? "", /First second — third/);
+});
+
+test("research URL validation blocks local hosts, IP literals and unusual ports", () => {
+  assert.equal(isSafeResearchUrl("http://localhost/admin"), false);
+  assert.equal(isSafeResearchUrl("http://127.0.0.1/private"), false);
+  assert.equal(isSafeResearchUrl("http://192.168.1.10"), false);
+  assert.equal(isSafeResearchUrl("https://example.com:444/path"), false);
+  assert.equal(isSafeResearchUrl("https://docs.example.com/path"), true);
+});
+
+test("page extraction prefers article content and removes active or irrelevant markup", () => {
+  const html = `<!doctype html><html><head><title>Research title</title><meta name="description" content="Useful summary"></head><body><nav>Navigation noise</nav><main><h1>Primary finding</h1><p>Reliable article text.</p><script>stealCookies()</script><footer>Footer noise</footer></main></body></html>`;
+  const text = extractReadablePageText(html);
+  assert.match(text, /Research title/);
+  assert.match(text, /Useful summary/);
+  assert.match(text, /Primary finding/);
+  assert.match(text, /Reliable article text/);
+  assert.doesNotMatch(text, /Navigation noise|Footer noise|stealCookies/);
 });
