@@ -1,7 +1,6 @@
 /* eslint-disable no-control-regex, @typescript-eslint/no-explicit-any */
 import { scanProjectSecurity } from "@/lib/project-security-scan";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowLeft, Code2, Eye, FileCode2, Play, Save, SquareTerminal, TerminalSquare, Database, Github, Upload, MessageSquare, FilePlus2, X, Trash2, PlugZap } from "lucide-react";
@@ -1889,7 +1888,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (/region.{0,80}(not available|unavailable)|no default region|default region.{0,40}(missing|not set)|depleted credits|organization is suspended|insufficient credits|quota exceeded|401|unauthorized|invalid.*api.?key/i.test(message)) {
         setTerminalConnected(false);
         setTerminalError(true);
-        terminal.writeln("\r\n\x1b[31mThis terminal session cannot be restored because provider authorization is unavailable: " + message + "\x1b[0m");
+        terminal.writeln("\r\n\x1b[31mThis terminal session cannot be restored because workspace authorization is unavailable: " + message + "\x1b[0m");
         return;
       }
       scheduleTerminalReconnect();
@@ -2113,24 +2112,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
   return (
     <main className="devstudio-workspace flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#0B0F17] text-[#E2E8F0]">
-      <header className="z-10 flex h-12 shrink-0 items-center justify-between border-b border-[#1E293B] bg-[#111827] px-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <Link to="/devstudio" className="flex h-8 items-center gap-2 rounded-md px-2 text-xs text-[#CBD5E1] transition hover:bg-white/[0.06] hover:text-white"><ArrowLeft size={14}/> Projects</Link>
-          <span className="h-5 w-px bg-[#1E293B]"/>
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#3B82F6] text-[11px] font-black text-white shadow-lg shadow-blue-500/25">E</div>
-          <strong className="max-w-[110px] truncate text-[13px] font-medium text-[#F8FAFC] sm:max-w-[240px]">{projectQuery.data.project.name}</strong>
-          <span className="hidden rounded-md border border-[#1E293B] bg-[#0B0F17] px-2 py-1 text-[10px] text-[#CBD5E1] sm:inline">DevStudio</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          {!filesReady ? <span className="hidden rounded-md border border-[#1E293B] bg-[#0B0F17] px-2 py-1 text-[10px] font-medium text-[#CBD5E1] sm:inline">Loading files…</span> : saveStatus === "error" ? <span className="hidden rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[10px] font-medium text-rose-300 sm:inline">Save failed</span> : saveStatus === "saving" ? <span className="hidden rounded-md border border-[#1E293B] bg-[#0B0F17] px-2 py-1 text-[10px] font-medium text-[#CBD5E1] sm:inline">Saving changes…</span> : <span className="hidden rounded-md border border-[#10B981]/30 bg-[#10B981]/10 px-2 py-1 text-[10px] font-medium text-[#6EE7B7] sm:inline">✓ Saved</span>}
-          <a href="/earn" aria-label={`⚡ ${profile?.ai_credits ?? 0} credits · manage`} className="rounded-full border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-2.5 py-1.5 text-[10px] font-semibold text-[#F59E0B] hover:bg-[#F59E0B]/20 sm:px-3"><span className="hidden sm:inline">⚡ {profile?.ai_credits ?? 0} Credits</span><span className="sm:hidden">⚡ {profile?.ai_credits ?? 0}</span></a>
-          <button type="button" onClick={()=>setShowConnectionsCenter(true)} className="flex h-8 items-center gap-1.5 rounded-md border border-[#1E293B] bg-[#111827] px-2 text-[10px] text-[#CBD5E1] hover:border-[#3B82F6]/50 sm:px-2.5"><PlugZap size={12}/><span className="hidden md:inline">Connections</span></button>
-          <button type="button" onClick={()=>setWorkspaceModal("db")} className="flex h-8 items-center gap-1.5 rounded-md border border-[#1E293B] bg-[#111827] px-2 text-[10px] text-[#CBD5E1] hover:border-[#3B82F6]/50 sm:px-2.5"><Database size={12}/><span className="hidden md:inline">DB &amp; Auth</span></button>
-          <button type="button" onClick={()=>setWorkspaceModal("github")} className="flex h-8 items-center gap-1.5 rounded-md border border-[#1E293B] bg-[#111827] px-2 text-[10px] text-[#CBD5E1] hover:border-[#3B82F6]/50 sm:px-2.5"><Github size={12}/><span className="hidden md:inline">GitHub</span></button>
-          <button type="button" onClick={()=>setWorkspaceModal("deploy")} className="flex h-8 items-center gap-1.5 rounded-md bg-[#3B82F6] px-2 text-[10px] font-semibold text-white shadow-lg shadow-blue-500/25 hover:bg-[#3B82F6] sm:px-3"><Upload size={12}/><span className="hidden md:inline">Deploy ↑</span></button>
-          <Button type="button" size="sm" onClick={() => void openPreview()} disabled={busy || previewBooting} className="h-8 gap-1.5 rounded-md bg-[#10B981] px-3 text-[11px] font-semibold text-[#052E24] hover:bg-[#34D399]"><Play size={12}/><span className="hidden sm:inline">Run</span></Button>
-        </div>
-      </header>
       {showConnectionsCenter && <div className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-[2px]" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowConnectionsCenter(false); }}>
         <aside role="dialog" aria-modal="true" aria-labelledby="devstudio-connections-title" className="absolute inset-y-0 right-0 flex w-full max-w-[min(520px,94vw)] flex-col overflow-hidden border-l border-[#26364D] bg-[#0B0F17] shadow-2xl">
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#1E293B] px-5 py-4"><div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-[#60A5FA]">DevStudio workspace</p><h2 id="devstudio-connections-title" className="mt-1 text-lg font-semibold text-white">Connections</h2><p className="mt-1 text-xs text-[#94A3B8]">Connect the services this project uses.</p></div><button type="button" aria-label="Close connections" onClick={() => setShowConnectionsCenter(false)} className="rounded-lg border border-[#26364D] p-2 text-[#CBD5E1] hover:bg-white/5"><X size={16}/></button></div>
@@ -2140,6 +2121,20 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-[#1E293B] bg-[#111827] px-2 lg:hidden">
         <button type="button" onClick={() => setMobilePane("chat")} className={`flex-1 rounded-md px-3 py-2 text-[11px] font-medium ${mobilePane === "chat" ? "bg-[#1E293B] text-[#93C5FD]" : "text-[#94A3B8]"}`}>DevStudio Chat</button>
         <button type="button" onClick={() => setMobilePane("workbench")} className={`flex-1 rounded-md px-3 py-2 text-[11px] font-medium ${mobilePane === "workbench" ? "bg-[#1E293B] text-[#93C5FD]" : "text-[#94A3B8]"}`}>Preview · Code · Terminal</button>
+      </div>
+      <div className="flex min-h-[68px] shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#1E293B] bg-[#111827] px-4 py-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <strong className="max-w-[260px] truncate text-[13px] font-semibold text-[#F1F5F9]" title={projectQuery.data.project.name}>{projectQuery.data.project.name}</strong>
+          <span className={`rounded-lg border px-3 py-2 text-[11px] font-medium ${!filesReady ? "border-[#26364D] bg-[#0B0F17] text-[#94A3B8]" : saveStatus === "error" ? "border-rose-500/30 bg-rose-500/10 text-rose-300" : saveStatus === "saving" ? "border-[#26364D] bg-[#0B0F17] text-[#CBD5E1]" : "border-[#10B981]/30 bg-[#10B981]/10 text-[#6EE7B7]"}`}>{!filesReady ? "Loading files…" : saveStatus === "error" ? "Save failed" : saveStatus === "saving" ? "Saving…" : "✓ All changes saved"}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <a href="/earn" aria-label={`⚡ ${profile?.ai_credits ?? 0} credits · manage`} className="inline-flex h-11 items-center rounded-xl border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-3.5 text-[12px] font-semibold text-[#F59E0B] transition hover:bg-[#F59E0B]/15">⚡ {profile?.ai_credits ?? 0} Credits</a>
+          <button type="button" onClick={()=>setShowConnectionsCenter(true)} className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#26364D] bg-[#0B0F17] px-3.5 text-[12px] font-medium text-[#CBD5E1] transition hover:border-[#3B82F6]/50 hover:text-white"><PlugZap size={15}/> Connections</button>
+          <button type="button" onClick={()=>setWorkspaceModal("db")} className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#26364D] bg-[#0B0F17] px-3.5 text-[12px] font-medium text-[#CBD5E1] transition hover:border-[#3B82F6]/50 hover:text-white"><Database size={15}/> DB &amp; Auth</button>
+          <button type="button" onClick={()=>setWorkspaceModal("github")} className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#26364D] bg-[#0B0F17] px-3.5 text-[12px] font-medium text-[#CBD5E1] transition hover:border-[#3B82F6]/50 hover:text-white"><Github size={15}/> GitHub</button>
+          <button type="button" onClick={()=>setWorkspaceModal("deploy")} className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#2563EB] px-4 text-[12px] font-semibold text-white shadow-lg shadow-blue-950/25 transition hover:bg-[#3B82F6]"><Upload size={15}/> Deploy</button>
+          <Button type="button" onClick={() => void openPreview()} disabled={busy || previewBooting} className="h-11 gap-2 rounded-xl bg-[#10B981] px-4 text-[12px] font-semibold text-[#052E24] hover:bg-[#34D399]"><Play size={15}/> Run preview</Button>
+        </div>
       </div>
       <div className="flex min-h-0 flex-1">
         <WorkspaceControls projectId={projectId} userId={workspaceOwnerId} files={files} onRestore={async (next) => { await saveProjectFiles(projectId, workspaceOwnerId, next); persistedFilesRef.current = next; setFiles(next); setActivePath(preferredProjectPath(next)); if (runtimeActiveRef.current) await syncBrowserProject(projectId, withVisualInspector({ ...next, ...binaryAssets })); setSaveStatus("saved"); }} onSave={async () => { if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null; if (!projectFilesEqual(persistedFilesRef.current, files)) { setSaveStatus("saving"); await saveProjectFiles(projectId, workspaceOwnerId, files); persistedFilesRef.current = files; } setSaveStatus("saved"); }} onReload={async () => {
@@ -2166,21 +2161,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         <aside ref={chatTerminalPanel} style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[50vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0B0F17] max-lg:!w-full lg:min-w-[340px] lg:flex`}>
           {agentPanelMode === "chat" ? <ExpertAgentChatPanel
             projectId={projectId}
+            projectName={projectQuery.data.project.name}
             framework={String(projectQuery.data?.project.framework ?? "")}
             files={files}
-            onApplyChanges={async (nextFiles) => {
-              setSaveStatus("saving");
-              await saveProjectFiles(projectId, workspaceOwnerId, nextFiles);
-              persistedFilesRef.current = nextFiles;
-              setFiles(nextFiles);
-              setActivePath(preferredProjectPath(nextFiles));
-              if (runtimeActiveRef.current) {
-                await syncBrowserProject(projectId, withVisualInspector({ ...nextFiles, ...latestBinaryAssetsRef.current }));
-              }
-              setSaveStatus("saved");
-            }}
             onOpenTerminal={() => setAgentPanelMode("terminal")}
-          /> : <>
+          /> : <> <>
           <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
             <button type="button" onClick={() => setAgentPanelMode("chat")} className="flex items-center gap-2 text-[13px] font-semibold tracking-tight text-[#F1F5F9] hover:text-white"><ArrowLeft size={14} className="text-[#60A5FA]"/> Back to chat</button>
             <div className="flex items-center gap-2">
