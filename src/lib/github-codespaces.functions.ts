@@ -145,7 +145,7 @@ export const getGitHubCodespaceInfo = createServerFn({ method: "GET" })
     if (ownerUserId !== context.userId) throw new Error("Only the project owner can use their GitHub Codespaces allowance.");
     const [{ data: repo, error: repoError }, codespace] = await Promise.all([
       (supabaseAdmin as any).from("project_repos")
-        .select("repo_owner,repo_name,default_branch,active_branch")
+        .select("repo_owner,repo_name,default_branch,active_branch,last_synced_file_revision")
         .eq("project_id", data.projectId).eq("user_id", context.userId).maybeSingle(),
       getCodespaceRow(context.userId, data.projectId),
     ]);
@@ -154,6 +154,7 @@ export const getGitHubCodespaceInfo = createServerFn({ method: "GET" })
       repository: repo ? {
         fullName: repo.repo_owner + "/" + repo.repo_name,
         branch: repo.active_branch || repo.default_branch || "main",
+        last_synced_file_revision: repo.last_synced_file_revision,
       } : null,
       codespace: codespace ? {
         codespace_name: codespace.codespace_name,
