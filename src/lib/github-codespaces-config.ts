@@ -23,8 +23,8 @@ export function createDevStudioCodespaceDevcontainerConfig(
         onAutoForward: "silent",
       },
       [String(DEVSTUDIO_CODESPACES_TERMINAL_PORT)]: {
-        label: "DevStudio private terminal",
-        visibility: "private",
+        label: "Authenticated DevStudio terminal",
+        visibility: "public",
         onAutoForward: "silent",
       },
     },
@@ -43,7 +43,10 @@ export function createDevStudioCodespaceExpertAgentStartupScript(
   const workdir = "/workspaces/" + repositoryName;
   const bridgeDir = "/tmp/devstudio-terminal-bridge";
   const prompt = cliPrompt("ExpertsTeam", "opencode", workdir + "/.experts-terminal-cli-state");
-  const bridge = terminalBridgeSource(workdir, bridgeDir);
+  const bridge = terminalBridgeSource(workdir, bridgeDir).replace(
+    '  if (new URL(request.url, "http://localhost").pathname !== "/terminal") { socket.destroy(); return; }',
+    '  if (request.headers.origin !== "https://expertsteam.us.ci" || new URL(request.url, "http://localhost").pathname !== "/terminal") { socket.destroy(); return; }',
+  );
   return [
     "#!/usr/bin/env bash",
     "set -euo pipefail",
@@ -57,7 +60,7 @@ export function createDevStudioCodespaceExpertAgentStartupScript(
     'export OPENCODE_SERVER_PASSWORD="$(node -e \'let data="";process.stdin.on("data",c=>data+=c).on("end",()=>process.stdout.write(JSON.parse(data).password))\' <<< "$bootstrap_json")"',
     'export TERMINAL_TOKEN="$(node -e \'let data="";process.stdin.on("data",c=>data+=c).on("end",()=>process.stdout.write(JSON.parse(data).terminalToken))\' <<< "$bootstrap_json")"',
     'if [[ -z "$OPENCODE_SERVER_PASSWORD" || -z "$TERMINAL_TOKEN" ]]; then echo "DevStudio did not issue complete private runtime credentials." >&2; exit 1; fi',
-    'if [[ ! -x "$INSTALL_DIR/bin/opencode" ]]; then',
+    'if [[ ! -f "$INSTALL_DIR/.release-installed" ]]; then',
     '  release_json="$(curl --silent --show-error --fail --retry 4 --retry-all-errors --retry-delay 2 --max-time 30 -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28" -H "Authorization: Bearer ${GITHUB_TOKEN}" https://api.github.com/repos/expertsteam802/Expert-Agent/releases/latest)"',
     '  mapfile -t asset_meta < <(RELEASE_JSON="$release_json" node -e \'const r=JSON.parse(process.env.RELEASE_JSON||"{}");const a=(r.assets||[]).find(x=>x.name==="expert-agent-opencode-linux-x64.tar.gz");if(!a||!/^sha256:[a-f0-9]{64}$/i.test(a.digest||"")||!Number.isSafeInteger(a.size)||a.size<1||a.size>200*1024*1024||!/^https:\\/\\/github\\.com\\/expertsteam802\\/Expert-Agent\\/releases\\/download\\//.test(a.browser_download_url||""))process.exit(2);console.log(a.browser_download_url);console.log(a.digest.slice(7).toLowerCase());console.log(a.size)\')',
     '  if [[ "${#asset_meta[@]}" -ne 3 ]]; then echo "The latest Expert Agent release is missing a trusted Linux x64 binary and SHA-256 digest." >&2; exit 1; fi',
@@ -66,7 +69,8 @@ export function createDevStudioCodespaceExpertAgentStartupScript(
     '  curl --silent --show-error --fail --location --retry 5 --retry-all-errors --retry-delay 2 --max-time 180 "${asset_meta[0]}" -o "$archive"',
     '  [[ "$(stat -c %s "$archive")" == "${asset_meta[2]}" ]] || { echo "Expert Agent release size verification failed." >&2; exit 1; }',
     '  echo "${asset_meta[1]}  $archive" | sha256sum --check --status || { echo "Expert Agent release checksum verification failed." >&2; exit 1; }',
-    '  tar -xzf "$archive" -C "$INSTALL_DIR"',
+    '  tar -xzf "$archive" -C "$INSTALL_DIR"
+  touch "$INSTALL_DIR/.release-installed"',
     'fi',
     'OPENCODE_BIN="$(find "$INSTALL_DIR" -type f -name opencode -perm /111 -print -quit)"',
     'if [[ -z "$OPENCODE_BIN" ]]; then echo "The Expert Agent release does not contain its Linux executable." >&2; exit 1; fi',
