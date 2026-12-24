@@ -88,7 +88,8 @@ export async function executeKiloBrowserTool(
   const stringArg = (key: string) => typeof args[key] === "string" ? args[key] as string : "";
   const requirePermission = async (risk: KiloBrowserPermission["risk"], description: string) => {
     const permission = { tool: call.name, description, input: args, risk };
-    if (options.onPermission && !(await options.onPermission(permission))) throw new Error("The user declined this action.");
+    if (!options.onPermission) throw new Error("This action is blocked because the approval interface is unavailable.");
+    if (!(await options.onPermission(permission))) throw new Error("The user declined this action.");
   };
 
   try {
@@ -96,8 +97,8 @@ export async function executeKiloBrowserTool(
     switch (call.name) {
       case "list_files":
       case "glob": {
-        const prefix = stringArg("path");
-        if (prefix) normalizeKiloBrowserPath(prefix, root);
+        const rawPrefix = stringArg("path");
+        const prefix = rawPrefix ? normalizeKiloBrowserPath(rawPrefix, root) : "";
         const files = await listFiles(root, prefix);
         const pattern = stringArg("pattern") || "**/*";
         output = files.filter((file) => globMatches(pattern, file)).slice(0, 5000).join("\n") || "No project files found.";
@@ -161,7 +162,7 @@ export async function executeKiloBrowserTool(
         const matcher = (() => { try { return new RegExp(query, "i"); } catch { return new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"); } })();
         const matches: string[] = [];
         for (const path of files) {
-          if (include && !path.endsWith(include.replace(/^\*\./, "."))) continue;
+          if (include && !globMatches(include, path.split("/").pop() ?? path)) continue;
           if (options.signal?.aborted) throw new Error("Search cancelled.");
           let text: string;
           try { text = String(await runtime.fs.readFile(`${root}/${path}`, "utf-8")); } catch { continue; }
@@ -194,8 +195,10 @@ export async function executeKiloBrowserTool(
         const workdir = stringArg("workdir");
         const cwd = workdir ? `${root}/${normalizeKiloBrowserPath(workdir, root)}` : root;
         const process = await runtime.spawn("/bin/jsh", ["-c", command], { cwd, env: { CI: "1", FORCE_COLOR: "0" } });
-        const chunks: string[] = [];
+        let outputText = "";
         let timer: ReturnType<typeof setTimeout> | undefined;
+        const abortProcess = () => process.kill();
+        options.signal?.addEventListener("abort", abortProcess, { once: true });
         const timeoutPromise = new Promise<never>((_, reject) => {
           timer = setTimeout(() => { process.kill(); reject(new Error(`Command timed out after ${timeout}ms.`)); }, timeout);
         });
@@ -206,17 +209,21 @@ export async function executeKiloBrowserTool(
               const { value, done } = await reader.read();
               if (done) break;
               if (value) {
-                chunks.push(value);
+                outputText += value;
+                if (outputText.length > 60_000) outputText = outputText.slice(-60_000);
                 options.onOutput?.(value);
-                if (chunks.join("").length > 60_000) chunks.splice(0, chunks.length - 1);
               }
             }
           } finally { reader.releaseLock(); }
           return process.exit;
         })();
-        const exitCode = await Promise.race([outputPromise, timeoutPromise]);
-        if (timer) clearTimeout(timer);
-        output = `Exit code: ${exitCode}\n${chunks.join("").slice(-30_000)}`;
+        let exitCode: number;
+        try { exitCode = await Promise.race([outputPromise, timeoutPromise]); }
+        finally {
+          if (timer) clearTimeout(timer);
+          options.signal?.removeEventListener("abort", abortProcess);
+        }
+        output = `Exit code: ${exitCode}\n${outputText.slice(-30_000)}`;
         if (exitCode !== 0) throw new Error(output);
         break;
       }
