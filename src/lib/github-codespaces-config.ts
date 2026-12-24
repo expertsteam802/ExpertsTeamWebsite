@@ -65,7 +65,7 @@ export function createDevStudioCodespaceKiloStartupScript(): string {
     "KILO_CONFIG",
     "fi",
     'if [[ -z "${GITHUB_TOKEN:-}" || -z "${CODESPACE_NAME:-}" || -z "${DEVSTUDIO_PROJECT_ID:-}" || -z "${DEVSTUDIO_BOOTSTRAP_URL:-}" ]]; then echo "DevStudio Kilo bootstrap environment is incomplete." >&2; exit 1; fi',
-    'bootstrap_json="$(curl --silent --show-error --fail -H "Authorization: Bearer ${GITHUB_TOKEN}" "${DEVSTUDIO_BOOTSTRAP_URL}/api/devstudio/kilo/bootstrap?projectId=${DEVSTUDIO_PROJECT_ID}&codespaceName=${CODESPACE_NAME}")"',
+    'bootstrap_json="$(curl --silent --show-error --fail --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 30 --max-time 30 -H "Authorization: Bearer ${GITHUB_TOKEN}" "${DEVSTUDIO_BOOTSTRAP_URL}/api/devstudio/kilo/bootstrap?projectId=${DEVSTUDIO_PROJECT_ID}&codespaceName=${CODESPACE_NAME}")"',
     'export KILO_ENABLE_QUESTION_TOOL=1',
     'export KILO_TELEMETRY_LEVEL=off',
     'export KILO_SERVER_PASSWORD="$(node -e \'let data="";process.stdin.on("data",c=>data+=c).on("end",()=>process.stdout.write(JSON.parse(data).password))\' <<< "$bootstrap_json")"',
