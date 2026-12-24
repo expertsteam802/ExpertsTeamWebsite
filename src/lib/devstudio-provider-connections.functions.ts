@@ -37,6 +37,7 @@ export const saveDevStudioProviderConnection = createServerFn({ method: "POST" }
     if (data.provider === "daytona") {
       const response = await fetch("https://app.daytona.io/api/api-keys/current", {
         headers: { Authorization: "Bearer " + data.apiKey, Accept: "application/json" },
+        redirect: "error",
         signal: AbortSignal.timeout(12000),
       }).catch(() => null);
       if (!response?.ok) throw new Error(response?.status === 401 ? "Daytona rejected this API key. Check it in your Daytona dashboard." : "Could not verify this Daytona API key. Try again.");
@@ -49,6 +50,7 @@ export const saveDevStudioProviderConnection = createServerFn({ method: "POST" }
       const response = await fetch(restUrl + "/ping", {
         method: "POST",
         headers: { Authorization: "Bearer " + data.restToken, Accept: "application/json" },
+        redirect: "error",
         signal: AbortSignal.timeout(12000),
       }).catch(() => null);
       if (!response?.ok) throw new Error(response?.status === 401 ? "Upstash rejected this REST token." : "Could not reach your Upstash Redis database. Check the REST URL and token.");
