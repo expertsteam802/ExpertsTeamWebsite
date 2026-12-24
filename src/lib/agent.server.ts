@@ -150,7 +150,8 @@ function isSafeProjectPath(path: string): boolean {
     normalized.length <= 512 &&
     !normalized.startsWith("/") &&
     !/^[a-zA-Z]:/.test(normalized) &&
-    !normalized.split("/").some((part) => part === ".." || part === "")
+    !normalized.split("/").some((part) => part === ".." || part === "") &&
+    !isInternalRuntimeProjectPath(normalized)
   );
 }
 
