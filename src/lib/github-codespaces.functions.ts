@@ -272,7 +272,7 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({
     projectId: z.string().uuid(),
-    branchName: z.string().regex(/^devstudio\\/codespaces-[a-f0-9]{8}-[a-f0-9]{6}$/).optional(),
+    branchName: z.string().regex(new RegExp("^devstudio/codespaces-[a-f0-9]{8}-[a-f0-9]{6}$")).optional(),
   }).parse(input))
   .handler(async ({ data, context }) => {
     await assertPluginConnectionAllowed("github", context.userId);
