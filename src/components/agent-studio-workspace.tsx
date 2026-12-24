@@ -1093,7 +1093,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           if (sandboxName.startsWith("codespaces:") && workspaceSync === "deferred") {
             toast.info("Your editor changes are saved to GitHub. The Codespaces workspace has local edits, so they were not pulled over them.");
           } else if (sandboxName.startsWith("codespaces:") && workspaceSync === "offline") {
-            toast.info("Your editor changes are saved to the GitHub branch and will sync when Codespaces resumes.");
+            toast.info("Your editor changes are saved to the GitHub branch and will sync when the CLI reconnects.");
           }
         }
       }).catch((error) => {
