@@ -1,5 +1,13 @@
 import type { KiloBrowserMessage, KiloBrowserModel, KiloBrowserProvider, KiloBrowserToolCall } from "./types";
 
+export type KiloBrowserCatalogModel = {
+  id: string;
+  name: string;
+  description?: string;
+  contextLength?: number;
+  isFree?: boolean;
+};
+
 export type KiloProviderTool = {
   type: "function";
   function: { name: string; description: string; parameters: Record<string, unknown> };
@@ -332,16 +340,25 @@ export async function requestKiloModel(
   return callOpenAICompatible(model, messages, tools, signal, onText);
 }
 
-export async function fetchKiloBrowserModels(provider: KiloBrowserProvider, apiKey: string, baseUrl?: string) {
-  if (provider === "anthropic" || provider === "gemini") {
-    throw new Error("This provider's model list is not exposed by the browser catalog yet. Enter a model ID from the provider console.");
-  }
+export async function fetchKiloBrowserModels(provider: KiloBrowserProvider, apiKey: string, baseUrl?: string): Promise<KiloBrowserCatalogModel[]> {
+  // Kilo Gateway explicitly publishes its complete model catalogue without authentication.
+  // Do not hide paid models or invent a static shortlist: the gateway owns availability,
+  // pricing, aliases, and free-tier status.
   const base = (baseUrl || defaultProviderBaseUrl(provider)).replace(/\/+$/, "");
+  if (!base) throw new Error("Add a provider API base URL before loading models.");
   const response = await fetch(`${base}/models`, {
     headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
   });
   assertResponse(response, provider);
-  const data = await response.json() as { data?: Array<{ id?: string; name?: string }> };
-  const ids = (data.data ?? []).map((item) => item.id).filter((id): id is string => Boolean(id));
-  return ids.filter((id) => apiKey || provider !== "kilo" || /:free$/i.test(id)).sort();
+  const data = await response.json() as { data?: Array<{ id?: string; name?: string; description?: string; context_length?: number; contextLength?: number; isFree?: boolean }> };
+  return (data.data ?? [])
+    .filter((item): item is typeof item & { id: string } => typeof item.id === "string" && item.id.length > 0)
+    .map((item) => ({
+      id: item.id,
+      name: item.name || item.id,
+      ...(item.description ? { description: item.description } : {}),
+      ...(typeof (item.context_length ?? item.contextLength) === "number" ? { contextLength: item.context_length ?? item.contextLength } : {}),
+      ...(typeof item.isFree === "boolean" ? { isFree: item.isFree } : {}),
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
 }
