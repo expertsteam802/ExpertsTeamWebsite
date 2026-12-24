@@ -196,7 +196,7 @@ export function EmbeddedKiloPanel({
     let activeController: AbortController | null = null;
     const refresh = async () => {
       const now = Date.now();
-      if (now - lastRefreshRef.current < 1200) return;
+      if (now - lastRefreshRef.current < 2000) return;
       lastRefreshRef.current = now;
       try {
         await loadSnapshot(activeSession);
