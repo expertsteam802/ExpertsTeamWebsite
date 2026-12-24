@@ -275,7 +275,7 @@ test("Supabase schema changes use exactly one complete migration action", async 
     "create table public.saved_items (id uuid primary key, user_id uuid not null);",
     "alter table public.saved_items enable row level security;",
     "create policy saved_items_owner on public.saved_items for all using (auth.uid() = user_id) with check (auth.uid() = user_id);",
-  ].join("\\n");
+  ].join("\n");
   globalThis.fetch = (async () => {
     modelCalls += 1;
     const responseContent = modelCalls === 1
