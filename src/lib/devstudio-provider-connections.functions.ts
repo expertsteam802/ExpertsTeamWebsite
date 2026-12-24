@@ -19,7 +19,7 @@ export const getDevStudioProviderConnections = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({}).parse(input))
   .handler(async ({ context }) => {
-    const { data, error } = await supabaseAdmin.from("user_devstudio_provider_credentials")
+    const { data, error } = await (supabaseAdmin as any).from("user_devstudio_provider_credentials")
       .select("provider,display_name,endpoint_host,updated_at")
       .eq("user_id", context.userId);
     if (error) throw new Error("Could not load DevStudio connections.");
@@ -69,7 +69,7 @@ export const saveDevStudioProviderConnection = createServerFn({ method: "POST" }
       endpointHost = parsed.hostname;
       credentials = { restUrl, restToken: data.restToken };
     }
-    const { error } = await context.supabase.rpc("save_user_devstudio_provider_credential", {
+    const { error } = await (context.supabase as any).rpc("save_user_devstudio_provider_credential", {
       p_provider: data.provider,
       p_display_name: displayName,
       p_endpoint_host: endpointHost,
@@ -83,7 +83,7 @@ export const disconnectDevStudioProvider = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ provider: providerSchema }).parse(input))
   .handler(async ({ data, context }) => {
-    const { data: removed, error } = await context.supabase.rpc("delete_user_devstudio_provider_credential", {
+    const { data: removed, error } = await (context.supabase as any).rpc("delete_user_devstudio_provider_credential", {
       p_provider: data.provider,
     });
     if (error) throw new Error("Could not disconnect " + data.provider + ": " + error.message);
