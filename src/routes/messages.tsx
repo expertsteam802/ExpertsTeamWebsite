@@ -1265,7 +1265,7 @@ function MessagesPage() {
                       </div>
                     ) : (
                       <div className="space-y-3">
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className={callMode === "voice" ? "hidden" : "grid grid-cols-2 gap-2"}>
                           <div className="relative overflow-hidden rounded-xl bg-black">
                             <video
                               ref={localVideoRef}
@@ -1295,6 +1295,13 @@ function MessagesPage() {
                             </span>
                           </div>
                         </div>
+                        {callMode === "voice" && (
+                          <div className="flex items-center gap-3 rounded-xl bg-secondary/70 p-4">
+                            <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
+                            <Avatar className="h-12 w-12"><AvatarImage src={recipient.avatar_url ?? undefined} /><AvatarFallback>{initials(personName(recipient))}</AvatarFallback></Avatar>
+                            <div><p className="text-sm font-semibold">Voice call with {personName(recipient)}</p><p className="text-xs text-muted-foreground">{callState === "connected" ? "Connected" : "Calling…"}</p></div>
+                          </div>
+                        )}
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-xs text-muted-foreground">
                             {callState === "connected" ? "Connected" : "Calling…"}
@@ -1315,7 +1322,7 @@ function MessagesPage() {
                             </Button>
                             <Button
                               size="sm"
-                              variant={cameraOff ? "secondary" : "outline"}
+                              className={callMode === "voice" ? "hidden" : ""} variant={cameraOff ? "secondary" : "outline"}
                               onClick={() => {
                                 const next = !cameraOff;
                                 localStream?.getVideoTracks().forEach((track) => {
