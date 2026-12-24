@@ -250,6 +250,7 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
       }, { onConflict: "project_id" });
       if (error) throw error;
       await queryClient.invalidateQueries({ queryKey: ["agent-github-link", projectId] });
+      await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
       toast.success("GitHub repository linked.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not link repository."); }
     finally { setBusy(false); }
