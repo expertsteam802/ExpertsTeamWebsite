@@ -18,7 +18,7 @@ export const beginGitHubPluginOAuth = createServerFn({ method: "POST" })
     const url = new URL("https://github.com/login/oauth/authorize");
     url.searchParams.set("client_id", client.clientId);
     url.searchParams.set("redirect_uri", pluginOAuthRedirect("github"));
-    if (client.kind === "oauth_app") url.searchParams.set("scope", "repo workflow delete_repo admin:repo_hook read:org read:user user:email offline_access");
+    if (client.kind === "oauth_app") url.searchParams.set("scope", "repo workflow delete_repo admin:repo_hook read:org read:user user:email codespace offline_access");
     url.searchParams.set("state", state);
     return { url: url.toString() };
   });

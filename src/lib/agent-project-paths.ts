@@ -6,7 +6,7 @@ const INTERNAL_RUNTIME_FILES = new Set([
 ]);
 
 const INTERNAL_RUNTIME_DIRECTORIES = new Set([
-  ".git", ".local", ".daytona", ".opencode", ".kilo", ".kilocode", ".expert-agent", ".config",
+  ".git", ".ssh", ".local", ".daytona", ".opencode", ".kilo", ".kilocode", ".expert-agent", ".config",
   ".npm", ".cache", ".turbo", ".vite", ".parcel-cache", ".svelte-kit", ".next",
   ".nuxt", ".astro", ".angular", ".output", ".vercel", ".wrangler", ".firebase",
   ".expo", ".gradle", ".pytest_cache", "__pycache__", ".venv", "venv",

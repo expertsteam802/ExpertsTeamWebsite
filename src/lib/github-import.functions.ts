@@ -7,7 +7,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { detectAgentFramework } from "@/lib/framework-scaffolds";
 import { pushToGithub } from "./agent.server";
-import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
+import { isInternalRuntimeProjectPath, isSensitiveProjectPath } from "@/lib/agent-project-paths";
 import { loadNormalUserProjectBinaryAssetsFromDrive, loadNormalUserProjectFilesFromDrive } from "@/lib/platform-storage.functions";
 import { deletePlatformDriveFile } from "@/lib/platform-storage.server";
 import { getUserRoles } from "@/lib/agent-project-access.server";
@@ -153,13 +153,9 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
     if (tree.truncated) throw new Error("This repository is too large to import in one pass. Import a smaller repository or a specific branch.");
     const sourceFiles = tree.tree.filter((item) =>
       item.type === "blob" &&
-      !isInternalRuntimeProjectPath(item.path) &&
+      !isInternalRuntimeProjectPath(item.path) && !isSensitiveProjectPath(item.path) &&
       !item.path.startsWith(".git/") &&
       !item.path.split("/").some((part) => ["node_modules", "dist", "build", ".next", ".turbo", ".venv", "venv"].includes(part)) &&
-      !/(^|\/)\.env(?:\.|$)/i.test(item.path) &&
-      !/(^|\/)(?:id_rsa|id_ed25519|credentials\.json|secrets\.json|service-account(?:-key)?\.json|firebase-adminsdk[^/]*\.json)$/i.test(item.path) &&
-      !/(^|\/)(?:\.npmrc|\.pypirc|\.netrc)$/i.test(item.path) &&
-      !/\.(pem|key|p12|pfx)$/i.test(item.path) &&
       (item.size ?? 0) <= 2_000_000
     ).slice(0, 400);
     if (!sourceFiles.length) throw new Error("No importable source files were found in this repository.");
@@ -338,6 +334,7 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
 const projectSyncInput = z.object({
   projectId: z.string().uuid(),
   direction: z.enum(["push", "pull"]),
+  targetBranch: z.string().regex(/^devstudio\/codespaces-[a-f0-9]{8}-[a-f0-9]{6}$/).optional(),
   files: z.record(z.string().min(1).max(512), z.string().max(25_000_000)).optional(),
 }).refine(({ files }) => !files || (Object.keys(files).length <= 2_000 && Object.values(files).reduce((total, content) => total + content.length, 0) <= 100_000_000), "This GitHub sync exceeds the 100 MB transport safety envelope.");
 
@@ -357,7 +354,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
     const token = link.repo_owner.toLowerCase() === "expert-dev-studio"
       ? await (await import("@/lib/github-token.server")).getGitHubAppInstallationToken()
       : await getGitHubToken(context.userId);
-    const branch = link.active_branch || link.default_branch || "main";
+    const branch = data.targetBranch || link.active_branch || link.default_branch || "main";
     const prefix = "/repos/" + encodeURIComponent(link.repo_owner) + "/" + encodeURIComponent(link.repo_name);
     const ref = await githubRequest<{ object: { sha: string } }>(prefix + "/git/ref/heads/" + encodeURIComponent(branch), token);
 
@@ -381,19 +378,19 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
           fileRows.push(...(page ?? []));
           if (!page || page.length < 500) break;
         }
-        files = Object.fromEntries(fileRows.map((file) => [file.file_path, file.content]));
+        files = Object.fromEntries(fileRows.filter((file) => !isInternalRuntimeProjectPath(file.file_path) && !isSensitiveProjectPath(file.file_path)).map((file) => [file.file_path, file.content]));
       } else {
-        files = (projectSnapshot.files ?? {}) as Record<string, string>;
+        files = Object.fromEntries(Object.entries((projectSnapshot.files ?? {}) as Record<string, string>).filter(([path]) => !isInternalRuntimeProjectPath(path) && !isSensitiveProjectPath(path)));
       }
       if (ownerUserId !== context.userId && !projectSnapshot.file_storage_ready_at && !Object.keys(files).length) {
         const driveFallback = await loadNormalUserProjectFilesFromDrive({ data: { projectId: data.projectId } });
-        if (driveFallback.handled && driveFallback.files) files = driveFallback.files;
+        if (driveFallback.handled && driveFallback.files) files = Object.fromEntries(Object.entries(driveFallback.files).filter(([path]) => !isInternalRuntimeProjectPath(path) && !isSensitiveProjectPath(path)));
       }
       const binaryAssets: Array<{ path: string; buffer: Buffer }> = [];
       const driveAssets = await loadNormalUserProjectBinaryAssetsFromDrive({ data: { projectId: data.projectId } });
       if (driveAssets.handled) {
         for (const asset of driveAssets.assets) {
-          if (!isInternalRuntimeProjectPath(asset.filePath)) {
+          if (!isInternalRuntimeProjectPath(asset.filePath) && !isSensitiveProjectPath(asset.filePath)) {
             binaryAssets.push({ path: asset.filePath, buffer: Buffer.from(asset.base64, "base64") });
           }
         }
@@ -402,7 +399,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
           .from("agent_project_assets").select("file_path,storage_path,size_bytes")
           .eq("project_id", data.projectId).eq("user_id", ownerUserId);
         if (assetError) throw new Error("Could not load the project's binary assets: " + assetError.message);
-        const safeAssetRows = (assetRows ?? []).filter(asset => !isInternalRuntimeProjectPath(asset.file_path));
+        const safeAssetRows = (assetRows ?? []).filter(asset => !isInternalRuntimeProjectPath(asset.file_path) && !isSensitiveProjectPath(asset.file_path));
         for (let index = 0; index < safeAssetRows.length; index += 4) {
           const batch = safeAssetRows.slice(index, index + 4);
           const loaded = await Promise.all(batch.map(async asset => {
@@ -421,7 +418,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
         binaryAssets,
         branch,
         message: "Sync from DevStudio Project Store",
-        expectedBaseSha: link.last_synced_sha || ref.object.sha,
+        expectedBaseSha: data.targetBranch && link.active_branch !== data.targetBranch ? ref.object.sha : (link.last_synced_sha || ref.object.sha),
         storageOnly: true,
       });
       const { error: syncMetadataError } = await context.supabase.from("project_repos")
@@ -444,13 +441,9 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
     );
     if (remoteTree.truncated) throw new Error("GitHub's repository tree is too large to pull in one pass.");
     const sourceFiles = remoteTree.tree.filter(item => item.type === "blob" &&
-      !isInternalRuntimeProjectPath(item.path) &&
+      !isInternalRuntimeProjectPath(item.path) && !isSensitiveProjectPath(item.path) &&
       !item.path.startsWith(".git/") &&
-      !item.path.split("/").some(part => ["node_modules", "dist", "build", ".next", ".turbo", ".ssh", ".venv", "venv"].includes(part)) &&
-      !/(^|\/)\.env(?:\.|$)/i.test(item.path) &&
-      !/(^|\/)(?:id_rsa|id_ed25519|credentials\.json|secrets\.json|service-account(?:-key)?\.json|firebase-adminsdk[^/]*\.json)$/i.test(item.path) &&
-      !/(^|\/)(?:\.npmrc|\.pypirc|\.netrc)$/i.test(item.path) &&
-      !/\.(pem|key|p12|pfx)$/i.test(item.path)
+      !item.path.split("/").some(part => ["node_modules", "dist", "build", ".next", ".turbo", ".ssh", ".venv", "venv"].includes(part))
     );
     if (sourceFiles.length > 400) throw new Error("This GitHub branch contains more than 400 importable files. No project files were changed.");
     if (sourceFiles.some(file => (file.size ?? 0) > 30_000_000)) throw new Error("A GitHub file exceeds the 30 MB binary import limit. No project files were changed.");
@@ -458,12 +451,6 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
     const pulled: Record<string, string> = {};
     const pulledBinary: Array<{ path: string; buffer: Buffer; mimeType: string; sha256: string }> = [];
     const observedRemotePaths = new Set<string>();
-    const remoteTreePaths = new Set(remoteTree.tree.filter(item => item.type === "blob").map(item => item.path));
-    const sensitiveRemotePaths = new Set(remoteTree.tree.filter(item => item.type === "blob" && (
-      /(^|\/)\.env(?:\.|$)/i.test(item.path) ||
-      /(^|\/)(?:id_rsa|id_ed25519|credentials\.json|secrets\.json|service-account(?:-key)?\.json|firebase-adminsdk[^/]*\.json|\.npmrc|\.pypirc|\.netrc)$/i.test(item.path) ||
-      /\.(pem|key|p12|pfx)$/i.test(item.path)
-    )).map(item => item.path));
     let pulledTextBytes = 0;
     let pulledBinaryBytes = 0;
     const mimeByExtension: Record<string, string> = {
@@ -631,11 +618,8 @@ export const loadProjectFilesFromGitHub = createServerFn({ method: "POST" })
     if (tree.truncated) throw new Error("The GitHub project tree is too large to restore in one pass.");
     const sourceFiles = tree.tree.filter((item) =>
       item.type === "blob" && item.path !== ".github/.experts-manifest.json" &&
-      !isInternalRuntimeProjectPath(item.path) && !item.path.startsWith(".git/") &&
+      !isInternalRuntimeProjectPath(item.path) && !isSensitiveProjectPath(item.path) && !item.path.startsWith(".git/") &&
       !item.path.split("/").some((part) => ["node_modules", "dist", "build", ".next", ".turbo", ".venv", "venv"].includes(part)) &&
-      !/(^|\/)\.env(?:\.|$)/i.test(item.path) &&
-      !/(^|\/)(?:id_rsa|id_ed25519|credentials\.json|secrets\.json|service-account(?:-key)?\.json|firebase-adminsdk[^/]*\.json)$/i.test(item.path) &&
-      !/(^|\/)(?:\.npmrc|\.pypirc|\.netrc)$/i.test(item.path) && !/\.(pem|key|p12|pfx)$/i.test(item.path) &&
       (item.size ?? 0) <= 25_000_000
     );
     if (sourceFiles.length > 2_000) throw new Error("This GitHub project contains more than 2,000 files. Remove generated files before opening it in DevStudio.");
@@ -686,7 +670,7 @@ export const saveProjectFilesToGitHub = createServerFn({ method: "POST" })
       token,
       repo: link.repo_owner + "/" + link.repo_name,
       branch: link.active_branch || link.default_branch || "main",
-      files: Object.fromEntries(Object.entries(data.files).filter(([path]) => !isInternalRuntimeProjectPath(path))),
+      files: Object.fromEntries(Object.entries(data.files).filter(([path]) => !isInternalRuntimeProjectPath(path) && !isSensitiveProjectPath(path))),
       message: "Save from DevStudio",
       expectedBaseSha: link.last_synced_sha,
       storageOnly: true,
