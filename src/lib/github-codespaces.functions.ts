@@ -184,7 +184,7 @@ export const prepareGitHubCodespaceBranch = createServerFn({ method: "POST" })
     }
     const token = await getGitHubAccessToken(context.userId);
     const { data: repo, error } = await (supabaseAdmin as any).from("project_repos")
-      .select("repo_owner,repo_name,default_branch,active_branch")
+      .select("repo_owner,repo_name,default_branch,active_branch,last_synced_sha")
       .eq("project_id", data.projectId).eq("user_id", context.userId).maybeSingle();
     if (error) throw new Error("Could not load the linked GitHub repository.");
     if (!repo) throw new Error("Link a GitHub repository to this project before launching Codespaces.");
@@ -207,14 +207,17 @@ export const prepareGitHubCodespaceBranch = createServerFn({ method: "POST" })
       }
     }
     const baseBranch = existingCodespace?.branch_name || String(repo.active_branch || repo.default_branch || "main");
-    const branchName = await ensureCodespaceBranch(token, repo.repo_owner, repo.repo_name, baseBranch, data.projectId);
+    let preserveExistingWorkspace = false;
     if (existingCodespace) {
-      const { error: branchUpdateError } = await (supabaseAdmin as any).from("project_repos")
-        .update({ active_branch: branchName, updated_at: new Date().toISOString() })
-        .eq("project_id", data.projectId).eq("user_id", context.userId);
-      if (branchUpdateError) throw new Error("The new Kilo branch was prepared, but DevStudio could not activate it.");
+      const baseRef = await githubCodespacesRequest<{ object?: { sha?: string } }>(
+        token,
+        "/repos/" + encodeURIComponent(repo.repo_owner) + "/" + encodeURIComponent(repo.repo_name) +
+          "/git/ref/heads/" + encodeURIComponent(baseBranch),
+      );
+      preserveExistingWorkspace = !repo.last_synced_sha || baseRef.object?.sha !== repo.last_synced_sha;
     }
-    return { branchName, reused: false, upgradeExisting: Boolean(existingCodespace), preserveExistingWorkspace: Boolean(existingCodespace) };
+    const branchName = await ensureCodespaceBranch(token, repo.repo_owner, repo.repo_name, baseBranch, data.projectId);
+    return { branchName, reused: false, upgradeExisting: Boolean(existingCodespace), preserveExistingWorkspace };
   });
 
 export const discardGitHubCodespaceBranch = createServerFn({ method: "POST" })
