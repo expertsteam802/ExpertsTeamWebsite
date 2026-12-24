@@ -38,7 +38,7 @@ export function IntegrationAccessPanel() {
   const blocks = query.data?.blocks ?? [];
   const connections = query.data?.connections ?? [];
   const isBlocked = (providerName: string, scope: Scope, targetId: string | null = null) =>
-    blocks.some((item: any) => item.provider === providerName && item.scope === scope && (item.target_id ?? null) === targetId);
+    blocks.some((item) => item.provider === providerName && item.scope === scope && (item.target_id ?? null) === targetId);
   const toggle = (providerName: Provider, scope: Scope, targetId: string | null = null) =>
     mutation.mutate({ provider: providerName, scope, targetId, blocked: !isBlocked(providerName, scope, targetId) });
   return <section className="space-y-5">
@@ -74,7 +74,7 @@ export function IntegrationAccessPanel() {
     </Card>
     <Card className="gap-3 p-4">
       <div><h3 className="font-semibold">Connected provider accounts</h3><p className="text-xs text-muted-foreground">Recent connection records. Block an account to prevent any ExpertsTeam user from using that provider identity.</p></div>
-      {query.isLoading?<p className="text-sm text-muted-foreground">Loading connections…</p>:connections.length===0?<p className="text-sm text-muted-foreground">No connected accounts found.</p>:<div className="space-y-2">{connections.map((item:any,index:number)=>{
+      {query.isLoading?<p className="text-sm text-muted-foreground">Loading connections…</p>:connections.length===0?<p className="text-sm text-muted-foreground">No connected accounts found.</p>:<div className="space-y-2">{connections.map((item,index)=>{
         const accountKey=String(item.provider_account_id??"");
         const blocked=isBlocked(item.provider,"account",accountKey);
         return <div key={String(item.user_id)+":"+String(item.provider)+":"+accountKey+":"+index} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
