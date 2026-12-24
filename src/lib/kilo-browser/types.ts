@@ -14,6 +14,7 @@ export type KiloBrowserMessage = {
   toolCalls?: Array<{ id: string; name: string; arguments: string }>;
   createdAt: number;
 };
+export type KiloBrowserMode = "code" | "architect" | "ask" | "debug" | "orchestrator";
 export type KiloBrowserProvider =
   | "kilo" | "openai" | "openrouter" | "groq" | "together" | "deepseek"
   | "mistral" | "xai" | "custom" | "anthropic" | "gemini";
@@ -52,12 +53,14 @@ export type KiloBrowserSession = {
   projectId: string;
   title: string;
   model: { provider: KiloBrowserProvider; model: string };
+  mode?: KiloBrowserMode;
   createdAt: number;
   updatedAt: number;
 };
 export type KiloBrowserRuntimeOptions = {
   projectId: string;
   model: KiloBrowserModel;
+  mode?: KiloBrowserMode;
   onEvent?: (event: KiloBrowserEvent) => void;
   requestPermission?: (permission: KiloBrowserPermission) => Promise<boolean>;
   requestQuestions?: (questions: KiloBrowserQuestion[]) => Promise<string[][]>;
