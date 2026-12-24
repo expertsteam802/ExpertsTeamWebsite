@@ -311,7 +311,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [selectedAgentProvider, setSelectedAgentProvider] = useState<"instabox" | "daytona">("instabox");
   const [savingConnection, setSavingConnection] = useState<"daytona" | "upstash" | null>(null);
   const [codespaceBusy, setCodespaceBusy] = useState<"sync" | "create" | "stop" | "delete" | null>(null);
-  const [codespaceUrl, setCodespaceUrl] = useState<string | null>(null);
   const [confirmDeleteCodespace, setConfirmDeleteCodespace] = useState(false);
   const instaboxConnectionQuery = useQuery({
     queryKey: ["plugin-center", user?.id],
@@ -397,9 +396,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       }
       setCodespaceBusy("create");
       const result = await createCodespace({ data: { projectId } });
-      setCodespaceUrl(result.webUrl);
       await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
-      toast.success(result.reused ? "Your Kilo workspace is ready to open." : "GitHub is creating your Kilo workspace.");
+      setAgentPanelMode("kilo");
+      toast.success(result.reused ? "Your embedded Kilo workspace is ready." : "GitHub is creating your embedded Kilo workspace.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not launch GitHub Codespaces."); }
     finally { setCodespaceBusy(null); }
   };
@@ -408,9 +407,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setCodespaceBusy("create");
     try {
       const result = await createCodespace({ data: { projectId } });
-      setCodespaceUrl(result.webUrl);
       await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
-      toast.success("Your Kilo workspace is ready to open.");
+      setAgentPanelMode("kilo");
+      toast.success("Your embedded Kilo workspace is ready.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not resume GitHub Codespaces."); await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] }); }
     finally { setCodespaceBusy(null); }
   };
