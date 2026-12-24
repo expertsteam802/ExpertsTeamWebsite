@@ -11,7 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 
 type ChatUser = { id: string; email?: string };
 type ChatMessage = { id: string; role: string; content: string };
-type WorkspaceContext = { customInstructions: string; projectInstructions: string; responseStyle: string };
+type WorkspaceContext = { customInstructions: string; memoryNotes: string; projectInstructions: string; responseStyle: string };
 type Project = { id: string; name: string; instructions: string };
 type FolderRow = { id: string; name: string; color: string };
 type ShareRow = { id: string; token: string; title: string; created_at: string; revoked_at: string | null };
@@ -31,6 +31,8 @@ export function ChatWorkspaceControls({
   const [projectId, setProjectId] = useState("");
   const [folderId, setFolderId] = useState("");
   const [customInstructions, setCustomInstructions] = useState("");
+  const [memoryNotes, setMemoryNotes] = useState("");
+  const [memoryDraft, setMemoryDraft] = useState("");
   const [responseStyle, setResponseStyle] = useState("balanced");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [projectSettingsOpen, setProjectSettingsOpen] = useState(false);
@@ -51,9 +53,11 @@ export function ChatWorkspaceControls({
       setFolders([]);
       setShares([]);
       setCustomInstructions("");
+      setMemoryNotes("");
+      setMemoryDraft("");
       setInstructionsDraft("");
       setResponseStyle("balanced");
-      onContextChange({ customInstructions: "", projectInstructions: "", responseStyle: "balanced" });
+      onContextChange({ customInstructions: "", memoryNotes: "", projectInstructions: "", responseStyle: "balanced" });
       setLoading(false);
       return () => { active = false; };
     }
@@ -61,7 +65,7 @@ export function ChatWorkspaceControls({
     void Promise.all([
       supabase.from("ai_chat_projects").select("id,name,instructions").eq("user_id", user.id).order("updated_at", { ascending: false }),
       supabase.from("ai_chat_folders").select("id,name,color").eq("user_id", user.id).order("name"),
-      supabase.from("ai_chat_preferences").select("custom_instructions,response_style").eq("user_id", user.id).maybeSingle(),
+      supabase.from("ai_chat_preferences").select("custom_instructions,memory_notes,response_style").eq("user_id", user.id).maybeSingle(),
       supabase.from("ai_chat_shares").select("id,token,title,created_at,revoked_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(30),
     ]).then(([projectResult, folderResult, preferenceResult, sharesResult]) => {
       if (!active) return;
@@ -70,14 +74,17 @@ export function ChatWorkspaceControls({
       }
       const nextProjects = (projectResult.data ?? []) as Project[];
       const nextInstructions = preferenceResult.data?.custom_instructions ?? "";
+      const nextMemory = preferenceResult.data?.memory_notes ?? "";
       const nextStyle = preferenceResult.data?.response_style ?? "balanced";
       setProjects(nextProjects);
       setFolders((folderResult.data ?? []) as FolderRow[]);
       setShares((sharesResult.data ?? []) as ShareRow[]);
       setCustomInstructions(nextInstructions);
+      setMemoryNotes(nextMemory);
+      setMemoryDraft(nextMemory);
       setInstructionsDraft(nextInstructions);
       setResponseStyle(nextStyle);
-      onContextChange({ customInstructions: nextInstructions, projectInstructions: "", responseStyle: nextStyle });
+      onContextChange({ customInstructions: nextInstructions, memoryNotes: nextMemory, projectInstructions: "", responseStyle: nextStyle });
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [user?.id, onContextChange]);
@@ -86,7 +93,7 @@ export function ChatWorkspaceControls({
     if (!user || !threadId) {
       setProjectId("");
       setFolderId("");
-      onContextChange({ customInstructions, projectInstructions: "", responseStyle });
+      onContextChange({ customInstructions, memoryNotes, projectInstructions: "", responseStyle });
       return;
     }
     if (loading) return;
@@ -99,14 +106,14 @@ export function ChatWorkspaceControls({
         setProjectId(nextProjectId);
         setFolderId(data?.folder_id ?? "");
         const activeProject = projects.find((item) => item.id === nextProjectId);
-        onContextChange({ customInstructions, projectInstructions: activeProject?.instructions ?? "", responseStyle });
+        onContextChange({ customInstructions, memoryNotes, projectInstructions: activeProject?.instructions ?? "", responseStyle });
       });
     return () => { active = false; };
   }, [user?.id, threadId, projects, customInstructions, responseStyle, loading, onContextChange]);
 
-  const updateContext = (nextProjectId: string, nextInstructions = customInstructions, nextStyle = responseStyle) => {
+  const updateContext = (nextProjectId: string, nextInstructions = customInstructions, nextStyle = responseStyle, nextMemory = memoryNotes) => {
     const project = projects.find((item) => item.id === nextProjectId);
-    onContextChange({ customInstructions: nextInstructions, projectInstructions: project?.instructions ?? "", responseStyle: nextStyle });
+    onContextChange({ customInstructions: nextInstructions, memoryNotes: nextMemory, projectInstructions: project?.instructions ?? "", responseStyle: nextStyle });
   };
 
   const saveAssignment = async (nextProjectId: string, nextFolderId: string) => {
@@ -163,12 +170,13 @@ export function ChatWorkspaceControls({
     setSaving(true);
     const { error } = await supabase.from("ai_chat_preferences").upsert({
       user_id: user.id, custom_instructions: instructionsDraft.trim().slice(0, 8000),
-      response_style: responseStyle, updated_at: new Date().toISOString(),
+      memory_notes: memoryDraft.trim().slice(0, 8000), response_style: responseStyle, updated_at: new Date().toISOString(),
     }, { onConflict: "user_id" });
     setSaving(false);
     if (error) { toast.error("Could not save your chat preferences."); return; }
     setCustomInstructions(instructionsDraft.trim());
-    updateContext(projectId, instructionsDraft.trim(), responseStyle);
+    setMemoryNotes(memoryDraft.trim());
+    updateContext(projectId, instructionsDraft.trim(), responseStyle, memoryDraft.trim());
     setSettingsOpen(false);
     toast.success("Chat preferences saved.");
   };
@@ -238,7 +246,7 @@ export function ChatWorkspaceControls({
               <DropdownMenuLabel className="truncate text-xs font-normal text-muted-foreground">{user.email ?? "Your account"}</DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem asChild><Link to="/dashboard"><User className="h-4 w-4" /> Account dashboard</Link></DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => { setInstructionsDraft(customInstructions); setSettingsOpen(true); }}><Settings2 className="h-4 w-4" /> Personal instructions & style</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => { setInstructionsDraft(customInstructions); setMemoryDraft(memoryNotes); setSettingsOpen(true); }}><Settings2 className="h-4 w-4" /> Personal instructions & style</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setShareManagerOpen(true)}><Link2 className="h-4 w-4" /> Manage public links</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => toast.message("Your saved chats and workspace settings are private to your account.")}><Folder className="h-4 w-4" /> Private workspace</DropdownMenuItem>
             </DropdownMenuContent>
@@ -277,6 +285,9 @@ export function ChatWorkspaceControls({
           <DialogHeader><DialogTitle>Personal chat settings</DialogTitle><DialogDescription>These instructions are private to your account and are added as context to your chats.</DialogDescription></DialogHeader>
           <label className="text-sm font-medium">Custom instructions</label>
           <Textarea value={instructionsDraft} onChange={(event) => setInstructionsDraft(event.target.value)} maxLength={8000} rows={7} placeholder="Tell Expert Intelligence how you prefer answers, what you're working on, or what context to keep in mind." className="border-[#26364b] bg-[#0b111b]" />
+          <label className="text-sm font-medium">Saved memory</label>
+          <Textarea value={memoryDraft} onChange={(event) => setMemoryDraft(event.target.value)} maxLength={8000} rows={5} placeholder="Add facts, ongoing goals, project details, or preferences you want Expert Intelligence to remember across chats." className="border-[#26364b] bg-[#0b111b]" />
+          <p className="text-[11px] text-slate-400">Only you can see or edit these notes. They are included as context in your signed-in chats.</p>
           <div className="flex items-center justify-between gap-3"><label className="text-sm font-medium">Answer style</label><Select value={responseStyle} onValueChange={setResponseStyle}><SelectTrigger className="w-40 border-[#26364b] bg-[#0b111b]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="balanced">Balanced</SelectItem><SelectItem value="concise">Concise</SelectItem><SelectItem value="detailed">Detailed</SelectItem></SelectContent></Select></div>
           <DialogFooter><Button variant="outline" onClick={() => setSettingsOpen(false)}>Cancel</Button><Button onClick={() => void savePreferences()} disabled={saving}>{saving ? "Saving…" : "Save settings"}</Button></DialogFooter>
         </DialogContent>
