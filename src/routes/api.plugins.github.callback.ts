@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { pluginOAuthRedirect, verifyPluginOAuthState } from "@/lib/plugin-oauth.server";
 import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
+import { resolveGitHubOAuthClient } from "@/lib/github-oauth-config.server";
 
 function githubOAuthPopupResponse(
   url: URL,
@@ -42,13 +43,11 @@ export const Route = createFileRoute("/api/plugins/github/callback")({
     try {
       const signed = verifyPluginOAuthState(state, "github");
       if (signed.returnTo && (signed.returnTo === "/devstudio" || /^\/(?:agent|studio)\/[0-9a-f-]{36}$/i.test(signed.returnTo))) fallbackPath = signed.returnTo;
-      const clientId = process.env["GITHUB_APP_CLIENT_ID"] || process.env["GITHUB_OAUTH_CLIENT_ID"];
-      const clientSecret = process.env["GITHUB_APP_CLIENT_SECRET"] || process.env["GITHUB_OAUTH_CLIENT_SECRET"];
-      if (!clientId || !clientSecret) throw new Error("GitHub OAuth is not configured.");
+      const client = await resolveGitHubOAuthClient(signed.userId);
       const tokenResponse = await fetch("https://github.com/login/oauth/access_token", {
         method: "POST",
         headers: { Accept: "application/json", "Content-Type": "application/json" },
-        body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code, redirect_uri: pluginOAuthRedirect("github"), state }),
+        body: JSON.stringify({ client_id: client.clientId, client_secret: client.clientSecret, code, redirect_uri: pluginOAuthRedirect("github"), state }),
         signal: AbortSignal.timeout(15000),
       });
       const token = await tokenResponse.json() as { access_token?: string; refresh_token?: string; expires_in?: number; refresh_token_expires_in?: number; token_type?: string; scope?: string; error?: string; error_description?: string };
@@ -69,6 +68,7 @@ export const Route = createFileRoute("/api/plugins/github/callback")({
         p_provider_username: user.login,
         p_scopes: (token.scope || "").split(/[ ,]+/).filter(Boolean),
         p_token_payload: {
+          client_kind: client.kind,
           access_token: token.access_token,
           token_type: token.token_type || "bearer",
           ...(typeof token.expires_in === "number" ? {
