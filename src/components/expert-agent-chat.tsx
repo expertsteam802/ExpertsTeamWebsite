@@ -65,7 +65,7 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
       },
       requestPermission: (next) => new Promise<boolean>((resolve) => { permissionResolver.current=resolve; setPermission(next); }),
       onTodos: setTodos,
-    } as ConstructorParameters<typeof KiloBrowserRuntime>[0]);
+    });
     try {
       const restored = await instance.restore();
       runtime.current = instance; setMessages(restored); setConnected(true); setSettingsOpen(false);
