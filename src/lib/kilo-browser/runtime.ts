@@ -103,8 +103,8 @@ export class KiloBrowserRuntime {
       if (!this.messages.length) {
         await this.restore();
       }
-      if (!this.messages.some((message) => message.role === "system")) {
-        this.messages.unshift({ id: "system", role: "system", content: SYSTEM_PROMPT, createdAt: Date.now() });
+      if (!this.messages.some((message) => message.id === "system")) {
+        this.messages.unshift({ id: "system", sessionId: this.sessionId, role: "system", content: await this.systemPrompt(), createdAt: Date.now() });
       }
       const userMessage: KiloBrowserMessage = { id: id("user"), sessionId: this.sessionId, role: "user", content: input, createdAt: Date.now() };
       this.messages.push(userMessage);
