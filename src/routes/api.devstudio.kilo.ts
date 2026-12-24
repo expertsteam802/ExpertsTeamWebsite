@@ -105,7 +105,7 @@ async function proxyKiloRequest(request: Request): Promise<Response> {
       if (authFailure) {
         await supabaseAdmin.from("user_devstudio_codespaces")
           .update({ codespace_access_token_ciphertext: null, updated_at: new Date().toISOString() })
-          .eq("project_id", projectId).eq("user_id", user.id);
+          .eq("project_id", projectId).eq("user_id", auth.user.id);
         return errorResponse("The private Kilo service rejected its runtime credentials. Resume the Codespace to refresh its secure connection.", 403);
       }
       const failedResponse = snapshotResponses.find((response) => !response.ok);
@@ -138,7 +138,7 @@ async function proxyKiloRequest(request: Request): Promise<Response> {
     if (upstream.status === 401 || upstream.status === 403) {
       await supabaseAdmin.from("user_devstudio_codespaces")
         .update({ codespace_access_token_ciphertext: null, updated_at: new Date().toISOString() })
-        .eq("project_id", projectId).eq("user_id", user.id);
+        .eq("project_id", projectId).eq("user_id", auth.user.id);
       return errorResponse("The private Kilo service rejected its runtime credentials. Resume the Codespace to refresh its secure connection.", 403);
     }
     if (upstream.status === 404 && upstreamUrl!.pathname === "/global/health") {
