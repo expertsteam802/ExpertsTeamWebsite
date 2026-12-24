@@ -5,15 +5,12 @@ import type { KiloBrowserMessage, KiloBrowserModel } from "./types";
 
 const originalFetch = globalThis.fetch;
 
-test("Kilo Gateway Anthropic-compatible SSE streams text and native tool calls", async () => {
+test("Kilo Gateway OpenAI-compatible SSE streams text and native tool calls", async () => {
   const events = [
-    'event: message_start\ndata: {"type":"message_start","message":{"id":"msg_1"}}\n\n',
-    'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\n\n',
-    'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Inspecting project "}}\n\n',
-    'event: content_block_start\ndata: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"tool_1","name":"read","input":{}}}\n\n',
-    'event: content_block_delta\ndata: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\\"filePath\\":\\"/experts-project/src/App.tsx\\"}"}}\n\n',
-    'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}\n\n',
-    'event: message_stop\ndata: {"type":"message_stop"}\n\n',
+    `data: ${JSON.stringify({ choices: [{ delta: { role: "assistant", content: "Inspecting project " }, finish_reason: null }] })}\n\n`,
+    `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: "tool_1", type: "function", function: { name: "read", arguments: "{\\"filePath\\":\\"src/App.tsx\\"}" } }] }, finish_reason: null }] })}\n\n`,
+    `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "tool_calls" }] })}\n\n`,
+    "data: [DONE]\n\n",
   ].join("");
   globalThis.fetch = async () => new Response(events, { status: 200, headers: { "content-type": "text/event-stream" } });
   try {
@@ -22,12 +19,12 @@ test("Kilo Gateway Anthropic-compatible SSE streams text and native tool calls",
     const streamed: string[] = [];
     const result = await requestKiloModel(model, messages, [], undefined, (chunk) => streamed.push(chunk));
     assert.equal(result.text, "Inspecting project ");
-    assert.equal(result.finishReason, "tool_use");
+    assert.equal(result.finishReason, "tool_calls");
     assert.equal(result.toolCalls.length, 1);
     const toolCall = result.toolCalls[0];
     if (!toolCall) throw new Error("Expected one Kilo tool call.");
     assert.equal(toolCall.name, "read");
-    assert.equal(toolCall.arguments.filePath, "/experts-project/src/App.tsx");
+    assert.equal(toolCall.arguments.filePath, "src/App.tsx");
     assert.deepEqual(streamed, ["Inspecting project "]);
   } finally {
     globalThis.fetch = originalFetch;
