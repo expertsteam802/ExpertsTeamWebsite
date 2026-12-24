@@ -1,13 +1,12 @@
 name: Refresh Bun Lockfile
 
 on:
-  pull_request_target:
+  pull_request:
     types: [synchronize, opened, reopened]
     branches: [main]
 
 permissions:
   contents: write
-  pull-requests: read
 
 jobs:
   refresh:
