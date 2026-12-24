@@ -305,6 +305,7 @@ function MessagesPage() {
       return;
     }
     try {
+      setCallMode("video");
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: { width: { ideal: 1280, max: 1920 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } } });
       localStreamRef.current = stream;
       setLocalStream(stream);
@@ -320,10 +321,34 @@ function MessagesPage() {
     }
   }
 
+  async function startVoiceCall() {
+    if (!user || !activeConversation || !recipient || callState !== "idle") return;
+    if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
+      toast.error("Voice calling is not supported by this browser.");
+      return;
+    }
+    try {
+      setCallMode("voice");
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      localStreamRef.current = stream;
+      setLocalStream(stream);
+      const pc = await createPeerConnection();
+      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await sendCallSignal("offer", { ...(pc.localDescription?.toJSON() ?? offer), call_mode: "voice" });
+      setCallState("calling");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not start the voice call.");
+      await endCall(false);
+    }
+  }
   async function acceptVideoCall() {
     if (!incomingCall || !user) return;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: { width: { ideal: 1280, max: 1920 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } } });
+      const incomingMode = (incomingCall.payload as RTCSessionDescriptionInit & { call_mode?: "voice" | "video" }).call_mode ?? "video";
+      setCallMode(incomingMode);
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: incomingMode === "video" ? { width: { ideal: 1280, max: 1920 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } } : false });
       setLocalStream(stream);
       const pc = await createPeerConnection();
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
