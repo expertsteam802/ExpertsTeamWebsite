@@ -108,7 +108,7 @@ async function callOpenAICompatible(
       temperature: 0.2,
       stream: true,
     }),
-    signal,
+    ...(signal ? { signal } : {}),
   });
   assertResponse(response, model.provider);
   if (!response.body) throw new Error("The provider returned no response stream.");
@@ -253,7 +253,7 @@ async function callAnthropic(
       messages: conversation,
       tools: tools.map((tool) => ({ name: tool.function.name, description: tool.function.description, input_schema: tool.function.parameters })),
     }),
-    signal,
+    ...(signal ? { signal } : {}),
   });
   assertResponse(response, "Anthropic");
   const data = await response.json() as { content?: Array<{ type: string; text?: string; id?: string; name?: string; input?: unknown }>; stop_reason?: string };
@@ -302,7 +302,7 @@ async function callGemini(
       tools: [{ functionDeclarations: declarations }],
       generationConfig: { temperature: 0.2, maxOutputTokens: 8192 },
     }),
-    signal,
+    ...(signal ? { signal } : {}),
   });
   assertResponse(response, "Google Gemini");
   const data = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; functionCall?: { name?: string; args?: unknown } }> }; finishReason?: string }> };
