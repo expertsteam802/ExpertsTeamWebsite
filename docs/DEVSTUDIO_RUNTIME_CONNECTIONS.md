@@ -1,0 +1,36 @@
+# DevStudio runtime connections
+
+The Agent terminal launcher exposes four account connections, but they do not all provide the same kind of service:
+
+| Connection | Purpose | Runtime behavior |
+| --- | --- | --- |
+| InstaBox | Managed terminal compute | OAuth-authorized disposable Linux machine; the existing InstaBox terminal bridge launches the selected CLI. |
+| Daytona (BYO) | User-owned terminal compute | User supplies a Daytona API key. DevStudio verifies it, stores it in Supabase Vault, and uses it server-side for sandbox creation, WebSocket refresh, file sync, activity refresh and cleanup. |
+| Upstash Redis (BYO) | Project-side data/cache | User supplies a REST URL and token. DevStudio verifies Redis PING, stores credentials in Vault, and can copy them into the current project's encrypted server environment as `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`. It is not a shell or compute provider. |
+| GitHub | Source control | Existing GitHub OAuth connection handles repository access, import and sync. GitHub is not a terminal runtime. |
+
+The existing browser WebContainer remains available as a separate browser terminal.
+
+## Credential handling
+
+- Daytona and Upstash secrets are sent to authenticated server functions over HTTPS.
+- Daytona API keys and Upstash REST tokens are stored as JSON secrets in Supabase Vault. The metadata table contains only provider, display name, endpoint host and secret ID.
+- The browser receives connection status and non-secret metadata only. Secret values are never returned by status functions, written to IndexedDB, or copied into project files.
+- Upstash credentials are only copied to project environment variables after the project owner explicitly clicks **Add to project**. These names are server-only and are not allowed to use `VITE_` or `NEXT_PUBLIC_` prefixes.
+- GitHub OAuth credentials continue to use the existing plugin connection Vault flow. InstaBox uses its existing OAuth connection and machine permissions.
+
+## Daytona session lifecycle
+
+Each launch creates a unique project- and user-scoped disposable sandbox. The saved Daytona API key is used server-side for all follow-up operations, including touch/refresh, terminal reconnect, project-file sync and deletion. The sandbox retains the existing configured idle-stop and TTL policies. No API key is placed in the sandbox.
+
+## Operational requirements
+
+1. Apply `20261224140000_devstudio_provider_credentials.sql` to the ExpertsTeam Supabase project before deploying this branch.
+2. Deploy the application branch so the new server functions and terminal provider selector are available.
+3. Verify the GitHub OAuth client configuration and InstaBox OAuth application are still active.
+4. For Daytona, use a key with sandbox read/write permissions. The connection form checks the key against Daytona's current-key endpoint before saving it.
+5. For Upstash, use the database's HTTPS REST URL and a standard REST token. The form sends a Redis `PING` and requires a `PONG` response before saving.
+
+## Verification boundary
+
+Unit tests cover the Upstash URL allowlist and reject non-HTTPS, non-Upstash, credential-bearing, path, port, query and fragment variants. A successful connection form test proves the submitted provider credentials are valid at connection time; it does not prove a later sandbox launch, project deployment, or GitHub repository operation. Those require browser end-to-end checks with the user's actual connected accounts.
