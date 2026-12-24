@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { getGitHubAccessToken } from "@/lib/github-token.server";
 import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
+import { decryptCodespaceAccessToken, deriveKiloServerPassword } from "@/lib/github-codespaces-secrets.server";
 import { buildCodespaceKiloTarget } from "@/lib/github-codespaces-kilo";
 
 const MAX_KILO_REQUEST_BYTES = 20 * 1024 * 1024;
@@ -47,7 +47,7 @@ async function proxyKiloRequest(request: Request): Promise<Response> {
 
   const { data: codespace, error: codespaceError } = await supabaseAdmin
     .from("user_devstudio_codespaces")
-    .select("codespace_name,repo_full_name,state,user_id,project_id")
+    .select("codespace_name,repo_full_name,state,user_id,project_id,codespace_access_token_ciphertext")
     .eq("project_id", projectId).eq("user_id", auth.user.id).maybeSingle();
   if (codespaceError) return errorResponse("Could not load this project's Codespace.", 503);
   if (!codespace) return errorResponse("Launch a GitHub Codespace for this project first.", 409);
@@ -55,12 +55,15 @@ async function proxyKiloRequest(request: Request): Promise<Response> {
 
   try {
     await assertPluginConnectionAllowed("github", auth.user.id);
-    const githubToken = await getGitHubAccessToken(auth.user.id);
+    if (!codespace.codespace_access_token_ciphertext) return errorResponse("The Codespace has not completed its secure Kilo bootstrap yet. Resume the Codespace and try again.", 409);
+    const codespaceToken = decryptCodespaceAccessToken(codespace.codespace_access_token_ciphertext);
+    const kiloPassword = deriveKiloServerPassword(projectId, codespace.codespace_name);
     const upstreamUrl = buildCodespaceKiloTarget(codespace.codespace_name, codespace.repo_full_name, requestedPath);
     if (!upstreamUrl) return errorResponse("The requested Kilo API path is not allowed.", 400);
 
     const headers = new Headers({
-      "X-Github-Token": githubToken,
+      "X-GitHub-Token": codespaceToken,
+      "Authorization": "Basic " + Buffer.from("kilo:" + kiloPassword).toString("base64"),
       "Accept": request.headers.get("accept") || "application/json",
     });
     const contentType = request.headers.get("content-type");
@@ -70,7 +73,7 @@ async function proxyKiloRequest(request: Request): Promise<Response> {
       method: request.method,
       headers,
       redirect: "manual",
-      ...(isEventStream ? { cache: "no-store" } : { signal: AbortSignal.timeout(45_000) }),
+      ...(isEventStream ? { cache: "no-store", signal: request.signal } : { signal: AbortSignal.timeout(45_000) }),
     };
     if (request.method !== "GET" && request.method !== "HEAD") {
       const body = await request.arrayBuffer();
@@ -88,7 +91,7 @@ async function proxyKiloRequest(request: Request): Promise<Response> {
     }
 
     if (upstream.status === 401 || upstream.status === 403) {
-      return errorResponse("GitHub denied access to the private Kilo port. Reconnect GitHub with Codespaces access, then resume this Codespace.", 403);
+      return errorResponse("The private Kilo service rejected its runtime credentials. Resume the Codespace to refresh its secure connection.", 403);
     }
     if (upstream.status === 404 && upstreamUrl.pathname === "/global/health") {
       return errorResponse("The Kilo service is still starting in your Codespace. Try again in a few seconds.", 503);
