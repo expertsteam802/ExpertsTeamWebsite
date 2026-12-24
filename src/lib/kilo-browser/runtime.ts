@@ -1,0 +1,138 @@
+import { kiloBrowserStorage } from "./storage";
+import { requestKiloModel } from "./provider";
+import { executeKiloBrowserTool, KILO_BROWSER_TOOLS } from "./tools";
+import type { KiloBrowserMessage, KiloBrowserRuntimeOptions, KiloBrowserToolCall } from "./types";
+
+const SYSTEM_PROMPT = `You are Kilo, the coding agent inside ExpertsTeam DevStudio. You are based on the open-source Kilo CLI agent architecture and use its tool-driven agent workflow, session continuity, and explicit tool execution.
+
+You are working inside a browser WebContainer project. The project root is the current workspace. You have no access to the host computer, external filesystem, browser cookies, server filesystem, environment variables, or secrets. Never claim you accessed something you did not.
+
+Operating rules:
+- Understand the existing project before changing it. Use list_files, read_file and search_files.
+- Make complete, coherent implementations, not fragments or superficial mockups.
+- Prefer small, targeted edits that preserve existing architecture and features.
+- For multi-step work, create/update todos and complete each step.
+- Use write_file/edit_file for actual changes. Do not merely print code that should have been written.
+- Run the project's existing test/build scripts after meaningful changes when feasible. Fix failures you introduce.
+- Verify changed files by reading them back. Never claim tests/build passed unless you ran them and observed exit code 0.
+- Ask permission before every file write/edit and every shell command. Never bypass a declined permission.
+- Never read, write, list or expose credential files, environment secrets, API keys, tokens, private keys, node_modules, .git, build outputs or paths outside the workspace.
+- Do not silently invent missing requirements. Make reasonable assumptions and state them.
+- Keep the user informed through concise progress events and report changed files, commands, and verification honestly.
+- If a task requires a connected service API, do not fake it with generated SQL or placeholder data. Explain the unavailable capability rather than claiming a remote change.
+- Continue working until the requested implementation is complete and verified, or until a real blocker prevents progress.`;
+
+function id(prefix: string) {
+  return `${prefix}-${crypto.randomUUID()}`;
+}
+
+export class KiloBrowserRuntime {
+  private messages: KiloBrowserMessage[] = [];
+  private running = false;
+
+  constructor(private readonly options: KiloBrowserRuntimeOptions) {}
+
+  async restore() {
+    const saved = await kiloBrowserStorage.list<KiloBrowserMessage>("messages", this.options.projectId);
+    this.messages = saved.map((record) => record.value).sort((a, b) => a.createdAt - b.createdAt);
+    if (!this.messages.some((message) => message.role === "system")) {
+      this.messages.unshift({ id: "system", role: "system", content: SYSTEM_PROMPT, createdAt: Date.now() });
+    }
+    return this.messages.filter((message) => message.role !== "system");
+  }
+
+  getHistory() {
+    return this.messages.filter((message) => message.role !== "system");
+  }
+
+  async send(prompt: string) {
+    if (this.running) throw new Error("The Kilo browser agent is already working on this project.");
+    const input = prompt.trim();
+    if (!input) return;
+    this.running = true;
+    const signal = this.options.signal;
+    try {
+      if (!this.messages.length) {
+        await this.restore();
+      }
+      if (!this.messages.some((message) => message.role === "system")) {
+        this.messages.unshift({ id: "system", role: "system", content: SYSTEM_PROMPT, createdAt: Date.now() });
+      }
+      const userMessage: KiloBrowserMessage = { id: id("user"), role: "user", content: input, createdAt: Date.now() };
+      this.messages.push(userMessage);
+      await this.persist(userMessage);
+      this.options.onEvent?.({ type: "status", status: "thinking" });
+
+      const maxSteps = Math.min(40, Math.max(1, this.options.maxSteps ?? 24));
+      for (let step = 0; step < maxSteps; step++) {
+        if (signal?.aborted) {
+          this.options.onEvent?.({ type: "status", status: "cancelled" });
+          return;
+        }
+        const response = await requestKiloModel(this.options.model, this.messages, KILO_BROWSER_TOOLS, signal);
+        const assistant: KiloBrowserMessage = {
+          id: id("assistant"),
+          role: "assistant",
+          content: response.text,
+          ...(response.toolCalls.length ? { toolCalls: response.toolCalls.map((call) => ({ id: call.id, name: call.name, arguments: JSON.stringify(call.arguments) })) } : {}),
+          createdAt: Date.now(),
+        };
+        this.messages.push(assistant);
+        await this.persist(assistant);
+        if (response.text) this.options.onEvent?.({ type: "text", text: response.text });
+
+        if (!response.toolCalls.length) {
+          this.options.onEvent?.({ type: "status", status: "complete" });
+          return;
+        }
+
+        for (const call of response.toolCalls) {
+          if (signal?.aborted) {
+            this.options.onEvent?.({ type: "status", status: "cancelled" });
+            return;
+          }
+          this.options.onEvent?.({ type: "status", status: "running-tool" });
+          this.options.onEvent?.({ type: "tool-start", tool: call.name, input: call.arguments });
+          const result = await executeKiloBrowserTool(call, {
+            projectId: this.options.projectId,
+            onPermission: this.options.requestPermission,
+            signal,
+          });
+          this.options.onEvent?.({ type: "tool-result", result });
+          const toolMessage: KiloBrowserMessage = {
+            id: id("tool"),
+            role: "tool",
+            toolCallId: call.id,
+            toolName: call.name,
+            content: result.output,
+            createdAt: Date.now(),
+          };
+          this.messages.push(toolMessage);
+          await this.persist(toolMessage);
+        }
+      }
+      throw new Error(`Kilo reached its ${maxSteps}-step safety limit before completing the request.`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.options.onEvent?.({ type: "error", error: message });
+      throw error;
+    } finally {
+      this.running = false;
+    }
+  }
+
+  async clear() {
+    this.messages = [];
+    await kiloBrowserStorage.clearProject("messages", this.options.projectId);
+    await kiloBrowserStorage.clearProject("sessions", this.options.projectId);
+  }
+
+  private async persist(message: KiloBrowserMessage) {
+    await kiloBrowserStorage.put("messages", this.options.projectId, message.id, message);
+    await kiloBrowserStorage.put("sessions", this.options.projectId, "active", {
+      projectId: this.options.projectId,
+      model: { provider: this.options.model.provider, model: this.options.model.model },
+      updatedAt: Date.now(),
+    });
+  }
+}
