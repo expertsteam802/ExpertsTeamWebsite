@@ -151,6 +151,7 @@ export const connectPluginAccessToken = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => pluginAccessTokenInput.parse(input))
   .handler(async ({ data, context }) => {
+    await assertPluginConnectionAllowed(data.provider, context.userId);
     let providerAccountId = "personal-access-token";
     let displayName = "";
     let username: string | null = null;
@@ -208,6 +209,7 @@ export const connectPluginAccessToken = createServerFn({ method: "POST" })
       username = body.user.username ?? null;
     }
 
+    await assertPluginConnectionAllowed(data.provider, context.userId, providerAccountId);
     const { error } = await supabaseAdmin.rpc("store_plugin_oauth_connection", {
       p_user_id: context.userId,
       p_provider: data.provider,
