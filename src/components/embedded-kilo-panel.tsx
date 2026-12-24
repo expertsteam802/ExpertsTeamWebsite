@@ -128,6 +128,24 @@ export function EmbeddedKiloPanel({
     return next;
   }, [kiloRequest]);
 
+  const retryConnection = async () => {
+    setConnecting(true);
+    setError("");
+    try {
+      await Promise.all([loadSessions(), loadModels(), loadAgents(), loadPermissions()]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Kilo is not ready yet. Retry in a few seconds.");
+    } finally {
+      setConnecting(false);
+    }
+  };
+
+  const resumeAndReconnect = async () => {
+    await onResume();
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    await retryConnection();
+  };
+
   const createSession = useCallback(async () => {
     setBusy(true);
     setError("");
@@ -333,7 +351,7 @@ export function EmbeddedKiloPanel({
         </div>
         <div className="flex items-center gap-1.5">
           <button type="button" onClick={() => void syncFiles()} disabled={syncing || connecting} className="rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-[#CBD5E1] hover:border-blue-400/40 disabled:opacity-50">{syncing ? <LoaderCircle size={12} className="animate-spin"/> : <RefreshCw size={12}/>} Sync files</button>
-          <button type="button" onClick={() => void onResume()} className="rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-[#CBD5E1] hover:border-blue-400/40">Resume Codespace</button>
+          <button type="button" onClick={() => void resumeAndReconnect()} className="rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-[#CBD5E1] hover:border-blue-400/40">Resume Codespace</button>
           <button type="button" onClick={() => void createSession()} disabled={busy || connecting} className="rounded-md bg-[#2563EB] px-2 py-1.5 text-[10px] font-semibold text-white hover:bg-[#3B82F6] disabled:opacity-50"><MessageSquarePlus size={12} className="mr-1 inline"/>New chat</button>
         </div>
       </header>
@@ -383,7 +401,7 @@ export function EmbeddedKiloPanel({
                 </div>;
               })}
             </div>
-            {error && <div className="mx-3 mb-2 rounded-lg border border-rose-500/25 bg-rose-500/5 px-3 py-2 text-[10px] leading-4 text-rose-200">{error}</div>}
+            {error && <div className="mx-3 mb-2 flex items-center justify-between gap-3 rounded-lg border border-rose-500/25 bg-rose-500/5 px-3 py-2 text-[10px] leading-4 text-rose-200"><span>{error}</span><button type="button" onClick={() => void retryConnection()} className="shrink-0 rounded-md border border-rose-400/30 px-2 py-1 text-[9px]">Retry</button></div>}
             <div className="shrink-0 border-t border-[#1E293B] p-3">
               <div className="rounded-xl border border-[#334155] bg-[#111827] focus-within:border-[#3B82F6]/60">
                 <textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendPrompt(); } }} placeholder="Ask Kilo to build, fix, or explain something…" rows={3} className="max-h-36 min-h-[72px] w-full resize-y bg-transparent px-3 py-2.5 text-[11px] leading-5 text-[#E2E8F0] outline-none placeholder:text-[#64748B]" />
