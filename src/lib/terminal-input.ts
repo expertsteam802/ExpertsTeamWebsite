@@ -11,3 +11,12 @@ export function normalizeTerminalInput(value: string): string {
     .replace(/\r\n?/g, "\r")
     .replace(/\n/g, "\r");
 }
+
+/**
+ * Preserve characters typed during a reconnect, but never queue Enter.
+ * A buffered carriage return can execute a command unexpectedly after the
+ * terminal reconnects several seconds later.
+ */
+export function getReconnectSafeTerminalInput(value: string): string {
+  return value.replace(/[\r\n]/g, "");
+}
