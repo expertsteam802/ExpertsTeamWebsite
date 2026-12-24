@@ -1401,7 +1401,12 @@ export function ChrisAiChat({
     const nextThreadId = crypto.randomUUID();
     try {
       const { error } = await supabase.from("ai_chats").insert(
-        branchMessages.map((message) => ({ user_id: user.id, thread_id: nextThreadId, role: message.role, content: message.content })),
+        branchMessages.map((message) => ({
+          user_id: user.id,
+          thread_id: nextThreadId,
+          role: message.role,
+          content: message.content,
+        })),
       );
       if (error) throw error;
       setThreadId(nextThreadId);
