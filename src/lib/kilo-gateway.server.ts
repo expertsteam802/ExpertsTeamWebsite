@@ -407,7 +407,6 @@ async function fetchSearchJson(url: string, signal: AbortSignal | undefined, hea
 }
 
 async function runFreePublicWebSearch(query: string, signal?: AbortSignal): Promise<string> {
-  const errors: string[] = [];
   const tavilyKey = (process.env.TAVILY_API_KEY || "").trim();
   if (tavilyKey) {
     try {
@@ -416,7 +415,7 @@ async function runFreePublicWebSearch(query: string, signal?: AbortSignal): Prom
       if (!response.ok) throw new Error("Tavily HTTP " + response.status);
       const payload = JSON.parse(body) as unknown;
       return normalizePublicSearchResults(payload, query, "Tavily");
-    } catch (error) { if (signal?.aborted) throw error; errors.push("Tavily: " + (error instanceof Error ? error.message : String(error))); }
+    } catch (error) { if (signal?.aborted) throw error; }
   }
   const braveKey = (process.env.BRAVE_SEARCH_API_KEY || "").trim();
   if (braveKey) {
@@ -424,13 +423,13 @@ async function runFreePublicWebSearch(query: string, signal?: AbortSignal): Prom
       const payload = await fetchSearchJson("https://api.search.brave.com/res/v1/web/search?q=" + encodeURIComponent(query.slice(0, 500)) + "&count=10", signal, { "X-Subscription-Token": braveKey });
       const web = (payload as { web?: { results?: unknown[] } }).web;
       return normalizePublicSearchResults(web?.results ?? [], query, "Brave Search");
-    } catch (error) { if (signal?.aborted) throw error; errors.push("Brave: " + (error instanceof Error ? error.message : String(error))); }
+    } catch (error) { if (signal?.aborted) throw error; }
   }
   const searx = (process.env.SEARXNG_INSTANCE_URL || "https://searx.tiekoetter.com").trim().replace(/\/$/, "");
   try {
     const payload = await fetchSearchJson(searx + "/search?q=" + encodeURIComponent(query.slice(0, 500)) + "&format=json&categories=general", signal);
     return normalizePublicSearchResults(payload, query, "SearXNG");
-  } catch (error) { if (signal?.aborted) throw error; errors.push("SearXNG: " + (error instanceof Error ? error.message : String(error))); }
+  } catch (error) { if (signal?.aborted) throw error; }
   try {
     const url = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query.slice(0, 500));
     const response = await fetch(url, { headers: { Accept: "text/html,application/xhtml+xml", "User-Agent": "Mozilla/5.0 (compatible; ExpertsTeamResearch/1.0)" }, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000) });
@@ -439,7 +438,6 @@ async function runFreePublicWebSearch(query: string, signal?: AbortSignal): Prom
     return serializeChatResearchEvidence(parseDuckDuckGoSearchHtml(body, query));
   } catch (error) {
     if (signal?.aborted) throw error;
-    errors.push("DuckDuckGo: " + (error instanceof Error ? error.message : String(error)));
   }
   // Do not silently substitute broad encyclopedia keyword matches for a failed
   // web search. Irrelevant results look like fabricated research to users.
