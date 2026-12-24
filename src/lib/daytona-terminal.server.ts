@@ -1826,7 +1826,7 @@ export async function writeDaytonaProjectFiles(
 }
 
 export async function stopDaytonaProjectTerminal(name: string, apiKeyOverride?: string) {
-  const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name);
+  const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name, apiKeyOverride);
   if (!sandbox) return { stopped: true, deleted: true, existed: false };
   // Delete directly: ephemeral sandboxes are disposable and delete() works
   // from the running state. Calling stop() first can already destroy an
@@ -1840,7 +1840,7 @@ export async function stopDaytonaProjectTerminal(name: string, apiKeyOverride?: 
 }
 
 export async function deleteDaytonaProjectTerminal(name: string, apiKeyOverride?: string) {
-  const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name);
+  const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name, apiKeyOverride);
   if (!sandbox) return { deleted: true, existed: false };
   try {
     await sandbox.delete(60, true);
@@ -1890,7 +1890,7 @@ export async function deleteDaytonaProjectTerminals(
 }
 
 export async function readDaytonaProjectFiles(name: string, maxFileBytes = 0, apiKeyOverride?: string) {
-  const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name);
+  const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name, apiKeyOverride);
   if (!sandbox) throw new Error("Your saved Daytona workspace could not be found.");
   if (["stopped", "archived"].includes(String(sandbox.state ?? "").toLowerCase())) await sandbox.start(120);
   const workdir = await workspacePath(sandbox);
@@ -1961,7 +1961,7 @@ export async function writeDaytonaProjectReferenceImages(
 ) {
   if (!images.length) return [];
   if (images.length > 3) throw new Error("Attach no more than three visual references.");
-  const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name);
+  const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name, apiKeyOverride);
   if (!sandbox) throw new Error("Your saved Daytona workspace could not be found.");
   if (["stopped", "archived"].includes(String(sandbox.state ?? "").toLowerCase())) await sandbox.start(120);
   const workdir = await workspacePath(sandbox);
@@ -1993,7 +1993,7 @@ export async function writeDaytonaProjectReferenceImages(
 
 export async function runDaytonaProjectCommand(name: string, commandText: string, apiKeyOverride?: string) {
   if (!commandText.trim() || commandText.length > 120_000) throw new Error("The agent command exceeds the 120,000-character transport safety envelope.");
-  const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name);
+  const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name, apiKeyOverride);
   if (!sandbox) throw new Error("Your saved Daytona workspace could not be found.");
   if (["stopped", "archived"].includes(String(sandbox.state ?? "").toLowerCase())) await sandbox.start(120);
   const workdir = await workspacePath(sandbox);
@@ -2032,7 +2032,7 @@ export async function touchDaytonaProjectTerminal(name: string, apiKeyOverride?:
 }
 
 export async function refreshDaytonaProjectTerminal(name: string, apiKeyOverride?: string) {
-  const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name);
+  const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name, apiKeyOverride);
   if (!sandbox) throw new Error("Your Daytona terminal workspace could not be found.");
   if (["stopped", "archived"].includes(String(sandbox.state ?? "").toLowerCase())) {
     await sandbox.start(120);
