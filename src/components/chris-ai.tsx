@@ -1829,7 +1829,7 @@ export function ChrisAiChat({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="mr-1 h-8 w-8 shrink-0 text-muted-foreground opacity-0 transition group-hover:opacity-100 focus:opacity-100 data-[state=open]:opacity-100"
+                      className="mr-1 h-8 w-8 shrink-0 text-muted-foreground opacity-100 transition md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 data-[state=open]:opacity-100"
                       aria-label={`Conversation actions for ${thread.title}`}
                       title="Conversation actions"
                     >
