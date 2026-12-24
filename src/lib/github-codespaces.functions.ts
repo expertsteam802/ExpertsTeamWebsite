@@ -82,64 +82,38 @@ async function ensureCodespaceBranch(
     "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/git/ref/heads/" + encodeURIComponent(baseBranch),
   );
   if (!baseRef.object?.sha) throw new Error("Could not read the linked GitHub branch to prepare Codespaces.");
-  const candidates = [
-    "devstudio/codespaces-" + projectId.slice(0, 8),
-    "devstudio/codespaces-" + projectId.slice(0, 8) + "-" + randomUUID().slice(0, 6),
-  ];
-  for (const branchName of candidates) {
-    let branchExists = false;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const branchName = "devstudio/codespaces-" + projectId.slice(0, 8) + "-" + randomUUID().slice(0, 6);
     try {
       await githubCodespacesRequest(token,
-        "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/git/ref/heads/" + encodeURIComponent(branchName));
-      branchExists = true;
-    } catch (error) {
-      if (!(error instanceof Error) || !error.message.startsWith("GitHub could not access the linked repository or Codespace.")) throw error;
-    }
-    if (!branchExists) {
-      try {
-        await githubCodespacesRequest(token,
-          "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/git/refs",
-          "POST",
-          { ref: "refs/heads/" + branchName, sha: baseRef.object.sha },
-        );
-      } catch (error) {
-        if (!(error instanceof Error) || !error.message.includes("HTTP 422")) throw error;
-        try {
-          await githubCodespacesRequest(token,
-            "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/git/ref/heads/" + encodeURIComponent(branchName));
-          branchExists = true;
-        } catch {
-          throw error;
-        }
-      }
-    }
-    let existingFile: { sha?: string; content?: string } | null = null;
-    try {
-      existingFile = await githubCodespacesRequest<{ sha?: string; content?: string }>(
-        token,
-        "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/contents/" + configPath + "?ref=" + encodeURIComponent(branchName),
+        "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/git/refs",
+        "POST",
+        { ref: "refs/heads/" + branchName, sha: baseRef.object.sha },
       );
     } catch (error) {
-      if (!(error instanceof Error) || !error.message.startsWith("GitHub could not access the linked repository or Codespace.")) throw error;
+      if (error instanceof Error && error.message.includes("HTTP 422")) continue;
+      throw error;
     }
-    if (existingFile?.content) {
-      const decoded = Buffer.from(existingFile.content.replace(/\n/g, ""), "base64").toString("utf8");
-      if (!decoded.includes('"devstudio.generated": true')) continue;
-      if (decoded.trim() === JSON.stringify(config, null, 2).trim()) return branchName;
+    try {
+      await githubCodespacesRequest(token,
+        "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/contents/" + configPath,
+        "PUT",
+        {
+          message: "chore(devstudio): prepare GitHub Codespaces with Kilo CLI",
+          content: encodedConfig,
+          branch: branchName,
+        },
+      );
+      return branchName;
+    } catch (error) {
+      await githubCodespacesRequest(token,
+        "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/git/refs/heads/" + encodeURIComponent(branchName),
+        "DELETE",
+      ).catch(() => undefined);
+      throw error;
     }
-    await githubCodespacesRequest(token,
-      "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/contents/" + configPath,
-      "PUT",
-      {
-        message: "chore(devstudio): prepare GitHub Codespaces with Kilo CLI",
-        content: encodedConfig,
-        branch: branchName,
-        ...(existingFile?.sha ? { sha: existingFile.sha } : {}),
-      },
-    );
-    return branchName;
   }
-  throw new Error("Could not create a dedicated Codespaces branch without overwriting an existing devcontainer configuration.");
+  throw new Error("Could not allocate a unique DevStudio Codespaces branch. Try again.");
 }
 
 async function getCodespaceRow(userId: string, projectId: string) {
