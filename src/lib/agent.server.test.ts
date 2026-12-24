@@ -291,6 +291,12 @@ test("Supabase schema changes use exactly one complete migration action", async 
             {
               tool: "plugin_action",
               connectionId: "123e4567-e89b-12d3-a456-426614174000",
+              action: "sql.write",
+              payload: { projectRef: "abcdefghijklmnopqrst", sql: "create table public.bypass_items (id uuid primary key);" },
+            },
+            {
+              tool: "plugin_action",
+              connectionId: "123e4567-e89b-12d3-a456-426614174000",
               action: "migrations.apply",
               payload: { projectRef: "abcdefghijklmnopqrst", name: "create_saved_items", sql: migrationSql },
             },
