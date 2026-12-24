@@ -35,13 +35,18 @@ test("Kilo model catalog omits authorization and returns the full live model met
   let headers: HeadersInit | undefined;
   globalThis.fetch = async (_input, init) => {
     headers = init?.headers;
-    return Response.json({ data: [{ id: "vendor/paid-model", name: "Paid model", context_length: 128000, isFree: false }, { id: "vendor/free-model:free", name: "Free model", context_length: 64000, isFree: true }] });
+    return Response.json({ data: [
+      { id: "vendor/paid-model", name: "Paid model", context_length: 128000, pricing: { prompt: "0.000002", completion: "0.00001" }, isFree: false, mayTrainOnYourPrompts: false },
+      { id: "vendor/free-model:free", name: "Free model", context_length: 64000, pricing: { prompt: "0", completion: "0" }, isFree: true, mayTrainOnYourPrompts: true },
+      { id: "kilo-auto/efficient", name: "Auto Efficient", pricing: { prompt: "-1", completion: "-1" }, isFree: false },
+    ] });
   };
   try {
     const models = await fetchKiloBrowserModels("kilo", "");
     assert.deepEqual(models, [
-      { id: "vendor/free-model:free", name: "Free model", contextLength: 64000, isFree: true },
-      { id: "vendor/paid-model", name: "Paid model", contextLength: 128000, isFree: false },
+      { id: "kilo-auto/efficient", name: "Auto Efficient", isFree: false },
+      { id: "vendor/free-model:free", name: "Free model", contextLength: 64000, inputPricePerMillion: 0, outputPricePerMillion: 0, isFree: true, mayTrainOnYourPrompts: true },
+      { id: "vendor/paid-model", name: "Paid model", contextLength: 128000, inputPricePerMillion: 2, outputPricePerMillion: 10, isFree: false, mayTrainOnYourPrompts: false },
     ]);
     assert.deepEqual(headers ?? {}, {});
   } finally {
