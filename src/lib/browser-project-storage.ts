@@ -19,7 +19,7 @@ export interface BrowserProjectSnapshot {
 }
 
 function isSafeLocalProjectPath(path: string) {
-  const normalized = path.replace(/\\\\/g, "/");
+  const normalized = path.replace(/\\/g, "/");
   const parts = normalized.split("/");
   const name = parts[parts.length - 1] ?? "";
   if (!normalized || normalized.startsWith("/") || parts.some((part) => part === ".." || part === ".")) return false;
@@ -34,9 +34,7 @@ function openDatabase(): Promise<IDBDatabase> {
     const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
     request.onupgradeneeded = () => {
       const database = request.result;
-      if (!database.objectStoreNames.contains(PROJECT_STORE)) {
-        database.createObjectStore(PROJECT_STORE, { keyPath: "projectId" });
-      }
+      if (!database.objectStoreNames.contains(PROJECT_STORE)) database.createObjectStore(PROJECT_STORE, { keyPath: "projectId" });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("Could not open local project storage."));
@@ -57,19 +55,26 @@ async function readSnapshot(projectId: string): Promise<BrowserProjectSnapshot |
   }
 }
 
-async function writeSnapshot(snapshot: BrowserProjectSnapshot): Promise<void> {
+async function updateSnapshot(
+  projectId: string,
+  update: (previous: BrowserProjectSnapshot | null) => BrowserProjectSnapshot,
+): Promise<void> {
   const database = await openDatabase();
   try {
     await new Promise<void>((resolve, reject) => {
       const transaction = database.transaction(PROJECT_STORE, "readwrite");
-      transaction.objectStore(PROJECT_STORE).put(snapshot);
+      const store = transaction.objectStore(PROJECT_STORE);
+      const request = store.get(projectId);
+      request.onsuccess = () => {
+        const previous = (request.result as BrowserProjectSnapshot | undefined) ?? null;
+        store.put(update(previous));
+      };
+      request.onerror = () => transaction.abort();
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error ?? new Error("Could not save local project recovery data."));
       transaction.onabort = () => reject(transaction.error ?? new Error("Local project recovery save was aborted."));
     });
-    if (typeof navigator !== "undefined" && navigator.storage?.persist) {
-      void navigator.storage.persist().catch(() => false);
-    }
+    if (typeof navigator !== "undefined" && navigator.storage?.persist) void navigator.storage.persist().catch(() => false);
   } finally {
     database.close();
   }
@@ -84,22 +89,16 @@ export async function loadBrowserProjectSnapshot(projectId: string): Promise<Bro
   }
 }
 
-export async function saveBrowserProjectSnapshot(
-  projectId: string,
-  files: Record<string, string>,
-): Promise<boolean> {
+export async function saveBrowserProjectSnapshot(projectId: string, files: Record<string, string>): Promise<boolean> {
   try {
     const entries = Object.entries(files).filter(([path, value]) => isSafeLocalProjectPath(path) && typeof value === "string");
-    if (entries.length > MAX_FILES) return false;
-    const total = entries.reduce((size, [, value]) => size + value.length, 0);
-    if (total > MAX_TOTAL_CHARACTERS) return false;
-    const previous = await readSnapshot(projectId);
-    await writeSnapshot({
+    if (entries.length > MAX_FILES || entries.reduce((size, [, value]) => size + value.length, 0) > MAX_TOTAL_CHARACTERS) return false;
+    await updateSnapshot(projectId, (previous) => ({
       projectId,
       savedAt: Date.now(),
       files: Object.fromEntries(entries),
       ...(previous?.messages ? { messages: previous.messages } : {}),
-    });
+    }));
     return true;
   } catch (error) {
     console.warn("[DevStudio] Could not write the local project recovery copy:", error);
@@ -114,13 +113,12 @@ export async function loadBrowserAgentMessages<T>(projectId: string): Promise<T[
 
 export async function saveBrowserAgentMessages(projectId: string, messages: unknown[]): Promise<boolean> {
   try {
-    const previous = await readSnapshot(projectId);
-    await writeSnapshot({
+    await updateSnapshot(projectId, (previous) => ({
       projectId,
       savedAt: previous?.savedAt ?? Date.now(),
       files: previous?.files ?? {},
       messages: messages.slice(-60),
-    });
+    }));
     return true;
   } catch (error) {
     console.warn("[DevStudio] Could not save local Agent history:", error);
