@@ -18,7 +18,7 @@ export function normalizeKiloBrowserPath(path: string): string {
 }
 
 function globMatches(pattern: string, path: string): boolean {
-  const input = pattern.replace(/\\\\/g, "/");
+  const input = pattern.split(String.fromCharCode(92)).join("/");
   let source = "^";
   for (let index = 0; index < input.length; index++) {
     const char = input[index];
@@ -28,7 +28,12 @@ function globMatches(pattern: string, path: string): boolean {
       else source += ".*";
     } else if (char === "*") source += "[^/]*";
     else if (char === "?") source += "[^/]";
-    else source += char.replace(/[|\\{}()[\\]^$+?.]/g, "\\\\async function listFiles(root: string, prefix = ""): Promise<string[]> {");
+    else if ("|\\{}()[]^$+.".includes(char)) source += String.fromCharCode(92) + char;
+    else source += char;
+  }
+  return new RegExp(source + "$").test(path);
+}
+async function listFiles(root: string, prefix = ""): Promise<string[]> {");
   }
   return new RegExp(source + "$").test(path);
 }
