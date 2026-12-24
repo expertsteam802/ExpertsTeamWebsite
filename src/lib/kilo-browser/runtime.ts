@@ -45,12 +45,12 @@ export class KiloBrowserRuntime {
     return this.messages.filter((message) => message.role !== "system");
   }
 
-  async send(prompt: string) {
+  async send(prompt: string, turnSignal?: AbortSignal) {
     if (this.running) throw new Error("The Kilo browser agent is already working on this project.");
     const input = prompt.trim();
     if (!input) return;
     this.running = true;
-    const signal = this.options.signal;
+    const signal = turnSignal ?? this.options.signal;
     try {
       if (!this.messages.length) {
         await this.restore();
