@@ -2221,7 +2221,7 @@ export function ChrisAiChat({
               onKeyDownCapture={(event) => {
                 // Capture Enter before parent composer/shortcut handlers can consume it.
                 if ((event.key === "Enter" || event.code === "NumpadEnter") &&
-                    !event.shiftKey && !event.isComposing && event.nativeEvent.isComposing !== true) {
+                    !event.shiftKey && event.nativeEvent.isComposing !== true) {
                   event.preventDefault();
                   event.stopPropagation();
                   submit();
