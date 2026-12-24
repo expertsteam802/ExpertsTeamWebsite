@@ -140,6 +140,8 @@ test("DevStudio terminal action client sends complete migrations in one transact
   assert.match(source, /sendAction\(baseUrl, projectId, token, "supabase\.migrations\.apply", sql, migrationName\)/);
   assert.match(source, /migrationRequests: 1/);
   assert.match(source, /createHash\("sha256"\)/);
+  assert.match(source, /realpathSync\(process\.cwd\(\)\)/);
+  assert.match(source, /Migration files must be inside the current project workspace/);
   assert.doesNotMatch(source, /completedStatements|failedStatement|Execution stopped immediately/);
   assert.match(source, /schemaReadbackVerified/);
   assert.match(source, /vercel\.deploy/);
