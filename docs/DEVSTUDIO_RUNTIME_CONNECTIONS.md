@@ -23,6 +23,12 @@ The existing browser WebContainer remains available as a separate browser termin
 
 Each launch creates a unique project- and user-scoped disposable sandbox. The saved Daytona API key is used server-side for all follow-up operations, including touch/refresh, terminal reconnect, project-file sync and deletion. The sandbox retains the existing configured idle-stop and TTL policies. No API key is placed in the sandbox.
 
+## Disconnect behavior
+
+- Disconnecting Daytona removes the saved API key. Any already-created Daytona sandboxes may remain until their configured idle-stop/TTL or until the user removes them in Daytona. Reconnect the key if manual cleanup is needed.
+- Disconnecting Upstash removes the account credential from Vault but does not silently remove environment variables previously attached to projects. Use **Remove from project** for each project that should stop using those values. Existing deployed copies may remain until the next deployment or hosting-provider environment update.
+- Deleting a GitHub Codespace leaves its dedicated GitHub branch intact so user changes are not discarded. The branch can be merged or deleted from GitHub separately.
+
 ## Operational requirements
 
 1. Apply `20261224140000_devstudio_provider_credentials.sql` to the ExpertsTeam Supabase project before deploying this branch.
