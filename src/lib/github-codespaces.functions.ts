@@ -20,7 +20,7 @@ function codespaceWebUrl(name: string, value?: string): string {
   if (value) {
     try {
       const url = new URL(value);
-      if (url.protocol === "https:" && (["github.com", "codespaces.new"].includes(url.hostname) || url.hostname.endsWith(".github.dev"))) return url.toString();
+      if (url.protocol === "https:" && (["github.com", "codespaces.new"].includes(url.hostname) || url.hostname.endsWith(".github.dev"))) return url.origin + url.pathname;
     } catch { /* fall through to the canonical GitHub Codespaces URL */ }
   }
   return "https://github.com/codespaces/" + encodeURIComponent(name);
