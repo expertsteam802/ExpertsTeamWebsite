@@ -189,7 +189,7 @@ export function ExpertAgentChatPanel({
           />
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] px-3 py-2">
             <div className="flex min-w-0 items-center gap-2">
-              <label htmlFor="expert-agent-model" className="text-[9px] font-medium text-[#8192A9]">Response style</label>
+              <label htmlFor="expert-agent-model" className="text-[9px] font-medium text-[#8192A9]">Model</label>
               <select id="expert-agent-model" value={modelTier} onChange={(event) => setModelTier(event.target.value as ModelTier)} disabled={working} className="h-8 max-w-[230px] rounded-lg border border-[#2A3A50] bg-[#0D1521] px-2.5 text-[10px] font-medium text-[#D5E1F0] outline-none transition hover:border-[#477FCB]/60 focus:border-[#60A5FA] disabled:opacity-60">
                 {modelOptions.map((option) => <option key={option.value} value={option.value}>{option.label} · {option.detail}</option>)}
               </select>
