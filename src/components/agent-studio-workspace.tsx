@@ -386,13 +386,17 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setCodespaceBusy("sync");
     try {
       const prepared = await prepareCodespaceBranch({ data: { projectId } });
-      try {
-        await syncProjectToGitHub({ data: { projectId, direction: "push", targetBranch: prepared.branchName } });
-      } catch (syncError) {
-        if (!prepared.reused) {
-          await discardCodespaceBranch({ data: { projectId, branchName: prepared.branchName } }).catch(() => undefined);
+      if (!prepared.preserveExistingWorkspace) {
+        try {
+          await syncProjectToGitHub({ data: { projectId, direction: "push", targetBranch: prepared.branchName } });
+        } catch (syncError) {
+          if (!prepared.reused) {
+            await discardCodespaceBranch({ data: { projectId, branchName: prepared.branchName } }).catch(() => undefined);
+          }
+          throw syncError;
         }
-        throw syncError;
+      } else {
+        toast.info("Your previous Codespace branch is being carried forward without overwriting its committed work. The old workspace will be stopped and kept for recovery.");
       }
       setCodespaceBusy("create");
       const result = await createCodespace({ data: { projectId } });
