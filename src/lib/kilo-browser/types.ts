@@ -55,4 +55,5 @@ export type KiloBrowserRuntimeOptions = {
   signal?: AbortSignal;
   maxSteps?: number;
   onTodos?: (todos: Array<{ text: string; status: "pending" | "in_progress" | "completed" }>) => void;
+  allowSubagents?: boolean;
 };
