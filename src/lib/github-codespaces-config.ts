@@ -1,6 +1,8 @@
 import { cliPrompt, terminalActionClientSource, terminalBridgeSource } from "@/lib/daytona-terminal.server";
 
 export const DEVSTUDIO_EXPERT_AGENT_SERVER_PORT = 4096;
+/** @deprecated Retained for legacy Kilo Codespaces routes while existing sessions are upgraded. */
+export const DEVSTUDIO_KILO_SERVER_PORT = DEVSTUDIO_EXPERT_AGENT_SERVER_PORT;
 export const DEVSTUDIO_CODESPACES_TERMINAL_PORT = 4175;
 
 export function createDevStudioCodespaceDevcontainerConfig(
