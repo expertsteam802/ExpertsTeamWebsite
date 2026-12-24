@@ -73,7 +73,12 @@ async function ensureCodespaceBranch(
     name: "DevStudio Kilo CLI",
     image: "mcr.microsoft.com/devcontainers/universal:2",
     features: { "ghcr.io/devcontainers/features/node:1": { version: "22" } },
-    postCreateCommand: "npm install --global @kilocode/cli && echo 'Kilo CLI installed. Run kilo, use /connect to sign in, then run kilo models to list available models.'",
+    postCreateCommand: "npm install --global @kilocode/cli && echo 'Kilo Code is installed in this Codespace. Open the Kilo Code activity-bar panel to use the official agent UI, or run kilo in the terminal. Sign in with your Kilo account to access real Kilo models.'",
+    customizations: {
+      vscode: {
+        extensions: ["kilocode.Kilo-Code"],
+      },
+    },
   };
   const encodedConfig = Buffer.from(JSON.stringify(config, null, 2) + "\n", "utf8").toString("base64");
   const baseRef = await githubCodespacesRequest<{ object?: { sha?: string } }>(
