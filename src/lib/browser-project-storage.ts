@@ -28,6 +28,11 @@ function isSafeLocalProjectPath(path: string) {
   return true;
 }
 
+function containsCredentialMaterial(contents: string) {
+  return /\b(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|AIza[0-9A-Za-z_-]{30,})\b/.test(contents)
+    || /\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key)\b\s*[:=]\s*["'\u0060][^"'\u0060]{12,}/i.test(contents);
+}
+
 function openDatabase(): Promise<IDBDatabase> {
   if (typeof indexedDB === "undefined") return Promise.reject(new Error("IndexedDB is unavailable."));
   return new Promise((resolve, reject) => {
@@ -91,7 +96,7 @@ export async function loadBrowserProjectSnapshot(projectId: string): Promise<Bro
 
 export async function saveBrowserProjectSnapshot(projectId: string, files: Record<string, string>): Promise<boolean> {
   try {
-    const entries = Object.entries(files).filter(([path, value]) => isSafeLocalProjectPath(path) && typeof value === "string");
+    const entries = Object.entries(files).filter(([path, value]) => isSafeLocalProjectPath(path) && typeof value === "string" && !containsCredentialMaterial(value));
     if (entries.length > MAX_FILES || entries.reduce((size, [, value]) => size + value.length, 0) > MAX_TOTAL_CHARACTERS) return false;
     await updateSnapshot(projectId, (previous) => ({
       projectId,
@@ -117,7 +122,12 @@ export async function saveBrowserAgentMessages(projectId: string, messages: unkn
       projectId,
       savedAt: previous?.savedAt ?? Date.now(),
       files: previous?.files ?? {},
-      messages: messages.slice(-60),
+      messages: messages.slice(-60).map((message) => {
+        if (!message || typeof message !== "object") return message;
+        const record = message as Record<string, unknown>;
+        if (typeof record.content !== "string") return message;
+        return { ...record, content: record.content.replace(/\b(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|AIza[0-9A-Za-z_-]{30,})\b/g, "[redacted]") };
+      }),
     }));
     return true;
   } catch (error) {
