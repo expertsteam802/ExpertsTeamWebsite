@@ -5,6 +5,7 @@ import { normalizeKiloBrowserPath, matchesKiloBrowserGlob, applyKiloPatchChunks,
 test("Kilo browser path adapter allows safe project-relative paths", () => {
   assert.equal(normalizeKiloBrowserPath("src/components/App.tsx"), "src/components/App.tsx");
   assert.equal(normalizeKiloBrowserPath("./src/App.tsx"), "src/App.tsx");
+  assert.equal(normalizeKiloBrowserPath("/home/experts-project/src/App.tsx", "/home/experts-project"), "src/App.tsx");
   assert.equal(normalizeKiloBrowserPath("/experts-project/src/App.tsx", "/experts-project"), "src/App.tsx");
   assert.equal(normalizeKiloBrowserPath("/experts-project", "/experts-project"), "");
 });
@@ -12,6 +13,7 @@ test("Kilo browser path adapter allows safe project-relative paths", () => {
 test("Kilo browser path adapter blocks traversal and absolute paths", () => {
   assert.throws(() => normalizeKiloBrowserPath("../outside.txt"), /outside the project workspace/);
   assert.throws(() => normalizeKiloBrowserPath("/etc/passwd"), /outside the project workspace/);
+  assert.throws(() => normalizeKiloBrowserPath("/etc/passwd", "/home/experts-project"), /outside the project workspace/);
   assert.throws(() => normalizeKiloBrowserPath("src/../../outside.txt"), /outside the project workspace/);
 });
 
