@@ -50,7 +50,7 @@ The following upstream features remain outside the browser port until they have 
 
 ## Acceptance tests still required
 
-- Real-browser live Kilo Gateway inference using an anonymous free model (manual workflow-dispatch path is added; not yet observed passing).
+- Real-browser live Kilo Gateway inference using an explicit free model selected from the live catalogue (Chromium CI smoke has passed this request and verified non-empty assistant text).
 - Real-browser authenticated Kilo Gateway inference and websearch.
 - File read/write/edit/apply_patch, bash process streaming/cancellation, question UI, subagent delegation and session recovery.
 - Refresh recovery for project files and transcript, including credential exclusion and quota failure.
@@ -77,6 +77,6 @@ Kilo Cloud Agent is a separate hosted execution product and uses billed remote c
 
 ## Current status
 
-The browser adapter now loads the full live Kilo Gateway model catalogue, applies bounded provider/catalogue requests, surfaces provider error details, and caps a browser agent turn at two minutes. Chromium smoke coverage now checks the real cross-origin model catalogue; manual workflow-dispatch smoke can additionally test live anonymous `kilo-auto/free` inference. These checks do not establish upstream CLI parity.
+The browser adapter now loads the full live Kilo Gateway model catalogue, applies bounded provider/catalogue requests, surfaces provider error details, and caps a browser agent turn at two minutes. Chromium smoke coverage now checks the real cross-origin model catalogue and makes a live anonymous inference request using an explicit free model ID returned by that catalogue (not Auto Free); the test verifies a non-empty assistant response. These checks do not establish upstream CLI parity.
 
 The original Kilo agent core has **not yet been ported or integrated**. The current runtime still has its own agent loop. The full browser runtime is not complete until the upstream core and milestones 2–8 pass. No merge or deployment should be made on the basis of this interim adapter.
