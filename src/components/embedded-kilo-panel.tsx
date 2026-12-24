@@ -93,7 +93,7 @@ export function EmbeddedKiloPanel({
   }, [kiloRequest]);
 
   const loadModels = useCallback(async () => {
-    const result = await kiloRequest<{ all?: Array<{ id: string; models?: Record<string, { id?: string; name?: string }> }>; providers?: Array<{ id: string; models?: Record<string, { id?: string; name?: string }> }>; default?: Record<string, string> }>("/provider");
+    const result = await kiloRequest<{ all?: Array<{ id: string; models?: Record<string, { id?: string; name?: string; isFree?: boolean }> }>; providers?: Array<{ id: string; models?: Record<string, { id?: string; name?: string; isFree?: boolean }> }>; default?: Record<string, string> }>("/provider");
     const providers = result.all ?? result.providers ?? [];
     const kiloProvider = providers.find((provider) => provider.id === "kilo");
     const catalogModels = Object.entries(kiloProvider?.models ?? {}).map(([id, model]) => ({ id: model.id || id, name: model.name || model.id || id, isFree: model.isFree === true }));
