@@ -8,6 +8,7 @@ export type PluginOAuthState = {
   nonce: string;
   codeVerifier?: string;
   returnTo?: string;
+  installationId?: string;
 };
 
 function stateSecret(): string {
@@ -26,7 +27,7 @@ function stateEncryptionKey(): Buffer {
   return createHash("sha256").update(stateSecret()).digest();
 }
 
-export function createPluginOAuthState(provider: PluginOAuthState["provider"], userId: string, codeVerifier?: string, returnTo?: string): string {
+export function createPluginOAuthState(provider: PluginOAuthState["provider"], userId: string, codeVerifier?: string, returnTo?: string, installationId?: string): string {
   const payload: PluginOAuthState = {
     provider,
     userId,
@@ -34,6 +35,7 @@ export function createPluginOAuthState(provider: PluginOAuthState["provider"], u
     nonce: randomBytes(24).toString("base64url"),
     ...(codeVerifier ? { codeVerifier } : {}),
     ...(returnTo && (returnTo === "/devstudio" || /^\/(?:agent|studio)\/[0-9a-f-]{36}$/i.test(returnTo)) ? { returnTo } : {}),
+    ...(installationId && /^icfg_[A-Za-z0-9]+$/.test(installationId) ? { installationId } : {}),
   };
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", stateEncryptionKey(), iv);
