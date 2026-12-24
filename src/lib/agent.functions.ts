@@ -1822,13 +1822,16 @@ export const deleteAgentProjectTerminals = createServerFn({ method: "POST" })
       }
     }
     const { deleteDaytonaProjectTerminals } = await import("./daytona-terminal.server");
+    const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
+    const userDaytona = await getUserDevStudioProviderCredential(context.userId, "daytona");
     const accounts = ([
-      ["daytona1", process.env.DAYTONA_API_KEY],
-      ["daytona2", process.env.DAYTONA_API_KEY_2],
+      ["daytona1", process.env.DAYTONA_API_KEY, undefined],
+      ["daytona2", process.env.DAYTONA_API_KEY_2, undefined],
+      ["daytona1", userDaytona?.apiKey, userDaytona?.apiKey],
     ] as const).filter(([, key]) => Boolean(key?.trim()));
-    const results = await Promise.all(accounts.map(async ([accountId]) => {
+    const results = await Promise.all(accounts.map(async ([accountId, , apiKeyOverride]) => {
       try {
-        const cleanup = await deleteDaytonaProjectTerminals(context.userId, data.projectId, accountId);
+        const cleanup = await deleteDaytonaProjectTerminals(context.userId, data.projectId, accountId, apiKeyOverride);
         return { accountId, deleted: cleanup.deleted.length, failures: cleanup.failures };
       } catch (error) {
         return {
