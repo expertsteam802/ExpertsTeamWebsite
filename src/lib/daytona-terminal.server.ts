@@ -491,13 +491,13 @@ function splitSqlStatements(source) {
   return statements;
 }
 
-async function sendAction(baseUrl, projectId, token, action, sql) {
+async function sendAction(baseUrl, projectId, token, action, sql, name) {
   const requestId = randomUUID();
   const url = baseUrl.replace(/\/$/, "") + "/api/devstudio/terminal/actions/" + encodeURIComponent(projectId);
   const response = await fetch(url, {
     method: "POST",
     headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ ...(sql ? { sql } : {}), action, requestId }),
+    body: JSON.stringify({ ...(sql ? { sql } : {}), ...(name ? { name } : {}), action, requestId }),
     signal: AbortSignal.timeout(120000),
   });
   const text = await response.text();
@@ -522,39 +522,17 @@ async function main() {
     const sql = fs.readFileSync(path.resolve(process.cwd(), file), "utf8");
     const statements = splitSqlStatements(sql);
     if (!statements.length) throw new Error("The migration file contains no SQL statements.");
-    if (statements.length > 100) throw new Error("A single migration file may contain at most 100 statements.");
-    const completed = [];
-    for (let index = 0; index < statements.length; index += 1) {
-      const statement = statements[index];
-      const normalized = statement.replace(/^\s*(?:--[^\n]*\n\s*|\/\*[\s\S]*?\*\/\s*)*/, "").trim();
-      const action = /^create\s+table\b/i.test(normalized) ? "supabase.tables.create"
-        : /^alter\s+table\b/i.test(normalized) ? "supabase.tables.alter"
-          : /^drop\s+table\b/i.test(normalized) ? "supabase.tables.drop"
-            : "supabase.sql.write";
-      try {
-        const result = await sendAction(baseUrl, projectId, token, action, statement);
-        completed.push({ index: index + 1, action, ok: true, result: result.result });
-      } catch (error) {
-        process.stderr.write(JSON.stringify({
-          ok: false,
-          migrationFile: file,
-          completedStatements: completed.length,
-          failedStatement: index + 1,
-          totalStatements: statements.length,
-          completed,
-          error: error instanceof Error ? error.message : String(error),
-          note: "Execution stopped immediately. Earlier successful statements remain applied; fix the failed statement before continuing.",
-        }, null, 2) + "\n");
-        process.exitCode = 1;
-        return;
-      }
-    }
+    if (Buffer.byteLength(sql, "utf8") > 800_000) throw new Error("A migration must be smaller than 800 KB.");
+    const migrationBase = path.basename(file).replace(/\.[^.]+$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 90) || "schema_update";
+    const migrationName = "devstudio_" + Date.now().toString(36) + "_" + migrationBase;
+    const result = await sendAction(baseUrl, projectId, token, "supabase.migrations.apply", sql, migrationName);
     const verification = await sendAction(baseUrl, projectId, token, "supabase.schemas.read");
     process.stdout.write(JSON.stringify({
       ok: true,
       migrationFile: file,
-      executedStatements: completed.length,
-      completed,
+      migrationName,
+      migrationRequests: 1,
+      migrationResult: result.result,
       schemaReadbackVerified: verification.ok === true,
       schemaReadback: verification.result,
     }, null, 2) + "\n");
