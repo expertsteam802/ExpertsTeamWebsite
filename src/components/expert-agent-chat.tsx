@@ -53,7 +53,7 @@ export function ExpertAgentChatPanel({
   const messageIdRef = useRef(2);
   const runAgent = useServerFn(runCodingAgent);
   const frameworkValue = resolveFramework(framework);
-  const fileCount = Object.keys(files).filter((path) => !/(^|\/)(node_modules|dist)(\/|$)/i.test(path)).length;
+  const fileCount = Object.keys(files).filter((path) => !path.split("/").some((part) => part === "node_modules" || part === "dist")).length;
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -74,7 +74,7 @@ export function ExpertAgentChatPanel({
       const result = await runAgent({
         data: {
           projectId,
-          prompt: request,
+          prompt: "PROJECT: " + projectName + "\\nFRAMEWORK: " + (framework || "not detected") + "\\n\\nUSER MESSAGE:\\n" + request,
           mode: "chat",
           ...(frameworkValue ? { framework: frameworkValue } : {}),
           modelTier: "fast",
