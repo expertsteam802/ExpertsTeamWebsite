@@ -589,7 +589,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           let lastError: unknown = null;
           for (let attempt = 0; attempt < 3; attempt += 1) {
             try {
-              await saveProjectFiles(projectId, workspaceOwnerId, files);
+              await saveBrowserProjectSnapshot(projectId, files);\n              await saveProjectFiles(projectId, workspaceOwnerId, files);
               lastError = null;
               break;
             } catch (error) {
