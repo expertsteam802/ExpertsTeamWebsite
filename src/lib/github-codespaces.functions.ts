@@ -69,7 +69,7 @@ async function ensureCodespaceBranch(
   baseBranch: string,
   projectId: string,
 ): Promise<string> {
-  const configPath = ".devcontainer/devstudio-codespaces.json";
+  const configPath = ".devcontainer/devstudio-codespaces/devcontainer.json";
   const config = {
     name: "DevStudio Kilo CLI",
     image: "mcr.microsoft.com/devcontainers/universal:2",
@@ -220,7 +220,7 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
         "POST",
         {
           ref: codespaceBranch,
-          devcontainer_path: ".devcontainer/devstudio-codespaces.json",
+          devcontainer_path: ".devcontainer/devstudio-codespaces/devcontainer.json",
           display_name: "DevStudio · " + String(project?.name || repo.repo_name).slice(0, 48),
           idle_timeout_minutes: 30,
           retention_period_minutes: 10080,
