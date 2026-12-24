@@ -837,11 +837,11 @@ export const transferProjectRepositoryToGitHub = createServerFn({ method: "POST"
 
     const newRepository = destinationOwner + "/" + link.repo_name;
     let verified = false;
-    for (let attempt = 0; attempt < 10; attempt += 1) {
+    for (let attempt = 0; attempt < 8; attempt += 1) {
       const verifyResponse = await fetch("https://api.github.com/repos/" + encodeURIComponent(destinationOwner) + "/" + encodeURIComponent(link.repo_name), {
         headers: { Authorization: "Bearer " + userToken, Accept: "application/vnd.github+json",
           "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "ExpertsTeam-DevStudio" },
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(5000),
       });
       if (verifyResponse.ok) {
         const verifiedRepository = await verifyResponse.json() as { owner?: { login?: string } };
