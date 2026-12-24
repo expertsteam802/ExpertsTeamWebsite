@@ -50,6 +50,26 @@ export class KiloBrowserRuntime {
   }
 
   getSessionId() { return this.sessionId; }
+
+  async listSnapshots() {
+    return listKiloBrowserSnapshots(this.options.workspaceId ?? this.options.projectId);
+  }
+
+  async restoreSnapshot(snapshotId: string) {
+    const projectId = this.options.workspaceId ?? this.options.projectId;
+    const snapshot = (await listKiloBrowserSnapshots(projectId)).find((item) => item.id === snapshotId);
+    if (!snapshot) throw new Error("That workspace checkpoint could not be found.");
+    const requestPermission = this.options.requestPermission;
+    if (!requestPermission || !(await requestPermission({
+      tool: "restore_snapshot",
+      description: "Restore workspace checkpoint: " + snapshot.label,
+      input: { snapshotId, fileCount: snapshot.fileCount },
+      risk: "write",
+    }))) throw new Error("Workspace restore was not approved.");
+    await restoreKiloBrowserSnapshot(projectId, await getBrowserRuntime(), snapshotId);
+    this.options.onEvent?.({ type: "status", status: "complete" });
+    return snapshot;
+  }
   getMode() { return this.options.mode ?? "code"; }
 
   async setMode(mode: import("./types").KiloBrowserMode) {
@@ -158,6 +178,7 @@ export class KiloBrowserRuntime {
               ? await this.askUser(call, signal)
               : await executeKiloBrowserTool(call, {
                 projectId: this.options.projectId,
+                workspaceId: this.options.workspaceId ?? this.options.projectId,
                 ...(this.options.requestPermission ? { onPermission: this.options.requestPermission } : {}),
       ...(signal ? { signal } : {}),
                 ...(this.options.model.provider === "kilo" && this.options.model.apiKey ? { kiloApiKey: this.options.model.apiKey } : {}),
@@ -269,6 +290,7 @@ export class KiloBrowserRuntime {
     }
     const child = new KiloBrowserRuntime({
       projectId: `${this.options.projectId}:subagent:${taskId}`,
+      workspaceId: this.options.workspaceId ?? this.options.projectId,
       model: this.options.model,
       ...(signal ? { signal } : {}),
       maxSteps: 16,
