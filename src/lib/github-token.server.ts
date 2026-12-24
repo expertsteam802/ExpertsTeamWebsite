@@ -124,8 +124,8 @@ async function refreshGitHubToken(
   payload: GitHubOAuthPayload,
 ): Promise<string> {
   const refreshToken = typeof payload.refresh_token === "string" ? payload.refresh_token : "";
-  const clientId = process.env["GITHUB_OAUTH_CLIENT_ID"];
-  const clientSecret = process.env["GITHUB_OAUTH_CLIENT_SECRET"];
+  const clientId = process.env["GITHUB_APP_CLIENT_ID"] || process.env["GITHUB_OAUTH_CLIENT_ID"];
+  const clientSecret = process.env["GITHUB_APP_CLIENT_SECRET"] || process.env["GITHUB_OAUTH_CLIENT_SECRET"];
   if (!refreshToken || !clientId || !clientSecret || !connection.provider_account_id) {
     await markGitHubNeedsReauth(userId, connection.id);
     throw new Error("Your GitHub authorization expired and has no refresh token. Reconnect GitHub once to restore automatic renewal.");
