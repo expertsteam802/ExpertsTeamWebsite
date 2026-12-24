@@ -74,7 +74,7 @@ export function ExpertAgentChatPanel({
       const result = await runAgent({
         data: {
           projectId,
-          prompt: "PROJECT: " + projectName + "\\nFRAMEWORK: " + (framework || "not detected") + "\\n\\nUSER MESSAGE:\\n" + request,
+          prompt: "PROJECT: " + projectName + "\nFRAMEWORK: " + (framework || "not detected") + "\n\nUSER MESSAGE:\n" + request,
           mode: "chat",
           ...(frameworkValue ? { framework: frameworkValue } : {}),
           modelTier: "fast",
