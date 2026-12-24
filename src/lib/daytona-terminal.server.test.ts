@@ -209,7 +209,8 @@ test("managed CLI instructions explicitly authorize public ExpertsTeam and Commu
   assert.match(instructions, /Do not bulk-dump source contents/);
   assert.match(instructions, /supabase migrate --file/);
   assert.match(instructions, /Order statements by dependency/);
-  assert.match(instructions, /supabase tables create/);
+  assert.match(instructions, /Never use `sql write` or `tables create\|alter\|drop` for schema changes/);
+  assert.match(instructions, /one transactional request/);
   assert.match(instructions, /vercel deploy/);
 });
 
