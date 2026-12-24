@@ -974,9 +974,9 @@ export type Database = {
         Relationships: []
       }
       ai_chat_preferences: {
-        Row: { custom_instructions: string; response_style: string; updated_at: string; user_id: string }
-        Insert: { custom_instructions?: string; response_style?: string; updated_at?: string; user_id: string }
-        Update: { custom_instructions?: string; response_style?: string; updated_at?: string; user_id?: string }
+        Row: { custom_instructions: string; memory_notes: string; response_style: string; updated_at: string; user_id: string }
+        Insert: { custom_instructions?: string; memory_notes?: string; response_style?: string; updated_at?: string; user_id: string }
+        Update: { custom_instructions?: string; memory_notes?: string; response_style?: string; updated_at?: string; user_id?: string }
         Relationships: []
       }
       ai_chat_message_feedback: {
