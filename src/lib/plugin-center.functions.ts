@@ -143,7 +143,7 @@ function readString(payload: Record<string, unknown>, key: string, max = 4000): 
   return value.trim();
 }
 
-async function checkedJson(url: string, token: string, init: RequestInit = {}, github = false): Promise<any> {
+async function checkedJson(url: string, token: string, init: RequestInit = {}, github = false, timeoutMs = 25000): Promise<any> {
   const headers = new Headers(init.headers);
   headers.set("Authorization", "Bearer " + token);
   headers.set("Accept", github ? "application/vnd.github+json" : "application/json");
@@ -151,7 +151,7 @@ async function checkedJson(url: string, token: string, init: RequestInit = {}, g
     headers.set("X-GitHub-Api-Version", "2022-11-28");
     headers.set("User-Agent", "ExpertsTeam-Plugin-Center");
   }
-  const response = await fetch(url, { ...init, headers, signal: AbortSignal.timeout(25000) });
+  const response = await fetch(url, { ...init, headers, signal: AbortSignal.timeout(timeoutMs) });
   const text = await response.text();
   let body: any = null;
   try { body = text ? JSON.parse(text) : null; } catch { body = { message: text.slice(0, 1000) }; }
@@ -404,7 +404,7 @@ async function executePluginActionCore(
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ name, query: sql }),
-        });
+        }, false, 55_000);
         resource = ref + "/migrations/" + name;
       } else if (data.action === "security.audit") {
         const ref = readString(payload, "projectRef", 64);
