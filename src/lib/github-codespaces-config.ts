@@ -104,6 +104,7 @@ export function createDevStudioCodespaceExpertAgentStartupScript(
     '  for attempt in $(seq 1 40); do if curl --silent --fail http://127.0.0.1:4175/health >/dev/null 2>&1; then ready=1; break; fi; sleep 1; done',
     '  if [[ "$ready" != "1" ]]; then echo "The DevStudio terminal bridge did not become ready. Check $BRIDGE_DIR/server.log." >&2; exit 1; fi',
     'fi',
+    'curl --silent --show-error --fail --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 30 --max-time 30 -H "Authorization: Bearer ${GITHUB_TOKEN}" "${DEVSTUDIO_BOOTSTRAP_URL}/api/devstudio/codespaces/bootstrap?projectId=${DEVSTUDIO_PROJECT_ID}&codespaceName=${CODESPACE_NAME}&ready=1" >/dev/null',
     'echo "DevStudio headless Expert Agent runtime is ready."',
   ].join("\n") + "\n";
 }
