@@ -190,7 +190,9 @@ export const prepareGitHubCodespaceBranch = createServerFn({ method: "POST" })
         );
         const decoded = Buffer.from((existingConfig.content || "").replace(/\n/g, ""), "base64").toString("utf8");
         if (decoded.includes('"name": "DevStudio Kilo CLI"')) return { branchName: activeBranch, reused: true };
-      } catch { /* create a fresh isolated branch below */ }
+      } catch (error) {
+        if (!(error instanceof Error) || !error.message.startsWith("GitHub could not access the linked repository or Codespace.")) throw error;
+      }
     }
     const baseBranch = String(repo.active_branch || repo.default_branch || "main");
     const branchName = await ensureCodespaceBranch(token, repo.repo_owner, repo.repo_name, baseBranch, data.projectId);
