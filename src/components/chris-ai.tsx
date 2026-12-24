@@ -535,6 +535,7 @@ export function ChrisAiChat({
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [threadSearch, setThreadSearch] = useState("");
   const [showArchivedThreads, setShowArchivedThreads] = useState(false);
+  const [folderFilter, setFolderFilter] = useState("");
   const [searchMode, setSearchMode] = useState(false);
   const [thinkingMode, setThinkingMode] = useState(false);
   const [responseMode, setResponseMode] = useState("auto");
@@ -689,12 +690,12 @@ export function ChrisAiChat({
           .limit(500),
         supabase
           .from("ai_chat_thread_metadata")
-          .select("thread_id, title, is_pinned, is_archived")
+          .select("thread_id, title, is_pinned, is_archived, folder_id, project_id")
           .eq("user_id", user!.id),
       ]);
       if (messagesResult.error) throw messagesResult.error;
       if (metadataResult.error) throw metadataResult.error;
-      const grouped = new Map<string, { threadId: string; title: string; updatedAt: string; searchText: string }>();
+      const grouped = new Map<string, { threadId: string; title: string; updatedAt: string; searchText: string; folderId: string | null; projectId: string | null }>();
       for (const row of messagesResult.data ?? []) {
         if (!row.thread_id) continue;
         const current = grouped.get(row.thread_id);
@@ -707,6 +708,8 @@ export function ChrisAiChat({
                 : "New conversation",
             updatedAt: row.created_at,
             searchText: String(row.content ?? ""),
+            folderId: null,
+            projectId: null,
           });
         } else {
           current.searchText += " " + String(row.content ?? "");
@@ -722,18 +725,30 @@ export function ChrisAiChat({
             title: metadata?.title?.trim() || thread.title,
             isPinned: metadata?.is_pinned ?? false,
             isArchived: metadata?.is_archived ?? false,
+            folderId: metadata?.folder_id ?? null,
+            projectId: metadata?.project_id ?? null,
           };
         })
         .sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || b.updatedAt.localeCompare(a.updatedAt));
     },
   });
+  const { data: chatFolders = [] } = useQuery({
+    queryKey: ["ai-chat-folders", user?.id],
+    enabled: !!user,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("ai_chat_folders").select("id,name").eq("user_id", user!.id).order("name");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
   const visibleThreads = useMemo(
     () => chatThreads.filter((thread) => {
       if (showArchivedThreads !== thread.isArchived) return false;
+      if (folderFilter && thread.folderId !== folderFilter) return false;
       const query = threadSearch.trim().toLowerCase();
       return !query || thread.title.toLowerCase().includes(query) || thread.searchText.toLowerCase().includes(query);
     }),
-    [chatThreads, threadSearch, showArchivedThreads],
+    [chatThreads, threadSearch, showArchivedThreads, folderFilter],
   );
 
   useEffect(() => {
@@ -1771,6 +1786,12 @@ export function ChrisAiChat({
               </button>
               <span className="text-[10px] text-muted-foreground">{visibleThreads.length}</span>
             </div>
+          </div>
+          <div className="border-b border-border/70 px-2 pb-2">
+            <select aria-label="Filter conversations by folder" value={folderFilter || "all"} onChange={(event) => setFolderFilter(event.target.value === "all" ? "" : event.target.value)} className="h-8 w-full rounded-md border border-[#243247] bg-[#101a29] px-2 text-xs text-slate-200">
+              <option value="all">All folders</option>
+              {chatFolders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+            </select>
           </div>
           <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
             {visibleThreads.length === 0 && (
