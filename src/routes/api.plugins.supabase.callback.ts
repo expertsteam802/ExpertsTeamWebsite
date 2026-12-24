@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { pluginOAuthRedirect, verifyPluginOAuthState } from "@/lib/plugin-oauth.server";
+import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
 
 export const Route = createFileRoute("/api/plugins/supabase/callback")({
   server: { handlers: { GET: async ({ request }) => {
@@ -8,7 +9,8 @@ export const Route = createFileRoute("/api/plugins/supabase/callback")({
     const providerError = url.searchParams.get("error");
     const state = url.searchParams.get("state") ?? "";
     let fallbackPath = "/devstudio";
-    try { const signed = verifyPluginOAuthState(state, "supabase"); if (signed.returnTo) fallbackPath = signed.returnTo; } catch { /* State is validated again before token exchange. */ }
+    try { const signed = verifyPluginOAuthState(state, "supabase");
+      await assertPluginConnectionAllowed("supabase", signed.userId); if (signed.returnTo) fallbackPath = signed.returnTo; } catch { /* State is validated again before token exchange. */ }
     if (providerError) return Response.redirect(new URL(fallbackPath + "?plugin_error=" + encodeURIComponent(providerError), url.origin));
     const code = url.searchParams.get("code") ?? "";
     if (!code || !state) return Response.json({ error: "Supabase did not return an authorization code." }, { status: 400 });
