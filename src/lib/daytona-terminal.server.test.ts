@@ -15,7 +15,7 @@ test("credential files are excluded from coding-agent workspaces but safe env ex
 });
 
 test("internal runtime and SSH directories are excluded from project sync", () => {
-  for (const filePath of [".git/config", ".ssh/config", ".kilo/settings.json", ".kilocode/state.json", ".expert-agent/usage/ledger.jsonl", "node_modules/pkg/index.js"]) {
+  for (const filePath of [".git/config", ".ssh/config", ".kilo/settings.json", ".kilocode/state.json", ".expert-agent/usage/ledger.jsonl", ".github/.experts-manifest.json", "node_modules/pkg/index.js"]) {
     assert.equal(isInternalRuntimeProjectPath(filePath), true, filePath);
   }
   for (const filePath of ["src/App.tsx", ".devcontainer/devcontainer.json", ".github/workflows/deploy.yml"]) {
