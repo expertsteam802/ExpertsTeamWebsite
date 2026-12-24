@@ -15,7 +15,7 @@ export type KiloBrowserMessage = {
   createdAt: number;
 };
 export type KiloBrowserProvider =
-  | "openai" | "openrouter" | "groq" | "together" | "deepseek"
+  | "kilo" | "openai" | "openrouter" | "groq" | "together" | "deepseek"
   | "mistral" | "xai" | "custom" | "anthropic" | "gemini";
 export type KiloBrowserModel = {
   provider: KiloBrowserProvider;
