@@ -3,76 +3,15 @@ import type { ProjectFiles } from "@/lib/sandbox";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 import { loadProjectFilesFromGitHub, saveProjectFilesToGitHub } from "@/lib/github-import.functions";
 
-const FILE_READ_PAGE_SIZE = 500;
-
-async function readProjectFileRows(projectId: string) {
-  const rows: { file_path: string; content: string }[] = [];
-  for (let offset = 0; ; offset += FILE_READ_PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from("agent_project_files")
-      .select("file_path,content")
-      .eq("project_id", projectId)
-      .order("file_path", { ascending: true })
-      .range(offset, offset + FILE_READ_PAGE_SIZE - 1);
-    if (error) throw error;
-    rows.push(...(data ?? []));
-    if (!data || data.length < FILE_READ_PAGE_SIZE) break;
+export async function loadProjectFiles(projectId: string, _skipDrive = false): Promise<ProjectFiles> {
+  // GitHub is the only source of truth for project source files. Do not
+  // silently read stale copies from Drive or Supabase when a repository is
+  // missing or unavailable.
+  const result = await loadProjectFilesFromGitHub({ data: { projectId } });
+  if (!result.handled || !result.files) {
+    throw new Error("This project is not linked to its GitHub Project Store. Reconnect GitHub or restore the project's repository before opening or saving source files.");
   }
-  return rows;
-}
-
-export async function loadProjectFiles(projectId: string, skipDrive = false): Promise<ProjectFiles> {
-  const githubResult = await loadProjectFilesFromGitHub({ data: { projectId } });
-  if (githubResult.handled && githubResult.files) return githubResult.files;
-
-  const loadDriveFallback = async (): Promise<ProjectFiles | null> => {
-    const driveResult = await (await import("@/lib/platform-storage.functions"))
-      .loadNormalUserProjectFilesFromDrive({ data: { projectId } });
-    return driveResult.handled && driveResult.files ? driveResult.files : null;
-  };
-
-  if (!skipDrive) {
-    const driveFiles = await loadDriveFallback();
-    if (driveFiles) return driveFiles;
-  }
-
-  const { data: project, error: projectError } = await supabase
-    .from("agent_projects")
-    .select("file_storage_ready_at,files")
-    .eq("id", projectId)
-    .maybeSingle();
-  if (projectError) throw projectError;
-
-  // Creator workspaces prefer their owner-scoped Supabase snapshot, but some
-  // existing user projects still have their only copy in Drive. Try Drive
-  // only when the Supabase snapshot has no usable rows, so Creator edits stay
-  // authoritative without hiding legacy Drive-backed projects.
-  if (!project?.file_storage_ready_at) {
-    const snapshot = project?.files;
-    const recoveredSnapshot =
-      snapshot && typeof snapshot === "object" && !Array.isArray(snapshot)
-        ? Object.fromEntries(
-            Object.entries(snapshot).filter((entry): entry is [string, string] =>
-              typeof entry[1] === "string" && !isInternalRuntimeProjectPath(entry[0]),
-            ),
-          )
-        : {};
-    if (Object.keys(recoveredSnapshot).length) return recoveredSnapshot;
-
-    const recoveredRows = await readProjectFileRows(projectId);
-    if (recoveredRows.length) {
-      return Object.fromEntries(recoveredRows
-        .filter((row) => !isInternalRuntimeProjectPath(row.file_path))
-        .map((row) => [row.file_path, row.content]));
-    }
-    if (skipDrive) return (await loadDriveFallback()) ?? {};
-    return {};
-  }
-
-  const rows = await readProjectFileRows(projectId);
-  return Object.fromEntries(rows
-    .filter((row) => !isInternalRuntimeProjectPath(row.file_path))
-    .map((row) => [row.file_path, row.content]));
+  return Object.fromEntries(Object.entries(result.files).filter(([path]) => !isInternalRuntimeProjectPath(path)));
 }
 
 export async function saveProjectFile(projectId: string, userId: string, filePath: string, content: string) {
@@ -92,74 +31,6 @@ export async function deleteProjectFile(projectId: string, filePath: string) {
   await saveProjectFiles(projectId, project.user_id, current);
 }
 
-/**
- * Upload the next file tree in bounded batches, then atomically swap it into
- * the live table. A failed upload leaves the previous saved project untouched.
- */
-async function persistProjectFiles(projectId: string, userId: string, files: ProjectFiles) {
-  const entries = Object.entries(files).filter(([filePath]) => !isInternalRuntimeProjectPath(filePath));
-
-  // Reserve a database-ordered revision before uploading. This protects
-  // against a slower save from another browser tab finalizing after a newer one.
-  const { data: revision, error: revisionError } = await supabase.rpc("begin_agent_project_file_staging", {
-    p_project_id: projectId,
-  });
-  if (revisionError || revision === null) {
-    throw new Error("Could not reserve a safe project save revision: " + (revisionError?.message ?? "no revision returned"));
-  }
-
-  const importId = crypto.randomUUID();
-  let batch: {
-    import_id: string;
-    project_id: string;
-    user_id: string;
-    file_path: string;
-    content: string;
-  }[] = [];
-  let batchBytes = 0;
-
-  const flush = async () => {
-    if (!batch.length) return;
-    const { error } = await supabase.from("agent_project_file_staging").insert(batch);
-    if (error) throw error;
-    batch = [];
-    batchBytes = 0;
-  };
-
-  try {
-    for (const [filePath, content] of entries) {
-      const bytes = new TextEncoder().encode(content).byteLength;
-      if (batch.length && (batch.length >= 100 || batchBytes + bytes > 4_000_000)) {
-        await flush();
-      }
-      batch.push({
-        import_id: importId,
-        project_id: projectId,
-        user_id: userId,
-        file_path: filePath,
-        content,
-      });
-      batchBytes += bytes;
-    }
-    await flush();
-
-    const { error } = await supabase.rpc("finalize_agent_project_file_staging", {
-      p_project_id: projectId,
-      p_import_id: importId,
-      p_revision: revision,
-    });
-    if (error) throw error;
-  } catch (error) {
-    await supabase
-      .from("agent_project_file_staging")
-      .delete()
-      .eq("import_id", importId)
-      .eq("project_id", projectId)
-      .eq("user_id", userId);
-    throw error;
-  }
-}
-
 // Serialize full-tree replacements per project. The staging/finalize RPC is
 // atomic per call, but overlapping calls can otherwise finalize out of order
 // and let an older snapshot replace a newer edit.
@@ -168,12 +39,17 @@ const projectSaveQueues = new Map<string, Promise<void>>();
 export function saveProjectFiles(projectId: string, userId: string, files: ProjectFiles, skipDrive = false) {
   const previous = projectSaveQueues.get(projectId) ?? Promise.resolve();
   const next = previous.catch(() => undefined).then(async () => {
-    const githubResult = await saveProjectFilesToGitHub({ data: { projectId, files } });
-    if (githubResult.handled) return;
-    // GitHub is the primary project store. Projects without a GitHub link remain
-    // writable in the transactional Supabase file store during legacy migration;
-    // never create new Google Drive project manifests.
-    await persistProjectFiles(projectId, userId, files);
+    let githubResult = await saveProjectFilesToGitHub({ data: { projectId, files } });
+    if (!githubResult.handled) {
+      // Every project must have its own private GitHub repository before its
+      // first source save. Never fall back to Supabase tables or Drive.
+      const { createPrivateGitHubRepositoryForProject } = await import("@/lib/github-import.functions");
+      await createPrivateGitHubRepositoryForProject({ data: { projectId } });
+      githubResult = await saveProjectFilesToGitHub({ data: { projectId, files } });
+    }
+    if (!githubResult.handled) {
+      throw new Error("GitHub did not accept this project save. No secondary source-file copy was written.");
+    }
   });
   projectSaveQueues.set(projectId, next);
   return next.finally(() => {
