@@ -7,7 +7,7 @@ The Agent terminal launcher exposes four account connections, but they do not al
 | InstaBox | User-owned managed compute | OAuth-authorized disposable Linux machine; InstaBox handles billing and DevStudio handles machine creation and cleanup. |
 | Daytona (BYO) | User-owned terminal compute | User supplies a Daytona API key. DevStudio verifies it, stores it in Supabase Vault, and uses it server-side for sandbox creation, WebSocket refresh, file sync, activity refresh and cleanup. |
 | Upstash Redis (BYO) | User-owned project data/cache | User supplies a REST URL and token; Upstash bills the connected account. DevStudio verifies Redis PING, stores credentials in Vault, and can copy them into the current project's encrypted server environment as `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`. The UI provides a separate remove-from-project action. It is not a shell or compute provider. |
-| GitHub Codespaces | User-owned terminal compute | Creates or resumes one Codespace for the linked project repository, with the lowest valid machine type selected by GitHub by default, a 30-minute idle timeout, and 7-day retention. It creates a dedicated `devstudio/codespaces-*` branch (leaving the default branch untouched), syncs the saved DevStudio project files to that branch, makes it the project's linked active branch for subsequent GitHub sync, adds a Dev Container config that installs the real `@kilocode/cli`, and opens GitHub’s VS Code workspace in a separate tab. The user runs `kilo` there and signs in to their Kilo account. This is not an embedded DevStudio terminal. GitHub bills the connected account and applies its own included-hours and spending limits. |
+| GitHub Codespaces | User-owned terminal compute | Creates or resumes one Codespace for the linked project repository, with the lowest valid machine type selected by GitHub by default, a 30-minute idle timeout, and 7-day retention. It creates a dedicated `devstudio/codespaces-*` branch (leaving the default branch untouched), syncs the saved DevStudio project files to that branch, makes it the project's linked active branch for subsequent GitHub sync, adds a Dev Container config that installs the official `kilocode.Kilo-Code` VS Code extension and the real `@kilocode/cli`, then opens GitHub’s VS Code workspace in a separate tab. The user can use Kilo's official agent panel in the editor or run `kilo` in the terminal, then sign in to their Kilo account. This is the upstream Kilo GUI running inside Codespaces, not an embedded panel inside the DevStudio browser tab. GitHub bills the connected account and applies its own included-hours and spending limits. |
 
 The existing browser WebContainer remains available as a separate browser terminal.
 
@@ -31,12 +31,12 @@ Each launch creates a unique project- and user-scoped disposable sandbox. The sa
 
 ## Operational requirements
 
-1. Apply `20261224140000_devstudio_provider_credentials.sql` to the ExpertsTeam Supabase project before deploying this branch.
+1. The provider-connection migrations are already applied to the ExpertsTeam Supabase project; verify the migration history before deploying a fresh environment.
 2. Deploy the application branch so the new server functions and terminal provider selector are available.
 3. Verify the GitHub OAuth client configuration and InstaBox OAuth application are still active.
 4. For Daytona, use a key with sandbox read/write/delete permissions. The connection form checks the key against Daytona's current-key endpoint before saving it.
 5. For Upstash, use the database's HTTPS REST URL and a standard REST token. The form sends a Redis `PING` and requires a `PONG` response before saving.
-6. For GitHub Codespaces, link a repository to the DevStudio project, then authorize the `codespace` OAuth scope (or grant the GitHub App Codespaces repository read/write permission). Launch creates a separate `devstudio/codespaces-*` branch with a Dev Container file that installs the actual Kilo CLI; the default branch is not modified. Open the Codespace in GitHub's VS Code web workspace and run `kilo` in its terminal. DevStudio does not embed the Codespaces terminal yet.
+6. For GitHub Codespaces, link a repository to the DevStudio project, then authorize the `codespace` OAuth scope (or grant the GitHub App Codespaces repository read/write permission). Launch creates a separate `devstudio/codespaces-*` branch with a Dev Container file that installs the official Kilo Code VS Code extension (`kilocode.Kilo-Code`) and the actual CLI; the default branch is not modified. Open the Codespace in GitHub's VS Code web workspace and use the official Kilo Code panel. The CLI is also available in its terminal.
 
 ## Verification boundary
 
