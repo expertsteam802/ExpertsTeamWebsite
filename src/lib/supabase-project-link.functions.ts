@@ -242,7 +242,7 @@ export const attachOwnSupabaseProject = createServerFn({ method: "POST" })
     // access to that database. Seed least-privilege permissions once without
     // overwriting any permission choices the user has already saved.
     const defaultSupabaseActions = [
-      "organizations.read", "projects.read", "schemas.read", "sql.read",
+      "organizations.read", "projects.read", "schemas.read", "security.audit", "sql.read",
       "sql.write", "tables.create", "tables.alter",
     ];
     const { data: existingPermissions, error: permissionLookupError } = await supabaseAdmin
