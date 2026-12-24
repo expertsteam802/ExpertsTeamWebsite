@@ -429,7 +429,7 @@ async function executePluginActionCore(
           .replace(/^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)+/g, "")
           .trim()
           .replace(/;\s*$/, "");
-        if (hasMultipleSqlStatements(normalizedSql)) throw new Error("Run one SQL statement per action. Use the sequential migration runner for a migration file.");
+        if (hasMultipleSqlStatements(normalizedSql)) throw new Error("Run one SQL statement per action. Use the transactional migration runner to apply a complete migration file in one request.");
         const first = normalizedSql.split(/\s+/)[0]?.toLowerCase();
         const readOnly = data.action === "schemas.read" || data.action === "sql.read";
         const containsDestructiveDdl = /\b(?:drop|alter|create)\s+table\b/i.test(normalizedSql);
