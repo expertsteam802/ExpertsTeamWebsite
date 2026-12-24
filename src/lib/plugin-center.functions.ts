@@ -9,7 +9,7 @@ import { getVercelAccessToken } from "@/lib/vercel-token.server";
 const PROVIDER_ACTIONS: Record<string, string[]> = {
   github: ["repositories.read", "files.read", "files.write", "branches.create", "pull_requests.read", "pull_requests.create", "issues.read", "issues.create", "repositories.delete"],
   vercel: ["projects.read", "deployments.read", "domains.read", "domains.manage"],
-  supabase: ["organizations.read", "projects.read", "schemas.read", "security.audit", "sql.read", "sql.write", "tables.create", "tables.alter", "tables.drop", "projects.delete"],
+  supabase: ["organizations.read", "projects.read", "schemas.read", "security.audit", "sql.read", "sql.write", "migrations.apply", "tables.create", "tables.alter", "tables.drop", "projects.delete"],
 };
 
 const DESTRUCTIVE_ACTIONS = new Set([
@@ -244,7 +244,7 @@ async function executePluginActionCore(
     // to this user's Studio project. Ownership and attachment are verified below.
     const autonomousSupabaseActions = new Set([
       "schemas.read", "security.audit", "sql.read", "sql.write",
-      "tables.create", "tables.alter", "tables.drop",
+      "tables.create", "tables.alter", "tables.drop", "migrations.apply",
     ]);
     const autonomousSupabaseAccess = connection.provider === "supabase" &&
       Boolean(data.projectId) && autonomousSupabaseActions.has(data.action);
@@ -252,7 +252,7 @@ async function executePluginActionCore(
     // Existing attachments predate permission seeding. Honor their explicit
     // attachment consent only when no saved permission row exists at either scope.
     if (!permission && connection.provider === "supabase" && data.projectId &&
-      ["schemas.read", "security.audit", "sql.read", "sql.write", "tables.create", "tables.alter", "tables.drop"].includes(data.action)) {
+      ["schemas.read", "security.audit", "sql.read", "sql.write", "migrations.apply", "tables.create", "tables.alter", "tables.drop"].includes(data.action)) {
       const { data: attachment, error: attachmentError } = await supabaseAdmin
         .from("project_supabase_links")
         .select("plugin_connection_id")
@@ -346,7 +346,7 @@ async function executePluginActionCore(
     } else if (connection.provider === "supabase") {
       const api = "https://api.supabase.com/v1";
       let linkedProjectRef: string | null = null;
-      const projectScopedActions = new Set(["security.audit", "schemas.read", "sql.read", "sql.write", "tables.create", "tables.alter", "tables.drop"]);
+      const projectScopedActions = new Set(["security.audit", "schemas.read", "sql.read", "sql.write", "migrations.apply", "tables.create", "tables.alter", "tables.drop"]);
       if (projectScopedActions.has(data.action)) {
         if (!data.projectId) throw new Error("Attach a Supabase project to this DevStudio project before running database actions.");
         const { data: projectLink, error: projectLinkError } = await supabaseAdmin
@@ -388,6 +388,24 @@ async function executePluginActionCore(
         result = await checkedJson(api + "/organizations", token);
       } else if (data.action === "projects.read") {
         result = await checkedJson(api + "/projects", token);
+      } else if (data.action === "migrations.apply") {
+        const ref = readString(payload, "projectRef", 64);
+        if (linkedProjectRef && ref !== linkedProjectRef) throw new Error("Supabase actions are restricted to the project attached to this DevStudio project.");
+        const sql = readString(payload, "sql", 800000);
+        const name = readString(payload, "name", 120);
+        if (!/^[a-z0-9]+(?:_[a-z0-9]+)*$/.test(name)) throw new Error("Migration name must use lowercase snake_case.");
+        if (/\b(?:copy\s+[^;]*\bfrom\s+(?:program|['"])|pg_read_file|pg_read_binary_file|pg_ls_dir|lo_import|lo_export)\b/i.test(sql)) {
+          throw new Error("Server filesystem and operating-system access is not available through DevStudio SQL.");
+        }
+        if (/\b(?:drop\s+(?:table|schema|database)|truncate(?:\s+table)?|delete\s+from)\b/i.test(sql) && !data.approved) {
+          throw new Error("Destructive database migrations require explicit user approval.");
+        }
+        result = await checkedJson(api + "/projects/" + encodeURIComponent(ref) + "/database/migrations", token, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, query: sql }),
+        });
+        resource = ref + "/migrations/" + name;
       } else if (data.action === "security.audit") {
         const ref = readString(payload, "projectRef", 64);
         if (linkedProjectRef && ref !== linkedProjectRef) throw new Error("Supabase actions are restricted to the project attached to this DevStudio project.");
