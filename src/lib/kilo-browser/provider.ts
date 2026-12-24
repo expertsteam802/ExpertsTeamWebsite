@@ -79,7 +79,7 @@ async function callOpenAICompatible(
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${model.apiKey}`,
+      ...(model.apiKey ? { Authorization: `Bearer ${model.apiKey}` } : {}),
       ...(model.provider === "openrouter" ? { "HTTP-Referer": location.origin, "X-Title": "ExpertsTeam DevStudio" } : {}),
       ...(model.provider === "kilo" ? { "X-KILOCODE-EDITORNAME": "ExpertsTeam DevStudio", "X-KILOCODE-FEATURE": "devstudio" } : {}),
     },
@@ -320,11 +320,12 @@ export async function fetchKiloBrowserModels(provider: KiloBrowserProvider, apiK
   if (provider === "anthropic" || provider === "gemini") {
     throw new Error("This provider's model list is not exposed by the browser catalog yet. Enter a model ID from the provider console.");
   }
-  const base = (baseUrl || defaultProviderBaseUrl(provider)).replace(/\/+$/, "");
+  const base = (baseUrl || defaultProviderBaseUrl(provider)).replace(/\\/+$/, "");
   const response = await fetch(`${base}/models`, {
-    headers: { Authorization: `Bearer ${apiKey}` },
+    headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
   });
   assertResponse(response, provider);
   const data = await response.json() as { data?: Array<{ id?: string; name?: string }> };
-  return (data.data ?? []).map((item) => item.id).filter((id): id is string => Boolean(id)).sort();
+  const ids = (data.data ?? []).map((item) => item.id).filter((id): id is string => Boolean(id));
+  return ids.filter((id) => apiKey || provider !== "kilo" || /:free$/i.test(id)).sort();
 }
