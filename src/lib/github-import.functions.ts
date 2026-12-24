@@ -443,7 +443,7 @@ export const syncAgentProjectGitHub = createServerFn({ method: "POST" })
     const sourceFiles = remoteTree.tree.filter(item => item.type === "blob" &&
       !isInternalRuntimeProjectPath(item.path) && !isSensitiveProjectPath(item.path) &&
       !item.path.startsWith(".git/") &&
-      !item.path.split("/").some(part => ["node_modules", "dist", "build", ".next", ".turbo", ".ssh", ".venv", "venv"].includes(part)) &&
+      !item.path.split("/").some(part => ["node_modules", "dist", "build", ".next", ".turbo", ".ssh", ".venv", "venv"].includes(part))
     );
     if (sourceFiles.length > 400) throw new Error("This GitHub branch contains more than 400 importable files. No project files were changed.");
     if (sourceFiles.some(file => (file.size ?? 0) > 30_000_000)) throw new Error("A GitHub file exceeds the 30 MB binary import limit. No project files were changed.");
