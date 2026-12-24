@@ -67,7 +67,7 @@ export const Route = createFileRoute("/api/devstudio/kilo/bootstrap")({
         try {
           await assertPluginConnectionAllowed("github", codespace.user_id);
           const ciphertext = encryptCodespaceAccessToken(bearer);
-          const { error: saveError } = await supabaseAdmin
+          const { error: saveError } = await (supabaseAdmin as any)
             .from("user_devstudio_codespaces")
             .update({ codespace_access_token_ciphertext: ciphertext, updated_at: new Date().toISOString() })
             .eq("project_id", projectId)
