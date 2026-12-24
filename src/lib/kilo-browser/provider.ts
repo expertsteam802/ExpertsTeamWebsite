@@ -54,9 +54,23 @@ export function defaultProviderBaseUrl(provider: string) {
   return DEFAULT_BASE_URL[provider] ?? "";
 }
 
-function assertResponse(response: Response, provider: string): void {
+async function assertResponse(response: Response, provider: string): Promise<void> {
   if (response.ok) return;
-  throw new Error(`${provider} request failed (${response.status}): ${(response.statusText || "Provider error").slice(0, 180)}`);
+  let detail = response.statusText || "Provider error";
+  try {
+    const payload = await response.clone().json() as { error?: { message?: string } | string; message?: string; detail?: string };
+    const nested = typeof payload.error === "string" ? payload.error : payload.error?.message;
+    detail = nested || payload.message || payload.detail || detail;
+  } catch {
+    try { detail = (await response.clone().text()).slice(0, 400) || detail; } catch { /* retain status text */ }
+  }
+  detail = String(detail).replace(/Bearer\\s+[^\\s,;]+/gi, "Bearer [redacted]").replace(/(?:sk-[A-Za-z0-9_-]{12,}|kilo_pat_[A-Za-z0-9_-]{8,})/g, "[redacted]").slice(0, 400);
+  throw new Error(`${provider} request failed (${response.status}): ${detail}`);
+}
+
+function timedSignal(signal: AbortSignal | undefined, timeoutMs: number) {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  return { signal: signal ? AbortSignal.any([signal, timeout]) : timeout, timeout };
 }
 
 function parseToolArguments(value: unknown): Record<string, unknown> {
@@ -118,7 +132,7 @@ async function callOpenAICompatible(
     }),
     ...(signal ? { signal } : {}),
   });
-  assertResponse(response, model.provider);
+  await assertResponse(response, model.provider);
   if (!response.body) throw new Error("The provider returned no response stream.");
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -263,7 +277,7 @@ async function callAnthropic(
     }),
     ...(signal ? { signal } : {}),
   });
-  assertResponse(response, "Anthropic");
+  await assertResponse(response, "Anthropic");
   const data = await response.json() as { content?: Array<{ type: string; text?: string; id?: string; name?: string; input?: unknown }>; stop_reason?: string };
   const parts = data.content ?? [];
   return {
@@ -312,7 +326,7 @@ async function callGemini(
     }),
     ...(signal ? { signal } : {}),
   });
-  assertResponse(response, "Google Gemini");
+  await assertResponse(response, "Google Gemini");
   const data = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; functionCall?: { name?: string; args?: unknown } }> }; finishReason?: string }> };
   const parts = data.candidates?.[0]?.content?.parts ?? [];
   return {
@@ -335,9 +349,17 @@ export async function requestKiloModel(
 ): Promise<KiloProviderResponse> {
   if (!model.apiKey.trim() && model.provider !== "kilo") throw new Error("Connect a model provider before chatting with the browser agent.");
   if (!model.model.trim()) throw new Error("Choose a model before starting the browser agent.");
-  if (model.provider === "anthropic") return callAnthropic(model, messages, tools, signal);
-  if (model.provider === "gemini") return callGemini(model, messages, tools, signal);
-  return callOpenAICompatible(model, messages, tools, signal, onText);
+  const request = timedSignal(signal, 45_000);
+  try {
+    if (model.provider === "anthropic") return await callAnthropic(model, messages, tools, request.signal);
+    if (model.provider === "gemini") return await callGemini(model, messages, tools, request.signal);
+    return await callOpenAICompatible(model, messages, tools, request.signal, onText);
+  } catch (error) {
+    if (request.timeout.aborted && !signal?.aborted) {
+      throw new Error(`${model.provider} did not respond within 45 seconds. Check the selected model, API key, and provider availability, then retry.`);
+    }
+    throw error;
+  }
 }
 
 export async function fetchKiloBrowserModels(provider: KiloBrowserProvider, apiKey: string, baseUrl?: string): Promise<KiloBrowserCatalogModel[]> {
@@ -346,10 +368,18 @@ export async function fetchKiloBrowserModels(provider: KiloBrowserProvider, apiK
   // pricing, aliases, and free-tier status.
   const base = (baseUrl || defaultProviderBaseUrl(provider)).replace(/\/+$/, "");
   if (!base) throw new Error("Add a provider API base URL before loading models.");
-  const response = await fetch(`${base}/models`, {
-    headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
-  });
-  assertResponse(response, provider);
+  const request = timedSignal(undefined, 15_000);
+  let response: Response;
+  try {
+    response = await fetch(`${base}/models`, {
+      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+      signal: request.signal,
+    });
+  } catch (error) {
+    if (request.timeout.aborted) throw new Error(`${provider} model catalogue did not respond within 15 seconds.`);
+    throw error;
+  }
+  await assertResponse(response, provider);
   const data = await response.json() as { data?: Array<{ id?: string; name?: string; description?: string; context_length?: number; contextLength?: number; isFree?: boolean }> };
   return (data.data ?? [])
     .filter((item): item is typeof item & { id: string } => typeof item.id === "string" && item.id.length > 0)
