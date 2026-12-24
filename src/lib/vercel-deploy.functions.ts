@@ -11,6 +11,7 @@ import { getUserSupabaseConnectionCredentials } from "@/lib/cloud-connections.se
 import { isInternalRuntimeProjectPath, isSensitiveProjectPath } from "@/lib/agent-project-paths";
 import { getVercelAccessToken } from "@/lib/vercel-token.server";
 import { loadProjectFilesFromGitHub } from "@/lib/github-import.functions";
+import { loadNormalUserProjectBinaryAssetsFromDrive, loadNormalUserProjectFilesFromDrive } from "@/lib/platform-storage.functions";
 
 type VercelProject = { id: string; name: string };
 type VercelDeployment = {
