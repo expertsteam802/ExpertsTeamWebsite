@@ -69,7 +69,7 @@ export const Route = createFileRoute("/api/devstudio/kilo/bootstrap")({
           const ciphertext = encryptCodespaceAccessToken(bearer);
           const { error: saveError } = await supabaseAdmin
             .from("user_devstudio_codespaces")
-            .update({ codespace_access_token_ciphertext: ciphertext, updated_at: new Date().toISOString() })
+            .update({ codespace_access_token_ciphertext: ciphertext, kilo_runtime_version: 1, updated_at: new Date().toISOString() })
             .eq("project_id", projectId)
             .eq("user_id", codespace.user_id);
           if (saveError) return Response.json({ error: "Could not securely register the Codespaces runtime." }, { status: 503 });
