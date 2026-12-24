@@ -33,11 +33,6 @@ function globMatches(pattern: string, path: string): boolean {
   }
   return new RegExp(source + "$").test(path);
 }
-async function listFiles(root: string, prefix = ""): Promise<string[]> {");
-  }
-  return new RegExp(source + "$").test(path);
-}
-
 async function listFiles(root: string, prefix = ""): Promise<string[]> {
   const runtime = await getBrowserRuntime();
   const directory = prefix ? `${root}/${prefix}` : root;
