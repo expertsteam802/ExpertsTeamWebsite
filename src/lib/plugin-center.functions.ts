@@ -214,7 +214,7 @@ async function executePluginActionCore(
     }
     if (!actionPermitted) throw new Error("This Agent action is not permitted for the selected project. Enable it in Plugin Center first.");
     const alwaysConfirm = new Set(["repositories.delete", "tables.drop", "projects.delete", "auth.manage", "domains.manage"]);
-    if ((alwaysConfirm.has(data.action) || permission.require_approval_for?.includes(data.action)) && !data.approved) {
+    if ((alwaysConfirm.has(data.action) || permission?.require_approval_for?.includes(data.action)) && !data.approved) {
       throw new Error("This action requires explicit user approval before it can run.");
     }
 
