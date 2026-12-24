@@ -1,4 +1,4 @@
-import { cliPrompt, terminalBridgeSource } from "@/lib/daytona-terminal.server";
+import { cliPrompt, terminalActionClientSource, terminalBridgeSource } from "@/lib/daytona-terminal.server";
 
 export const DEVSTUDIO_EXPERT_AGENT_SERVER_PORT = 4096;
 export const DEVSTUDIO_CODESPACES_TERMINAL_PORT = 4175;
@@ -43,6 +43,7 @@ export function createDevStudioCodespaceExpertAgentStartupScript(
   const workdir = "/workspaces/" + repositoryName;
   const bridgeDir = "/tmp/devstudio-terminal-bridge";
   const prompt = cliPrompt("ExpertsTeam", "opencode", workdir + "/.experts-terminal-cli-state");
+  const actionBridge = terminalActionClientSource();
   const bridge = terminalBridgeSource(workdir, bridgeDir).replace(
     '  if (new URL(request.url, "http://localhost").pathname !== "/terminal") { socket.destroy(); return; }',
     '  if (request.headers.origin !== "https://expertsteam.us.ci" || new URL(request.url, "http://localhost").pathname !== "/terminal") { socket.destroy(); return; }',
@@ -59,7 +60,8 @@ export function createDevStudioCodespaceExpertAgentStartupScript(
     'bootstrap_json="$(curl --silent --show-error --fail --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 30 --max-time 30 -H "Authorization: Bearer ${GITHUB_TOKEN}" "${DEVSTUDIO_BOOTSTRAP_URL}/api/devstudio/codespaces/bootstrap?projectId=${DEVSTUDIO_PROJECT_ID}&codespaceName=${CODESPACE_NAME}")"',
     'export OPENCODE_SERVER_PASSWORD="$(node -e \'let data="";process.stdin.on("data",c=>data+=c).on("end",()=>process.stdout.write(JSON.parse(data).password))\' <<< "$bootstrap_json")"',
     'export TERMINAL_TOKEN="$(node -e \'let data="";process.stdin.on("data",c=>data+=c).on("end",()=>process.stdout.write(JSON.parse(data).terminalToken))\' <<< "$bootstrap_json")"',
-    'if [[ -z "$OPENCODE_SERVER_PASSWORD" || -z "$TERMINAL_TOKEN" ]]; then echo "DevStudio did not issue complete private runtime credentials." >&2; exit 1; fi',
+    'export EXPERT_AGENT_ACTION_TOKEN="$(node -e \'let data="";process.stdin.on("data",c=>data+=c).on("end",()=>process.stdout.write(JSON.parse(data).actionToken))\' <<< "$bootstrap_json")"',
+    'if [[ -z "$OPENCODE_SERVER_PASSWORD" || -z "$TERMINAL_TOKEN" || -z "$EXPERT_AGENT_ACTION_TOKEN" ]]; then echo "DevStudio did not issue complete private runtime credentials." >&2; exit 1; fi',
     'if [[ ! -f "$INSTALL_DIR/.release-installed" ]]; then',
     '  release_json="$(curl --silent --show-error --fail --retry 4 --retry-all-errors --retry-delay 2 --max-time 30 -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28" https://api.github.com/repos/expertsteam802/Expert-Agent/releases/latest)"',
     '  mapfile -t asset_meta < <(RELEASE_JSON="$release_json" node -e \'const r=JSON.parse(process.env.RELEASE_JSON||"{}");const a=(r.assets||[]).find(x=>x.name==="expert-agent-opencode-linux-x64.tar.gz");if(!a||!/^sha256:[a-f0-9]{64}$/i.test(a.digest||"")||!Number.isSafeInteger(a.size)||a.size<1||a.size>200*1024*1024||!/^https:\\/\\/github\\.com\\/expertsteam802\\/Expert-Agent\\/releases\\/download\\//.test(a.browser_download_url||""))process.exit(2);console.log(a.browser_download_url);console.log(a.digest.slice(7).toLowerCase());console.log(a.size)\')',
@@ -95,13 +97,31 @@ export function createDevStudioCodespaceExpertAgentStartupScript(
     '  mkdir -p "$HOME/.config/expert-agent"',
     '  printf "%s" "$OPENCODE_SERVER_PASSWORD" > "$HOME/.config/expert-agent/server-password"',
     '  chmod 600 "$HOME/.config/expert-agent/server-password"',
-    'unset OPENCODE_SERVER_PASSWORD',
+    '  printf "%s" "$EXPERT_AGENT_ACTION_TOKEN" > "$HOME/.config/expert-agent/action-token"',
+    '  chmod 600 "$HOME/.config/expert-agent/action-token"',
+    'unset OPENCODE_SERVER_PASSWORD EXPERT_AGENT_ACTION_TOKEN',
     'cat > "$BRIDGE_DIR/server.cjs" <<\'DEVSTUDIO_TERMINAL_BRIDGE\'',
     bridge.trimEnd(),
     "DEVSTUDIO_TERMINAL_BRIDGE",
     'cat > "$BRIDGE_DIR/prompt.rc" <<\'DEVSTUDIO_TERMINAL_PROMPT\'',
     prompt.trimEnd(),
     "DEVSTUDIO_TERMINAL_PROMPT",
+    'mkdir -p "$HOME/.experts-terminal-bridge"',
+    'cat > "$HOME/.experts-terminal-bridge/action.cjs" <<\'DEVSTUDIO_ACTION_BRIDGE\'',
+    actionBridge.trimEnd(),
+    'DEVSTUDIO_ACTION_BRIDGE',
+    'cat > "$LOCAL_BIN/devstudio" <<\'DEVSTUDIO_ACTION_WRAPPER\'',
+    '#!/usr/bin/env bash',
+    'set -euo pipefail',
+    'export EXPERT_AGENT_PROJECT_ID="${DEVSTUDIO_PROJECT_ID:?}"',
+    'export EXPERT_AGENT_ACCESS_TOKEN="$(cat "$HOME/.config/expert-agent/action-token")"',
+    'export EXPERT_AGENT_USAGE_API_BASE_URL="https://expertsteam.us.ci"',
+    'export EXPERT_AGENT_SESSION_ID="${CODESPACE_NAME:?}"',
+    'export EXPERT_AGENT_PROJECT_DIR="${TERMINAL_CWD:-$PWD}"',
+    'export EXPERT_AGENT_LEDGER_DIR="$EXPERT_AGENT_PROJECT_DIR/.expert-agent/usage"',
+    'exec node "$HOME/.experts-terminal-bridge/action.cjs" "$@"',
+    'DEVSTUDIO_ACTION_WRAPPER',
+    'chmod 700 "$HOME/.experts-terminal-bridge/action.cjs" "$LOCAL_BIN/devstudio"',
     'if [[ ! -d "$BRIDGE_DIR/node_modules/ws" ]]; then npm install --prefix "$BRIDGE_DIR" --no-audit --no-fund ws; fi',
     'if ! curl --silent --fail http://127.0.0.1:4175/health >/dev/null 2>&1; then',
     '  NODE_PATH="$BRIDGE_DIR/node_modules" TERMINAL_TOKEN="$TERMINAL_TOKEN" TERMINAL_PORT=4175 TERMINAL_CWD="$WORKDIR" TERMINAL_CLI_RELAUNCH_ENABLED=1 nohup node "$BRIDGE_DIR/server.cjs" >"$BRIDGE_DIR/server.log" 2>&1 </dev/null &',
