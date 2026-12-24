@@ -10,6 +10,7 @@ import { readInstaBoxTerminalFiles } from "@/lib/instabox-terminal.server";
 const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("supabase.sql.read"), sql: z.string().trim().min(1).max(50_000), requestId: z.string().uuid() }),
   z.object({ action: z.literal("supabase.sql.write"), sql: z.string().trim().min(1).max(50_000), requestId: z.string().uuid() }),
+  z.object({ action: z.literal("supabase.migrations.apply"), sql: z.string().trim().min(1).max(800_000), name: z.string().regex(/^[a-z0-9]+(?:_[a-z0-9]+)*$/).max(120), requestId: z.string().uuid() }),
   z.object({ action: z.literal("supabase.tables.create"), sql: z.string().trim().min(1).max(50_000), requestId: z.string().uuid() }),
   z.object({ action: z.literal("supabase.tables.alter"), sql: z.string().trim().min(1).max(50_000), requestId: z.string().uuid() }),
   z.object({ action: z.literal("supabase.tables.drop"), sql: z.string().trim().min(1).max(50_000), requestId: z.string().uuid() }),
@@ -41,7 +42,7 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
           let raw: unknown;
           try {
             const body = await request.text();
-            if (Buffer.byteLength(body, "utf8") > 60_000) return Response.json({ ok: false, error: "Action request is too large." }, { status: 413 });
+            if (Buffer.byteLength(body, "utf8") > 850_000) return Response.json({ ok: false, error: "Action request is too large." }, { status: 413 });
             raw = JSON.parse(body);
           } catch { return Response.json({ ok: false, error: "Invalid action request JSON." }, { status: 400 }); }
           const parsed = actionSchema.safeParse(raw);
@@ -105,7 +106,7 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
               supabaseAttached: Boolean(link?.supabase_project_ref && link?.plugin_connection_id),
               supabaseConnectionStatus,
               supabaseAuthorizedActions: authorizedActions,
-              supportedActions: ["devstudio.health", "supabase.schemas.read", "supabase.sql.read", "supabase.sql.write", "supabase.tables.create", "supabase.tables.alter", "vercel.deploy"],
+              supportedActions: ["devstudio.health", "supabase.schemas.read", "supabase.sql.read", "supabase.sql.write", "supabase.migrations.apply", "supabase.tables.create", "supabase.tables.alter", "vercel.deploy"],
               note: "supabaseAuthorizedActions lists the actions this project can actually execute; supportedActions lists bridge capabilities only.",
             };
           } else if (parsed.data.action === "vercel.deploy") {
@@ -121,7 +122,8 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
             if (!link?.plugin_connection_id || !link?.supabase_project_ref) {
               throw new Error("No Supabase project is attached to this DevStudio project.");
             }
-            const action = parsed.data.action === "supabase.sql.read" ? "sql.read"
+            const action = parsed.data.action === "supabase.migrations.apply" ? "migrations.apply"
+              : parsed.data.action === "supabase.sql.read" ? "sql.read"
               : parsed.data.action === "supabase.sql.write" ? "sql.write"
                 : parsed.data.action === "supabase.tables.create" ? "tables.create"
                   : parsed.data.action === "supabase.tables.alter" ? "tables.alter"
@@ -133,6 +135,7 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
               payload: {
                 projectRef: link.supabase_project_ref,
                 ...(parsed.data.action === "supabase.schemas.read" ? {} : { sql: parsed.data.sql }),
+                ...(parsed.data.action === "supabase.migrations.apply" ? { name: parsed.data.name } : {}),
               },
               // Explicitly authorized autonomous execution, scoped to the attached project.
               approved: true,
