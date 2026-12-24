@@ -3,6 +3,7 @@ import { ArrowUp, Check, CircleStop, LoaderCircle, PlugZap, RefreshCw, ShieldChe
 import { toast } from "sonner";
 import { KiloBrowserAPI } from "@/lib/kilo-browser/api";
 import { defaultProviderBaseUrl } from "@/lib/kilo-browser/provider";
+import type { KiloBrowserRuntime } from "@/lib/kilo-browser/runtime";
 import { watchBrowserProject } from "@/lib/browser-webcontainer";
 import type { KiloBrowserMessage, KiloBrowserModel, KiloBrowserPermission, KiloBrowserProvider, KiloBrowserSession, KiloBrowserQuestion } from "@/lib/kilo-browser/types";
 
@@ -38,7 +39,9 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
   const questionResolver = useRef<{ resolve: (answers: string[][]) => void; reject: (error: Error) => void } | null>(null);
   const latestFiles = useRef(files);
   const saveQueue = useRef(Promise.resolve());
+  const onApplyChangesRef = useRef(onApplyChanges);
   useEffect(() => { latestFiles.current = files; }, [files]);
+  useEffect(() => { onApplyChangesRef.current = onApplyChanges; }, [onApplyChanges]);
 
   useEffect(() => {
     let stop: (()=>void)|undefined; let disposed=false;
@@ -47,12 +50,12 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
       const next = {...latestFiles.current};
       if (contents === null) delete next[path]; else next[path] = contents;
       latestFiles.current = next;
-      saveQueue.current = saveQueue.current.catch(()=>undefined).then(()=>onApplyChanges(next))
+      saveQueue.current = saveQueue.current.catch(()=>undefined).then(()=>onApplyChangesRef.current(next))
         .catch((error)=>console.warn("[DevStudio] Browser agent file sync failed:",error));
     }).then((unsubscribe)=>{ if(disposed) unsubscribe(); else stop=unsubscribe; })
       .catch((error)=>console.warn("[DevStudio] Browser project watcher unavailable:",error));
     return ()=>{ disposed=true; stop?.(); abort.current?.abort(); permissionResolver.current?.(false); questionResolver.current?.reject(new Error("Question dismissed.")); };
-  }, [onApplyChanges, projectId]);
+  }, [projectId]);
 
   const connect = async () => {
     if ((!apiKey.trim() && provider !== "kilo") || !model.trim()) { toast.error(provider === "kilo" ? "Choose a Kilo Gateway model. An API key is optional for free models." : "Enter your API key and model ID."); return; }
@@ -105,7 +108,7 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
   const decidePermission=(ok:boolean)=>{ permissionResolver.current?.(ok); permissionResolver.current=null; setPermission(null); };
   const submitQuestions=()=>{ const answers=pendingQuestions.map((question,index)=>{const selected=questionAnswers[index]??[];const custom=questionCustomAnswers[index]?.trim();return question.multiple?[...selected,...(custom?[custom]:[])]:custom?[custom]:selected.slice(0,1);}); questionResolver.current?.resolve(answers); questionResolver.current=null; setPendingQuestions([]); };
   const dismissQuestions=()=>{ questionResolver.current?.reject(new Error("The user dismissed the question.")); questionResolver.current=null; setPendingQuestions([]); };
-  const disconnect=()=>{ abort.current?.abort(); dismissQuestions(); runtime.current=null; setConnected(false); setMessages([]); setSessions([]); setSettingsOpen(true); setActivity("Disconnected"); };
+  const disconnect=()=>{ abort.current?.abort(); dismissQuestions(); setApiKey(""); runtime.current=null; setConnected(false); setMessages([]); setSessions([]); setSettingsOpen(true); setActivity("Disconnected"); };
 
   return <div className="flex min-h-0 flex-1 flex-col bg-[#0B0F17] text-[#E8EEF8]">
     <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1E293B] px-4">
