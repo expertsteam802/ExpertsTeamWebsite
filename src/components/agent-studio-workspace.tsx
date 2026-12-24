@@ -396,6 +396,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const lastInstaBoxEditorFilesRef = useRef<{ sandboxName: string; files: Record<string, string> } | null>(null);
   const hydratedRef = useRef("");
   const hydratedFilesSnapshotRef = useRef<ProjectFiles>({});
+  const hydrationCompleteRef = useRef(false);
   const persistedFilesRef = useRef<ProjectFiles | null>(null);
   const latestFilesRef = useRef<ProjectFiles>(files);
   latestFilesRef.current = files;
@@ -554,6 +555,8 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     const hydrationKey = `${projectId}:${loaded.project.updated_at}`;
     if (hydratedRef.current === hydrationKey) return;
     hydratedRef.current = hydrationKey;
+    hydrationCompleteRef.current = false;
+    hydratedFilesSnapshotRef.current = {};
     let cancelled = false;
     setFilesReady(false);
     setHydratedFilesKey("");
@@ -568,6 +571,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       const useLocalRecovery = Boolean(snapshot && completeLocalCopy && snapshot.savedAt > serverUpdatedAt);
       const initialFiles = useLocalRecovery ? snapshot!.files : serverFiles;
       hydratedFilesSnapshotRef.current = initialFiles;
+      hydrationCompleteRef.current = true;
       setFiles(initialFiles);
       persistedFilesRef.current = serverFiles;
       setBinaryAssets({});
@@ -583,6 +587,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (cancelled) return;
       console.warn("[DevStudio] Browser recovery snapshot could not be loaded:", error);
       hydratedFilesSnapshotRef.current = loaded.files;
+      hydrationCompleteRef.current = true;
       setFiles(loaded.files);
       persistedFilesRef.current = loaded.files;
       setBinaryAssets({});
@@ -596,7 +601,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (!projectQuery.data) return;
     const hydrationKey = `${projectId}:${projectQuery.data.project.updated_at}`;
-    if (hydratedRef.current !== hydrationKey || !projectFilesEqual(files, hydratedFilesSnapshotRef.current)) return;
+    if (!hydrationCompleteRef.current || hydratedRef.current !== hydrationKey || !projectFilesEqual(files, hydratedFilesSnapshotRef.current)) return;
     setHydratedFilesKey(hydrationKey);
     setFilesReady(true);
     setSaveStatus("saved");
