@@ -352,10 +352,17 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       toast.error("Launch the Agent terminal before sending a preview issue.");
       return;
     }
+    const isSupabasePermissionError = /permission denied for table|permission denied for relation|\b42501\b|row-level security policy/i.test(diagnostic.message);
     const prompt = [
       "Please diagnose and fix this browser preview issue in the active project.",
       "Do not change unrelated files. Reproduce the failure using the project's actual framework runtime.",
       "Never assume index.html is the app entry point. If this is TanStack Start, preserve its router and server runtime.",
+      ...(isSupabasePermissionError ? [
+        "This is a Supabase/Postgres authorization failure. Diagnose it against the exact Supabase project attached to this DevStudio project.",
+        "Verify the app runtime is configured for that same project; inspect the failing table grants, effective database role, RLS state and policies, and the relevant query before changing anything.",
+        "Do not ask the user to inspect DevTools, copy credentials, or run SQL manually. Never disable RLS or grant broad anonymous access as a shortcut.",
+        "Apply the narrowest correct permission/policy/schema fix through the connected Supabase migration workflow, read back the resulting grants/policies, then retest the original app flow.",
+      ] : []),
       "Issue type: " + diagnostic.kind,
       "Route: " + diagnostic.pathname,
       "Port: " + (diagnostic.port ?? "unknown"),
