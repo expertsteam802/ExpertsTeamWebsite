@@ -108,7 +108,7 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
                 const scoped = rows.find((row: any) => row.project_id === projectId.data);
                 const global = rows.find((row: any) => row.project_id === null);
                 const permission = scoped ?? global;
-                authorizedActions = ["schemas.read", "security.audit", "sql.read", "sql.write", "migrations.apply", "tables.create", "tables.alter", "tables.drop"];
+                authorizedActions = ["schemas.read", "security.audit", "sql.read", "sql.write", "migrations.apply"];
               }
             }
             result = {
@@ -118,7 +118,7 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
               supabaseAttached: Boolean(link?.supabase_project_ref && link?.plugin_connection_id),
               supabaseConnectionStatus,
               supabaseAuthorizedActions: authorizedActions,
-              supportedActions: ["devstudio.health", "supabase.schemas.read", "supabase.sql.read", "supabase.sql.write", "supabase.migrations.apply", "supabase.tables.create", "supabase.tables.alter", "vercel.deploy"],
+              supportedActions: ["devstudio.health", "supabase.schemas.read", "supabase.sql.read", "supabase.sql.write", "supabase.migrations.apply", "vercel.deploy"],
               note: "supabaseAuthorizedActions lists the actions this project can actually execute; supportedActions lists bridge capabilities only.",
             };
           } else if (parsed.data.action === "vercel.deploy") {
