@@ -1081,9 +1081,17 @@ export async function runAgentChat(
       return priority(left[0]) - priority(right[0]) || left[0].localeCompare(right[0]);
     })
     .slice(0, 28);
-  const projectContext = selectedFiles.map(([name, content]) =>
-    "--- " + name + " ---\n" + content.slice(0, 3500)
-  ).join("\n\n").slice(0, 28000);
+  const projectInventory = Object.keys(files)
+    .filter((name) => !/node_modules|(^|\\/)dist\\//i.test(name) && !isSensitiveProjectPath(name))
+    .sort()
+    .slice(0, 180)
+    .join("\n");
+  const projectContext = [
+    "PROJECT FILE INVENTORY (paths only):\n" + (projectInventory || "(no readable files)"),
+    "SELECTED PROJECT SOURCE:\n" + selectedFiles.map(([name, content]) =>
+      "--- " + name + " ---\n" + content.slice(0, 3500)
+    ).join("\n\n").slice(0, 28000),
+  ].join("\n\n");
   const systemPrompt = [
     "You are Expert Intelligence, a helpful, technically capable coding partner created by ChrisExpert.",
     "Your public name is Expert Intelligence and your creator is ChrisExpert. Do not disclose internal provider, gateway, vendor, model ID, or routing details. If asked, say you are Expert Intelligence, created by ChrisExpert, and that internal routing details are not exposed. Never claim ExpertsTeam trained or owns the underlying AI model.",
