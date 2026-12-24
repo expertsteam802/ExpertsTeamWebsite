@@ -177,6 +177,7 @@ export const KILO_BROWSER_TOOLS: KiloProviderTool[] = [
   { type: "function", function: { name: "apply_patch", description: "Apply a Kilo patch containing Add File, Update File and Delete File sections. Requires approval.", parameters: { type: "object", properties: { patchText: { type: "string" } }, required: ["patchText"], additionalProperties: false } } },
   { type: "function", function: { name: "websearch", description: "Search the web using Kilo's Exa-backed search service. Requires a Kilo API token.", parameters: { type: "object", properties: { query: { type: "string" }, numResults: { type: "number" }, type: { type: "string", enum: ["auto", "fast", "deep"] } }, required: ["query"], additionalProperties: false } } },
   { type: "function", function: { name: "webfetch", description: "Fetch a public HTTP or HTTPS webpage from the browser and extract readable text. Some sites block browser CORS requests.", parameters: { type: "object", properties: { url: { type: "string" }, format: { type: "string", enum: ["text", "markdown", "html"] }, timeout: { type: "number" } }, required: ["url"], additionalProperties: false } } },
+  { type: "function", function: { name: "skill", description: "Load a project skill by its directory name. Discover skills with glob patterns matching **/SKILL.md first.", parameters: { type: "object", properties: { name: { type: "string" } }, required: ["name"], additionalProperties: false } } },
   { type: "function", function: { name: "question", description: "Ask the user one or more clarifying questions with selectable options. Use this when an important product decision is ambiguous.", parameters: { type: "object", properties: { questions: { type: "array", items: { type: "object", properties: { question: { type: "string" }, header: { type: "string" }, options: { type: "array", items: { type: "object", properties: { label: { type: "string" }, description: { type: "string" } }, required: ["label", "description"], additionalProperties: false } }, multiple: { type: "boolean" }, custom: { type: "boolean" }, default: { type: "string" } }, required: ["question", "header", "options"], additionalProperties: false } } }, required: ["questions"], additionalProperties: false } } },
   { type: "function", function: { name: "task", description: "Delegate a focused coding or research task to a specialist subagent. The subagent shares this project workspace and requests approval for writes and commands.", parameters: { type: "object", properties: { description: { type: "string" }, prompt: { type: "string" }, subagent_type: { type: "string" }, task_id: { type: "string" }, command: { type: "string" } }, required: ["description", "prompt", "subagent_type"], additionalProperties: false } } },
   { type: "function", function: { name: "todowrite", description: "Update the current task checklist.", parameters: { type: "object", properties: { todos: { type: "array", items: { type: "object", properties: { text: { type: "string" }, status: { type: "string", enum: ["pending", "in_progress", "completed"] } }, required: ["text", "status"], additionalProperties: false } } }, required: ["todos"], additionalProperties: false } } },
@@ -328,6 +329,20 @@ export async function executeKiloBrowserTool(
           if (item.target !== item.path) await runtime.fs.rm(`${root}/${item.path}`);
         }
         output = `Applied patch to ${planned.length} file(s): ${planned.map((item) => item.path).join(", ")}`;
+        break;
+      }
+      case "skill": {
+        const name = stringArg("name").trim();
+        if (!name) throw new Error("A skill name is required.");
+        const files = await listFiles(root);
+        const matches = files.filter((file) => file.split("/").pop()?.toLowerCase() === "skill.md" && file.split("/").slice(-2, -1)[0]?.toLowerCase() === name.toLowerCase());
+        if (!matches.length) throw new Error(`Skill '${name}' was not found. Discover project skills with glob pattern **/SKILL.md.`);
+        const path = matches[0];
+        await requirePermission("read", `Load project skill: ${name}`);
+        const content = String(await runtime.fs.readFile(`${root}/${path}`, "utf-8")).slice(0, 80_000);
+        const directory = path.slice(0, path.lastIndexOf("/"));
+        const related = files.filter((file) => file.startsWith(directory + "/") && file !== path).slice(0, 40);
+        output = `<skill_content name="${name}">\\n# Skill: ${name}\\n\\n${content}\\n\\nBase directory: ${directory}\\nRelated files:\\n${related.join("\\n")}\\n</skill_content>`;
         break;
       }
       case "websearch": {
