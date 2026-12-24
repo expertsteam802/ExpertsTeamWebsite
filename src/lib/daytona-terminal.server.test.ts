@@ -129,7 +129,7 @@ test("OpenCode V2 writes Enter bindings to the global cli.json schema", () => {
   assert.deepEqual(config?.theme, { name: "devstudio-blue", mode: "dark" });
 });
 
-test("DevStudio terminal action client is valid JavaScript and uses only the scoped platform bridge", () => {
+test("DevStudio terminal action client sends complete migrations in one transactional request", () => {
   const source = terminalActionClientSource();
   assert.doesNotThrow(() => new Script(source));
   assert.match(source, /EXPERT_AGENT_ACCESS_TOKEN/);
