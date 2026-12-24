@@ -5,6 +5,7 @@ export type KiloBrowserCatalogModel = {
   name: string;
   description?: string;
   contextLength?: number;
+  preferredIndex?: number;
   inputPricePerMillion?: number;
   outputPricePerMillion?: number;
   isFree?: boolean;
@@ -383,7 +384,7 @@ export async function fetchKiloBrowserModels(provider: KiloBrowserProvider, apiK
     throw error;
   }
   await assertResponse(response, provider);
-  const data = await response.json() as { data?: Array<{ id?: string; name?: string; description?: string; context_length?: number; contextLength?: number; pricing?: { prompt?: string | number; completion?: string | number }; isFree?: boolean; mayTrainOnYourPrompts?: boolean }> };
+  const data = await response.json() as { data?: Array<{ id?: string; name?: string; description?: string; context_length?: number; contextLength?: number; pricing?: { prompt?: string | number; completion?: string | number }; preferredIndex?: number; isFree?: boolean; mayTrainOnYourPrompts?: boolean }> };
   return (data.data ?? [])
     .filter((item): item is typeof item & { id: string } => typeof item.id === "string" && item.id.length > 0)
     .map((item) => ({
@@ -391,10 +392,11 @@ export async function fetchKiloBrowserModels(provider: KiloBrowserProvider, apiK
       name: item.name || item.id,
       ...(item.description ? { description: item.description } : {}),
       ...(typeof (item.context_length ?? item.contextLength) === "number" ? { contextLength: item.context_length ?? item.contextLength } : {}),
+      ...(typeof item.preferredIndex === "number" ? { preferredIndex: item.preferredIndex } : {}),
       ...(Number.isFinite(Number(item.pricing?.prompt)) && Number(item.pricing?.prompt) >= 0 ? { inputPricePerMillion: Number(item.pricing?.prompt) * 1_000_000 } : {}),
       ...(Number.isFinite(Number(item.pricing?.completion)) && Number(item.pricing?.completion) >= 0 ? { outputPricePerMillion: Number(item.pricing?.completion) * 1_000_000 } : {}),
       ...(typeof item.isFree === "boolean" ? { isFree: item.isFree } : {}),
       ...(typeof item.mayTrainOnYourPrompts === "boolean" ? { mayTrainOnYourPrompts: item.mayTrainOnYourPrompts } : {}),
     }))
-    .sort((a, b) => a.id.localeCompare(b.id));
+    .sort((a, b) => (a.preferredIndex ?? Number.MAX_SAFE_INTEGER) - (b.preferredIndex ?? Number.MAX_SAFE_INTEGER) || a.id.localeCompare(b.id));
 }
