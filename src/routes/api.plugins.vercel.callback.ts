@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { pluginOAuthRedirect, verifyPluginOAuthState } from "@/lib/plugin-oauth.server";
+import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
 
 function popup(url: URL, result: { success: boolean; error?: string }) {
   const payload = JSON.stringify({ type: "experts-plugin-oauth", provider: "vercel", ...result }).replace(/</g, "\\u003c");
@@ -33,10 +34,18 @@ export const Route = createFileRoute("/api/plugins/vercel/callback")({
       });
       const token = await response.json() as { access_token?: string; token_type?: string; expires_in?: number; installation_id?: string; user_id?: string; team_id?: string | null; scope?: string; error?: string; message?: string; error_description?: string };
       if (!response.ok || !token.access_token) throw new Error(token.error_description || token.message || token.error || "Vercel token exchange failed.");
-      const installationId = token.installation_id;
+      const returnedConfigurationId = url.searchParams.get("configurationId");
+      const installationId = token.installation_id || returnedConfigurationId || signed.installationId;
       if (!installationId || !installationId.startsWith("icfg_")) {
         throw new Error("Vercel did not return an installation ID. Check that this is the correct Vercel integration callback and reconnect after fixing its configuration.");
       }
+      if (signed.installationId && installationId !== signed.installationId) {
+        throw new Error("Vercel returned a different installation than the one selected. Please reconnect and choose the correct account.");
+      }
+      if (returnedConfigurationId && returnedConfigurationId !== installationId) {
+        throw new Error("Vercel configuration ID did not match the authorized installation.");
+      }
+      await assertPluginConnectionAllowed("vercel", signed.userId, installationId);
       // Never use the deprecated authorization-code token for Vercel API calls.
       // Mint the supported short-lived installation token immediately.
       const shortTokenResponse = await fetch("https://api.vercel.com/v2/oauth/access_token", {
