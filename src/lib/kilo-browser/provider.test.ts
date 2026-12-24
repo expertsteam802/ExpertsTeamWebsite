@@ -54,7 +54,7 @@ test("provider errors expose useful API response details", async () => {
   try {
     await assert.rejects(
       fetchKiloBrowserModels("kilo", ""),
-      /Kilo request failed \(403\): Model access is not enabled for this account\./,
+      /kilo request failed \(403\): Model access is not enabled for this account\./,
     );
   } finally {
     globalThis.fetch = originalFetch;
