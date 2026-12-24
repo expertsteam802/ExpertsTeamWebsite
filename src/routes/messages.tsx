@@ -519,6 +519,7 @@ function MessagesPage() {
                 from_user_id: signal.from_user_id,
                 payload: payload as unknown as RTCSessionDescriptionInit,
               });
+              setCallMode((payload as { call_mode?: "voice" | "video" }).call_mode ?? "video");
               setCallState("incoming");
             } else if (signal.signal_type === "answer" && peerConnectionRef.current) {
               await peerConnectionRef.current.setRemoteDescription(
@@ -1223,6 +1224,7 @@ function MessagesPage() {
                   <div className="flex shrink-0 items-center gap-1">
                     <Button variant="ghost" size="icon" aria-label="View profile details" title="View profile details" onClick={() => setProfileOpen((open) => !open)} className={profileOpen ? "bg-secondary text-primary" : ""}><UserRound className="h-4 w-4" /></Button>
                     <span className="mx-1 h-5 w-px bg-border" />
+                    <Button variant="ghost" size="icon" aria-label="Start voice call" title="Start voice call" onClick={() => void startVoiceCall()} disabled={callState !== "idle"}><Phone className="h-4 w-4" /></Button>
                     <Button
                       variant="ghost"
                       size="icon"
@@ -1240,7 +1242,7 @@ function MessagesPage() {
                     {callState === "incoming" ? (
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
-                          <p className="text-sm font-semibold">Incoming video call</p>
+                          <p className="text-sm font-semibold">Incoming {callMode} call</p>
                           <p className="text-xs text-muted-foreground">
                             {personName(recipient)} is calling you.
                           </p>
