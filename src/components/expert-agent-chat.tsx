@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { KiloBrowserRuntime } from "@/lib/kilo-browser/runtime";
 import { defaultProviderBaseUrl, fetchKiloBrowserModels } from "@/lib/kilo-browser/provider";
 import { watchBrowserProject } from "@/lib/browser-webcontainer";
-import type { KiloBrowserMessage, KiloBrowserModel, KiloBrowserPermission, KiloBrowserProvider } from "@/lib/kilo-browser/types";
+import type { KiloBrowserMessage, KiloBrowserModel, KiloBrowserPermission, KiloBrowserProvider, KiloBrowserSession } from "@/lib/kilo-browser/types";
 
 const PROVIDERS: Array<{ id: KiloBrowserProvider; label: string }> = [
   { id: "openai", label: "OpenAI" }, { id: "anthropic", label: "Anthropic" }, { id: "gemini", label: "Google Gemini" },
@@ -25,7 +25,7 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
   const [settingsOpen, setSettingsOpen] = useState(true);
   const [loadingModels, setLoadingModels] = useState(false);
   const [prompt, setPrompt] = useState("");
-  const [messages, setMessages] = useState<KiloBrowserMessage[]>([]);
+  const [messages, setMessages] = useState<KiloBrowserMessage[]>([]);\n  const [sessions, setSessions] = useState<KiloBrowserSession[]>([]);
   const [working, setWorking] = useState(false);
   const [activity, setActivity] = useState("Ready");
   const [streamingText, setStreamingText] = useState("");
@@ -90,8 +90,8 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
     catch(error) { setMessages(runtime.current.getHistory()); toast.error(error instanceof Error ? error.message : "Kilo failed."); }
     finally { setWorking(false); abort.current=null; setStreamingText(""); }
   };
-  const decidePermission=(ok:boolean)=>{ permissionResolver.current?.(ok); permissionResolver.current=null; setPermission(null); };
-  const disconnect=()=>{ abort.current?.abort(); runtime.current=null; setConnected(false); setMessages([]); setSettingsOpen(true); setActivity("Disconnected"); };
+  const startNewSession=async()=>{ if(!runtime.current) return; await runtime.current.newSession(); setMessages([]); setSessions(await runtime.current.listSessions()); };\n  const switchSession=async(id:string)=>{ if(!runtime.current) return; setMessages(await runtime.current.switchSession(id)); };\n  const decidePermission=(ok:boolean)=>{ permissionResolver.current?.(ok); permissionResolver.current=null; setPermission(null); };
+  const disconnect=()=>{ abort.current?.abort(); runtime.current=null; setConnected(false); setMessages([]); setSessions([]); setSettingsOpen(true); setActivity("Disconnected"); };
 
   return <div className="flex min-h-0 flex-1 flex-col bg-[#0B0F17] text-[#E8EEF8]">
     <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1E293B] px-4">
@@ -105,7 +105,7 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
       {provider==="custom" && <label className="grid gap-1 text-[10px] text-[#91A3BA] sm:col-span-2">API base URL<input value={baseUrl} onChange={e=>setBaseUrl(e.target.value)} placeholder="https://provider.example/v1" className="h-9 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white"/></label>}
       <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2"><p className="flex items-center gap-1 text-[9px] text-[#8292A9]"><ShieldCheck size={12} className="text-emerald-400"/> API key remains in tab memory. Provider CORS must allow browser requests.</p><div className="flex gap-2">{connected&&<button onClick={disconnect} className="h-8 rounded-lg border border-[#3A4B62] px-3 text-[10px] text-[#AFC0D6]">Disconnect</button>}<button onClick={()=>void connect()} className="h-8 rounded-lg bg-[#2563EB] px-3 text-[10px] font-semibold text-white">{connected?"Reconnect":"Connect Kilo"}</button></div></div>
     </div></div>}
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-5"><div className="mx-auto flex w-full max-w-[680px] flex-col gap-4">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-5"><div className="mx-auto flex w-full max-w-[680px] flex-col gap-4">\n      {connected && <div className="flex items-center justify-between gap-2"><select aria-label="Kilo session" value={runtime.current?.getSessionId() ?? ""} onChange={e=>void switchSession(e.target.value)} className="h-8 min-w-0 flex-1 rounded-lg border border-[#26364D] bg-[#101722] px-2 text-[10px] text-[#C8D5E5]">{sessions.map(session=><option key={session.id} value={session.id}>{session.title}</option>)}</select><button onClick={()=>void startNewSession()} className="h-8 shrink-0 rounded-lg border border-[#26364D] px-3 text-[10px] text-[#AFC0D6]">New session</button></div>}
       {!connected&&<div className="rounded-2xl border border-[#26364D] bg-[#101722] p-4"><div className="mb-2 flex items-center gap-2 text-[#93C5FD]"><Sparkles size={16}/><span className="text-[12px] font-semibold text-white">Connect Kilo to start building</span></div><p className="text-[11px] leading-6 text-[#98A8BE]">The browser agent uses WebContainer project files and commands, with IndexedDB session recovery. Your provider key stays in tab memory. No remote coding sandbox is used.</p></div>}
       {messages.filter(m=>m.role!=="system").map(message=><div key={message.id} className={message.role==="user"?"flex justify-end":"flex justify-start"}><div className={message.role==="user"?"max-w-[90%] rounded-2xl rounded-br-md border border-[#315B91]/45 bg-[#14263D] px-4 py-3.5":message.role==="tool"?"w-full rounded-xl border border-[#26364D] bg-[#0D1521] px-3 py-2.5":"w-full rounded-2xl rounded-bl-md border border-[#202E41] bg-[#101722] px-4 py-3.5"}><div className="mb-2 flex items-center gap-2">{message.role==="assistant"?<Sparkles size={12} className="text-[#75AFFF]"/>:message.role==="tool"?<Wrench size={11} className="text-[#8EA5C1]"/>:<span className="h-1.5 w-1.5 rounded-full bg-[#60A5FA]"/>}<span className="text-[10px] font-semibold text-[#AFC0D6]">{message.role==="assistant"?"Kilo":message.role==="tool"?message.toolName:"You"}</span></div><p className="whitespace-pre-wrap break-words text-[11px] leading-[1.75] text-[#D6E0ED]">{message.content}</p></div></div>)}
       {working && streamingText && <div className="flex justify-start"><div className="w-full rounded-2xl border border-[#202E41] bg-[#101722] px-4 py-3.5"><div className="mb-2 flex items-center gap-2"><Sparkles size={12} className="text-[#75AFFF]"/><span className="text-[10px] font-semibold text-[#AFC0D6]">Kilo is responding</span></div><p className="whitespace-pre-wrap break-words text-[11px] leading-[1.75] text-[#D6E0ED]">{streamingText}</p></div></div>}
