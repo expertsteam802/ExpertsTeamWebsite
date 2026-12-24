@@ -196,7 +196,7 @@ export const runCodingAgent = createServerFn({ method: "POST" })
           throw new Error("This Studio project has a Supabase attachment, but its Management connection is disconnected. Reconnect Supabase.");
         }
         const defaultSupabaseActions = [
-          "organizations.read", "projects.read", "schemas.read", "sql.read",
+          "organizations.read", "projects.read", "schemas.read", "security.audit", "sql.read",
           "sql.write", "tables.create", "tables.alter",
         ];
         // A missing row on an older attachment inherits attachment consent.
