@@ -1,3 +1,5 @@
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import { compactSmartRequest } from "./smart-processing.server";
 import { generateWithUserAiProvider, type UserAiProviderConfig } from "./user-ai-provider.server";
 export type GatewayRequest = {
@@ -323,10 +325,40 @@ async function readResponseTextLimited(response: Response, maxBytes: number): Pr
   }
 }
 
+function isPublicResearchAddress(address: string): boolean {
+  const family = isIP(address);
+  if (family === 4) {
+    const [a, b, c] = address.split(".").map(Number);
+    if (a === undefined || b === undefined || c === undefined) return false;
+    return !(
+      a === 0 || a === 10 || a === 127 || a >= 224 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && (b === 0 || b === 168)) ||
+      (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
+      (a === 203 && b === 0 && c === 113)
+    );
+  }
+  if (family === 6) {
+    const normalized = address.toLowerCase();
+    const firstHextet = Number.parseInt(normalized.split(":")[0] || "0", 16);
+    return firstHextet >= 0x2000 && firstHextet <= 0x3fff &&
+      !normalized.startsWith("2001:db8:") &&
+      !normalized.startsWith("2001:10:");
+  }
+  return false;
+}
+
 async function fetchResearchPageText(url: string, signal?: AbortSignal): Promise<string> {
   let currentUrl = url;
   for (let redirect = 0; redirect <= 2; redirect += 1) {
     if (!isSafeResearchUrl(currentUrl)) throw new Error("The research page URL is not allowed.");
+    const hostname = new URL(currentUrl).hostname;
+    const addresses = await lookup(hostname, { all: true, verbatim: true });
+    if (!addresses.length || addresses.some((entry) => !isPublicResearchAddress(entry.address))) {
+      throw new Error("The research page host does not resolve to a public address.");
+    }
     const requestSignal = signal
       ? AbortSignal.any([signal, AbortSignal.timeout(9000)])
       : AbortSignal.timeout(9000);
@@ -340,6 +372,7 @@ async function fetchResearchPageText(url: string, signal?: AbortSignal): Promise
     });
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get("location");
+      await response.body?.cancel().catch(() => undefined);
       if (!location || redirect === 2) return "";
       currentUrl = new URL(location, currentUrl).toString();
       continue;
