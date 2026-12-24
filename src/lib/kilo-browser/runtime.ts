@@ -43,7 +43,7 @@ export class KiloBrowserRuntime {
     await this.saveSession();
     const restoredTodos = await kiloBrowserStorage.get<Array<{ text: string; status: "pending" | "in_progress" | "completed" }>>("todos", this.options.projectId, this.sessionId);
     this.options.onTodos?.(restoredTodos ?? []);
-    if (!this.messages.some((message) => message.role === "system")) {
+    if (!this.messages.some((message) => message.id === "system")) {
       this.messages.unshift({ id: "system", sessionId: this.sessionId, role: "system", content: await this.systemPrompt(), createdAt: Date.now() });
     }
     return this.messages.filter((message) => message.role !== "system");
@@ -121,6 +121,7 @@ export class KiloBrowserRuntime {
         const mode = this.options.mode ?? "code";
         const modeTools = mode === "ask" || mode === "architect" ? KILO_BROWSER_TOOLS.filter((tool) => readOnlyTools.has(tool.function.name)) : KILO_BROWSER_TOOLS;
         const availableTools = this.options.allowSubagents === false ? modeTools.filter((tool) => tool.function.name !== "task") : modeTools;
+        await this.compactContext(signal);
         const response = await requestKiloModel(this.options.model, this.messages, availableTools, signal, (text) => this.options.onEvent?.({ type: "text", text }));
         const assistant: KiloBrowserMessage = {
           id: id("assistant"),
@@ -198,6 +199,44 @@ export class KiloBrowserRuntime {
     } catch (error) {
       return { toolCallId: call.id, name: call.name, output: error instanceof Error ? error.message : "The user dismissed the question.", isError: true as const };
     }
+  }
+
+  private async compactContext(signal?: AbortSignal) {
+    const system = this.messages.find((message) => message.id === "system");
+    const nonPrimary = this.messages.filter((message) => message.id !== "system");
+    const totalCharacters = this.messages.reduce((sum, message) => sum + message.content.length, 0);
+    if (nonPrimary.length <= 80 && totalCharacters <= 100_000) return;
+    const recent = nonPrimary.filter((message) => message.role !== "system").slice(-24);
+    const older = nonPrimary.filter((message) => !recent.some((item) => item.id === message.id));
+    if (!older.length) return;
+    const transcript = older.map((message) => {
+      const label = message.role === "tool" ? `Tool result (${message.toolName ?? "tool"})` : message.role;
+      return `${label}: ${message.content.slice(0, 4_000)}`;
+    }).join("\\n\\n").slice(-45_000);
+    let summary = "";
+    try {
+      const response = await requestKiloModel(this.options.model, [
+        { id: "summary-system", role: "system", content: "Summarize this earlier coding-agent conversation for continuity. Preserve user requirements, decisions, files changed, important discoveries, errors, unresolved work and exact constraints. Be concise and factual. Do not invent completed work.", createdAt: Date.now() },
+        { id: "summary-user", role: "user", content: transcript, createdAt: Date.now() },
+      ], [], signal);
+      summary = response.text.trim();
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      summary = older.slice(-12).map((message) => `${message.role}: ${message.content.slice(0, 1_200)}`).join("\\n\\n");
+    }
+    const summaryMessage: KiloBrowserMessage = {
+      id: id("summary"),
+      sessionId: this.sessionId,
+      role: "system",
+      content: "Earlier session context summary (retain these constraints and decisions):\\n\\n" + summary.slice(0, 20_000),
+      createdAt: Date.now(),
+    };
+    this.messages = [ ...(system ? [system] : []), summaryMessage, ...recent ];
+    const records = await kiloBrowserStorage.list<KiloBrowserMessage>("messages", this.options.projectId);
+    const keep = new Set(this.messages.map((message) => message.id));
+    await Promise.all(records.filter((record) => record.value.sessionId === this.sessionId && !keep.has(record.value.id))
+      .map((record) => kiloBrowserStorage.delete("messages", this.options.projectId, record.id)));
+    await this.persist(summaryMessage);
   }
 
   private async runSubagent(call: import("./types").KiloBrowserToolCall, signal?: AbortSignal) {
