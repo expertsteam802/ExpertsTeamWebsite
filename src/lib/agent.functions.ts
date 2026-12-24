@@ -1840,6 +1840,14 @@ export const deleteAgentProjectTerminals = createServerFn({ method: "POST" })
         };
       }
     }));
+    let codespaceDeleted = false;
+    let codespaceError: string | null = null;
+    try {
+      const { deleteGitHubCodespaceForProject } = await import("./github-codespaces.functions");
+      codespaceDeleted = await deleteGitHubCodespaceForProject(context.userId, data.projectId);
+    } catch (error) {
+      codespaceError = error instanceof Error ? error.message : String(error);
+    }
     return {
       deleted: results.filter((result) => result.failures.length === 0).map((result) => result.accountId),
       deletedCount: results.reduce((total, result) => total + result.deleted, 0),
@@ -1847,6 +1855,8 @@ export const deleteAgentProjectTerminals = createServerFn({ method: "POST" })
       skippedAccounts: (["daytona1", "daytona2"] as const).filter((accountId) => !accounts.some(([configured]) => configured === accountId)),
       instaboxDeletedCount: instaboxResults.filter((item) => item.stopped).length,
       instaboxFailures: instaboxResults.filter((item) => !item.stopped),
+      codespaceDeleted,
+      codespaceError,
     };
   });
 
