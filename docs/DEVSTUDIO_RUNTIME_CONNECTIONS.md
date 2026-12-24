@@ -7,7 +7,7 @@ The Agent terminal launcher exposes four account connections, but they do not al
 | InstaBox | Managed terminal compute | OAuth-authorized disposable Linux machine; the existing InstaBox terminal bridge launches the selected CLI. |
 | Daytona (BYO) | User-owned terminal compute | User supplies a Daytona API key. DevStudio verifies it, stores it in Supabase Vault, and uses it server-side for sandbox creation, WebSocket refresh, file sync, activity refresh and cleanup. |
 | Upstash Redis (BYO) | Project-side data/cache | User supplies a REST URL and token. DevStudio verifies Redis PING, stores credentials in Vault, and can copy them into the current project's encrypted server environment as `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`. It is not a shell or compute provider. |
-| GitHub | Source control | Existing GitHub OAuth connection handles repository access, import and sync. GitHub is not a terminal runtime. |
+| GitHub Codespaces | User-owned terminal compute | Creates or resumes one Codespace for the linked project repository, with a 30-minute idle timeout and 30-day retention. It opens GitHub’s VS Code workspace in a separate tab; it is not embedded in DevStudio. GitHub bills the connected account and applies its own included-hours and spending limits. |
 
 The existing browser WebContainer remains available as a separate browser terminal.
 
@@ -17,7 +17,7 @@ The existing browser WebContainer remains available as a separate browser termin
 - Daytona API keys and Upstash REST tokens are stored as JSON secrets in Supabase Vault. The metadata table contains only provider, display name, endpoint host and secret ID.
 - The browser receives connection status and non-secret metadata only. Secret values are never returned by status functions, written to IndexedDB, or copied into project files.
 - Upstash credentials are only copied to project environment variables after the project owner explicitly clicks **Add to project**. These names are server-only and are not allowed to use `VITE_` or `NEXT_PUBLIC_` prefixes.
-- GitHub OAuth credentials continue to use the existing plugin connection Vault flow. InstaBox uses its existing OAuth connection and machine permissions.
+- GitHub OAuth credentials continue to use the existing plugin connection Vault flow. The OAuth App flow requests the `codespace` scope; when a GitHub App user token is used, the GitHub App must have Codespaces repository read/write permission. InstaBox uses its existing OAuth connection and machine permissions.
 
 ## Daytona session lifecycle
 
@@ -30,6 +30,7 @@ Each launch creates a unique project- and user-scoped disposable sandbox. The sa
 3. Verify the GitHub OAuth client configuration and InstaBox OAuth application are still active.
 4. For Daytona, use a key with sandbox read/write/delete permissions. The connection form checks the key against Daytona's current-key endpoint before saving it.
 5. For Upstash, use the database's HTTPS REST URL and a standard REST token. The form sends a Redis `PING` and requires a `PONG` response before saving.
+6. For GitHub Codespaces, link a repository to the DevStudio project, then authorize the `codespace` OAuth scope (or grant the GitHub App Codespaces repository permission). Launch opens the Codespace in GitHub's VS Code web workspace; it does not provide an embedded terminal in DevStudio yet.
 
 ## Verification boundary
 
