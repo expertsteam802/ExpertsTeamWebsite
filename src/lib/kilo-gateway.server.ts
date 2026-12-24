@@ -377,7 +377,7 @@ async function fetchResearchPageText(url: string, signal?: AbortSignal): Promise
       currentUrl = new URL(location, currentUrl).toString();
       continue;
     }
-    if (!response.ok || !/text\\/html|application\\/xhtml\\+xml/i.test(response.headers.get("content-type") ?? "")) return "";
+    if (!response.ok || !/text\/html|application\/xhtml\+xml/i.test(response.headers.get("content-type") ?? "")) return "";
     const html = await readResponseTextLimited(response, 384 * 1024);
     return extractReadablePageText(html, 8000);
   }
