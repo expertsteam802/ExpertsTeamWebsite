@@ -28,6 +28,7 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
   const [messages, setMessages] = useState<KiloBrowserMessage[]>([]);
   const [working, setWorking] = useState(false);
   const [activity, setActivity] = useState("Ready");
+  const [streamingText, setStreamingText] = useState("");
   const [permission, setPermission] = useState<KiloBrowserPermission | null>(null);
   const [todos, setTodos] = useState<Array<{text:string;status:"pending"|"in_progress"|"completed"}>>([]);
   const runtime = useRef<KiloBrowserRuntime | null>(null);
@@ -58,6 +59,7 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
       projectId, model: config, maxSteps: 30,
       onEvent: (event) => {
         if (event.type === "status") setActivity(event.status === "thinking" ? "Kilo is thinking…" : event.status === "running-tool" ? "Using project tools…" : event.status === "complete" ? "Completed" : "Stopped");
+        if (event.type === "text") setStreamingText((current) => current + event.text);
         if (event.type === "tool-start") setActivity("Running " + event.tool + "…");
         if (event.type === "tool-result" && event.result.isError) setActivity(event.result.name + " needs attention");
         if (event.type === "error") setActivity("Request failed");
@@ -83,10 +85,10 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
 
   const send = async () => {
     const value=prompt.trim(); if(!value || !runtime.current || working) return;
-    setPrompt(""); setWorking(true); const controller=new AbortController(); abort.current=controller;
+    setPrompt(""); setStreamingText(""); setWorking(true); const controller=new AbortController(); abort.current=controller;
     try { await runtime.current.send(value,controller.signal); setMessages(runtime.current.getHistory()); setActivity("Completed"); }
     catch(error) { setMessages(runtime.current.getHistory()); toast.error(error instanceof Error ? error.message : "Kilo failed."); }
-    finally { setWorking(false); abort.current=null; }
+    finally { setWorking(false); abort.current=null; setStreamingText(""); }
   };
   const decidePermission=(ok:boolean)=>{ permissionResolver.current?.(ok); permissionResolver.current=null; setPermission(null); };
   const disconnect=()=>{ abort.current?.abort(); runtime.current=null; setConnected(false); setMessages([]); setSettingsOpen(true); setActivity("Disconnected"); };
@@ -106,6 +108,7 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-5"><div className="mx-auto flex w-full max-w-[680px] flex-col gap-4">
       {!connected&&<div className="rounded-2xl border border-[#26364D] bg-[#101722] p-4"><div className="mb-2 flex items-center gap-2 text-[#93C5FD]"><Sparkles size={16}/><span className="text-[12px] font-semibold text-white">Connect Kilo to start building</span></div><p className="text-[11px] leading-6 text-[#98A8BE]">The browser agent uses WebContainer project files and commands, with IndexedDB session recovery. Your provider key stays in tab memory. No remote coding sandbox is used.</p></div>}
       {messages.filter(m=>m.role!=="system").map(message=><div key={message.id} className={message.role==="user"?"flex justify-end":"flex justify-start"}><div className={message.role==="user"?"max-w-[90%] rounded-2xl rounded-br-md border border-[#315B91]/45 bg-[#14263D] px-4 py-3.5":message.role==="tool"?"w-full rounded-xl border border-[#26364D] bg-[#0D1521] px-3 py-2.5":"w-full rounded-2xl rounded-bl-md border border-[#202E41] bg-[#101722] px-4 py-3.5"}><div className="mb-2 flex items-center gap-2">{message.role==="assistant"?<Sparkles size={12} className="text-[#75AFFF]"/>:message.role==="tool"?<Wrench size={11} className="text-[#8EA5C1]"/>:<span className="h-1.5 w-1.5 rounded-full bg-[#60A5FA]"/>}<span className="text-[10px] font-semibold text-[#AFC0D6]">{message.role==="assistant"?"Kilo":message.role==="tool"?message.toolName:"You"}</span></div><p className="whitespace-pre-wrap break-words text-[11px] leading-[1.75] text-[#D6E0ED]">{message.content}</p></div></div>)}
+      {working && streamingText && <div className="flex justify-start"><div className="w-full rounded-2xl border border-[#202E41] bg-[#101722] px-4 py-3.5"><div className="mb-2 flex items-center gap-2"><Sparkles size={12} className="text-[#75AFFF]"/><span className="text-[10px] font-semibold text-[#AFC0D6]">Kilo is responding</span></div><p className="whitespace-pre-wrap break-words text-[11px] leading-[1.75] text-[#D6E0ED]">{streamingText}</p></div></div>}
       {todos.length>0&&<div className="rounded-xl border border-[#26364D] bg-[#101722] p-3"><p className="mb-2 text-[10px] font-semibold text-[#AFC0D6]">Task progress</p>{todos.map((todo,i)=><div key={i} className="flex items-center gap-2 py-1 text-[10px] text-[#AFC0D6]">{todo.status==="completed"?<Check size={11} className="text-emerald-400"/>:<span className="h-2 w-2 rounded-full border border-[#71839B]"/>}{todo.text}</div>)}</div>}
       {working&&<div className="flex items-center gap-2 rounded-xl border border-[#202E41] bg-[#101722] px-4 py-3 text-[11px] text-[#AFC0D6]"><LoaderCircle size={14} className="animate-spin text-[#75AFFF]"/>{activity}</div>}
     </div></div>}
