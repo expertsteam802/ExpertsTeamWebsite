@@ -39,6 +39,8 @@ export class KiloBrowserRuntime {
     const saved = await kiloBrowserStorage.list<KiloBrowserMessage>("messages", this.options.projectId);
     this.messages = saved.map((record) => record.value).filter((message) => message.sessionId === this.sessionId).sort((a, b) => a.createdAt - b.createdAt);
     await this.saveSession();
+    const restoredTodos = await kiloBrowserStorage.get<Array<{ text: string; status: "pending" | "in_progress" | "completed" }>>("todos", this.options.projectId, this.sessionId);
+    this.options.onTodos?.(restoredTodos ?? []);
     if (!this.messages.some((message) => message.role === "system")) {
       this.messages.unshift({ id: "system", sessionId: this.sessionId, role: "system", content: SYSTEM_PROMPT, createdAt: Date.now() });
     }
@@ -56,6 +58,8 @@ export class KiloBrowserRuntime {
     this.sessionId = id("session");
     this.messages = [{ id: "system", role: "system", content: SYSTEM_PROMPT, createdAt: Date.now() }];
     await this.saveSession(title);
+    await kiloBrowserStorage.put("todos", this.options.projectId, this.sessionId, []);
+    this.options.onTodos?.([]);
     return this.sessionId;
   }
 
@@ -67,6 +71,8 @@ export class KiloBrowserRuntime {
     this.messages = saved.map((record) => record.value).filter((message) => message.sessionId === sessionId).sort((a, b) => a.createdAt - b.createdAt);
     this.messages.unshift({ id: "system", sessionId, role: "system", content: SYSTEM_PROMPT, createdAt: Date.now() });
     await kiloBrowserStorage.put("sessions", this.options.projectId, "active", { sessionId });
+    const todos = await kiloBrowserStorage.get<Array<{ text: string; status: "pending" | "in_progress" | "completed" }>>("todos", this.options.projectId, sessionId);
+    this.options.onTodos?.(todos ?? []);
     return this.getHistory();
   }
 
@@ -130,7 +136,10 @@ export class KiloBrowserRuntime {
                 projectId: this.options.projectId,
                 onPermission: this.options.requestPermission,
                 signal,
-                onTodos: this.options.onTodos,
+                onTodos: (todos) => {
+                  this.options.onTodos?.(todos);
+                  void kiloBrowserStorage.put("todos", this.options.projectId, this.sessionId, todos);
+                },
                 onOutput: (text) => this.options.onEvent?.({ type: "tool-output", tool: call.name, text }),
               });
           this.options.onEvent?.({ type: "tool-result", result });
