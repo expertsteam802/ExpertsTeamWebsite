@@ -231,8 +231,8 @@ export const prepareGitHubCodespaceBranch = createServerFn({ method: "POST" })
               "/contents/" + configDirectory + "/start-expert-agent.sh?ref=" + encodeURIComponent(activeBranch),
           ),
         ]);
-        const decodedConfig = Buffer.from((existingConfig.content || "").replace(/\\n/g, ""), "base64").toString("utf8");
-        const decodedScript = Buffer.from((existingScript.content || "").replace(/\\n/g, ""), "base64").toString("utf8");
+        const decodedConfig = Buffer.from((existingConfig.content || "").replace(/\s/g, ""), "base64").toString("utf8");
+        const decodedScript = Buffer.from((existingScript.content || "").replace(/\s/g, ""), "base64").toString("utf8");
         if (decodedConfig.includes('"name": "DevStudio Headless Expert Agent Runtime"') && decodedScript.includes("/api/devstudio/codespaces/bootstrap")) {
           return { branchName: activeBranch, reused: true, upgradeExisting: false, preserveExistingWorkspace: false };
         }
@@ -649,7 +649,7 @@ export async function readGitHubCodespaceProjectFiles(userId: string, projectId:
         context.token, context.prefix + "/git/blobs/" + file.sha,
       );
       if (blob.encoding !== "base64" || typeof blob.content !== "string") return null;
-      const bytes = Buffer.from(blob.content.replace(/\\s/g, ""), "base64");
+      const bytes = Buffer.from(blob.content.replace(/\s/g, ""), "base64");
       const text = bytes.toString("utf8");
       const binary = bytes.includes(0) || !Buffer.from(text, "utf8").equals(bytes);
       return { path: file.path, bytes, text, binary };
