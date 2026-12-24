@@ -7,7 +7,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
 import { assertProjectOwnership } from "@/lib/agent-project-access.server";
 import { getGitHubAccessToken } from "@/lib/github-token.server";
-import { createDevStudioCodespaceDevcontainerConfig } from "@/lib/github-codespaces-config";
+import { createDevStudioCodespaceDevcontainerConfig, createDevStudioCodespaceKiloStartupScript } from "@/lib/github-codespaces-config";
 
 type CodespaceApiResponse = {
   name?: string;
@@ -70,8 +70,6 @@ async function ensureCodespaceBranch(
   baseBranch: string,
   projectId: string,
 ): Promise<string> {
-  const config = createDevStudioCodespaceDevcontainerConfig();
-  const encodedConfig = Buffer.from(JSON.stringify(config, null, 2) + "\n", "utf8").toString("base64");
   const baseRef = await githubCodespacesRequest<{ object?: { sha?: string } }>(
     token,
     "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/git/ref/heads/" + encodeURIComponent(baseBranch),
@@ -79,7 +77,12 @@ async function ensureCodespaceBranch(
   if (!baseRef.object?.sha) throw new Error("Could not read the linked GitHub branch to prepare Codespaces.");
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const branchName = "devstudio/codespaces-" + projectId.slice(0, 8) + "-" + randomUUID().slice(0, 6);
-    const configPath = ".devcontainer/" + branchName.split("/").at(-1) + "/devcontainer.json";
+    const configDirectory = ".devcontainer/" + branchName.split("/").at(-1);
+    const configPath = configDirectory + "/devcontainer.json";
+    const startupScriptPath = configDirectory + "/start-kilo.sh";
+    const config = createDevStudioCodespaceDevcontainerConfig(projectId, startupScriptPath);
+    const encodedConfig = Buffer.from(JSON.stringify(config, null, 2) + "\n", "utf8").toString("base64");
+    const encodedStartupScript = Buffer.from(createDevStudioCodespaceKiloStartupScript(), "utf8").toString("base64");
     try {
       await githubCodespacesRequest(token,
         "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/git/refs",
@@ -100,6 +103,15 @@ async function ensureCodespaceBranch(
           branch: branchName,
         },
       );
+      await githubCodespacesRequest(token,
+        "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/contents/" + startupScriptPath,
+        "PUT",
+        {
+          message: "chore(devstudio): add private Kilo runtime bootstrap",
+          content: encodedStartupScript,
+          branch: branchName,
+        },
+      );
       return branchName;
     } catch (error) {
       await githubCodespacesRequest(token,
@@ -114,13 +126,14 @@ async function ensureCodespaceBranch(
 
 async function getCodespaceRow(userId: string, projectId: string) {
   const { data, error } = await (supabaseAdmin as any).from("user_devstudio_codespaces")
-    .select("project_id,user_id,codespace_name,repo_full_name,branch_name,web_url,state,machine_type,idle_timeout_minutes,retention_period_minutes,created_at,updated_at")
+    .select("project_id,user_id,codespace_name,repo_full_name,branch_name,web_url,state,machine_type,idle_timeout_minutes,retention_period_minutes,created_at,updated_at,codespace_access_token_ciphertext,kilo_runtime_version")
     .eq("user_id", userId).eq("project_id", projectId).maybeSingle();
   if (error) throw new Error("Could not load this project's Codespaces session.");
   return data as {
     project_id: string; user_id: string; codespace_name: string; repo_full_name: string;
     branch_name: string; web_url: string; state: string; machine_type: string | null;
     idle_timeout_minutes: number; retention_period_minutes: number; created_at: string; updated_at: string;
+    codespace_access_token_ciphertext: string | null; kilo_runtime_version: number;
   } | null;
 }
 
@@ -132,7 +145,7 @@ export const getGitHubCodespaceInfo = createServerFn({ method: "GET" })
     if (ownerUserId !== context.userId) throw new Error("Only the project owner can use their GitHub Codespaces allowance.");
     const [{ data: repo, error: repoError }, codespace] = await Promise.all([
       (supabaseAdmin as any).from("project_repos")
-        .select("repo_owner,repo_name,default_branch,active_branch")
+        .select("repo_owner,repo_name,default_branch,active_branch,last_synced_file_revision")
         .eq("project_id", data.projectId).eq("user_id", context.userId).maybeSingle(),
       getCodespaceRow(context.userId, data.projectId),
     ]);
@@ -141,6 +154,7 @@ export const getGitHubCodespaceInfo = createServerFn({ method: "GET" })
       repository: repo ? {
         fullName: repo.repo_owner + "/" + repo.repo_name,
         branch: repo.active_branch || repo.default_branch || "main",
+        last_synced_file_revision: repo.last_synced_file_revision,
       } : null,
       codespace: codespace ? {
         codespace_name: codespace.codespace_name,
@@ -153,6 +167,7 @@ export const getGitHubCodespaceInfo = createServerFn({ method: "GET" })
         retention_period_minutes: codespace.retention_period_minutes,
         created_at: codespace.created_at,
         updated_at: codespace.updated_at,
+        kilo_runtime_version: codespace.kilo_runtime_version,
       } : null,
     };
   });
@@ -164,43 +179,72 @@ export const prepareGitHubCodespaceBranch = createServerFn({ method: "POST" })
     await assertPluginConnectionAllowed("github", context.userId);
     const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     if (ownerUserId !== context.userId) throw new Error("Only the project owner can prepare a Codespaces branch.");
-    if (await getCodespaceRow(context.userId, data.projectId)) {
-      throw new Error("This project already has a Codespace. Resume it or delete it before creating a fresh one.");
+    const existingCodespace = await getCodespaceRow(context.userId, data.projectId);
+    if (existingCodespace && existingCodespace.kilo_runtime_version >= 1) {
+      throw new Error("This project already has an embedded Kilo Codespace. Open it or resume it instead of creating another one.");
     }
     const token = await getGitHubAccessToken(context.userId);
     const { data: repo, error } = await (supabaseAdmin as any).from("project_repos")
-      .select("repo_owner,repo_name,default_branch,active_branch")
+      .select("repo_owner,repo_name,default_branch,active_branch,last_synced_sha,last_synced_file_revision")
       .eq("project_id", data.projectId).eq("user_id", context.userId).maybeSingle();
     if (error) throw new Error("Could not load the linked GitHub repository.");
     if (!repo) throw new Error("Link a GitHub repository to this project before launching Codespaces.");
     await githubCodespacesRequest<unknown>(token,
       "/repos/" + encodeURIComponent(repo.repo_owner) + "/" + encodeURIComponent(repo.repo_name) + "/codespaces?per_page=1");
-    const activeBranch = String(repo.active_branch || "");
+    const activeBranch = String(existingCodespace?.branch_name || repo.active_branch || "");
     const branchPattern = new RegExp("^devstudio/codespaces-" + data.projectId.slice(0, 8) + "-[a-f0-9]{6}$");
-    if (branchPattern.test(activeBranch)) {
+    if (!existingCodespace && branchPattern.test(activeBranch)) {
       try {
-        const configPath = ".devcontainer/" + activeBranch.split("/").at(-1) + "/devcontainer.json";
-        const existingConfig = await githubCodespacesRequest<{ content?: string }>(
-          token,
-          "/repos/" + encodeURIComponent(repo.repo_owner) + "/" + encodeURIComponent(repo.repo_name) +
-            "/contents/" + configPath + "?ref=" + encodeURIComponent(activeBranch),
-        );
-        const decoded = Buffer.from((existingConfig.content || "").replace(/\n/g, ""), "base64").toString("utf8");
-        if (decoded.includes('"name": "DevStudio Kilo CLI"')) return { branchName: activeBranch, reused: true };
+        const configDirectory = ".devcontainer/" + activeBranch.split("/").at(-1);
+        const [existingConfig, existingScript] = await Promise.all([
+          githubCodespacesRequest<{ content?: string }>(
+            token,
+            "/repos/" + encodeURIComponent(repo.repo_owner) + "/" + encodeURIComponent(repo.repo_name) +
+              "/contents/" + configDirectory + "/devcontainer.json?ref=" + encodeURIComponent(activeBranch),
+          ),
+          githubCodespacesRequest<{ content?: string }>(
+            token,
+            "/repos/" + encodeURIComponent(repo.repo_owner) + "/" + encodeURIComponent(repo.repo_name) +
+              "/contents/" + configDirectory + "/start-kilo.sh?ref=" + encodeURIComponent(activeBranch),
+          ),
+        ]);
+        const decodedConfig = Buffer.from((existingConfig.content || "").replace(/\\n/g, ""), "base64").toString("utf8");
+        const decodedScript = Buffer.from((existingScript.content || "").replace(/\\n/g, ""), "base64").toString("utf8");
+        if (decodedConfig.includes('"name": "DevStudio Kilo Runtime"') && decodedScript.includes("DEVSTUDIO_BOOTSTRAP_URL")) {
+          return { branchName: activeBranch, reused: true, upgradeExisting: false, preserveExistingWorkspace: false };
+        }
       } catch (error) {
         if (!(error instanceof Error) || !error.message.startsWith("GitHub could not access the linked repository or Codespace.")) throw error;
       }
     }
-    const baseBranch = String(repo.active_branch || repo.default_branch || "main");
+    const baseBranch = existingCodespace?.branch_name || String(repo.active_branch || repo.default_branch || "main");
+    let preserveExistingWorkspace = false;
+    if (existingCodespace) {
+      const [baseRef, projectRevisionResult] = await Promise.all([
+        githubCodespacesRequest<{ object?: { sha?: string } }>(
+          token,
+          "/repos/" + encodeURIComponent(repo.repo_owner) + "/" + encodeURIComponent(repo.repo_name) +
+            "/git/ref/heads/" + encodeURIComponent(baseBranch),
+        ),
+        supabaseAdmin.from("agent_projects").select("file_revision").eq("id", data.projectId).eq("user_id", context.userId).maybeSingle(),
+      ]);
+      if (projectRevisionResult.error || !projectRevisionResult.data) throw new Error("Could not compare DevStudio and Codespaces revisions before upgrading.");
+      const remoteChanged = !repo.last_synced_sha || baseRef.object?.sha !== repo.last_synced_sha;
+      const localChanged = projectRevisionResult.data.file_revision !== repo.last_synced_file_revision;
+      if (remoteChanged && localChanged) {
+        throw new Error("Your old Codespace branch and DevStudio both contain changes that have not been synced to each other. I won't overwrite either workspace. Sync or recover one side before upgrading Kilo.");
+      }
+      preserveExistingWorkspace = remoteChanged;
+    }
     const branchName = await ensureCodespaceBranch(token, repo.repo_owner, repo.repo_name, baseBranch, data.projectId);
-    return { branchName, reused: false };
+    return { branchName, reused: false, upgradeExisting: Boolean(existingCodespace), preserveExistingWorkspace };
   });
 
 export const discardGitHubCodespaceBranch = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({
     projectId: z.string().uuid(),
-    branchName: z.string().regex(/^devstudio\/codespaces-[a-f0-9]{8}-[a-f0-9]{6}$/),
+    branchName: z.string().regex(new RegExp("^devstudio/codespaces-[a-f0-9]{8}-[a-f0-9]{6}$")),
   }).parse(input))
   .handler(async ({ data, context }) => {
     const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
@@ -226,7 +270,10 @@ export const discardGitHubCodespaceBranch = createServerFn({ method: "POST" })
 
 export const createGitHubCodespace = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
+  .validator((input: unknown) => z.object({
+    projectId: z.string().uuid(),
+    branchName: z.string().regex(new RegExp("^devstudio/codespaces-[a-f0-9]{8}-[a-f0-9]{6}$")).optional(),
+  }).parse(input))
   .handler(async ({ data, context }) => {
     await assertPluginConnectionAllowed("github", context.userId);
     const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
@@ -241,9 +288,12 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
     if (repoError || projectError) throw new Error("Could not load the linked project repository.");
     if (!repo) throw new Error("Link a GitHub repository to this project before launching Codespaces.");
     const fullName = repo.repo_owner + "/" + repo.repo_name;
-    const branch = String(repo.active_branch || repo.default_branch || "main");
+    const branch = String(data.branchName || repo.active_branch || repo.default_branch || "main");
+    const branchPattern = new RegExp("^devstudio/codespaces-" + data.projectId.slice(0, 8) + "-[a-f0-9]{6}$");
+    if (data.branchName && !branchPattern.test(branch)) throw new Error("This Codespaces branch does not belong to the current DevStudio project.");
     const existing = await getCodespaceRow(context.userId, data.projectId);
-    if (existing) {
+    const legacyUpgrade = Boolean(existing && existing.kilo_runtime_version < 1 && branch !== existing.branch_name);
+    if (existing && !legacyUpgrade) {
       let current: CodespaceApiResponse | null = null;
       try {
         current = await githubCodespacesRequest<CodespaceApiResponse>(
@@ -261,21 +311,40 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
           token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name) + "/start", "POST",
         );
         const nextState = String(restarted.state || "Starting");
-        await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state: nextState, updated_at: new Date().toISOString() })
+        await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state: nextState, codespace_access_token_ciphertext: null, updated_at: new Date().toISOString() })
           .eq("project_id", data.projectId).eq("user_id", context.userId);
-        return { codespaceName: existing.codespace_name, webUrl: codespaceWebUrl(existing.codespace_name, current.web_url || existing.web_url), state: nextState, reused: true };
+        return { codespaceName: existing.codespace_name, webUrl: codespaceWebUrl(existing.codespace_name, current.web_url || existing.web_url), state: nextState, reused: true, upgraded: false, previousStopped: false };
+      }
+      if (state === "Available" && !existing.codespace_access_token_ciphertext) {
+        await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name) + "/stop", "POST");
+        let stopped = false;
+        for (let attempt = 0; attempt < 20; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          const refreshed = await githubCodespacesRequest<CodespaceApiResponse>(token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name));
+          if (refreshed.state === "Shutdown" || refreshed.state === "Stopped") {
+            stopped = true;
+            break;
+          }
+        }
+        if (!stopped) throw new Error("The Codespace is still restarting. Wait a moment, then reconnect to Kilo.");
+        const restarted = await githubCodespacesRequest<CodespaceApiResponse>(
+          token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name) + "/start", "POST",
+        );
+        const nextState = String(restarted.state || "Starting");
+        await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state: nextState, codespace_access_token_ciphertext: null, updated_at: new Date().toISOString() })
+          .eq("project_id", data.projectId).eq("user_id", context.userId);
+        return { codespaceName: existing.codespace_name, webUrl: codespaceWebUrl(existing.codespace_name, current.web_url || existing.web_url), state: nextState, reused: true, upgraded: false, previousStopped: false };
       }
       if (["Available", "Starting", "Queued", "Provisioning", "ShuttingDown"].includes(state)) {
         await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state, updated_at: new Date().toISOString() })
           .eq("project_id", data.projectId).eq("user_id", context.userId);
-        return { codespaceName: existing.codespace_name, webUrl: codespaceWebUrl(existing.codespace_name, current.web_url || existing.web_url), state, reused: true };
+        return { codespaceName: existing.codespace_name, webUrl: codespaceWebUrl(existing.codespace_name, current.web_url || existing.web_url), state, reused: true, upgraded: false, previousStopped: false };
       }
       await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name), "DELETE").catch(() => undefined);
       await (supabaseAdmin as any).from("user_devstudio_codespaces").delete()
         .eq("project_id", data.projectId).eq("user_id", context.userId);
       }
     }
-    const branchPattern = new RegExp("^devstudio/codespaces-" + data.projectId.slice(0, 8) + "-[a-f0-9]{6}$");
     if (!branchPattern.test(branch)) {
       throw new Error("Prepare and sync a dedicated DevStudio Codespaces branch before creating the Codespace.");
     }
@@ -304,6 +373,8 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
       machine_type: created.machine?.name || null,
       idle_timeout_minutes: 30,
       retention_period_minutes: 10080,
+      codespace_access_token_ciphertext: null,
+      kilo_runtime_version: 1,
       updated_at: new Date().toISOString(),
     };
     const { error: saveError } = await (supabaseAdmin as any).from("user_devstudio_codespaces").upsert(record, { onConflict: "project_id" });
@@ -311,7 +382,28 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
       await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(created.name), "DELETE").catch(() => undefined);
       throw new Error("Codespace was created, but its session record could not be saved. Try launching again.");
     }
-    return { codespaceName: created.name, webUrl, state: record.state, reused: false };
+    let previousStopped = false;
+    if (legacyUpgrade && existing) {
+      try {
+        const previous = await githubCodespacesRequest<CodespaceApiResponse>(
+          token,
+          "/user/codespaces/" + encodeURIComponent(existing.codespace_name),
+        );
+        if (previous.state === "Shutdown" || previous.state === "Stopped") {
+          previousStopped = true;
+        } else {
+          await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name) + "/stop", "POST");
+          previousStopped = true;
+        }
+      } catch (error) {
+        console.warn("[DevStudio] Could not stop the previous Codespace after upgrade:", error);
+      }
+    }
+    const { error: activeBranchError } = await (supabaseAdmin as any).from("project_repos")
+      .update({ active_branch: branch, updated_at: new Date().toISOString() })
+      .eq("project_id", data.projectId).eq("user_id", context.userId);
+    if (activeBranchError) console.warn("[DevStudio] Could not update active Codespaces branch metadata:", activeBranchError);
+    return { codespaceName: created.name, webUrl, state: record.state, reused: false, upgraded: legacyUpgrade, previousStopped };
   });
 
 export const stopGitHubCodespace = createServerFn({ method: "POST" })
@@ -335,12 +427,12 @@ export const stopGitHubCodespace = createServerFn({ method: "POST" })
       return { stopped: false };
     }
     if (["Shutdown", "Stopped", "Deleted"].includes(String(current.state || codespace.state))) {
-      await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state: String(current.state || "Shutdown"), updated_at: new Date().toISOString() })
+      await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state: String(current.state || "Shutdown"), codespace_access_token_ciphertext: null, updated_at: new Date().toISOString() })
         .eq("project_id", data.projectId).eq("user_id", context.userId);
       return { stopped: false };
     }
     await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(codespace.codespace_name) + "/stop", "POST");
-    await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state: "Shutdown", updated_at: new Date().toISOString() })
+    await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state: "Shutdown", codespace_access_token_ciphertext: null, updated_at: new Date().toISOString() })
       .eq("project_id", data.projectId).eq("user_id", context.userId);
     return { stopped: true };
   });
