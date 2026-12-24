@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Archive, Check, ChevronDown, Folder, FolderPlus, MessageSquarePlus, PanelTop, Plus, Settings2, Share2, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Check, Folder, FolderPlus, Plus, Settings2, Share2, ThumbsDown, ThumbsUp, Link2, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ type ChatMessage = { id: string; role: string; content: string };
 type WorkspaceContext = { customInstructions: string; projectInstructions: string; responseStyle: string };
 type Project = { id: string; name: string; instructions: string };
 type FolderRow = { id: string; name: string; color: string };
+type ShareRow = { id: string; token: string; title: string; created_at: string; revoked_at: string | null };
 
 export function ChatWorkspaceControls({
   user, threadId, messages, onContextChange, responseMode, onResponseModeChange,
@@ -31,6 +32,11 @@ export function ChatWorkspaceControls({
   const [customInstructions, setCustomInstructions] = useState("");
   const [responseStyle, setResponseStyle] = useState("balanced");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [projectSettingsOpen, setProjectSettingsOpen] = useState(false);
+  const [projectNameDraft, setProjectNameDraft] = useState("");
+  const [projectInstructionsDraft, setProjectInstructionsDraft] = useState("");
+  const [shareManagerOpen, setShareManagerOpen] = useState(false);
+  const [shares, setShares] = useState<ShareRow[]>([]);
   const [instructionsDraft, setInstructionsDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -48,14 +54,16 @@ export function ChatWorkspaceControls({
       supabase.from("ai_chat_projects").select("id,name,instructions").eq("user_id", user.id).order("updated_at", { ascending: false }),
       supabase.from("ai_chat_folders").select("id,name,color").eq("user_id", user.id).order("name"),
       supabase.from("ai_chat_preferences").select("custom_instructions,response_style").eq("user_id", user.id).maybeSingle(),
+      supabase.from("ai_chat_shares").select("id,token,title,created_at,revoked_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(30),
       threadId ? supabase.from("ai_chat_thread_metadata").select("project_id,folder_id").eq("user_id", user.id).eq("thread_id", threadId).maybeSingle() : Promise.resolve({ data: null, error: null }),
-    ]).then(([projectResult, folderResult, preferenceResult, metadataResult]) => {
+    ]).then(([projectResult, folderResult, preferenceResult, sharesResult, metadataResult]) => {
       if (!active) return;
       if (projectResult.error || folderResult.error || preferenceResult.error || metadataResult.error) {
         toast.error("Some chat workspace settings could not be loaded.");
       }
       const nextProjects = (projectResult.data ?? []) as Project[];
       const nextFolders = (folderResult.data ?? []) as FolderRow[];
+      setShares((sharesResult.data ?? []) as ShareRow[]);
       const nextInstructions = preferenceResult.data?.custom_instructions ?? "";
       const nextStyle = preferenceResult.data?.response_style ?? "balanced";
       setProjects(nextProjects);
@@ -111,6 +119,20 @@ export function ChatWorkspaceControls({
     toast.success("Folder created.");
   };
 
+  const saveProjectSettings = async () => {
+    if (!user || !selectedProject) return;
+    const name = projectNameDraft.trim().slice(0, 80);
+    const instructions = projectInstructionsDraft.trim().slice(0, 8000);
+    if (!name) { toast.error("Give this project a name."); return; }
+    const { error } = await supabase.from("ai_chat_projects").update({ name, instructions, updated_at: new Date().toISOString() }).eq("id", selectedProject.id).eq("user_id", user.id);
+    if (error) { toast.error("Could not update this project."); return; }
+    const nextProjects = projects.map((item) => item.id === selectedProject.id ? { ...item, name, instructions } : item);
+    setProjects(nextProjects);
+    onContextChange({ customInstructions, projectInstructions: instructions, responseStyle });
+    setProjectSettingsOpen(false);
+    toast.success("Project context saved.");
+  };
+
   const savePreferences = async () => {
     if (!user) return;
     setSaving(true);
@@ -124,6 +146,14 @@ export function ChatWorkspaceControls({
     updateContext(projectId, instructionsDraft.trim(), responseStyle);
     setSettingsOpen(false);
     toast.success("Chat preferences saved.");
+  };
+
+  const revokeShare = async (shareId: string) => {
+    if (!user) return;
+    const { error } = await supabase.from("ai_chat_shares").update({ revoked_at: new Date().toISOString() }).eq("id", shareId).eq("user_id", user.id);
+    if (error) { toast.error("Could not revoke this link."); return; }
+    setShares((current) => current.map((item) => item.id === shareId ? { ...item, revoked_at: new Date().toISOString() } : item));
+    toast.success("Public link revoked.");
   };
 
   const shareConversation = async () => {
@@ -156,6 +186,7 @@ export function ChatWorkspaceControls({
           <SelectContent><SelectItem value="none">No project</SelectItem>{projects.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectContent>
         </Select>
         <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title="Create project" onClick={() => void createProject()} disabled={!user}><Plus className="h-4 w-4" /></Button>
+        {selectedProject && <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title="Edit project instructions" onClick={() => { setProjectNameDraft(selectedProject.name); setProjectInstructionsDraft(selectedProject.instructions); setProjectSettingsOpen(true); }}><Pencil className="h-3.5 w-3.5" /></Button>}
         <Select value={folderId || "none"} onValueChange={(value) => {
           const next = value === "none" ? "" : value;
           setFolderId(next); void saveAssignment(projectId, next);
@@ -181,12 +212,39 @@ export function ChatWorkspaceControls({
               <DropdownMenuLabel className="truncate text-xs font-normal text-muted-foreground">{user.email ?? "Your account"}</DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => { setInstructionsDraft(customInstructions); setSettingsOpen(true); }}><Settings2 className="h-4 w-4" /> Personal instructions & style</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setShareManagerOpen(true)}><Link2 className="h-4 w-4" /> Manage public links</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => toast.message("Your saved chats and workspace settings are private to your account.")}><Folder className="h-4 w-4" /> Private workspace</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>}
           {loading && <span className="text-[10px] text-muted-foreground">Syncing…</span>}
         </div>
       </div>
+      <Dialog open={projectSettingsOpen} onOpenChange={setProjectSettingsOpen}>
+        <DialogContent className="max-w-xl border-[#26364b] bg-[#101a29] text-slate-100">
+          <DialogHeader><DialogTitle>Project context</DialogTitle><DialogDescription>Project instructions are included only in conversations assigned to this project.</DialogDescription></DialogHeader>
+          <label className="text-sm font-medium">Project name</label>
+          <input value={projectNameDraft} onChange={(event) => setProjectNameDraft(event.target.value)} maxLength={80} className="h-10 rounded-md border border-[#26364b] bg-[#0b111b] px-3 text-sm" />
+          <label className="text-sm font-medium">Project instructions</label>
+          <Textarea value={projectInstructionsDraft} onChange={(event) => setProjectInstructionsDraft(event.target.value)} maxLength={8000} rows={7} placeholder="Describe the project, its goals, terminology, constraints, or preferred tools." className="border-[#26364b] bg-[#0b111b]" />
+          <DialogFooter><Button variant="outline" onClick={() => setProjectSettingsOpen(false)}>Cancel</Button><Button onClick={() => void saveProjectSettings()}>Save project</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={shareManagerOpen} onOpenChange={setShareManagerOpen}>
+        <DialogContent className="max-w-xl border-[#26364b] bg-[#101a29] text-slate-100">
+          <DialogHeader><DialogTitle>Public share links</DialogTitle><DialogDescription>Shared links are read-only snapshots. Revoking a link immediately makes its public page unavailable.</DialogDescription></DialogHeader>
+          <div className="max-h-72 space-y-2 overflow-y-auto">
+            {shares.length === 0 && <p className="text-sm text-slate-400">You have not created any share links yet.</p>}
+            {shares.map((share) => <div key={share.id} className="flex items-center justify-between gap-3 rounded-lg border border-[#26364b] p-3">
+              <div className="min-w-0"><p className="truncate text-sm font-medium">{share.title}</p><p className="text-[10px] text-slate-400">{new Date(share.created_at).toLocaleDateString()} · {share.revoked_at ? "Revoked" : "Active"}</p></div>
+              <div className="flex shrink-0 items-center gap-1">
+                {!share.revoked_at && <Button type="button" size="icon" variant="ghost" title="Copy link" onClick={() => void navigator.clipboard.writeText(window.location.origin + "/chat/share/" + share.token).then(() => toast.success("Link copied")).catch(() => toast.error("Could not copy link"))}><Link2 className="h-4 w-4" /></Button>}
+                {!share.revoked_at && <Button type="button" size="icon" variant="ghost" title="Revoke link" onClick={() => void revokeShare(share.id)}><Trash2 className="h-4 w-4 text-rose-400" /></Button>}
+              </div>
+            </div>)}
+          </div>
+          <DialogFooter><Button variant="outline" onClick={() => setShareManagerOpen(false)}>Close</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
         <DialogContent className="max-w-xl border-[#26364b] bg-[#101a29] text-slate-100">
           <DialogHeader><DialogTitle>Personal chat settings</DialogTitle><DialogDescription>These instructions are private to your account and are added as context to your chats.</DialogDescription></DialogHeader>
