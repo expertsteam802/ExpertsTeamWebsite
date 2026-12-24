@@ -223,7 +223,7 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
           devcontainer_path: ".devcontainer/devstudio-codespaces.json",
           display_name: "DevStudio · " + String(project?.name || repo.repo_name).slice(0, 48),
           idle_timeout_minutes: 30,
-          retention_period_minutes: 43200,
+          retention_period_minutes: 10080,
         },
       );
     } catch (error) {
