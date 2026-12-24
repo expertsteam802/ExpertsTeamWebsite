@@ -50,6 +50,7 @@ export function EmbeddedKiloPanel({
   const [permissions, setPermissions] = useState<KiloPermission[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastRefreshRef = useRef(0);
+  const syncLockRef = useRef(false);
 
   const kiloRequest = useCallback(async <T,>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> => {
     const { data } = await supabase.auth.getSession();
@@ -162,52 +163,61 @@ export function EmbeddedKiloPanel({
 
   useEffect(() => {
     if (!activeSession) return;
-    const controller = new AbortController();
     let cancelled = false;
+    let activeController: AbortController | null = null;
     const refresh = async () => {
       const now = Date.now();
       if (now - lastRefreshRef.current < 700) return;
       lastRefreshRef.current = now;
       try {
-        await loadMessages(activeSession);
+        await Promise.all([loadMessages(activeSession), loadPermissions()]);
       } catch { /* a transient stream refresh must not break the conversation */ }
     };
     void (async () => {
-      try {
-        const response = await kiloRequest<Response>("/global/event", "GET", undefined, controller.signal);
-        if (!response.body) return;
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        while (!cancelled) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          let newline = buffer.indexOf("\n");
-          while (newline >= 0) {
-            const line = buffer.slice(0, newline).trim();
-            buffer = buffer.slice(newline + 1);
-            if (line.startsWith("data:")) {
-              void refresh();
-              void loadPermissions().catch(() => undefined);
-              try {
-                const event = JSON.parse(line.slice(5).trim()) as { payload?: { type?: string; sessionID?: string; properties?: { sessionID?: string } }; type?: string; sessionID?: string };
-                const payload = event.payload ?? event;
-                const eventSession = payload.sessionID ?? payload.properties?.sessionID;
-                if (payload.type === "session.idle" && (!eventSession || eventSession === activeSession)) {
-                  setSyncing(true);
-                  void onSyncFiles().catch((cause) => setError(cause instanceof Error ? cause.message : "Could not sync the completed Kilo changes.")).finally(() => setSyncing(false));
-                }
-              } catch { /* ignore non-JSON keepalive events */ }
+      while (!cancelled) {
+        activeController = new AbortController();
+        try {
+          const response = await kiloRequest<Response>("/global/event", "GET", undefined, activeController.signal);
+          if (!response.body) throw new Error("Kilo event stream is unavailable.");
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          while (!cancelled) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            let newline = buffer.indexOf("\\n");
+            while (newline >= 0) {
+              const line = buffer.slice(0, newline).trim();
+              buffer = buffer.slice(newline + 1);
+              if (line.startsWith("data:")) {
+                void refresh();
+                try {
+                  const event = JSON.parse(line.slice(5).trim()) as { payload?: { type?: string; sessionID?: string; properties?: { sessionID?: string } }; type?: string; sessionID?: string };
+                  const payload = event.payload ?? event;
+                  const eventSession = payload.sessionID ?? payload.properties?.sessionID;
+                  if (payload.type === "session.idle" && (!eventSession || eventSession === activeSession) && !syncLockRef.current) {
+                    syncLockRef.current = true;
+                    setSyncing(true);
+                    void onSyncFiles().catch((cause) => setError(cause instanceof Error ? cause.message : "Could not sync the completed Kilo changes.")).finally(() => {
+                      syncLockRef.current = false;
+                      setSyncing(false);
+                    });
+                  }
+                } catch { /* ignore non-JSON keepalive events */ }
+              }
+              newline = buffer.indexOf("\\n");
             }
-            newline = buffer.indexOf("\n");
           }
+        } catch {
+          // Reconnect below; the chat remains usable through explicit refresh.
+        } finally {
+          activeController = null;
         }
-      } catch {
-        // Messages remain usable through explicit refresh and after the next send.
+        if (!cancelled) await new Promise((resolve) => setTimeout(resolve, 1500));
       }
     })();
-    return () => { cancelled = true; controller.abort(); };
+    return () => { cancelled = true; activeController?.abort(); };
   }, [activeSession, kiloRequest, loadMessages, loadPermissions, onSyncFiles]);
 
   useEffect(() => {
@@ -251,6 +261,8 @@ export function EmbeddedKiloPanel({
   };
 
   const syncFiles = async () => {
+    if (syncLockRef.current) return;
+    syncLockRef.current = true;
     setSyncing(true);
     try {
       await onSyncFiles();
@@ -258,6 +270,7 @@ export function EmbeddedKiloPanel({
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not sync the Codespace changes.");
     } finally {
+      syncLockRef.current = false;
       setSyncing(false);
     }
   };
