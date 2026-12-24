@@ -799,15 +799,28 @@ export const transferProjectRepositoryToGitHub = createServerFn({ method: "POST"
     }
 
     // GitHub only permits repository transfers with a GitHub App user access
-    // token (ghu_...) carrying Administration: write. An installation token
-    // or a classic OAuth-app token cannot perform this operation.
-    if (!userToken.startsWith("ghu_")) {
-      throw new Error("Your connected GitHub authorization is not a GitHub App user token. Configure the GitHub App client ID/secret for GitHub OAuth, reconnect GitHub, then retry the transfer.");
+    // token (ghu_...) carrying Administration: write. Use the platform creator's
+    // authorized App user token for the source organization; the requesting
+    // user's token remains responsible for validating the destination account.
+    let transferActorToken = "";
+    const { data: creators, error: creatorLookupError } = await supabaseAdmin
+      .from("user_roles").select("user_id").eq("role", "creator").limit(5);
+    if (creatorLookupError) throw new Error("Could not verify the platform GitHub transfer authority.");
+    const { getGitHubAccessToken } = await import("@/lib/github-token.server");
+    for (const creator of creators ?? []) {
+      try {
+        const candidate = await getGitHubAccessToken(creator.user_id);
+        if (candidate.startsWith("ghu_")) { transferActorToken = candidate; break; }
+      } catch { /* try another creator account or the requesting user's authorization */ }
+    }
+    if (!transferActorToken && userToken.startsWith("ghu_")) transferActorToken = userToken;
+    if (!transferActorToken) {
+      throw new Error("The platform GitHub owner must connect the GitHub App using its Client ID/secret once, with Administration: write permission. Reconnect GitHub with the GitHub App and retry.");
     }
     const sourcePath = "https://api.github.com/repos/" + encodeURIComponent(link.repo_owner) + "/" + encodeURIComponent(link.repo_name);
     const transferResponse = await fetch(sourcePath + "/transfer", {
       method: "POST",
-      headers: { Authorization: "Bearer " + userToken, Accept: "application/vnd.github+json",
+      headers: { Authorization: "Bearer " + transferActorToken, Accept: "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "ExpertsTeam-DevStudio",
         "Content-Type": "application/json" },
       body: JSON.stringify({ new_owner: destinationOwner }),
