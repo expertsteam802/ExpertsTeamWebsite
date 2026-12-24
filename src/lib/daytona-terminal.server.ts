@@ -442,12 +442,116 @@ function readOption(args, name) {
   return index >= 0 ? args[index + 1] : undefined;
 }
 
+function splitSqlStatements(source) {
+  const statements = [];
+  let start = 0;
+  let quote = "";
+  let dollarTag = "";
+  let lineComment = false;
+  let blockDepth = 0;
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (lineComment) { if (ch === "\\n") lineComment = false; continue; }
+    if (blockDepth > 0) {
+      if (ch === "/" && next === "*") { blockDepth += 1; i += 1; }
+      else if (ch === "*" && next === "/") { blockDepth -= 1; i += 1; }
+      continue;
+    }
+    if (dollarTag) {
+      if (source.startsWith(dollarTag, i)) { i += dollarTag.length - 1; dollarTag = ""; }
+      continue;
+    }
+    if (quote === "'") {
+      if (ch === "'" && next === "'") { i += 1; continue; }
+      if (ch === "'") quote = "";
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '"' && next === '"') { i += 1; continue; }
+      if (ch === '"') quote = "";
+      continue;
+    }
+    if (ch === "-" && next === "-") { lineComment = true; i += 1; continue; }
+    if (ch === "/" && next === "*") { blockDepth = 1; i += 1; continue; }
+    if (ch === "'" || ch === '"') { quote = ch; continue; }
+    if (ch === "$") {
+      const match = /^\\$[A-Za-z_][A-Za-z0-9_]*\\$|^\\$\\$/.exec(source.slice(i));
+      if (match) { dollarTag = match[0]; i += dollarTag.length - 1; continue; }
+    }
+    if (ch === ";") {
+      const statement = source.slice(start, i).trim();
+      if (statement) statements.push(statement);
+      start = i + 1;
+    }
+  }
+  const tail = source.slice(start).trim();
+  if (tail) statements.push(tail);
+  if (quote || dollarTag || blockDepth > 0) throw new Error("The SQL file has an unfinished quote, dollar-quoted block, or comment. Nothing was executed.");
+  return statements;
+}
+
+async function sendAction(baseUrl, projectId, token, action, sql) {
+  const requestId = randomUUID();
+  const url = baseUrl.replace(/\\/$/, "") + "/api/devstudio/terminal/actions/" + encodeURIComponent(projectId);
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ ...(sql ? { sql } : {}), action, requestId }),
+    signal: AbortSignal.timeout(120000),
+  });
+  const text = await response.text();
+  let result;
+  try { result = text ? JSON.parse(text) : {}; } catch { result = { error: text.slice(0, 2000) }; }
+  if (!response.ok || result.ok !== true) {
+    const message = typeof result.error === "string" ? result.error : "DevStudio action failed (HTTP " + response.status + ").";
+    throw new Error(message);
+  }
+  return result;
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const projectId = process.env.EXPERT_AGENT_PROJECT_ID;
   const token = process.env.EXPERT_AGENT_ACCESS_TOKEN;
   const baseUrl = process.env.EXPERT_AGENT_USAGE_API_BASE_URL;
   if (!projectId || !token || !baseUrl) throw new Error("This workspace has no active DevStudio action session. Reconnect the terminal.");
+  if (args[0] === "supabase" && args[1] === "migrate") {
+    const file = readOption(args, "--file");
+    if (!file) throw new Error("Provide a migration file with --file <path>.");
+    const sql = fs.readFileSync(path.resolve(process.cwd(), file), "utf8");
+    const statements = splitSqlStatements(sql);
+    if (!statements.length) throw new Error("The migration file contains no SQL statements.");
+    if (statements.length > 100) throw new Error("A single migration file may contain at most 100 statements.");
+    const completed = [];
+    for (let index = 0; index < statements.length; index += 1) {
+      const statement = statements[index];
+      const normalized = statement.replace(/^\\s*(?:--[^\\n]*\\n\\s*|\\/\\*[\\s\\S]*?\\*\\/\\s*)*/, "").trim();
+      const action = /^create\\s+table\\b/i.test(normalized) ? "supabase.tables.create"
+        : /^alter\\s+table\\b/i.test(normalized) ? "supabase.tables.alter"
+          : /^drop\\s+table\\b/i.test(normalized) ? "supabase.tables.drop"
+            : "supabase.sql.write";
+      try {
+        const result = await sendAction(baseUrl, projectId, token, action, statement);
+        completed.push({ index: index + 1, action, ok: true, result: result.result });
+      } catch (error) {
+        process.stderr.write(JSON.stringify({
+          ok: false,
+          migrationFile: file,
+          completedStatements: completed.length,
+          failedStatement: index + 1,
+          totalStatements: statements.length,
+          completed,
+          error: error instanceof Error ? error.message : String(error),
+          note: "Execution stopped immediately. Earlier successful statements remain applied; fix the failed statement before continuing.",
+        }, null, 2) + "\\n");
+        process.exitCode = 1;
+        return;
+      }
+    }
+    process.stdout.write(JSON.stringify({ ok: true, migrationFile: file, executedStatements: completed.length, completed }, null, 2) + "\\n");
+    return;
+  }
   let action;
   let payload = {};
   if (args[0] === "doctor" || args[0] === "health") {
@@ -479,23 +583,9 @@ async function main() {
   } else if (args[0] === "vercel" && args[1] === "deploy") {
     action = "vercel.deploy";
   } else {
-    throw new Error("Usage: devstudio doctor | devstudio supabase schemas | devstudio supabase sql <read|write> --file <path> | devstudio supabase tables <create|alter|drop> --file <path> | devstudio vercel deploy");
+    throw new Error("Usage: devstudio doctor | devstudio supabase schemas | devstudio supabase sql <read|write> --file <path> | devstudio supabase migrate --file <path> | devstudio supabase tables <create|alter|drop> --file <path> | devstudio vercel deploy");
   }
-  const requestId = randomUUID();
-  const url = baseUrl.replace(/\/$/, "") + "/api/devstudio/terminal/actions/" + encodeURIComponent(projectId);
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ ...payload, action, requestId }),
-    signal: AbortSignal.timeout(120000),
-  });
-  const text = await response.text();
-  let result;
-  try { result = text ? JSON.parse(text) : {}; } catch { result = { error: text.slice(0, 2000) }; }
-  if (!response.ok || result.ok !== true) {
-    const message = typeof result.error === "string" ? result.error : "DevStudio action failed (HTTP " + response.status + ").";
-    throw new Error(message);
-  }
+  const result = await sendAction(baseUrl, projectId, token, action, payload.sql);
   process.stdout.write(JSON.stringify(result, null, 2) + "\n");
 }
 
@@ -1328,6 +1418,17 @@ export async function fetchExpertAgentBinary(engine: "opencode" | "kilo"): Promi
 }
 
 
+function buildProjectFileInventory(sourceFiles: AgentProjectFiles): string {
+  const paths = Object.keys(sourceFiles)
+    .filter((filePath) => !isSensitiveProjectPath(filePath) && !isInternalRuntimeProjectPath(filePath))
+    .filter((filePath) => filePath && !filePath.startsWith("/") && !filePath.split("/").some((part) => !part || part === "." || part === ".."))
+    .sort((left, right) => left.localeCompare(right));
+  const visible = paths.slice(0, 500);
+  const lines = visible.map((filePath) => "- " + filePath);
+  if (paths.length > visible.length) lines.push("- … " + (paths.length - visible.length) + " more files omitted from the index");
+  return lines.length ? lines.join("\n") : "- (no project files indexed)";
+}
+
 export function buildExpertsCliInstructions(sourceFiles: AgentProjectFiles): string {
   let manifest: Record<string, unknown> = {};
   try {
@@ -1354,6 +1455,7 @@ export function buildExpertsCliInstructions(sourceFiles: AgentProjectFiles): str
     .filter((file) => /^\.env\.(?:example|sample|template)$/i.test(file))
     .flatMap((file) => (sourceFiles[file] ?? "").split("\n").map((line) => /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(line)?.[1]).filter((name): name is string => Boolean(name)));
   const uniqueEnvNames = [...new Set(envNames)];
+  const projectFileInventory = buildProjectFileInventory(sourceFiles);
   const block = [
     "<!-- EXPERTSTEAM MANAGED CLI RULES: START -->",
     "## ExpertsTeam DevStudio environment (managed; keep this section current)",
@@ -1361,6 +1463,9 @@ export function buildExpertsCliInstructions(sourceFiles: AgentProjectFiles): str
     "- Detected framework/dependencies: " + framework + ". Verify package.json and source files before assuming.",
     "- Actual package scripts:",
     scripts,
+    "- Project inventory (folder paths and filenames only; do not paste or summarize every file into the conversation):",
+    projectFileInventory,
+    "- File inspection discipline: start from this inventory, identify only the relevant files, then open/read those files selectively. Do not bulk-dump source contents into prompts or repeatedly reread the whole project. The full project remains available locally in this workspace.",
     "- Preview: supported front-end apps use the embedded browser-based WebContainer preview. Do not direct the customer to internal localhost ports.",
     "- Terminal: this CLI runs in a separate project workspace. Terminal connection does not imply preview readiness.",
     "- Persistence: ExpertsTeam synchronizes project source files. Confirm sync/readback before claiming a change is saved. Customer application data needs a customer-authorized backend.",
