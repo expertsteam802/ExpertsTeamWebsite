@@ -42,7 +42,8 @@ async function githubCodespacesRequest<T>(
       ...(body ? { "Content-Type": "application/json" } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
-    signal: AbortSignal.timeout(25000),
+    redirect: "error",
+    signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) {
     if (response.status === 401) throw new Error("Your GitHub authorization expired. Reconnect GitHub and try again.");
