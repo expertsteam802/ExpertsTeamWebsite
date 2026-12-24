@@ -2859,6 +2859,7 @@ export type Database = {
         Row: {
           branch_name: string
           codespace_access_token_ciphertext: string | null
+          kilo_runtime_version: number
           codespace_name: string
           created_at: string
           idle_timeout_minutes: number
@@ -2874,6 +2875,7 @@ export type Database = {
         Insert: {
           branch_name?: string
           codespace_access_token_ciphertext?: string | null
+          kilo_runtime_version?: number
           codespace_name: string
           created_at?: string
           idle_timeout_minutes?: number
@@ -2889,6 +2891,7 @@ export type Database = {
         Update: {
           branch_name?: string
           codespace_access_token_ciphertext?: string | null
+          kilo_runtime_version?: number
           codespace_name?: string
           created_at?: string
           idle_timeout_minutes?: number
