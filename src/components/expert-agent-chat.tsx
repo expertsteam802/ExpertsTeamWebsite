@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Check, CircleStop, LoaderCircle, PlugZap, RefreshCw, ShieldCheck, Sparkles, TerminalSquare, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { KiloBrowserAPI } from "@/lib/kilo-browser/api";
-import { defaultProviderBaseUrl } from "@/lib/kilo-browser/provider";
+import { defaultProviderBaseUrl, type KiloBrowserCatalogModel } from "@/lib/kilo-browser/provider";
 import type { KiloBrowserRuntime } from "@/lib/kilo-browser/runtime";
 import { watchBrowserProject } from "@/lib/browser-webcontainer";
 import type { KiloBrowserMessage, KiloBrowserModel, KiloBrowserPermission, KiloBrowserProvider, KiloBrowserSession, KiloBrowserQuestion, KiloBrowserMode } from "@/lib/kilo-browser/types";
@@ -18,7 +18,7 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
   const [model, setModel] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [baseUrl, setBaseUrl] = useState(defaultProviderBaseUrl("kilo"));
-  const [models, setModels] = useState<string[]>([]);
+  const [models, setModels] = useState<KiloBrowserCatalogModel[]>([]);
   const [connected, setConnected] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(true);
   const [loadingModels, setLoadingModels] = useState(false);
@@ -94,10 +94,27 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not start Kilo."); }
   };
 
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingModels(true);
+    KiloBrowserAPI.models.list("kilo", "", defaultProviderBaseUrl("kilo"))
+      .then((found) => {
+        if (!cancelled) {
+          setModels(found);
+          setModel((current) => current || found[0]?.id || "");
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) toast.error(error instanceof Error ? error.message : "Could not load the live Kilo model catalogue.");
+      })
+      .finally(() => { if (!cancelled) setLoadingModels(false); });
+    return () => { cancelled = true; };
+  }, []);
+
   const loadModels = async () => {
     if (!apiKey.trim() && provider !== "kilo") { toast.error("Enter your API key first."); return; }
     setLoadingModels(true);
-    try { const found=await KiloBrowserAPI.models.list(provider,apiKey.trim(),baseUrl.trim()); setModels(found); if(!model && found[0]) setModel(found[0]); }
+    try { const found=await KiloBrowserAPI.models.list(provider,apiKey.trim(),baseUrl.trim()); setModels(found); if(!model && found[0]) setModel(found[0].id); }
     catch(error) { toast.error(error instanceof Error ? error.message : "Could not load models; enter a model ID manually."); }
     finally { setLoadingModels(false); }
   };
@@ -128,7 +145,7 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
     {settingsOpen && <div className="shrink-0 border-b border-[#26364D] bg-[#101827] px-4 py-3"><div className="mx-auto grid max-w-[680px] gap-2 sm:grid-cols-2">
       <label className="grid gap-1 text-[10px] text-[#91A3BA]">Agent mode<select value={mode} onChange={e=>changeMode(e.target.value as KiloBrowserMode)} className="h-9 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white"><option value="code">Code · Build and edit</option><option value="architect">Architect · Plan only</option><option value="ask">Ask · Explain only</option><option value="debug">Debug · Find and fix issues</option><option value="orchestrator">Orchestrator · Delegate tasks</option></select></label>
       <label className="grid gap-1 text-[10px] text-[#91A3BA]">Provider<select value={provider} onChange={e=>{const p=e.target.value as KiloBrowserProvider;setProvider(p);setBaseUrl(defaultProviderBaseUrl(p));setModels([]);}} className="h-9 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white">{PROVIDERS.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
-      <label className="grid gap-1 text-[10px] text-[#91A3BA]">Model ID<div className="flex gap-1">{models.length ? <select value={model} onChange={e=>setModel(e.target.value)} className="h-9 min-w-0 flex-1 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white">{models.map(m=><option key={m}>{m}</option>)}</select> : <input value={model} onChange={e=>setModel(e.target.value)} placeholder="e.g. gpt-4.1" className="h-9 min-w-0 flex-1 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white"/>}<button onClick={()=>void loadModels()} disabled={loadingModels} className="grid h-9 w-9 place-items-center rounded-lg border border-[#2A3A50] bg-[#0B111B] text-[#AFC0D6]">{loadingModels?<LoaderCircle size={13} className="animate-spin"/>:<RefreshCw size={13}/>}</button></div></label>
+      <label className="grid gap-1 text-[10px] text-[#91A3BA]">Model ID<div className="flex gap-1">{models.length ? <select value={model} onChange={e=>setModel(e.target.value)} className="h-9 min-w-0 flex-1 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white">{models.map(m=><option key={m.id} value={m.id}>{m.name !== m.id ? `${m.name} · ` : ""}{m.id}{m.isFree ? " · FREE" : ""}</option>)}</select> : <input value={model} onChange={e=>setModel(e.target.value)} placeholder="e.g. gpt-4.1" className="h-9 min-w-0 flex-1 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white"/>}<button onClick={()=>void loadModels()} disabled={loadingModels} className="grid h-9 w-9 place-items-center rounded-lg border border-[#2A3A50] bg-[#0B111B] text-[#AFC0D6]">{loadingModels?<LoaderCircle size={13} className="animate-spin"/>:<RefreshCw size={13}/>}</button></div></label>
       <label className="grid gap-1 text-[10px] text-[#91A3BA] sm:col-span-2">{provider === "kilo" ? "Kilo Gateway API key (optional for free models)" : "Provider API key"}<input type="password" autoComplete="off" value={apiKey} onChange={e=>setApiKey(e.target.value)} placeholder={provider === "kilo" ? "Optional for free models; never saved" : "Used in this tab only; never saved to IndexedDB"} className="h-9 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white"/></label>
       {provider==="custom" && <label className="grid gap-1 text-[10px] text-[#91A3BA] sm:col-span-2">API base URL<input value={baseUrl} onChange={e=>setBaseUrl(e.target.value)} placeholder="https://provider.example/v1" className="h-9 rounded-lg border border-[#2A3A50] bg-[#0B111B] px-3 text-[11px] text-white"/></label>}
       <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2"><p className="flex items-center gap-1 text-[9px] text-[#8292A9]"><ShieldCheck size={12} className="text-emerald-400"/> API key remains in tab memory. Provider CORS must allow browser requests.</p><div className="flex gap-2">{connected&&<button onClick={disconnect} className="h-8 rounded-lg border border-[#3A4B62] px-3 text-[10px] text-[#AFC0D6]">Disconnect</button>}<button onClick={()=>void connect()} className="h-8 rounded-lg bg-[#2563EB] px-3 text-[10px] font-semibold text-white">{connected?"Reconnect":"Connect Kilo"}</button></div></div>
