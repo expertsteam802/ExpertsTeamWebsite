@@ -244,7 +244,7 @@ export const discardGitHubCodespaceBranch = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({
     projectId: z.string().uuid(),
-    branchName: z.string().regex(new RegExp("^devstudio/codespaces-[a-f0-9]{8}-[a-f0-9]{6}$")).optional(),
+    branchName: z.string().regex(new RegExp("^devstudio/codespaces-[a-f0-9]{8}-[a-f0-9]{6}$")),
   }).parse(input))
   .handler(async ({ data, context }) => {
     const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
