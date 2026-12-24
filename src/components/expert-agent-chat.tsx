@@ -1,16 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Check, CircleStop, LoaderCircle, PlugZap, RefreshCw, ShieldCheck, Sparkles, TerminalSquare, Wrench } from "lucide-react";
 import { toast } from "sonner";
-import { KiloBrowserRuntime } from "@/lib/kilo-browser/runtime";
-import { defaultProviderBaseUrl, fetchKiloBrowserModels } from "@/lib/kilo-browser/provider";
+import { KiloBrowserAPI } from "@/lib/kilo-browser/api";
+import { defaultProviderBaseUrl } from "@/lib/kilo-browser/provider";
 import { watchBrowserProject } from "@/lib/browser-webcontainer";
 import type { KiloBrowserMessage, KiloBrowserModel, KiloBrowserPermission, KiloBrowserProvider, KiloBrowserSession, KiloBrowserQuestion } from "@/lib/kilo-browser/types";
 
-const PROVIDERS: Array<{ id: KiloBrowserProvider; label: string }> = [
-  { id: "kilo", label: "Kilo Gateway" }, { id: "openai", label: "OpenAI" }, { id: "anthropic", label: "Anthropic" }, { id: "gemini", label: "Google Gemini" },
-  { id: "openrouter", label: "OpenRouter" }, { id: "groq", label: "Groq" }, { id: "together", label: "Together AI" },
-  { id: "deepseek", label: "DeepSeek" }, { id: "mistral", label: "Mistral" }, { id: "xai", label: "xAI" }, { id: "custom", label: "OpenAI-compatible" },
-];
+const PROVIDERS = KiloBrowserAPI.providers.list();
 
 export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChanges, onOpenTerminal }: {
   projectId: string; framework: string; files: Record<string, string>;
@@ -61,7 +57,7 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
   const connect = async () => {
     if ((!apiKey.trim() && provider !== "kilo") || !model.trim()) { toast.error(provider === "kilo" ? "Choose a Kilo Gateway model. An API key is optional for free models." : "Enter your API key and model ID."); return; }
     const config: KiloBrowserModel = { provider, model: model.trim(), apiKey: apiKey.trim(), baseUrl: baseUrl.trim() || defaultProviderBaseUrl(provider) };
-    const instance = new KiloBrowserRuntime({
+    const instance = KiloBrowserAPI.runtime.create({
       projectId, model: config, maxSteps: 30,
       onEvent: (event) => {
         if (event.type === "status") setActivity(event.status === "thinking" ? "Kilo is thinking…" : event.status === "running-tool" ? "Using project tools…" : event.status === "complete" ? "Completed" : "Stopped");
@@ -92,7 +88,7 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
   const loadModels = async () => {
     if (!apiKey.trim() && provider !== "kilo") { toast.error("Enter your API key first."); return; }
     setLoadingModels(true);
-    try { const found=await fetchKiloBrowserModels(provider,apiKey.trim(),baseUrl.trim()); setModels(found); if(!model && found[0]) setModel(found[0]); }
+    try { const found=await KiloBrowserAPI.models.list(provider,apiKey.trim(),baseUrl.trim()); setModels(found); if(!model && found[0]) setModel(found[0]); }
     catch(error) { toast.error(error instanceof Error ? error.message : "Could not load models; enter a model ID manually."); }
     finally { setLoadingModels(false); }
   };
