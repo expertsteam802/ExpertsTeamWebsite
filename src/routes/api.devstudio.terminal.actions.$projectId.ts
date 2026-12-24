@@ -42,7 +42,7 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
           let raw: unknown;
           try {
             const body = await request.text();
-            if (Buffer.byteLength(body, "utf8") > 850_000) return Response.json({ ok: false, error: "Action request is too large." }, { status: 413 });
+            if (Buffer.byteLength(body, "utf8") > 950_000) return Response.json({ ok: false, error: "Action request is too large." }, { status: 413 });
             raw = JSON.parse(body);
           } catch { return Response.json({ ok: false, error: "Invalid action request JSON." }, { status: 400 }); }
           const parsed = actionSchema.safeParse(raw);
