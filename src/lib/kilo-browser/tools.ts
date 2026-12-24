@@ -17,6 +17,22 @@ export function normalizeKiloBrowserPath(path: string): string {
   return clean;
 }
 
+function globMatches(pattern: string, path: string): boolean {
+  const input = pattern.replace(/\\\\/g, "/");
+  let source = "^";
+  for (let index = 0; index < input.length; index++) {
+    const char = input[index];
+    if (char === "*" && input[index + 1] === "*") {
+      index++;
+      if (input[index + 1] === "/") { index++; source += "(?:.*/)?"; }
+      else source += ".*";
+    } else if (char === "*") source += "[^/]*";
+    else if (char === "?") source += "[^/]";
+    else source += char.replace(/[|\\{}()[\\]^$+?.]/g, "\\\\async function listFiles(root: string, prefix = ""): Promise<string[]> {");
+  }
+  return new RegExp(source + "$").test(path);
+}
+
 async function listFiles(root: string, prefix = ""): Promise<string[]> {
   const runtime = await getBrowserRuntime();
   const directory = prefix ? `${root}/${prefix}` : root;
@@ -79,12 +95,18 @@ export async function executeKiloBrowserTool(
         const prefix = stringArg("path");
         if (prefix) normalizeKiloBrowserPath(prefix);
         const files = await listFiles(root, prefix);
-        output = files.slice(0, 5000).join("\n") || "No project files found.";
+        const pattern = stringArg("pattern") || "**/*";
+        output = files.filter((file) => globMatches(pattern, file)).slice(0, 5000).join("\n") || "No project files found.";
         break;
       }
       case "read_file":
       case "read": {
         const path = normalizeKiloBrowserPath(stringArg("path") || stringArg("filePath"));
+        const stat = await runtime.fs.stat(`${root}/${path}`);
+        if (stat.isDirectory()) {
+          output = (await listFiles(root, path)).join("\n") || "Directory is empty.";
+          break;
+        }
         const file = await runtime.fs.readFile(`${root}/${path}`, "utf-8");
         const lines = String(file).split("\n");
         const offset = Math.max(0, Number(args.offset ?? 0));
