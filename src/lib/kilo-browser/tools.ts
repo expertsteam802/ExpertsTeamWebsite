@@ -1,5 +1,6 @@
 import { getBrowserRuntime } from "../browser-webcontainer";
 import { containsCredentialMaterial, isSafeLocalProjectPath } from "../browser-project-storage";
+import { createKiloBrowserSnapshot } from "./snapshots";
 import type { KiloBrowserPermission, KiloBrowserToolCall, KiloBrowserToolResult } from "./types";
 import type { KiloProviderTool } from "./provider";
 
