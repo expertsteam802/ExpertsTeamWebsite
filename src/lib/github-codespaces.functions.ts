@@ -74,7 +74,6 @@ async function ensureCodespaceBranch(
     name: "DevStudio Kilo CLI",
     image: "mcr.microsoft.com/devcontainers/universal:2",
     postCreateCommand: "npm install --global @kilocode/cli && echo 'Kilo CLI installed. Run kilo in the terminal and authenticate with your Kilo account to choose a model.'",
-    customizations: { vscode: { settings: { "devstudio.generated": true } } },
   };
   const encodedConfig = Buffer.from(JSON.stringify(config, null, 2) + "\n", "utf8").toString("base64");
   const baseRef = await githubCodespacesRequest<{ object?: { sha?: string } }>(
@@ -187,7 +186,7 @@ export const prepareGitHubCodespaceBranch = createServerFn({ method: "POST" })
             "/contents/.devcontainer/devstudio-codespaces/devcontainer.json?ref=" + encodeURIComponent(activeBranch),
         );
         const decoded = Buffer.from((existingConfig.content || "").replace(/\n/g, ""), "base64").toString("utf8");
-        if (decoded.includes('"devstudio.generated": true')) return { branchName: activeBranch, reused: true };
+        if (decoded.includes('"name": "DevStudio Kilo CLI"')) return { branchName: activeBranch, reused: true };
       } catch { /* create a fresh isolated branch below */ }
     }
     const baseBranch = String(repo.active_branch || repo.default_branch || "main");
