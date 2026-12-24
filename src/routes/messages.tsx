@@ -1315,14 +1315,10 @@ function MessagesPage() {
                                 src={message.media_url}
                                 className="mb-2 max-w-full"
                               />
+                            ) : message.media_path?.match(/\\.(png|jpe?g|webp|gif|avif)$/i) ? (
+                              <a href={message.media_url} target="_blank" rel="noreferrer"><img src={message.media_url} alt="Shared attachment" className="mb-2 max-h-80 rounded-2xl object-cover" /></a>
                             ) : (
-                              <a href={message.media_url} target="_blank" rel="noreferrer">
-                                <img
-                                  src={message.media_url}
-                                  alt="Shared attachment"
-                                  className="mb-2 max-h-80 rounded-2xl object-cover"
-                                />
-                              </a>
+                              <a href={message.media_url} target="_blank" rel="noreferrer" className="mb-2 inline-flex items-center gap-2 rounded-lg border border-current/15 px-3 py-2 text-xs underline underline-offset-2"><Paperclip className="h-3.5 w-3.5" /> {message.media_path?.split("/").pop() || "Download attachment"}</a>
                             ))}
                           {message.body && (
                             <p className="whitespace-pre-wrap break-words text-sm leading-6">
@@ -1373,12 +1369,10 @@ function MessagesPage() {
                     <div className="mb-3 flex items-center gap-3 rounded-xl border border-border bg-card p-2">
                       {attachment?.type.startsWith("audio/") ? (
                         <audio controls src={attachmentPreview} className="min-w-0 flex-1" />
+                      ) : attachment?.type.startsWith("image/") ? (
+                        <img src={attachmentPreview} alt="Attachment preview" className="h-14 w-14 rounded-lg object-cover" />
                       ) : (
-                        <img
-                          src={attachmentPreview}
-                          alt="Attachment preview"
-                          className="h-14 w-14 rounded-lg object-cover"
-                        />
+                        <div className="grid h-14 w-14 shrink-0 place-items-center rounded-lg bg-secondary"><Paperclip className="h-5 w-5" /></div>
                       )}
                       <span className="min-w-0 flex-1 truncate text-xs">{attachment?.name}</span>
                       <Button
