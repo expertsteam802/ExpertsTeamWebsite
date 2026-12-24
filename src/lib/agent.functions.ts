@@ -1478,6 +1478,9 @@ export const touchAgentTerminal = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({ data, context }) => {
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    if (data.sandboxName.startsWith("codespaces:")) {
+      return (await import("./github-codespaces.functions")).touchGitHubCodespaceTerminal(context.userId, data.projectId);
+    }
     if (!data.sandboxName.startsWith("instabox:")) {
       const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
       const credential = await getUserDevStudioProviderCredential(context.userId, "daytona");
@@ -1502,6 +1505,10 @@ export const pushAgentTerminalFiles = createServerFn({ method: "POST" })
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     const totalBytes = Object.values(data.files).reduce((sum, value) => sum + Buffer.byteLength(value, "utf8"), 0);
     if (totalBytes > 12 * 1024 * 1024) throw new Error("Editor sync exceeds the 12 MiB session limit. Save smaller file changes and retry.");
+    if (data.sandboxName.startsWith("codespaces:")) {
+      const result = await (await import("./github-codespaces.functions")).writeGitHubCodespaceProjectFiles(context.userId, data.projectId, data.files, data.deletePaths);
+      return { synced: Object.keys(data.files).length, ...result };
+    }
     if (!data.sandboxName.startsWith("instabox:")) {
       const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
       const credential = await getUserDevStudioProviderCredential(context.userId, "daytona");
@@ -1524,9 +1531,11 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
     let stage = "checking project ownership";
     try {
       const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
-      const snapshot = data.sandboxName.startsWith("instabox:")
-        ? await (await import("./instabox-terminal.server")).readInstaBoxTerminalFiles(context.userId, data.projectId, data.sandboxName.slice("instabox:".length))
-        : await (async () => {
+      const snapshot = data.sandboxName.startsWith("codespaces:")
+        ? await (await import("./github-codespaces.functions")).readGitHubCodespaceProjectFiles(context.userId, data.projectId)
+        : data.sandboxName.startsWith("instabox:")
+          ? await (await import("./instabox-terminal.server")).readInstaBoxTerminalFiles(context.userId, data.projectId, data.sandboxName.slice("instabox:".length))
+          : await (async () => {
             const { assertDaytonaTerminalSandboxName, readDaytonaProjectFiles } = await import("./daytona-terminal.server");
             stage = "reading files from your Daytona workspace";
             const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
@@ -1790,6 +1799,7 @@ export const stopAgentTerminal = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ projectId: z.string().uuid(), sandboxName: z.string().min(20).max(80) }).parse(input))
   .handler(async ({ data, context }) => {
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    if (data.sandboxName.startsWith("codespaces:")) return { stopped: false, persistent: true };
     if (data.sandboxName.startsWith("instabox:")) {
       return (await import("./instabox-terminal.server")).stopInstaBoxTerminalSession(context.userId, data.projectId, data.sandboxName.slice("instabox:".length));
     }
@@ -1869,6 +1879,9 @@ export const refreshAgentTerminal = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ projectId: z.string().uuid(), sandboxName: z.string().min(20).max(80) }).parse(input))
   .handler(async ({ data, context }) => {
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    if (data.sandboxName.startsWith("codespaces:")) {
+      return (await import("./github-codespaces.functions")).startGitHubCodespaceTerminalForProject(context.userId, data.projectId);
+    }
     if (data.sandboxName.startsWith("instabox:")) {
       return (await import("./instabox-terminal.server")).refreshInstaBoxTerminalSession(context.userId, data.projectId, data.sandboxName.slice("instabox:".length));
     }
