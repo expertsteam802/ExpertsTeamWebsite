@@ -1,0 +1,181 @@
+import { getBrowserRuntime } from "../browser-webcontainer";
+import type { KiloBrowserPermission, KiloBrowserToolCall, KiloBrowserToolResult } from "./types";
+import type { KiloProviderTool } from "./provider";
+
+const MAX_READ_CHARS = 100_000;
+const MAX_SEARCH_RESULTS = 120;
+const IGNORED = new Set(["node_modules", ".git", ".next", "dist", "build", ".vercel", ".turbo"]);
+const SECRET_FILE = /^(?:\.env(?:$|\.(?!example$|sample$|template$))|\.npmrc|\.netrc|id_rsa|id_ed25519|credentials?(?:\..*)?|secrets?(?:\..*)?)$/i;
+
+function normalizePath(path: string): string {
+  const clean = path.replace(/\\/g, "/").replace(/^\.\//, "");
+  if (!clean || clean.startsWith("/") || clean.split("/").some((part) => part === ".." || part === ".")) {
+    throw new Error("The requested path is outside the project workspace.");
+  }
+  if (clean.split("/").some((part) => IGNORED.has(part))) throw new Error("Access to generated or dependency directories is blocked.");
+  if (SECRET_FILE.test(clean.split("/").pop() ?? "")) throw new Error("The agent cannot read or write credential files or environment secrets.");
+  return clean;
+}
+
+async function listFiles(root: string, prefix = ""): Promise<string[]> {
+  const runtime = await getBrowserRuntime();
+  const directory = prefix ? `${root}/${prefix}` : root;
+  let entries: Awaited<ReturnType<typeof runtime.fs.readdir>>;
+  try { entries = await runtime.fs.readdir(directory, { withFileTypes: true }); } catch { return []; }
+  const results: string[] = [];
+  for (const entry of entries) {
+    const name = typeof entry.name === "string" ? entry.name : new TextDecoder().decode(entry.name);
+    if (!name || IGNORED.has(name)) continue;
+    const relative = prefix ? `${prefix}/${name}` : name;
+    if (entry.isDirectory()) results.push(...await listFiles(root, relative));
+    else if (entry.isFile() && !SECRET_FILE.test(name)) results.push(relative);
+    if (results.length >= 5000) break;
+  }
+  return results;
+}
+
+export const KILO_BROWSER_TOOLS: KiloProviderTool[] = [
+  { type: "function", function: { name: "list_files", description: "List project files. Use a path prefix to narrow the listing.", parameters: { type: "object", properties: { path: { type: "string", description: "Optional directory path relative to the project root." } }, additionalProperties: false } } },
+  { type: "function", function: { name: "read_file", description: "Read a text file from the project. Never read secrets, environment files, credentials or dependency directories.", parameters: { type: "object", properties: { path: { type: "string" }, offset: { type: "number" }, limit: { type: "number" } }, required: ["path"], additionalProperties: false } } },
+  { type: "function", function: { name: "write_file", description: "Create or replace a project text file. This modifies the user's workspace and requires approval.", parameters: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"], additionalProperties: false } } },
+  { type: "function", function: { name: "edit_file", description: "Replace an exact text occurrence in a project file. This modifies the user's workspace and requires approval.", parameters: { type: "object", properties: { path: { type: "string" }, old_text: { type: "string" }, new_text: { type: "string" }, replace_all: { type: "boolean" } }, required: ["path", "old_text", "new_text"], additionalProperties: false } } },
+  { type: "function", function: { name: "search_files", description: "Search project text files for a literal or regular expression pattern.", parameters: { type: "object", properties: { query: { type: "string" }, path: { type: "string" }, include: { type: "string" } }, required: ["query"], additionalProperties: false } } },
+  { type: "function", function: { name: "run_command", description: "Run a project command in the browser's WebContainer. Use package scripts for install, test, build and dev. This executes code and requires approval.", parameters: { type: "object", properties: { command: { type: "string", description: "Command and arguments to run in the project shell." }, timeout_ms: { type: "number" } }, required: ["command"], additionalProperties: false } } },
+  { type: "function", function: { name: "update_todos", description: "Update the task checklist for the current agent session.", parameters: { type: "object", properties: { todos: { type: "array", items: { type: "object", properties: { text: { type: "string" }, status: { type: "string", enum: ["pending", "in_progress", "completed"] } }, required: ["text", "status"], additionalProperties: false } } }, required: ["todos"], additionalProperties: false } } },
+];
+
+export async function executeKiloBrowserTool(
+  call: KiloBrowserToolCall,
+  options: {
+    projectId: string;
+    onPermission?: (permission: KiloBrowserPermission) => Promise<boolean>;
+    onOutput?: (chunk: string) => void;
+    signal?: AbortSignal;
+    onTodos?: (todos: Array<{ text: string; status: "pending" | "in_progress" | "completed" }>) => void;
+  },
+): Promise<KiloBrowserToolResult> {
+  const runtime = await getBrowserRuntime();
+  const root = runtime.workdir;
+  const args = call.arguments;
+  const stringArg = (key: string) => typeof args[key] === "string" ? args[key] as string : "";
+  const requirePermission = async (risk: KiloBrowserPermission["risk"], description: string) => {
+    const permission = { tool: call.name, description, input: args, risk };
+    if (options.onPermission && !(await options.onPermission(permission))) throw new Error("The user declined this action.");
+  };
+
+  try {
+    let output = "";
+    switch (call.name) {
+      case "list_files": {
+        const prefix = stringArg("path");
+        if (prefix) normalizePath(prefix);
+        const files = await listFiles(root, prefix);
+        output = files.slice(0, 5000).join("\n") || "No project files found.";
+        break;
+      }
+      case "read_file": {
+        const path = normalizePath(stringArg("path"));
+        const file = await runtime.fs.readFile(`${root}/${path}`, "utf-8");
+        const lines = String(file).split("\n");
+        const offset = Math.max(0, Number(args.offset ?? 0));
+        const limit = Math.min(2000, Math.max(1, Number(args.limit ?? 2000)));
+        output = lines.slice(offset, offset + limit).join("\n").slice(0, MAX_READ_CHARS);
+        break;
+      }
+      case "write_file": {
+        const path = normalizePath(stringArg("path"));
+        await requirePermission("write", `Create or replace ${path}`);
+        const content = stringArg("content");
+        if (content.length > 2_000_000) throw new Error("File exceeds the 2 MB per-write safety limit.");
+        const target = `${root}/${path}`;
+        const parent = target.slice(0, target.lastIndexOf("/"));
+        await runtime.fs.mkdir(parent, { recursive: true });
+        await runtime.fs.writeFile(target, content);
+        output = `Wrote ${path} (${content.length} characters).`;
+        break;
+      }
+      case "edit_file": {
+        const path = normalizePath(stringArg("path"));
+        await requirePermission("write", `Edit ${path}`);
+        const target = `${root}/${path}`;
+        const current = String(await runtime.fs.readFile(target, "utf-8"));
+        const oldText = stringArg("old_text");
+        const newText = stringArg("new_text");
+        if (!oldText || !current.includes(oldText)) throw new Error("The exact old_text was not found. Read the file again and provide an exact match.");
+        const replaceAll = args.replace_all === true;
+        const updated = replaceAll ? current.split(oldText).join(newText) : current.replace(oldText, newText);
+        await runtime.fs.writeFile(target, updated);
+        output = `Updated ${path}.`;
+        break;
+      }
+      case "search_files": {
+        const query = stringArg("query");
+        if (!query) throw new Error("A search query is required.");
+        const prefix = stringArg("path");
+        if (prefix) normalizePath(prefix);
+        const files = await listFiles(root, prefix);
+        const include = stringArg("include");
+        const matcher = (() => { try { return new RegExp(query, "i"); } catch { return new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"); } })();
+        const matches: string[] = [];
+        for (const path of files) {
+          if (include && !path.endsWith(include.replace(/^\*\./, "."))) continue;
+          if (options.signal?.aborted) throw new Error("Search cancelled.");
+          let text: string;
+          try { text = String(await runtime.fs.readFile(`${root}/${path}`, "utf-8")); } catch { continue; }
+          const lines = text.split("\n");
+          for (let i = 0; i < lines.length; i++) {
+            if (matcher.test(lines[i])) matches.push(`${path}:${i + 1}: ${lines[i].slice(0, 400)}`);
+            matcher.lastIndex = 0;
+            if (matches.length >= MAX_SEARCH_RESULTS) break;
+          }
+          if (matches.length >= MAX_SEARCH_RESULTS) break;
+        }
+        output = matches.join("\n") || "No matches found.";
+        break;
+      }
+      case "run_command": {
+        const command = stringArg("command").trim();
+        if (!command) throw new Error("A command is required.");
+        await requirePermission("execute", `Run project command: ${command.slice(0, 200)}`);
+        const timeout = Math.min(300_000, Math.max(1000, Number(args.timeout_ms ?? 120_000)));
+        const process = await runtime.spawn("/bin/jsh", ["-c", command], { cwd: root, env: { CI: "1", FORCE_COLOR: "0" } });
+        const chunks: string[] = [];
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const timeoutPromise = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => { process.kill(); reject(new Error(`Command timed out after ${timeout}ms.`)); }, timeout);
+        });
+        const outputPromise = (async () => {
+          const reader = process.output.getReader();
+          try {
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              if (value) {
+                chunks.push(value);
+                options.onOutput?.(value);
+                if (chunks.join("").length > 60_000) chunks.splice(0, chunks.length - 1);
+              }
+            }
+          } finally { reader.releaseLock(); }
+          return process.exit;
+        })();
+        const exitCode = await Promise.race([outputPromise, timeoutPromise]);
+        if (timer) clearTimeout(timer);
+        output = `Exit code: ${exitCode}\n${chunks.join("").slice(-30_000)}`;
+        if (exitCode !== 0) throw new Error(output);
+        break;
+      }
+      case "update_todos": {
+        const todos = Array.isArray(args.todos) ? args.todos as Array<{ text: string; status: "pending" | "in_progress" | "completed" }> : [];
+        options.onTodos?.(todos);
+        output = JSON.stringify(todos);
+        break;
+      }
+      default:
+        throw new Error(`Unknown Kilo browser tool: ${call.name}`);
+    }
+    return { toolCallId: call.id, name: call.name, output };
+  } catch (error) {
+    return { toolCallId: call.id, name: call.name, output: error instanceof Error ? error.message : String(error), isError: true };
+  }
+}
