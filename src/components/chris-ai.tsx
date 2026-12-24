@@ -15,6 +15,7 @@ import {
   Pencil,
   RefreshCw,
   Search,
+  Brain,
   Globe,
   Send,
   Square,
@@ -456,6 +457,7 @@ export function ChrisAiChat({
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [threadSearch, setThreadSearch] = useState("");
   const [searchMode, setSearchMode] = useState(false);
+  const [thinkingMode, setThinkingMode] = useState(false);
   const [chatNotice, setChatNotice] = useState("");
   const [chatLimitUnlocked, setChatLimitUnlocked] = useState(false);
   const [optimisticMessages, setOptimisticMessages] = useState<ChatRow[]>([]);
@@ -848,7 +850,7 @@ export function ChrisAiChat({
       const response = await fetch("/api/ai/stream", {
         method: "POST",
         headers,
-        body: JSON.stringify({ prompt, history, attachments, messageId: persistedUserMessageId, searchMode }),
+        body: JSON.stringify({ prompt, history, attachments, messageId: persistedUserMessageId, searchMode, thinkingMode }),
         signal: controller.signal,
       });
       if (!response.ok) {
@@ -1170,6 +1172,10 @@ export function ChrisAiChat({
     };
     recognition.onend = () => {
       if (recognitionRef.current === recognition) recognitionRef.current = null;
+      if (voicePauseTimerRef.current !== null) {
+        window.clearTimeout(voicePauseTimerRef.current);
+        voicePauseTimerRef.current = null;
+      }
       setIsListening(false);
       if (!voiceModeRef.current || voiceCaptureSuppressedRef.current || voiceGeneratingRef.current) return;
       // Speech recognition can end as playback starts. Discard anything captured
@@ -1776,7 +1782,7 @@ export function ChrisAiChat({
             </div>
           )}
 
-          {searchMode && <p className="mb-2 flex items-center gap-2 text-[11px] text-primary"><Globe className="h-3.5 w-3.5" /> Live web research is enabled for your next message. I’ll check multiple searches and cite useful sources.</p>}
+          {(searchMode || thinkingMode) && <p className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-primary">{searchMode && <span className="inline-flex items-center gap-1.5"><Globe className="h-3.5 w-3.5" /> Live web research enabled</span>}{thinkingMode && <span className="inline-flex items-center gap-1.5"><Brain className="h-3.5 w-3.5" /> Deeper analysis enabled</span>}</p>}
           <div className="flex items-end gap-2">
             <input
               ref={fileInputRef}
@@ -1810,6 +1816,19 @@ export function ChrisAiChat({
             >
               <Globe className="h-4 w-4" />
               <span className="hidden sm:inline">Search web</span>
+            </Button>
+            <Button
+              type="button"
+              variant={thinkingMode ? "default" : "secondary"}
+              size="sm"
+              onClick={() => setThinkingMode((current) => !current)}
+              aria-pressed={thinkingMode}
+              aria-label={thinkingMode ? "Turn deeper analysis off" : "Think more deeply about this message"}
+              title="Ask the assistant to use more careful analysis and explain its conclusion"
+              className={thinkingMode ? "h-10 shrink-0 gap-1.5 bg-primary px-3 text-xs text-primary-foreground" : "h-10 shrink-0 gap-1.5 px-3 text-xs"}
+            >
+              <Brain className="h-4 w-4" />
+              <span className="hidden sm:inline">Think</span>
             </Button>
             <Button
               type="button"
