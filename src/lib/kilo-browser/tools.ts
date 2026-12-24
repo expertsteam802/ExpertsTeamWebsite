@@ -1,4 +1,5 @@
 import { getBrowserRuntime } from "../browser-webcontainer";
+import { containsCredentialMaterial } from "../browser-project-storage";
 import type { KiloBrowserPermission, KiloBrowserToolCall, KiloBrowserToolResult } from "./types";
 import type { KiloProviderTool } from "./provider";
 
@@ -181,14 +182,14 @@ export async function loadKiloBrowserProjectInstructions(): Promise<string> {
   for (const path of instructionFiles) {
     try {
       const content = String(await runtime.fs.readFile(`${runtime.workdir}/${path}`, "utf-8"));
-      if (/\\b(?:sk-[A-Za-z0-9_-]{20,}|kilo_(?:pat|bot)_[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,})\\b/.test(content)) continue;
-      const section = `### ${path}\\n${content.slice(0, 12_000)}`;
+      if (containsCredentialMaterial(content)) continue;
+      const section = "### " + path + String.fromCharCode(10) + content.slice(0, 12_000);
       if (total + section.length > 48_000) break;
       sections.push(section);
       total += section.length;
     } catch { /* Ignore unreadable optional instruction files. */ }
   }
-  return sections.join("\\n\\n");
+  return sections.join(String.fromCharCode(10) + String.fromCharCode(10));
 }
 
 export const KILO_BROWSER_TOOLS: KiloProviderTool[] = [
