@@ -42,6 +42,7 @@ export function createDevStudioCodespaceKiloStartupScript(): string {
     '  "permission": {',
     '    "read": { "*": "allow", "*.env": "ask", "*.env.*": "ask", "**/.env": "ask", "**/.env.*": "ask" },',
     '    "edit": "allow",',
+    '    "grep": { "*": "allow", "*.env": "ask", "*.env.*": "ask", "**/.env": "ask", "**/.env.*": "ask" },',
     '    "bash": {',
     '      "*": "ask",',
     '      "git status *": "allow",',
