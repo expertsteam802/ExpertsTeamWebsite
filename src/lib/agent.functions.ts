@@ -1402,6 +1402,10 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({ data, context }) => {
     const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    if (data.provider === "codespaces") {
+      const { startGitHubCodespaceTerminalForProject } = await import("./github-codespaces.functions");
+      return startGitHubCodespaceTerminalForProject(context.userId, data.projectId);
+    }
     const files = await loadProjectSourceFiles(context.supabase, data.projectId, ownerUserId);
     if (!Object.keys(files).length) throw new Error("This project has no saved source files for the terminal.");
     await assertBuilderResourcePolicy(context.supabase, context.userId, files);
@@ -1443,11 +1447,6 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
       ? terminal.defaultCli : (enabledClis[0] ?? "kilo");
     const cli = data.provider === "codespaces" ? "opencode" : (data.cli ?? defaultCli);
     if (!enabledClis.includes(cli)) throw new Error("This coding CLI is not enabled by the administrator.");
-    if (data.provider === "codespaces") {
-      const { startGitHubCodespaceTerminalForProject } = await import("./github-codespaces.functions");
-      return startGitHubCodespaceTerminalForProject(context.userId, data.projectId);
-    }
-
     if (data.provider === "daytona") {
       const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
       const credential = await getUserDevStudioProviderCredential(context.userId, "daytona");
