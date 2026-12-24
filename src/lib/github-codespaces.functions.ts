@@ -171,7 +171,18 @@ export const getGitHubCodespaceInfo = createServerFn({ method: "GET" })
         fullName: repo.repo_owner + "/" + repo.repo_name,
         branch: repo.active_branch || repo.default_branch || "main",
       } : null,
-      codespace,
+      codespace: codespace ? {
+        codespace_name: codespace.codespace_name,
+        repo_full_name: codespace.repo_full_name,
+        branch_name: codespace.branch_name,
+        web_url: codespace.web_url,
+        state: codespace.state,
+        machine_type: codespace.machine_type,
+        idle_timeout_minutes: codespace.idle_timeout_minutes,
+        retention_period_minutes: codespace.retention_period_minutes,
+        created_at: codespace.created_at,
+        updated_at: codespace.updated_at,
+      } : null,
     };
   });
 
