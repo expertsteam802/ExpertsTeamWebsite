@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
 
 export const beginGitHubPluginOAuth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -45,19 +46,32 @@ export const beginSupabasePluginOAuth = createServerFn({ method: "POST" })
 
 export const beginVercelPluginOAuth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((input: unknown) => z.object({}).parse(input))
-  .handler(async ({ context }) => {
+  .validator((input: unknown) => z.object({ installationId: z.string().regex(/^icfg_[A-Za-z0-9]+$/).optional() }).parse(input))
+  .handler(async ({ data, context }) => {
+    await assertPluginConnectionAllowed("vercel", context.userId, data.installationId);
+    let installationId = data.installationId;
+    if (!installationId) {
+      // Vercel permits one integration installation per account/team scope.
+      // Reuse the latest known installation for subsequent ExpertsTeam users
+      // instead of forcing Vercel to create a duplicate installation.
+      const { data: existing } = await supabaseAdmin.from("user_plugin_connections")
+        .select("provider_account_id").eq("provider", "vercel").eq("status", "connected")
+        .like("provider_account_id", "icfg_%").order("updated_at", { ascending: false }).limit(1).maybeSingle();
+      if (existing?.provider_account_id?.startsWith("icfg_")) installationId = existing.provider_account_id;
+    }
+    await assertPluginConnectionAllowed("vercel", context.userId, installationId);
     const clientId = process.env["VERCEL_INTEGRATION_CLIENT_ID"];
     if (!clientId || !process.env["VERCEL_INTEGRATION_CLIENT_SECRET"]) {
       throw new Error("Vercel integration is not configured. Add VERCEL_INTEGRATION_CLIENT_ID and VERCEL_INTEGRATION_CLIENT_SECRET.");
     }
     const { createPluginOAuthState, pluginOAuthRedirect } = await import("@/lib/plugin-oauth.server");
-    const state = createPluginOAuthState("vercel", context.userId);
+    const state = createPluginOAuthState("vercel", context.userId, undefined, undefined, installationId);
     const slug = process.env["VERCEL_INTEGRATION_SLUG"];
     if (!slug) throw new Error("Add VERCEL_INTEGRATION_SLUG from your Vercel integration settings.");
     const url = new URL("https://vercel.com/integrations/" + encodeURIComponent(slug) + "/new");
+    if (installationId) url.searchParams.set("configurationId", installationId);
     url.searchParams.set("state", state);
-    return { url: url.toString() };
+    return { url: url.toString(), reusedInstallation: Boolean(installationId) };
   });
 
 export const beginNetlifyPluginOAuth = createServerFn({ method: "POST" })
