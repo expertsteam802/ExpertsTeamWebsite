@@ -18,7 +18,10 @@ function messageText(message: KiloMessage) {
     if (part.type === "text") return String(part.text ?? "");
     if (part.type === "tool") {
       const state = part.state as Record<string, unknown> | undefined;
-      return "\n▸ " + String(part.tool ?? "Tool") + (state?.status ? " · " + String(state.status) : "");
+      const input = state?.input as Record<string, unknown> | undefined;
+      const command = input?.command ? String(input.command) : "";
+      const output = typeof state?.output === "string" ? state.output.slice(0, 700) : "";
+      return "\n▸ " + String(part.tool ?? "Tool") + (state?.status ? " · " + String(state.status) : "") + (command ? "\n" + command : "") + (output ? "\n" + output : "");
     }
     if (part.type === "reasoning") return "";
     return "";
