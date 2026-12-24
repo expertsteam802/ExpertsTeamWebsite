@@ -35,10 +35,10 @@ export function isSafeLocalProjectPath(path: string) {
 
 export function containsCredentialMaterial(value: string) {
   const slash = String.fromCharCode(92);
-  const token = new RegExp(slash + "b(?:sk-[A-Za-z0-9_-]{20,}|kilo_(?:pat|bot)_[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|AIza[0-9A-Za-z_-]{30,})" + slash + "b");
+  const token = new RegExp(slash + "b(?:sk-[A-Za-z0-9_-]{20,}|kilo_(?:pat|bot)_[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,})" + slash + "b");
   const quote = "[" + String.fromCharCode(34) + String.fromCharCode(39) + String.fromCharCode(96) + "]";
   const assignment = new RegExp("(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key|password)" + slash + "s*[:=]" + slash + "s*" + quote + "[^" + String.fromCharCode(34) + String.fromCharCode(39) + String.fromCharCode(96) + "]{8,}" + quote, "i");
-  return token.test(value) || assignment.test(value);
+  return token.test(value) || assignment.test(value) || value.includes("-----BEGIN PRIVATE KEY-----") || value.includes("-----BEGIN RSA PRIVATE KEY-----");
 }
 
 function openDatabase(): Promise<IDBDatabase> {
