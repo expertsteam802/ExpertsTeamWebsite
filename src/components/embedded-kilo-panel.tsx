@@ -5,6 +5,9 @@ import { Button } from "@/components/ui/button";
 
 type KiloSession = { id: string; title?: string; time?: { updated?: number } };
 type KiloMessage = { info?: { id?: string; role?: string; time?: { created?: number } }; role?: string; parts?: Array<Record<string, unknown>> };
+type KiloModel = { id: string; name: string };
+type KiloAgent = { name: string; description?: string };
+type KiloPermission = { id: string; sessionID: string; permission: string; patterns?: string[]; metadata?: Record<string, unknown> };
 
 function messageRole(message: KiloMessage) {
   return String(message.info?.role ?? message.role ?? "assistant");
@@ -40,6 +43,11 @@ export function EmbeddedKiloPanel({
   const [connecting, setConnecting] = useState(true);
   const [error, setError] = useState("");
   const [syncing, setSyncing] = useState(false);
+  const [models, setModels] = useState<KiloModel[]>([]);
+  const [selectedModel, setSelectedModel] = useState("kilo-auto/free");
+  const [agents, setAgents] = useState<KiloAgent[]>([]);
+  const [selectedAgent, setSelectedAgent] = useState("Code");
+  const [permissions, setPermissions] = useState<KiloPermission[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastRefreshRef = useRef(0);
 
@@ -77,6 +85,28 @@ export function EmbeddedKiloPanel({
     setMessages(Array.isArray(result) ? result : []);
   }, [kiloRequest]);
 
+  const loadModels = useCallback(async () => {
+    const result = await kiloRequest<{ all?: Array<{ id: string; models?: Record<string, { id?: string; name?: string }> }>; providers?: Array<{ id: string; models?: Record<string, { id?: string; name?: string }> }>; default?: Record<string, string> }>("/provider");
+    const providers = result.all ?? result.providers ?? [];
+    const kiloProvider = providers.find((provider) => provider.id === "kilo");
+    const nextModels = Object.entries(kiloProvider?.models ?? {}).map(([id, model]) => ({ id: model.id || id, name: model.name || model.id || id }));
+    setModels(nextModels);
+    const defaultModel = result.default?.kilo || (nextModels.some((model) => model.id === "kilo-auto/free") ? "kilo-auto/free" : nextModels[0]?.id);
+    if (defaultModel) setSelectedModel(defaultModel);
+  }, [kiloRequest]);
+
+  const loadAgents = useCallback(async () => {
+    const result = await kiloRequest<KiloAgent[]>("/agent");
+    const next = Array.isArray(result) ? result : [];
+    setAgents(next);
+    if (next.length) setSelectedAgent((current) => next.some((agent) => agent.name.toLowerCase() === current.toLowerCase()) ? current : next[0].name);
+  }, [kiloRequest]);
+
+  const loadPermissions = useCallback(async () => {
+    const result = await kiloRequest<KiloPermission[]>("/permission");
+    setPermissions(Array.isArray(result) ? result : []);
+  }, [kiloRequest]);
+
   const loadSessions = useCallback(async () => {
     const result = await kiloRequest<KiloSession[]>("/session?limit=30");
     const next = Array.isArray(result) ? result : [];
@@ -105,9 +135,12 @@ export function EmbeddedKiloPanel({
     let cancelled = false;
     setConnecting(true);
     setError("");
-    void loadSessions().then((next) => {
-      if (!cancelled && !activeSession && next[0]?.id) setActiveSession(next[0].id);
-    }).catch((cause) => {
+    void Promise.all([
+      loadSessions().then((next) => { if (!cancelled && !activeSession && next[0]?.id) setActiveSession(next[0].id); }),
+      loadModels().catch(() => undefined),
+      loadAgents().catch(() => undefined),
+      loadPermissions().catch(() => undefined),
+    ]).catch((cause) => {
       if (!cancelled) setError(cause instanceof Error ? cause.message : "Could not connect to Kilo.");
     }).finally(() => {
       if (!cancelled) setConnecting(false);
@@ -116,7 +149,7 @@ export function EmbeddedKiloPanel({
   // Initial connection is scoped to the project; activeSession is intentionally
   // excluded so selecting a different chat does not reload the session list.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, loadSessions]);
+  }, [projectId, loadSessions, loadModels, loadAgents, loadPermissions]);
 
   useEffect(() => {
     if (!activeSession) { setMessages([]); return; }
@@ -156,6 +189,7 @@ export function EmbeddedKiloPanel({
             buffer = buffer.slice(newline + 1);
             if (line.startsWith("data:")) {
               void refresh();
+              void loadPermissions().catch(() => undefined);
               try {
                 const event = JSON.parse(line.slice(5).trim()) as { payload?: { type?: string; sessionID?: string; properties?: { sessionID?: string } }; type?: string; sessionID?: string };
                 const payload = event.payload ?? event;
@@ -195,6 +229,8 @@ export function EmbeddedKiloPanel({
       ].join(" ");
       await kiloRequest("/session/" + encodeURIComponent(activeSession) + "/prompt_async", "POST", {
         parts: [{ type: "text", text: prompt + "\n\n" + devStudioRules }],
+        model: selectedModel ? { providerID: "kilo", modelID: selectedModel } : undefined,
+        agent: selectedAgent || undefined,
       });
       await loadMessages(activeSession);
     } catch (cause) {
@@ -202,6 +238,15 @@ export function EmbeddedKiloPanel({
       setDraft(prompt);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const respondToPermission = async (permissionId: string, reply: "once" | "always" | "reject") => {
+    try {
+      await kiloRequest("/permission/" + encodeURIComponent(permissionId) + "/reply", "POST", { reply });
+      await loadPermissions();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update the Kilo permission.");
     }
   };
 
@@ -245,6 +290,15 @@ export function EmbeddedKiloPanel({
           {connecting ? <div className="flex flex-1 items-center justify-center gap-2 text-xs text-[#94A3B8]"><LoaderCircle size={15} className="animate-spin"/>Connecting to your Codespace…</div> : <>
             <div ref={scrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 sm:p-4">
               {!messages.length && <div className="mx-auto mt-10 max-w-sm text-center"><div className="mx-auto grid h-11 w-11 place-items-center rounded-2xl border border-[#3B82F6]/30 bg-[#3B82F6]/10 text-[#60A5FA]"><Bot size={21}/></div><p className="mt-3 text-sm font-semibold text-[#E2E8F0]">What should Kilo build?</p><p className="mt-1 text-[11px] leading-5 text-[#94A3B8]">Kilo runs against the real project files in your private Codespace. Your chat stays here in DevStudio.</p></div>}
+              {permissions.filter((permission) => permission.sessionID === activeSession).map((permission) => <div key={permission.id} className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-3">
+                <p className="text-[10px] font-semibold text-amber-200">Kilo needs permission · {permission.permission}</p>
+                <p className="mt-1 break-words text-[10px] leading-4 text-[#CBD5E1]">{(permission.patterns ?? []).join(", ") || "Approve this requested action?"}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button type="button" onClick={() => void respondToPermission(permission.id, "once")} className="rounded-md bg-[#2563EB] px-2.5 py-1.5 text-[10px] font-semibold text-white">Allow once</button>
+                  <button type="button" onClick={() => void respondToPermission(permission.id, "always")} className="rounded-md border border-white/15 px-2.5 py-1.5 text-[10px] text-[#CBD5E1]">Always allow</button>
+                  <button type="button" onClick={() => void respondToPermission(permission.id, "reject")} className="rounded-md border border-rose-400/30 px-2.5 py-1.5 text-[10px] text-rose-200">Reject</button>
+                </div>
+              </div>)}
               {messages.map((message, index) => {
                 const role = messageRole(message);
                 const text = messageText(message);
@@ -261,8 +315,10 @@ export function EmbeddedKiloPanel({
             <div className="shrink-0 border-t border-[#1E293B] p-3">
               <div className="rounded-xl border border-[#334155] bg-[#111827] focus-within:border-[#3B82F6]/60">
                 <textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendPrompt(); } }} placeholder="Ask Kilo to build, fix, or explain something…" rows={3} className="max-h-36 min-h-[72px] w-full resize-y bg-transparent px-3 py-2.5 text-[11px] leading-5 text-[#E2E8F0] outline-none placeholder:text-[#64748B]" />
-                <div className="flex items-center justify-between border-t border-white/[0.06] px-2 py-2">
-                  <span className="text-[9px] text-[#64748B]">Enter to send · Shift+Enter for a new line</span>
+                <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] px-2 py-2">
+                  <label className="flex items-center gap-1 text-[9px] text-[#64748B]">Model <select value={selectedModel} onChange={(event) => setSelectedModel(event.target.value)} className="max-w-[150px] rounded border border-white/10 bg-[#0B0F17] px-1.5 py-1 text-[9px] text-[#CBD5E1]">{(models.length ? models : [{ id: "kilo-auto/free", name: "Kilo Auto · Free" }]).map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}</select></label>
+                  <label className="flex items-center gap-1 text-[9px] text-[#64748B]">Agent <select value={selectedAgent} onChange={(event) => setSelectedAgent(event.target.value)} className="max-w-[100px] rounded border border-white/10 bg-[#0B0F17] px-1.5 py-1 text-[9px] text-[#CBD5E1]">{(agents.length ? agents : [{ name: "Code" }]).map((agent) => <option key={agent.name} value={agent.name}>{agent.name}</option>)}</select></label>
+                  <span className="ml-auto text-[9px] text-[#64748B]">Enter to send · Shift+Enter for a new line</span>
                   <Button type="button" size="sm" onClick={() => void sendPrompt()} disabled={!draft.trim() || !activeSession || busy} className="h-7 bg-[#2563EB] px-3 text-[10px] hover:bg-[#3B82F6]">{busy ? <LoaderCircle size={12} className="animate-spin"/> : <Send size={12}/>}<span className="ml-1">Send</span></Button>
                 </div>
               </div>
