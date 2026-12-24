@@ -3,18 +3,9 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { parseUpstashRestUrl } from "@/lib/devstudio-provider-connections.utils";
 
 const providerSchema = z.enum(["daytona", "upstash"]);
-
-function parseUpstashUrl(raw: string) {
-  let url: URL;
-  try { url = new URL(raw); } catch { throw new Error("Enter the HTTPS REST URL from your Upstash Redis database."); }
-  if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash ||
-      !url.hostname.toLowerCase().endsWith(".upstash.io") || (url.pathname !== "/" && url.pathname !== "")) {
-    throw new Error("Use the HTTPS REST URL shown in Upstash Console. Custom domains and URL parameters are not supported.");
-  }
-  return url.origin;
-}
 
 export const getDevStudioProviderConnections = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -54,7 +45,7 @@ export const saveDevStudioProviderConnection = createServerFn({ method: "POST" }
       endpointHost = "app.daytona.io";
       credentials = { apiKey: data.apiKey };
     } else {
-      const restUrl = parseUpstashUrl(data.restUrl);
+      const restUrl = parseUpstashRestUrl(data.restUrl);
       const response = await fetch(restUrl + "/ping", {
         method: "POST",
         headers: { Authorization: "Bearer " + data.restToken, Accept: "application/json" },
