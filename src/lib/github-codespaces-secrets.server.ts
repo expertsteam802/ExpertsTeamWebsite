@@ -43,3 +43,10 @@ export function deriveKiloServerPassword(projectId: string, codespaceName: strin
     .update("experts-team-devstudio-kilo-v1:" + projectId.toLowerCase() + ":" + codespaceName.toLowerCase())
     .digest("hex");
 }
+
+
+export function deriveCodespaceActionToken(projectId: string, codespaceName: string): string {
+  return createHmac("sha256", secretKey())
+    .update("experts-team-devstudio-actions-v1:" + projectId.toLowerCase() + ":" + codespaceName.toLowerCase())
+    .digest("hex");
+}
