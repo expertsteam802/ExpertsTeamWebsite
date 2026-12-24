@@ -69,7 +69,7 @@ export class KiloBrowserRuntime {
           this.options.onEvent?.({ type: "status", status: "cancelled" });
           return;
         }
-        const response = await requestKiloModel(this.options.model, this.messages, KILO_BROWSER_TOOLS, signal);
+        const response = await requestKiloModel(this.options.model, this.messages, KILO_BROWSER_TOOLS, signal, (text) => this.options.onEvent?.({ type: "text", text }));
         const assistant: KiloBrowserMessage = {
           id: id("assistant"),
           role: "assistant",
@@ -79,7 +79,7 @@ export class KiloBrowserRuntime {
         };
         this.messages.push(assistant);
         await this.persist(assistant);
-        if (response.text) this.options.onEvent?.({ type: "text", text: response.text });
+        if (response.text && !response.streamed) this.options.onEvent?.({ type: "text", text: response.text });
 
         if (!response.toolCalls.length) {
           this.options.onEvent?.({ type: "status", status: "complete" });
