@@ -37,5 +37,9 @@ export function deriveCodespaceTerminalToken(projectId: string, codespaceName: s
     .digest("hex");
 }
 
-// Retained for the legacy Kilo bootstrap route while old Codespaces are upgraded.
-export const deriveKiloServerPassword = deriveExpertAgentServerPassword;
+// Preserve the legacy Kilo credential derivation for Codespaces that have not upgraded yet.
+export function deriveKiloServerPassword(projectId: string, codespaceName: string): string {
+  return createHmac("sha256", secretKey())
+    .update("experts-team-devstudio-kilo-v1:" + projectId.toLowerCase() + ":" + codespaceName.toLowerCase())
+    .digest("hex");
+}
