@@ -35,6 +35,13 @@ async function listFiles(root: string, prefix = ""): Promise<string[]> {
 }
 
 export const KILO_BROWSER_TOOLS: KiloProviderTool[] = [
+  { type: "function", function: { name: "read", description: "Read a project file or directory. Never access credentials or environment secrets.", parameters: { type: "object", properties: { filePath: { type: "string" }, offset: { type: "number" }, limit: { type: "number" } }, required: ["filePath"], additionalProperties: false } } },
+  { type: "function", function: { name: "write", description: "Write a complete project file. Requires user approval.", parameters: { type: "object", properties: { filePath: { type: "string" }, content: { type: "string" } }, required: ["filePath", "content"], additionalProperties: false } } },
+  { type: "function", function: { name: "edit", description: "Replace exact text in a project file. Requires user approval.", parameters: { type: "object", properties: { filePath: { type: "string" }, oldString: { type: "string" }, newString: { type: "string" }, replaceAll: { type: "boolean" } }, required: ["filePath", "oldString", "newString"], additionalProperties: false } } },
+  { type: "function", function: { name: "glob", description: "Find project files by glob pattern.", parameters: { type: "object", properties: { pattern: { type: "string" }, path: { type: "string" } }, required: ["pattern"], additionalProperties: false } } },
+  { type: "function", function: { name: "grep", description: "Search project file contents using a regular expression.", parameters: { type: "object", properties: { pattern: { type: "string" }, path: { type: "string" }, include: { type: "string" } }, required: ["pattern"], additionalProperties: false } } },
+  { type: "function", function: { name: "shell", description: "Run a shell command inside the browser WebContainer. Requires user approval.", parameters: { type: "object", properties: { command: { type: "string" }, timeout_ms: { type: "number" } }, required: ["command"], additionalProperties: false } } },
+  { type: "function", function: { name: "todowrite", description: "Update the current task checklist.", parameters: { type: "object", properties: { todos: { type: "array", items: { type: "object", properties: { text: { type: "string" }, status: { type: "string", enum: ["pending", "in_progress", "completed"] } }, required: ["text", "status"], additionalProperties: false } } }, required: ["todos"], additionalProperties: false } } },
   { type: "function", function: { name: "list_files", description: "List project files. Use a path prefix to narrow the listing.", parameters: { type: "object", properties: { path: { type: "string", description: "Optional directory path relative to the project root." } }, additionalProperties: false } } },
   { type: "function", function: { name: "read_file", description: "Read a text file from the project. Never read secrets, environment files, credentials or dependency directories.", parameters: { type: "object", properties: { path: { type: "string" }, offset: { type: "number" }, limit: { type: "number" } }, required: ["path"], additionalProperties: false } } },
   { type: "function", function: { name: "write_file", description: "Create or replace a project text file. This modifies the user's workspace and requires approval.", parameters: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"], additionalProperties: false } } },
@@ -102,7 +109,7 @@ export async function executeKiloBrowserTool(
         const oldText = stringArg("old_text");
         const newText = stringArg("new_text");
         if (!oldText || !current.includes(oldText)) throw new Error("The exact old_text was not found. Read the file again and provide an exact match.");
-        const replaceAll = args.replace_all === true;
+        const replaceAll = args.replace_all === true || args.replaceAll === true;
         const updated = replaceAll ? current.split(oldText).join(newText) : current.replace(oldText, newText);
         await runtime.fs.writeFile(target, updated);
         output = `Updated ${path}.`;
@@ -133,7 +140,7 @@ export async function executeKiloBrowserTool(
         output = matches.join("\n") || "No matches found.";
         break;
       }
-      case "run_command": {
+      case "run_command":\n      case "shell": {
         const command = stringArg("command").trim();
         if (!command) throw new Error("A command is required.");
         await requirePermission("execute", `Run project command: ${command.slice(0, 200)}`);
@@ -165,7 +172,7 @@ export async function executeKiloBrowserTool(
         if (exitCode !== 0) throw new Error(output);
         break;
       }
-      case "update_todos": {
+      case "update_todos":\n      case "todowrite": {
         const todos = Array.isArray(args.todos) ? args.todos as Array<{ text: string; status: "pending" | "in_progress" | "completed" }> : [];
         options.onTodos?.(todos);
         output = JSON.stringify(todos);
