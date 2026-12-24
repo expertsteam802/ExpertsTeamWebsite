@@ -79,7 +79,7 @@ export const Route = createFileRoute("/api/plugins/vercel/callback")({
         }
         throw new Error("Vercel installation token setup failed (" + (code || shortTokenResponse.status) + "): " + message);
       }
-      if (shortToken.installation_id && shortToken.installation_id !== token.installation_id) {
+      if (shortToken.installation_id && shortToken.installation_id !== installationId) {
         throw new Error("Vercel returned a token for a different installation. Please reconnect.");
       }
       if (!Number.isFinite(Number(shortToken.expires_in)) || Number(shortToken.expires_in) <= 0) {
