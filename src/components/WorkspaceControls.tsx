@@ -9,6 +9,8 @@ import { ProjectSecurityPanel } from "@/components/project-security-panel";
 import { supabase } from "@/integrations/supabase/client";
 import { beginGitHubPluginOAuth, beginSupabasePluginOAuth } from "@/lib/plugin-oauth.functions";
 import { createPrivateGitHubRepositoryForProject, listConnectedGitHubRepositories, syncAgentProjectGitHub, transferProjectRepositoryToGitHub } from "@/lib/github-import.functions";
+
+type GitHubTransferProject = { projectId: string; projectName: string; repository: string };
 import { deleteProjectEnvironmentVariable, listProjectEnvironmentKeys, saveProjectEnvironmentVariable } from "@/lib/project-secrets.functions";
 import { addProjectCustomDomain, removeProjectCustomDomain, verifyProjectCustomDomain } from "@/lib/deployment.functions";
 import { deployProjectToVercel, getVercelProjectAccessSettings, listVercelProjectDeployments, rollbackVercelDeployment } from "@/lib/vercel-deploy.functions";
@@ -123,18 +125,20 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
   const githubRepositories = useQuery({ queryKey: ["agent-github-repositories"], enabled: Boolean(userId && modal === "github"), queryFn: () => listRepos({ data: {} }) });
   const githubLink = useQuery({ queryKey: ["agent-github-link", projectId], enabled: Boolean(userId && (modal === "github" || modal === "deploy")), queryFn: async () => { const { data, error } = await (supabase as any).from("project_repos").select("repo_owner,repo_name,default_branch,active_branch,last_synced_sha").eq("project_id",projectId).eq("user_id",userId).maybeSingle(); if(error)throw error; return data; } });
   const userRoles = useQuery({ queryKey: ["current-user-roles", userId], enabled: Boolean(userId && modal === "github"), queryFn: async () => { const { data, error } = await supabase.from("user_roles").select("role").eq("user_id", userId); if (error) throw error; return data ?? []; } });
-  const githubTransferProjects = useQuery({ queryKey: ["github-transfer-projects", userId], enabled: Boolean(userId && modal === "github"), queryFn: async () => {
+  const githubTransferProjects = useQuery({ queryKey: ["github-transfer-projects", userId], enabled: Boolean(userId && modal === "github"), queryFn: async (): Promise<GitHubTransferProject[]> => {
     const [{ data: projects, error: projectsError }, { data: repositories, error: repositoriesError }] = await Promise.all([
       supabase.from("agent_projects").select("id,name").eq("user_id", userId),
       (supabase as any).from("project_repos").select("project_id,repo_owner,repo_name").eq("user_id", userId).ilike("repo_owner", "Expert-Dev-Studio"),
     ]);
     if (projectsError || repositoriesError) throw new Error("Could not load your existing project repositories.");
-    const names = new Map((projects ?? []).map(project => [project.id, project.name]));
-    return (repositories ?? []).map((repository: { project_id: string; repo_owner: string; repo_name: string }) => ({
+    const projectRows = (projects ?? []) as Array<{ id: string; name: string }>;
+    const repositoryRows = (repositories ?? []) as Array<{ project_id: string; repo_owner: string; repo_name: string }>;
+    const names = new Map<string, string>(projectRows.map((project) => [project.id, project.name]));
+    return repositoryRows.map((repository) => ({
       projectId: repository.project_id,
       projectName: names.get(repository.project_id) || repository.repo_name,
       repository: repository.repo_owner + "/" + repository.repo_name,
-    })).filter(item => names.has(item.projectId));
+    })).filter((item) => names.has(item.projectId));
   } });
   const vercelAccess = useQuery({
     queryKey: ["agent-vercel-access", projectId],
