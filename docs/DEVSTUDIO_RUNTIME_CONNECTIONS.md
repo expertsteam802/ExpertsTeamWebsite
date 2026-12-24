@@ -4,7 +4,7 @@ The Agent terminal launcher exposes four account connections, but they do not al
 
 | Connection | Purpose | Runtime behavior |
 | --- | --- | --- |
-| InstaBox | Managed terminal compute | OAuth-authorized disposable Linux machine; the existing InstaBox terminal bridge launches the selected CLI. |
+| InstaBox | User-owned managed compute | OAuth-authorized disposable Linux machine; InstaBox handles billing and DevStudio handles machine creation and cleanup. |
 | Daytona (BYO) | User-owned terminal compute | User supplies a Daytona API key. DevStudio verifies it, stores it in Supabase Vault, and uses it server-side for sandbox creation, WebSocket refresh, file sync, activity refresh and cleanup. |
 | Upstash Redis (BYO) | Project-side data/cache | User supplies a REST URL and token. DevStudio verifies Redis PING, stores credentials in Vault, and can copy them into the current project's encrypted server environment as `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`. It is not a shell or compute provider. |
 | GitHub Codespaces | User-owned terminal compute | Creates or resumes one Codespace for the linked project repository, with a 30-minute idle timeout and 30-day retention. It creates a dedicated `devstudio/codespaces-*` branch (leaving the default branch untouched), adds a Dev Container config that installs the real `@kilocode/cli`, and opens GitHub’s VS Code workspace in a separate tab. The user runs `kilo` there and signs in to their Kilo account. This is not an embedded DevStudio terminal. GitHub bills the connected account and applies its own included-hours and spending limits. |
