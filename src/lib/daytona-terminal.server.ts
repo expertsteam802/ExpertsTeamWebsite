@@ -519,7 +519,15 @@ async function main() {
   if (args[0] === "supabase" && args[1] === "migrate") {
     const file = readOption(args, "--file");
     if (!file) throw new Error("Provide a migration file with --file <path>.");
-    const sql = fs.readFileSync(path.resolve(process.cwd(), file), "utf8");
+    const workspaceRoot = fs.realpathSync(process.cwd());
+    const requestedPath = path.resolve(workspaceRoot, file);
+    const migrationPath = fs.realpathSync(requestedPath);
+    const relativeMigrationPath = path.relative(workspaceRoot, migrationPath);
+    if (!relativeMigrationPath || relativeMigrationPath === ".." || relativeMigrationPath.startsWith(".." + path.sep) || path.isAbsolute(relativeMigrationPath)) {
+      throw new Error("Migration files must be inside the current project workspace.");
+    }
+    if (!fs.statSync(migrationPath).isFile()) throw new Error("The migration path must point to a regular file.");
+    const sql = fs.readFileSync(migrationPath, "utf8");
     const statements = splitSqlStatements(sql);
     if (!statements.length) throw new Error("The migration file contains no SQL statements.");
     if (Buffer.byteLength(sql, "utf8") > 800_000) throw new Error("A migration must be smaller than 800 KB.");
