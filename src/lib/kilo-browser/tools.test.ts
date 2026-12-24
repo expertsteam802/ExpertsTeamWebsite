@@ -52,9 +52,7 @@ test("Kilo apply_patch adapter parses and applies native file hunks", () => {
   const addHunk = hunks[0];
   const updateHunk = hunks[1];
   const deleteHunk = hunks[2];
-  assert.ok(addHunk);
-  assert.ok(updateHunk);
-  assert.ok(deleteHunk);
+  if (!addHunk || !updateHunk || !deleteHunk) throw new Error("Expected add, update and delete patch hunks.");
   assert.equal(addHunk.type, "add");
   assert.equal(deleteHunk.type, "delete");
   if (updateHunk.type !== "update") throw new Error("Expected update hunk.");
