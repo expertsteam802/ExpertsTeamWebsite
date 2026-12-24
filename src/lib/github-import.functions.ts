@@ -766,7 +766,7 @@ export const transferProjectRepositoryToGitHub = createServerFn({ method: "POST"
     const ownerUserId = await resolveProjectOwner(context.supabase, context.userId, data.projectId);
     if (ownerUserId !== context.userId) throw new Error("Only the project owner can transfer this repository.");
     const roles = await getUserRoles(context.supabase, context.userId);
-    if (!roles.has("developer") && !roles.has("creator") && !roles.has("admin")) throw new Error("GitHub ownership transfer is available to developer accounts.");
+    if (!roles.has("developer") && !roles.has("creator") && !roles.has("admin")) throw new Error("GitHub ownership transfer is available to developer, creator, or admin accounts.");
     const { data: link, error: linkError } = await context.supabase.from("project_repos")
       .select("repo_owner,repo_name,default_branch,active_branch,last_synced_sha,storage_provider")
       .eq("project_id", data.projectId).eq("user_id", context.userId).maybeSingle();
