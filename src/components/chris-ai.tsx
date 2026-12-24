@@ -541,6 +541,7 @@ export function ChrisAiChat({
   const [responseMode, setResponseMode] = useState("auto");
   const [chatContext, setChatContext] = useState({ customInstructions: "", projectInstructions: "", responseStyle: "balanced" });
   const [artifactPreview, setArtifactPreview] = useState<{ code: string; language: string } | null>(null);
+  const [artifactTab, setArtifactTab] = useState<"preview" | "code">("preview");
   const [attachmentPreview, setAttachmentPreview] = useState<UploadedFile | null>(null);
   const [isBranching, setIsBranching] = useState(false);
   const [chatNotice, setChatNotice] = useState("");
@@ -1710,6 +1711,7 @@ export function ChrisAiChat({
         <div className="fixed inset-0 z-[100] flex flex-col bg-[#080d16]/95 p-3 backdrop-blur-md sm:p-6" role="dialog" aria-modal="true" aria-label="Interactive artifact preview">
           <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 rounded-t-xl border border-[#26364b] bg-[#101a29] px-4 py-3">
             <div className="min-w-0"><p className="text-sm font-semibold text-white">Interactive preview</p><p className="text-[11px] text-slate-400">{artifactPreview.language.toUpperCase()} · isolated sandbox</p></div>
+            <div className="flex items-center gap-1 rounded-lg border border-[#26364b] bg-[#0b111b] p-1"><Button type="button" size="sm" variant={artifactTab === "preview" ? "secondary" : "ghost"} className="h-7 px-2 text-xs" onClick={() => setArtifactTab("preview")}>Preview</Button><Button type="button" size="sm" variant={artifactTab === "code" ? "secondary" : "ghost"} className="h-7 px-2 text-xs" onClick={() => setArtifactTab("code")}>Code</Button></div>
             <div className="flex shrink-0 items-center gap-2">
               <Button type="button" size="sm" variant="secondary" onClick={() => {
                 const isSvg = artifactPreview.language === "svg";
@@ -1728,7 +1730,7 @@ export function ChrisAiChat({
             </div>
           </div>
           <div className="mx-auto min-h-0 w-full max-w-6xl flex-1 overflow-hidden rounded-b-xl border-x border-b border-[#26364b] bg-white">
-            <iframe title="Generated interactive artifact" className="h-full w-full border-0" sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={buildArtifactPreviewDocument(artifactPreview.code, artifactPreview.language)} />
+            {artifactTab === "preview" ? <iframe title="Generated interactive artifact" className="h-full w-full border-0" sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={buildArtifactPreviewDocument(artifactPreview.code, artifactPreview.language)} /> : <div className="h-full overflow-auto bg-[#0b111b]"><CodeMirror value={artifactPreview.code} height="100%" theme={oneDark} editable basicSetup={{ lineNumbers: true, foldGutter: true }} onChange={(code) => setArtifactPreview((current) => current ? { ...current, code } : current)} extensions={artifactPreview.language === "html" || artifactPreview.language === "svg" ? [html()] : artifactPreview.language === "css" ? [css()] : artifactPreview.language === "json" ? [json()] : ["js", "jsx", "ts", "tsx", "react"].includes(artifactPreview.language) ? [javascript({ jsx: true, typescript: artifactPreview.language === "ts" || artifactPreview.language === "tsx" })] : []} className="h-full text-xs [&_.cm-editor]:min-h-full [&_.cm-editor]:bg-[#0b111b] [&_.cm-gutters]:bg-[#0b111b]" /></div>}
           </div>
         </div>
       )}
@@ -2003,7 +2005,7 @@ export function ChrisAiChat({
                   }`}
                   data-role={message.role}
                 >
-                  <MessageBody content={message.content} onPreviewArtifact={(code, language) => setArtifactPreview({ code, language })} />
+                  <MessageBody content={message.content} onPreviewArtifact={(code, language) => { setArtifactPreview({ code, language }); setArtifactTab("preview"); }} />
                   {message.role === "ai" && extractMarkdownSources(message.content).length > 0 && (
                     <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border/50 pt-2">
                       {extractMarkdownSources(message.content).map((source) => (
