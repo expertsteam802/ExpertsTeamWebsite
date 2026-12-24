@@ -71,7 +71,6 @@ export const beginVercelPluginOAuth = createServerFn({ method: "POST" })
     const slug = process.env["VERCEL_INTEGRATION_SLUG"];
     if (!slug) throw new Error("Add VERCEL_INTEGRATION_SLUG from your Vercel integration settings.");
     const url = new URL("https://vercel.com/integrations/" + encodeURIComponent(slug) + "/new");
-    if (installationId) url.searchParams.set("configurationId", installationId);
     url.searchParams.set("state", state);
     return { url: url.toString(), reusedInstallation: Boolean(installationId) };
   });
