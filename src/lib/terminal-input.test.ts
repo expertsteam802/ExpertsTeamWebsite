@@ -16,3 +16,12 @@ test("normalizes LF and CRLF terminal submissions to a single carriage return", 
   assert.equal(normalizeTerminalInput("echo ready\n"), "echo ready\r");
   assert.equal(normalizeTerminalInput("echo ready\r\n"), "echo ready\r");
 });
+
+
+test("does not queue Enter during terminal reconnect and preserves ordinary text", async () => {
+  const { getReconnectSafeTerminalInput } = await import("./terminal-input");
+  assert.equal(getReconnectSafeTerminalInput("npm run dev\\r"), "npm run dev");
+  assert.equal(getReconnectSafeTerminalInput("\\r"), "");
+  assert.equal(getReconnectSafeTerminalInput("typed\\ntext"), "typedtext");
+  assert.equal(getReconnectSafeTerminalInput("return new Promise()"), "return new Promise()");
+});
