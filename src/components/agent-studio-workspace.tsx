@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { loadProjectBinaryAssets, loadProjectFiles, saveProjectFiles } from "@/lib/project-files";
-import { saveBrowserProjectSnapshot } from "@/lib/browser-project-storage";
+import { loadBrowserProjectSnapshot, saveBrowserProjectSnapshot } from "@/lib/browser-project-storage";
 import { uploadViaDriveChunks } from "@/lib/upload";
 import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles, pushAgentTerminalFiles, refreshAgentTerminal, touchAgentTerminal, stopAgentTerminal } from "@/lib/agent.functions";
 import { getBrowserRuntime, resetBrowserRuntime, isGeneratedVitePreviewManifest, openIndependentBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, beginBrowserProjectPublish, watchBrowserProject, getBrowserPreviewDiagnostics, subscribeBrowserPreviewDiagnostics, clearBrowserPreviewDiagnostics, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
@@ -421,8 +421,17 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (!data) throw new Error("Project not found or you do not have access.");
       if (data.user_id !== user.id && !isCreator) throw new Error("Project not found or you do not have access.");
       if (error) throw error;
-      const files = await loadProjectFiles(projectId);
-      return { project: data, files };
+      let files: ProjectFiles;
+      let recoveredLocally = false;
+      try {
+        files = await loadProjectFiles(projectId);
+      } catch (remoteError) {
+        const localSnapshot = await loadBrowserProjectSnapshot(projectId);
+        if (!localSnapshot || !Object.keys(localSnapshot.files).length) throw remoteError;
+        files = localSnapshot.files;
+        recoveredLocally = true;
+      }
+      return { project: data, files, recoveredLocally };
     },
   });
   const workspaceOwnerId = projectQuery.data?.project.user_id ?? user?.id ?? "";
@@ -554,6 +563,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     hydratedRef.current = hydrationKey;
     setFiles(projectQuery.data.files);
     persistedFilesRef.current = projectQuery.data.files;
+    if (projectQuery.data.recoveredLocally) {
+      toast.warning("Recovered the browser-saved project copy. Reconnect GitHub to synchronize it.");
+    }
     setBinaryAssets({});
     if (projectQuery.data.project.published && projectQuery.data.project.slug) setPublishedUrl(window.location.origin + "/apps/" + projectQuery.data.project.slug);
     else setPublishedUrl("");
@@ -577,6 +589,14 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setFilesReady(true);
     setSaveStatus("saved");
   }, [files, projectQuery.data, projectId]);
+
+  useEffect(() => {
+    if (!filesReady || !Object.keys(files).length) return;
+    const timer = window.setTimeout(() => {
+      void saveBrowserProjectSnapshot(projectId, files);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [files, filesReady, projectId]);
 
   useEffect(() => {
     if (!user || !projectQuery.data || !filesReady || hydratedFilesKey !== `${projectId}:${projectQuery.data.project.updated_at}` || hydratedRef.current !== `${projectId}:${projectQuery.data.project.updated_at}` || projectFilesEqual(persistedFilesRef.current, files)) return;
