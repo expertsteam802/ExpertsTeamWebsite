@@ -117,16 +117,6 @@ export function EmbeddedKiloPanel({
     if (next.length) setSelectedAgent((current) => next.find((agent) => agent.name.toLowerCase() === current.toLowerCase())?.name ?? next[0].name);
   }, [kiloRequest]);
 
-  const loadPermissions = useCallback(async () => {
-    const result = await kiloRequest<KiloPermission[]>("/permission");
-    setPermissions(Array.isArray(result) ? result : []);
-  }, [kiloRequest]);
-
-  const loadQuestions = useCallback(async () => {
-    const result = await kiloRequest<KiloQuestion[]>("/question");
-    setQuestions(Array.isArray(result) ? result : []);
-  }, [kiloRequest]);
-
   const loadSessions = useCallback(async () => {
     const result = await kiloRequest<KiloSession[]>("/session?limit=30");
     const next = Array.isArray(result) ? result : [];
@@ -139,7 +129,10 @@ export function EmbeddedKiloPanel({
     setConnecting(true);
     setError("");
     try {
-      await Promise.all([loadSessions(), loadModels(), loadAgents(), loadPermissions()]);
+      const nextSessions = await loadSessions();
+      await Promise.all([loadModels(), loadAgents()]);
+      const sessionId = activeSession || nextSessions[0]?.id;
+      if (sessionId) await loadSnapshot(sessionId);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Kilo is not ready yet. Retry in a few seconds.");
     } finally {
@@ -177,8 +170,6 @@ export function EmbeddedKiloPanel({
       loadSessions().then((next) => { if (!cancelled && !activeSession && next[0]?.id) setActiveSession(next[0].id); }),
       loadModels().catch(() => undefined),
       loadAgents().catch(() => undefined),
-      loadPermissions().catch(() => undefined),
-      loadQuestions().catch(() => undefined),
     ]).catch((cause) => {
       if (!cancelled) setError(cause instanceof Error ? cause.message : "Could not connect to Kilo.");
     }).finally(() => {
@@ -188,7 +179,7 @@ export function EmbeddedKiloPanel({
   // Initial connection is scoped to the project; activeSession is intentionally
   // excluded so selecting a different chat does not reload the session list.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, loadSessions, loadModels, loadAgents, loadPermissions, loadQuestions]);
+  }, [projectId, loadSessions, loadModels, loadAgents]);
 
   useEffect(() => {
     if (!activeSession) { setMessages([]); return; }
@@ -318,7 +309,7 @@ export function EmbeddedKiloPanel({
   const rejectQuestion = async (requestId: string) => {
     try {
       await kiloRequest("/question/" + encodeURIComponent(requestId) + "/reject", "POST");
-      await loadQuestions();
+      await loadSnapshot(activeSession);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not dismiss this Kilo question.");
     }
