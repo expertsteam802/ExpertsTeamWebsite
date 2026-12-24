@@ -80,7 +80,7 @@ async function ensureCodespaceAgentInstructions(token: string, owner: string, re
     if (!(error instanceof Error) || !error.message.startsWith("GitHub could not access the linked repository or Codespace.")) throw error;
   }
   const existing = existingFile?.content
-    ? Buffer.from(existingFile.content.replace(/\\s/g, ""), "base64").toString("utf8")
+    ? Buffer.from(existingFile.content.replace(/\s/g, ""), "base64").toString("utf8")
     : "";
   const managed = buildExpertsCliInstructions({ "AGENTS.md": existing });
   if (managed === existing) return;
