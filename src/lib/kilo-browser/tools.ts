@@ -41,6 +41,7 @@ export const KILO_BROWSER_TOOLS: KiloProviderTool[] = [
   { type: "function", function: { name: "glob", description: "Find project files by glob pattern.", parameters: { type: "object", properties: { pattern: { type: "string" }, path: { type: "string" } }, required: ["pattern"], additionalProperties: false } } },
   { type: "function", function: { name: "grep", description: "Search project file contents using a regular expression.", parameters: { type: "object", properties: { pattern: { type: "string" }, path: { type: "string" }, include: { type: "string" } }, required: ["pattern"], additionalProperties: false } } },
   { type: "function", function: { name: "shell", description: "Run a shell command inside the browser WebContainer. Requires user approval.", parameters: { type: "object", properties: { command: { type: "string" }, timeout_ms: { type: "number" } }, required: ["command"], additionalProperties: false } } },
+  { type: "function", function: { name: "delete_file", description: "Delete a project file. Requires user approval.", parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false } } },
   { type: "function", function: { name: "todowrite", description: "Update the current task checklist.", parameters: { type: "object", properties: { todos: { type: "array", items: { type: "object", properties: { text: { type: "string" }, status: { type: "string", enum: ["pending", "in_progress", "completed"] } }, required: ["text", "status"], additionalProperties: false } } }, required: ["todos"], additionalProperties: false } } },
   { type: "function", function: { name: "list_files", description: "List project files. Use a path prefix to narrow the listing.", parameters: { type: "object", properties: { path: { type: "string", description: "Optional directory path relative to the project root." } }, additionalProperties: false } } },
   { type: "function", function: { name: "read_file", description: "Read a text file from the project. Never read secrets, environment files, credentials or dependency directories.", parameters: { type: "object", properties: { path: { type: "string" }, offset: { type: "number" }, limit: { type: "number" } }, required: ["path"], additionalProperties: false } } },
@@ -143,6 +144,13 @@ export async function executeKiloBrowserTool(
           if (matches.length >= MAX_SEARCH_RESULTS) break;
         }
         output = matches.join("\n") || "No matches found.";
+        break;
+      }
+      case "delete_file": {
+        const path = normalizePath(stringArg("path"));
+        await requirePermission("write", `Delete ${path}`);
+        await runtime.fs.rm(`${root}/${path`);
+        output = `Deleted ${path}.`;
         break;
       }
       case "run_command":
