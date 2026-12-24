@@ -49,7 +49,7 @@ export const KiloBrowserAPI = {
       const session = await kiloBrowserStorage.get<KiloBrowserSession>("sessions", projectId, sessionId);
       if (!session) return null;
       const [messages, todos] = await Promise.all([
-        this.messages.list(projectId, sessionId),
+        KiloBrowserAPI.messages.list(projectId, sessionId),
         kiloBrowserStorage.get<Array<{ text: string; status: "pending" | "in_progress" | "completed" }>>("todos", projectId, sessionId),
       ]);
       return { session, messages, todos: todos ?? [] };
