@@ -410,7 +410,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       setCodespaceUrl(result.webUrl);
       await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
       toast.success("Your GitHub Codespace is ready to open.");
-    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not resume GitHub Codespaces."); }
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not resume GitHub Codespaces."); await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] }); }
     finally { setCodespaceBusy(null); }
   };
   const stopGitHubCodespace = async () => {
