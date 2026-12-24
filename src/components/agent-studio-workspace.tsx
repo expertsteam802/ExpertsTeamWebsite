@@ -576,7 +576,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     return () => window.clearInterval(timer);
   }, [agentLaunchRequested, terminalConnected, terminalError]);
   const [agentSandboxName, setAgentSandboxName] = useState<string | null>(null);
-  const lastInstaBoxEditorFilesRef = useRef<{ sandboxName: string; files: Record<string, string> } | null>(null);
+  const lastTerminalEditorFilesRef = useRef<{ sandboxName: string; files: Record<string, string> } | null>(null);
   const hydratedRef = useRef("");
   const persistedFilesRef = useRef<ProjectFiles | null>(null);
   const latestFilesRef = useRef<ProjectFiles>(files);
@@ -1069,12 +1069,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   useEffect(() => {
     const sandboxName = agentSandboxName;
     if (!sandboxName?.startsWith("instabox:") || !terminalConnected || !filesReady) {
-      if (!terminalConnected) lastInstaBoxEditorFilesRef.current = null;
+      if (!terminalConnected) lastTerminalEditorFilesRef.current = null;
       return;
     }
-    const previous = lastInstaBoxEditorFilesRef.current;
+    const previous = lastTerminalEditorFilesRef.current;
     if (!previous || previous.sandboxName !== sandboxName) {
-      lastInstaBoxEditorFilesRef.current = { sandboxName, files: { ...files } };
+      lastTerminalEditorFilesRef.current = { sandboxName, files: { ...files } };
       return;
     }
     const changedFiles = Object.fromEntries(
@@ -1086,10 +1086,18 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     const timer = window.setTimeout(() => {
       void pushAgentTerminalFiles({
         data: { projectId, sandboxName, files: changedFiles, deletePaths },
-      }).then(() => {
-        if (!cancelled) lastInstaBoxEditorFilesRef.current = { sandboxName, files: { ...files } };
+      }).then((result) => {
+        if (!cancelled) {
+          lastTerminalEditorFilesRef.current = { sandboxName, files: { ...files } };
+          const workspaceSync = (result as { workspaceSync?: string } | undefined)?.workspaceSync;
+          if (sandboxName.startsWith("codespaces:") && workspaceSync === "deferred") {
+            toast.info("Your editor changes are saved to GitHub. The Codespaces workspace has local edits, so they were not pulled over them.");
+          } else if (sandboxName.startsWith("codespaces:") && workspaceSync === "offline") {
+            toast.info("Your editor changes are saved to the GitHub branch and will sync when Codespaces resumes.");
+          }
+        }
       }).catch((error) => {
-        if (!cancelled) console.warn("[Agent Studio] Editor-to-InstaBox sync failed:", error);
+        if (!cancelled) console.warn("[Agent Studio] Editor-to-terminal sync failed:", error);
       });
     }, 1000);
     return () => {
