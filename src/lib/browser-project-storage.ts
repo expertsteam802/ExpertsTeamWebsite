@@ -21,16 +21,23 @@ export interface BrowserProjectSnapshot {
 export function isSafeLocalProjectPath(path: string) {
   const normalized = path.replaceAll(String.fromCharCode(92), "/");
   const parts = normalized.split("/");
-  const name = parts[parts.length - 1] ?? "";
+  const name = (parts[parts.length - 1] ?? "").toLowerCase();
   if (!normalized || normalized.startsWith("/") || parts.some((part) => part === ".." || part === ".")) return false;
   if (parts.some((part) => ["node_modules", ".git", ".next", "dist", "build", ".vercel"].includes(part))) return false;
-  if (/^(?:\\.env(?:$|\\.(?!example$|sample$|template$))|\\.npmrc|\\.netrc|\\.pypirc|\\.git-credentials|\\.dockerconfigjson|id_rsa|id_ed25519|.*\\.(?:pem|p12|pfx|key|keystore)|credentials?(?:\\..*)?|secrets?(?:\\..*)?|service-account.*\\.json|firebase-adminsdk.*\\.json)$/i.test(name)) return false;
+  const safeEnvExamples = [".env.example", ".env.sample", ".env.template"];
+  if (name === ".env" || (name.startsWith(".env.") && !safeEnvExamples.includes(name))) return false;
+  if ([".npmrc", ".netrc", ".pypirc", ".git-credentials", ".dockerconfigjson", "id_rsa", "id_ed25519"].includes(name)) return false;
+  if ([".pem", ".p12", ".pfx", ".key", ".keystore"].some((extension) => name.endsWith(extension))) return false;
+  if (name.startsWith("credential") || name.startsWith("secret")) return false;
+  if ((name.startsWith("service-account") || name.startsWith("firebase-adminsdk")) && name.endsWith(".json")) return false;
   return true;
 }
 
 export function containsCredentialMaterial(value: string) {
-  const token = new RegExp("\\\\b(?:sk-[A-Za-z0-9_-]{20,}|kilo_(?:pat|bot)_[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|AIza[0-9A-Za-z_-]{30,})\\\\b");
-  const assignment = new RegExp("(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key|password)\\\\s*[:=]\\\\s*[\"'\\x60][^\"'\\x60]{8,}[\"'\\x60]", "i");
+  const slash = String.fromCharCode(92);
+  const token = new RegExp(slash + "b(?:sk-[A-Za-z0-9_-]{20,}|kilo_(?:pat|bot)_[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|AIza[0-9A-Za-z_-]{30,})" + slash + "b");
+  const quote = "[" + String.fromCharCode(34) + String.fromCharCode(39) + String.fromCharCode(96) + "]";
+  const assignment = new RegExp("(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key|password)" + slash + "s*[:=]" + slash + "s*" + quote + "[^" + String.fromCharCode(34) + String.fromCharCode(39) + String.fromCharCode(96) + "]{8,}" + quote, "i");
   return token.test(value) || assignment.test(value);
 }
 
