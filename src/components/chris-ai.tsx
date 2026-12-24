@@ -2218,9 +2218,12 @@ export function ChrisAiChat({
               placeholder="Ask Expert Intelligence anything…"
               onChange={(event) => setInput(event.target.value)}
               disabled={chatIsFull || guestCreditsExhausted}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              onKeyDownCapture={(event) => {
+                // Capture Enter before parent composer/shortcut handlers can consume it.
+                if ((event.key === "Enter" || event.code === "NumpadEnter") &&
+                    !event.shiftKey && !event.isComposing && event.nativeEvent.isComposing !== true) {
                   event.preventDefault();
+                  event.stopPropagation();
                   submit();
                 }
               }}
