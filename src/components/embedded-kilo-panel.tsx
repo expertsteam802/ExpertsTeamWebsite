@@ -208,7 +208,7 @@ export function EmbeddedKiloPanel({
       }
     })();
     return () => { cancelled = true; controller.abort(); };
-  }, [activeSession, kiloRequest, loadMessages, onSyncFiles]);
+  }, [activeSession, kiloRequest, loadMessages, loadPermissions, onSyncFiles]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
