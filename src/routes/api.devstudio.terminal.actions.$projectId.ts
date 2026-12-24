@@ -132,7 +132,10 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
                 const scoped = rows.find((row: any) => row.project_id === projectId.data);
                 const global = rows.find((row: any) => row.project_id === null);
                 const permission = scoped ?? global;
-                authorizedActions = ["schemas.read", "security.audit", "sql.read", "sql.write", "migrations.apply"];
+                const allowedActions = new Set(["schemas.read", "sql.read", "sql.write", "migrations.apply"]);
+                authorizedActions = Array.isArray(permission?.actions)
+                  ? permission.actions.filter((action: unknown): action is string => typeof action === "string" && allowedActions.has(action))
+                  : [];
               }
             }
             result = {
