@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowUp, CheckCircle2, Code2, LoaderCircle, Sparkles, TerminalSquare, WandSparkles } from "lucide-react";
 import { toast } from "sonner";
 import { runCodingAgent } from "@/lib/agent.functions";
+import { loadBrowserAgentMessages, saveBrowserAgentMessages } from "@/lib/browser-project-storage";
 
 type ModelTier = "fast" | "balanced" | "architect";
 type ChatMessage = {
@@ -40,7 +41,7 @@ export function ExpertAgentChatPanel({
 }) {
   const [prompt, setPrompt] = useState("");
   const [modelTier, setModelTier] = useState<ModelTier>("fast");
-  const [working, setWorking] = useState(false);
+  const [working, setWorking] = useState(false);\n  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([{
     id: 1,
@@ -48,7 +49,7 @@ export function ExpertAgentChatPanel({
     content: "Hi! Tell me what you want to build or change. I can create pages, improve the design, fix problems, connect your database, and prepare your project to go live. You don't need to know code or commands.",
   }]);
   const endRef = useRef<HTMLDivElement>(null);
-  const runAgent = useServerFn(runCodingAgent);
+  const runAgent = useServerFn(runCodingAgent);\n\n  useEffect(() => {\n    let active = true;\n    void loadBrowserAgentMessages<ChatMessage>(projectId).then((saved) => {\n      if (active && saved?.length) setMessages(saved);\n    }).finally(() => { if (active) setHistoryLoaded(true); });\n    return () => { active = false; };\n  }, [projectId]);\n\n  useEffect(() => {\n    if (historyLoaded) void saveBrowserAgentMessages(projectId, messages);\n  }, [historyLoaded, messages, projectId]);
 
   const modelOptions = useMemo(() => [
     { value: "fast" as const, label: "Quick", detail: "1 credit · Faster replies" },
@@ -90,7 +91,7 @@ export function ExpertAgentChatPanel({
           if (content === null) delete nextFiles[path];
           else nextFiles[path] = content;
         }
-        await onApplyChanges(nextFiles);
+        await onApplyChanges(nextFiles);\n        onOpenPreview(nextFiles);
       }
       setMessages((current) => [...current, {
         id: Date.now() + 1,
@@ -121,7 +122,7 @@ export function ExpertAgentChatPanel({
           <div className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-[#3B82F6]/30 bg-[#3B82F6]/10 text-[#93C5FD]"><Sparkles size={16}/></div>
           <div className="min-w-0">
             <p className="truncate text-[13px] font-semibold tracking-tight text-white">Expert Agent</p>
-            <p className="truncate text-[10px] text-[#8292A9]">Your project builder</p>
+            <p className="truncate text-[10px] text-[#8292A9]">Browser-powered project builder</p>
           </div>
         </div>
         <button type="button" onClick={onOpenTerminal} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#26364D] bg-[#111827] px-2.5 text-[10px] font-medium text-[#AEBBD0] transition hover:border-[#477FCB]/60 hover:text-white" title="Open the advanced command terminal">
@@ -168,7 +169,7 @@ export function ExpertAgentChatPanel({
             <div className="flex justify-start">
               <div className="flex w-full max-w-[96%] items-center gap-2.5 rounded-xl border border-[#202E41] bg-[#101722] px-4 py-3.5 text-[11px] text-[#AFC0D6]">
                 <LoaderCircle size={14} className="animate-spin text-[#75AFFF]"/>
-                {saving ? "Saving your changes to GitHub…" : "Working through your request…"}
+                {saving ? "Saving your changes…" : "Building in your browser…"}
               </div>
             </div>
           )}
