@@ -1946,6 +1946,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           });
           if (disposed) return;
           session = replacement;
+          setSelectedAgentProvider(replacement.provider === "daytona" ? "daytona" : "instabox");
           setAgentSandboxName(replacement.sandboxName);
           reconnectAttempts = 0;
           retryDelay = 1000;
@@ -2047,6 +2048,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         return;
       }
       session = startedSession;
+      setSelectedAgentProvider(startedSession.provider === "daytona" ? "daytona" : "instabox");
       setAgentLaunchProgress(82);
       setAgentLaunchStage("4/5 · CONNECT");
       setAgentSandboxName(startedSession.sandboxName);
@@ -2254,7 +2256,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             </div>
           </div>
           <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 text-[10px] text-[#94A3B8]">
-            <span>{(activeSession?.provider ?? selectedAgentProvider) === "daytona" ? "Your Daytona workspace · disposable session" : "InstaBox machine · disposable session"}</span>
+            <span>{selectedAgentProvider === "daytona" ? "Your Daytona workspace · disposable session" : "InstaBox machine · disposable session"}</span>
             {agentSandboxName && <button type="button" onClick={() => void syncTerminalFiles()} disabled={busy} className="rounded border border-white/10 px-2 py-1 text-[10px] text-[#CBD5E1] hover:border-blue-400/40 disabled:opacity-50">Sync files</button>}
           </div>
           {!agentLaunchRequested ? <div className="min-h-0 flex-1 overflow-y-auto p-4">
