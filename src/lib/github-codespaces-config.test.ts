@@ -50,6 +50,9 @@ test("startup creates the existing DevStudio terminal bridge and authenticates i
   assert.ok(script.includes(".experts-terminal-bridge/action.cjs"));
   assert.ok(script.includes("LOCAL_BIN/devstudio"));
   assert.ok(script.includes("EXPERT_AGENT_ACCESS_TOKEN"));
+  assert.ok(script.includes("TERMINAL_GIT_SYNC_ENABLED=1"));
+  assert.ok(script.includes('request.url === "/sync"'));
+  assert.ok(script.includes("git pull --ff-only"));
   assert.match(script, /TERMINAL_PORT=4175/);
   assert.match(script, /TERMINAL_CWD="\\$WORKDIR"/);
   assert.match(script, /TERMINAL_CLI_RELAUNCH_ENABLED=1/);
