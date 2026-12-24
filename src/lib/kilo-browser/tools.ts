@@ -107,10 +107,12 @@ export async function executeKiloBrowserTool(
       case "read_file":
       case "read": {
         const path = normalizeKiloBrowserPath(stringArg("path") || stringArg("filePath"));
-        const stat = await runtime.fs.stat(`${root}/${path}`);
-        if (stat.isDirectory()) {
-          output = (await listFiles(root, path)).join("\n") || "Directory is empty.";
+        try {
+          const entries = await runtime.fs.readdir(`${root}/${path}`);
+          output = entries.map((entry) => typeof entry === "string" ? entry : new TextDecoder().decode(entry)).join("\n") || "Directory is empty.";
           break;
+        } catch {
+          // A file path is expected when directory enumeration is unavailable.
         }
         const file = await runtime.fs.readFile(`${root}/${path}`, "utf-8");
         const lines = String(file).split("\n");
