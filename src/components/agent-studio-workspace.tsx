@@ -440,7 +440,14 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const syncKiloWorkspaceFiles = useCallback(async () => {
     if (!kiloBranchName) throw new Error("Launch the GitHub Codespace before syncing Kilo changes.");
     if (saveStatus !== "saved") throw new Error("Save your pending DevStudio edits before syncing Kilo's changes, so nothing gets overwritten.");
+    const { data: currentRevision, error: revisionError } = await supabase.from("agent_projects")
+      .select("file_revision").eq("id", projectId).maybeSingle();
+    const lastSyncedRevision = codespaceInfoQuery.data?.repository?.last_synced_file_revision;
+    if (revisionError || !currentRevision || typeof lastSyncedRevision !== "number" || currentRevision.file_revision !== lastSyncedRevision) {
+      throw new Error("DevStudio has saved edits that are not in GitHub yet. I won't overwrite them with Kilo's branch. Sync or reconcile those changes first.");
+    }
     await syncProjectToGitHub({ data: { projectId, direction: "pull", targetBranch: kiloBranchName } });
+    await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
     const [nextFiles, nextAssets] = await Promise.all([
       loadProjectFiles(projectId),
       loadProjectBinaryAssets(projectId, workspaceOwnerId),
