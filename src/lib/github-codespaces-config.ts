@@ -77,6 +77,7 @@ export function createDevStudioCodespaceExpertAgentStartupScript(
     '"$OPENCODE_BIN" --version | grep -qi expert-agent || { echo "The downloaded executable is not the branded Expert Agent build." >&2; exit 1; }',
     'cat > "$LOCAL_BIN/opencode" <<EOF',
     '#!/usr/bin/env bash',
+    'if [[ -d "$WORKDIR/.git" ]] && [[ -z "$(git -C "$WORKDIR" status --porcelain --untracked-files=all)" ]]; then git -C "$WORKDIR" pull --ff-only --quiet >/dev/null 2>&1 || true; fi',
     'exec "$OPENCODE_BIN" --server http://127.0.0.1:4096 "$@"',
     'EOF',
     'chmod 700 "$LOCAL_BIN/opencode"',
