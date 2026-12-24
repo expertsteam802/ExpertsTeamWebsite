@@ -43,7 +43,7 @@ async function githubCodespacesRequest<T>(
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
     redirect: "error",
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) {
     if (response.status === 401) throw new Error("Your GitHub authorization expired. Reconnect GitHub and try again.");
@@ -73,7 +73,7 @@ async function ensureCodespaceBranch(
   const config = {
     name: "DevStudio Kilo CLI",
     image: "mcr.microsoft.com/devcontainers/universal:2",
-    postCreateCommand: "sudo npm install --global @kilocode/cli && echo 'Kilo CLI installed. Run kilo in the terminal and authenticate with your Kilo account to choose a model.'",
+    postCreateCommand: "npm install --global @kilocode/cli && echo 'Kilo CLI installed. Run kilo in the terminal and authenticate with your Kilo account to choose a model.'",
     customizations: { vscode: { settings: { "devstudio.generated": true } } },
   };
   const encodedConfig = Buffer.from(JSON.stringify(config, null, 2) + "\n", "utf8").toString("base64");
@@ -125,6 +125,7 @@ async function ensureCodespaceBranch(
     if (existingFile?.content) {
       const decoded = Buffer.from(existingFile.content.replace(/\n/g, ""), "base64").toString("utf8");
       if (!decoded.includes('"devstudio.generated": true')) continue;
+      if (decoded.trim() === JSON.stringify(config, null, 2).trim()) return branchName;
     }
     await githubCodespacesRequest(token,
       "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/contents/" + configPath,
