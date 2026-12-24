@@ -1,2 +1,3 @@
 Trigger the one-time Bun lockfile refresh workflow.
 Run Bun lockfile refresh after pull_request_target workflow installation.
+Trigger the same-repository PR Bun refresh job.
