@@ -1427,9 +1427,9 @@ function MessagesPage() {
                       </div>}
                     </div>
                     <div className="relative">
-                      <Button type="button" size="icon" variant="ghost" className="h-10 w-10 shrink-0 rounded-xl" aria-label="Emoji and sticker picker" title="Emoji and stickers" onClick={() => setEmojiPickerOpen((open) => !open)}><Smile className="h-5 w-5" /></Button>
+                      <Button type="button" size="icon" variant="ghost" className="h-10 w-10 shrink-0 rounded-xl" aria-label="GIFs and stickers" title="GIFs and stickers" onClick={() => setEmojiPickerOpen((open) => !open)}><Smile className="h-5 w-5" /></Button>
                       {emojiPickerOpen && <div className="absolute bottom-12 left-0 z-30 grid w-56 grid-cols-6 gap-1 rounded-xl border border-border bg-popover p-2 shadow-xl">
-                        {["😀","😄","😂","🥹","😍","😎","🤝","👍","🔥","🎉","💡","🚀","❤️","🙏","✨","👀","💻","🧑‍💻","🎯","🙌","😅","🤔","👏","💯"].map((emoji) => <button key={emoji} type="button" className="rounded-lg p-2 text-lg hover:bg-secondary" aria-label={"Insert " + emoji} onClick={() => { setDraft((value) => value + emoji); setEmojiPickerOpen(false); }}>{emoji}</button>)}
+                        {["😀","😄","😂","🥹","😍","😎","🤝","👍","🔥","🎉","💡","🚀","❤️","🙏","✨","👀","💻","🧑‍💻","🎯","🙌","😅","🤔","👏","💯"].map((emoji) => <button key={emoji} type="button" className="rounded-lg p-2 text-lg hover:bg-secondary" aria-label={"Insert " + emoji} onClick={() => { updateDraft(draft + emoji); setEmojiPickerOpen(false); }}>{emoji}</button>)}
                       </div>}
                     </div>
                     <Button
