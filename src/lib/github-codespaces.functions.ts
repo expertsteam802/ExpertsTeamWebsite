@@ -7,6 +7,8 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
 import { assertProjectOwnership } from "@/lib/agent-project-access.server";
 import { getGitHubAccessToken } from "@/lib/github-token.server";
+import { deriveCodespaceTerminalToken } from "@/lib/github-codespaces-secrets.server";
+import { DEVSTUDIO_CODESPACES_TERMINAL_PORT } from "@/lib/github-codespaces-config";
 import { createDevStudioCodespaceDevcontainerConfig, createDevStudioCodespaceExpertAgentStartupScript } from "@/lib/github-codespaces-config";
 
 type CodespaceApiResponse = {
@@ -490,4 +492,47 @@ export async function deleteGitHubCodespaceForProject(userId: string, projectId:
     .eq("project_id", projectId).eq("user_id", userId);
   if (error) throw new Error("GitHub deleted the Codespace, but DevStudio could not clear its session record.");
   return true;
+}
+
+
+export async function startGitHubCodespaceTerminalForProject(userId: string, projectId: string) {
+  await assertPluginConnectionAllowed("github", userId);
+  const ownerUserId = await assertProjectOwnership(supabaseAdmin, projectId, userId);
+  if (ownerUserId !== userId) throw new Error("Only the project owner can use this Codespaces terminal.");
+  let codespace = await getCodespaceRow(userId, projectId);
+  if (!codespace || codespace.kilo_runtime_version < 2) {
+    throw new Error("Prepare the headless Expert Agent Codespace before opening its terminal.");
+  }
+  const token = await getGitHubAccessToken(userId);
+  const live = await githubCodespacesRequest<CodespaceApiResponse>(
+    token, "/user/codespaces/" + encodeURIComponent(codespace.codespace_name),
+  );
+  let state = String(live.state || codespace.state);
+  if (state === "Shutdown" || state === "Stopped") {
+    const started = await githubCodespacesRequest<CodespaceApiResponse>(
+      token, "/user/codespaces/" + encodeURIComponent(codespace.codespace_name) + "/start", "POST",
+    );
+    state = String(started.state || "Starting");
+    await (supabaseAdmin as any).from("user_devstudio_codespaces")
+      .update({ state, codespace_access_token_ciphertext: null, updated_at: new Date().toISOString() })
+      .eq("project_id", projectId).eq("user_id", userId);
+  }
+  if (state !== "Available") {
+    throw new Error("GitHub is still starting your Codespace (" + state + "). Wait a moment and retry the terminal connection.");
+  }
+  if (!codespace.codespace_access_token_ciphertext) {
+    throw new Error("The headless Expert Agent runtime is still booting. Wait a moment and retry; your project files are safe.");
+  }
+  const repoName = codespace.repo_full_name.split("/").at(-1) || "";
+  if (!/^[a-zA-Z0-9._-]{1,100}$/.test(repoName)) throw new Error("The linked GitHub repository name is invalid.");
+  const url = new URL("/terminal", "https://" + codespace.codespace_name.toLowerCase() + "-" + DEVSTUDIO_CODESPACES_TERMINAL_PORT + ".app.github.dev");
+  return {
+    sandboxName: "codespaces:" + codespace.codespace_name,
+    url: url.toString().replace(/^https:/, "wss:"),
+    token: deriveCodespaceTerminalToken(projectId, codespace.codespace_name),
+    toolkitStatus: "skipped" as const,
+    cli: "opencode" as const,
+    provider: "codespaces" as const,
+    accountId: "github" as const,
+  };
 }
