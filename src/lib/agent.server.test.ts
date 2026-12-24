@@ -281,12 +281,26 @@ test("Supabase schema changes use exactly one complete migration action", async 
     const responseContent = modelCalls === 1
       ? JSON.stringify({
           message: "Applying the complete schema migration.",
-          commands: [{
-            tool: "plugin_action",
-            connectionId: "123e4567-e89b-12d3-a456-426614174000",
-            action: "migrations.apply",
-            payload: { projectRef: "abcdefghijklmnopqrst", name: "create_saved_items", sql: migrationSql },
-          }],
+          commands: [
+            {
+              tool: "plugin_action",
+              connectionId: "123e4567-e89b-12d3-a456-426614174000",
+              action: "tables.create",
+              payload: { projectRef: "abcdefghijklmnopqrst", sql: "create table public.saved_items (id uuid primary key)" },
+            },
+            {
+              tool: "plugin_action",
+              connectionId: "123e4567-e89b-12d3-a456-426614174000",
+              action: "migrations.apply",
+              payload: { projectRef: "abcdefghijklmnopqrst", name: "create_saved_items", sql: migrationSql },
+            },
+            {
+              tool: "plugin_action",
+              connectionId: "123e4567-e89b-12d3-a456-426614174000",
+              action: "migrations.apply",
+              payload: { projectRef: "abcdefghijklmnopqrst", name: "duplicate_attempt", sql: "create table public.other_items (id uuid primary key);" },
+            },
+          ],
           complete: false,
         })
       : JSON.stringify({
