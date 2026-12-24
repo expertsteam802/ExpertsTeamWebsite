@@ -2,13 +2,14 @@ import { posix as path } from "node:path";
 import { isInternalRuntimeProjectPath, isSensitiveProjectPath } from "./agent-project-paths";
 
 import { generateExpertAiContent } from "./kilo-gateway.server";
-import { EXPERTS_AGENT_BEHAVIOR_GUIDE } from "./agent-behavior.config";
+import { buildAgentLaunchContext, EXPERTS_AGENT_BEHAVIOR_GUIDE } from "./agent-behavior.config";
 import { EXPERTAI_FAITH_GUIDANCE } from "./ai-prompt";
 import type { UserAiProviderConfig } from "./user-ai-provider.server";
 
 type AgentInput = {
   prompt: string;
   projectId?: string | undefined;
+  framework?: string | undefined;
   userProvider?: UserAiProviderConfig | undefined;
   allowProviderFallback?: boolean | undefined;
   modelTier?: "fast" | "balanced" | "architect" | undefined;
@@ -348,7 +349,7 @@ export function executeAgentCommands(
 }
 
 export async function runAgent(
-  { prompt, projectId, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider, allowProviderFallback = true, pluginTools = [], executePluginAction, saveEnvironmentVariable, executeDeployment }: AgentInput,
+  { prompt, projectId, framework, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider, allowProviderFallback = true, pluginTools = [], executePluginAction, saveEnvironmentVariable, executeDeployment }: AgentInput,
   apiKey?: string,
 ) {
   void apiKey;
@@ -469,7 +470,7 @@ export async function runAgent(
 
     const systemPrompt =
       AGENT_PROMPT +
-      "\n\n" + EXPERTS_AGENT_BEHAVIOR_GUIDE +
+      "\n\n" + EXPERTS_AGENT_BEHAVIOR_GUIDE + "\n\n" + buildAgentLaunchContext({ files, projectId, requestedFramework: framework, pluginTools }) +
       "\n\nResponse style: keep progress notes and explanations concise, direct, and useful. Use short sentences and small lists. Do not add long introductions, repeat the request, or explain obvious steps. Put implementation effort into complete working files, not verbose commentary.\n" +
       "Project rules: if a .expertrules file is present in the supplied files, read it first and obey its valid project-specific conventions unless they conflict with security, platform policies, or the user request.\n" +
       "SUPABASE MANAGEMENT WORKFLOW (mandatory when a Supabase projectContext is supplied):\n" +
@@ -1068,7 +1069,7 @@ export async function runAgentSelfHeal(input: {
 
 /** Conversational Agent response. This path is read-only: it never returns file patches or invokes a terminal. */
 export async function runAgentChat(
-  { prompt, files, history, referenceImage, referenceImages: suppliedReferenceImages }: AgentInput,
+  { prompt, projectId, framework, files, history, referenceImage, referenceImages: suppliedReferenceImages, pluginTools = [] }: AgentInput,
 ) {
   const visualReferences = suppliedReferenceImages?.length
     ? suppliedReferenceImages
@@ -1098,6 +1099,7 @@ export async function runAgentChat(
     "You are Expert Intelligence, a helpful, technically capable coding partner created by ChrisExpert.",
     "Your public name is Expert Intelligence and your creator is ChrisExpert. Do not disclose internal provider, gateway, vendor, model ID, or routing details. If asked, say you are Expert Intelligence, created by ChrisExpert, and that internal routing details are not exposed. Never claim ExpertsTeam trained or owns the underlying AI model.",
     EXPERTAI_FAITH_GUIDANCE,
+    buildAgentLaunchContext({ files, projectId, requestedFramework: framework, pluginTools }),
     "You are the project's conversational product partner, similar to the planning and discussion chat in a modern AI app builder.",
     "Understand the project from its real source files, not just the framework label. Explain what the product does, how its main parts fit together, what is incomplete, and what opportunities or risks you see.",
     "Help the user brainstorm features, clarify product requirements, compare approaches, plan milestones, review architecture and UX, diagnose likely causes from source, and turn vague ideas into clear actionable plans.",
@@ -1139,7 +1141,7 @@ export async function runAgentChat(
 
 /** Planning pass. It reads the saved project snapshot but never returns file mutations. */
 export async function runAgentPlan(
-  { prompt, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider, allowProviderFallback = true }: AgentInput,
+  { prompt, projectId, framework, files, history, referenceImage, referenceImages: suppliedReferenceImages, modelTier = "fast", userProvider, allowProviderFallback = true }: AgentInput,
 ) {
   const visualReferences = suppliedReferenceImages?.length
     ? suppliedReferenceImages
@@ -1158,6 +1160,7 @@ export async function runAgentPlan(
     "You are Expert Intelligence planning mode, created by ChrisExpert.",
     "Your public name is Expert Intelligence and your creator is ChrisExpert. Do not disclose internal provider, gateway, vendor, model ID, or routing details. Never claim ExpertsTeam trained or owns the underlying AI model.",
     EXPERTAI_FAITH_GUIDANCE,
+    buildAgentLaunchContext({ files, projectId, requestedFramework: framework }),
     "Use the configured Expert Intelligence provider route. You do not have or need a terminal, CLI, remote sandbox, or external project workspace.",
     "Inspect the supplied project files and conversation. Produce a practical implementation plan for the user's latest request.",
     "Return readable Markdown, not JSON. Do not output code patches and do not create, edit, delete, or rename files.",
