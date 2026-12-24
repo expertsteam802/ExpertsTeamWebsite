@@ -11,8 +11,8 @@ const PROVIDERS = KiloBrowserAPI.providers.list();
 
 function formatKiloModelPricing(model: KiloBrowserCatalogModel) {
   const prices: string[] = [];
-  if (model.inputPricePerMillion !== undefined) prices.push(`${model.inputPricePerMillion.toFixed(2)} / 1M input`);
-  if (model.outputPricePerMillion !== undefined) prices.push(`${model.outputPricePerMillion.toFixed(2)} / 1M output`);
+  if (model.inputPricePerMillion !== undefined) prices.push(`$${model.inputPricePerMillion.toFixed(2)} / 1M input`);
+  if (model.outputPricePerMillion !== undefined) prices.push(`$${model.outputPricePerMillion.toFixed(2)} / 1M output`);
   return prices.length ? prices.join(" · ") : "Pricing not listed";
 }
 
