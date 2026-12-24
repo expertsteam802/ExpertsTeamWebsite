@@ -278,7 +278,7 @@ async function resolveDeploymentProjectOwner(
 
 async function deployProjectToVercelCore(
   projectId: string,
-  context: { supabase: any; userId: string },
+  context: { supabase: typeof supabaseAdmin; userId: string },
   workspaceSnapshot?: {
     files: Record<string, string>;
     binaryAssets: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }>;
