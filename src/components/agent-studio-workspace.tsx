@@ -1648,7 +1648,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     const markTerminalActivity = () => {
       const now = Date.now();
       const activeSession = session;
-      if (now - lastActivityTouchAt < 60 * 1000 || activeSession?.provider !== "instabox") return;
+      if (now - lastActivityTouchAt < 60 * 1000 || !activeSession) return;
       lastActivityTouchAt = now;
       void touchAgentTerminalServer({ data: { projectId, sandboxName: activeSession.sandboxName } })
         .catch((error) => {
@@ -1690,7 +1690,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
     const scheduleTerminalReconnect = () => {
       const activeSession = session;
-      if (disposed || recreatingSession || activeSession?.provider !== "instabox") return;
+      if (disposed || recreatingSession || !activeSession) return;
       if (reconnectAttempts >= 20) {
         setTerminalError(true);
         terminal.writeln("\r\n\x1b[31mTerminal could not reconnect after several attempts. Reopen the project or check your workspace connection.\x1b[0m");
@@ -1714,7 +1714,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           })
           .catch((error) => {
             if (disposed || session !== activeSession) return;
-            console.warn("[Agent Studio] InstaBox reconnect attempt failed:", error);
+            console.warn("[Agent Studio] " + activeSession.provider + " reconnect attempt failed:", error);
             void handleInstaBoxRefreshError?.(error, activeSession);
           })
           .finally(() => { refreshingSession = false; });
@@ -1723,7 +1723,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
     const connectSocket = () => {
       const activeSession = session;
-      if (disposed || !activeSession || activeSession.provider !== "instabox" || connecting || socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
+      if (disposed || !activeSession || connecting || socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
       connecting = true;
       try {
         setAgentLaunchProgress((current) => connectedBefore ? current : Math.max(current, 88));
@@ -1889,7 +1889,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (/region.{0,80}(not available|unavailable)|no default region|default region.{0,40}(missing|not set)|depleted credits|organization is suspended|insufficient credits|quota exceeded|401|unauthorized|invalid.*api.?key/i.test(message)) {
         setTerminalConnected(false);
         setTerminalError(true);
-        terminal.writeln("\r\n\x1b[31mThis terminal session cannot be restored because workspace authorization is unavailable: " + message + "\x1b[0m");
+        terminal.writeln("\r\n\x1b[31mThis terminal session cannot be restored because provider authorization is unavailable: " + message + "\x1b[0m");
         return;
       }
       scheduleTerminalReconnect();
@@ -1920,7 +1920,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       const activeSession = session;
       // A healthy socket stays put: visibility changes must not refresh the
       // provider session or create another connection.
-      if (activeSession?.provider === "instabox"
+      if (activeSession
         && socket?.readyState !== WebSocket.OPEN
         && socket?.readyState !== WebSocket.CONNECTING
         && !connecting
