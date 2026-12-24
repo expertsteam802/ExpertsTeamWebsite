@@ -1,6 +1,6 @@
 import { DEVSTUDIO_KILO_SERVER_PORT } from "@/lib/github-codespaces-config";
 
-const KILO_API_PATH = /^\/(?:global\/|session(?:\/|$)|provider(?:\/|$)|config(?:\/|$)|agent(?:\/|$)|command(?:\/|$)|file(?:\/|$)|find(?:\/|$)|formatter(?:\/|$)|mcp(?:\/|$)|permission(?:\/|$)|project(?:\/|$)|pty(?:\/|$)|skill(?:\/|$)|worktree(?:\/|$)|experimental\/)/;
+const KILO_API_PATH = /^\/(?:global\/|session(?:\/|$)|provider(?:\/|$)|config(?:\/|$)|agent(?:\/|$)|command(?:\/|$)|file(?:\/|$)|find(?:\/|$)|formatter(?:\/|$)|mcp(?:\/|$)|permission(?:\/|$)|question(?:\/|$)|project(?:\/|$)|pty(?:\/|$)|skill(?:\/|$)|worktree(?:\/|$)|experimental\/)/;
 
 export function buildCodespaceKiloTarget(
   codespaceName: string,
