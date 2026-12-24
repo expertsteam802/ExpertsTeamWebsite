@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Bot, LoaderCircle, MessageSquarePlus, RefreshCw, Send, TerminalSquare } from "lucide-react";
+import { ArrowLeft, Bot, LoaderCircle, MessageSquarePlus, RefreshCw, Send } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 
@@ -25,10 +25,12 @@ export function EmbeddedKiloPanel({
   projectId,
   onBack,
   onSyncFiles,
+  onResume,
 }: {
   projectId: string;
   onBack: () => void;
   onSyncFiles: () => Promise<void>;
+  onResume: () => Promise<void>;
 }) {
   const [sessions, setSessions] = useState<KiloSession[]>([]);
   const [activeSession, setActiveSession] = useState("");
@@ -63,7 +65,10 @@ export function EmbeddedKiloPanel({
       throw new Error(result.error || result.message || "Kilo request failed (" + response.status + ").");
     }
     if (path === "/global/event") return response as T;
-    return await response.json() as T;
+    const responseText = await response.text();
+    if (!responseText.trim()) return undefined as T;
+    try { return JSON.parse(responseText) as T; }
+    catch { return responseText as T; }
   }, [projectId]);
 
   const loadMessages = useCallback(async (sessionId: string) => {
@@ -158,7 +163,7 @@ export function EmbeddedKiloPanel({
       }
     })();
     return () => { cancelled = true; controller.abort(); };
-  }, [activeSession, kiloRequest, loadMessages]);
+  }, [activeSession, kiloRequest, loadMessages, onSyncFiles]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -211,6 +216,7 @@ export function EmbeddedKiloPanel({
         </div>
         <div className="flex items-center gap-1.5">
           <button type="button" onClick={() => void syncFiles()} disabled={syncing || connecting} className="rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-[#CBD5E1] hover:border-blue-400/40 disabled:opacity-50">{syncing ? <LoaderCircle size={12} className="animate-spin"/> : <RefreshCw size={12}/>} Sync files</button>
+          <button type="button" onClick={() => void onResume()} className="rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-[#CBD5E1] hover:border-blue-400/40">Resume Codespace</button>
           <button type="button" onClick={() => void createSession()} disabled={busy || connecting} className="rounded-md bg-[#2563EB] px-2 py-1.5 text-[10px] font-semibold text-white hover:bg-[#3B82F6] disabled:opacity-50"><MessageSquarePlus size={12} className="mr-1 inline"/>New chat</button>
         </div>
       </header>
