@@ -540,7 +540,7 @@ export function ChrisAiChat({
   const [searchMode, setSearchMode] = useState(false);
   const [thinkingMode, setThinkingMode] = useState(false);
   const [responseMode, setResponseMode] = useState("auto");
-  const [chatContext, setChatContext] = useState({ customInstructions: "", projectInstructions: "", responseStyle: "balanced" });
+  const [chatContext, setChatContext] = useState({ customInstructions: "", memoryNotes: "", projectInstructions: "", responseStyle: "balanced" });
   const [artifactPreview, setArtifactPreview] = useState<{ code: string; language: string } | null>(null);
   const [artifactTab, setArtifactTab] = useState<"preview" | "code">("preview");
   const [attachmentPreview, setAttachmentPreview] = useState<UploadedFile | null>(null);
@@ -1044,7 +1044,7 @@ export function ChrisAiChat({
       const response = await fetch("/api/ai/stream", {
         method: "POST",
         headers,
-        body: JSON.stringify({ prompt, history, attachments, messageId: persistedUserMessageId, searchMode, thinkingMode, responseMode, customInstructions: chatContext.customInstructions, projectInstructions: chatContext.projectInstructions, responseStyle: chatContext.responseStyle }),
+        body: JSON.stringify({ prompt, history, attachments, messageId: persistedUserMessageId, searchMode, thinkingMode, responseMode, customInstructions: chatContext.customInstructions, memoryNotes: chatContext.memoryNotes, projectInstructions: chatContext.projectInstructions, responseStyle: chatContext.responseStyle }),
         signal: controller.signal,
       });
       if (!response.ok) {
