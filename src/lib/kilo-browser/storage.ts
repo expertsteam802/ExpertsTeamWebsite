@@ -53,6 +53,34 @@ function recordKey(namespace: KiloBrowserNamespace, projectId: string, id: strin
   return [namespace, projectId, id].join(":");
 }
 
+function redactSensitiveData<T>(value: T, seen = new WeakMap<object, unknown>()): T {
+  if (typeof value === "string") {
+    return value
+      .replace(/\\b(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|AIza[0-9A-Za-z_-]{30,})\\b/g, "[redacted]")
+      .replace(/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key)\\s*[:=]\\s*["'`])[^"'`]{8,}(["'`])/gi, "$1[redacted]$2");
+  }
+  if (!value || typeof value !== "object") return value;
+  const objectValue = value as object;
+  const existing = seen.get(objectValue);
+  if (existing) return existing as T;
+  if (Array.isArray(value)) {
+    const result: unknown[] = [];
+    seen.set(objectValue, result);
+    for (const item of value) result.push(redactSensitiveData(item, seen));
+    return result as T;
+  }
+  const result: Record<string, unknown> = {};
+  seen.set(objectValue, result);
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (/(?:api.?key|access.?token|refresh.?token|client.?secret|private.?key|password|credential)/i.test(key)) {
+      result[key] = "[redacted]";
+    } else {
+      result[key] = redactSensitiveData(item, seen);
+    }
+  }
+  return result as T;
+}
+
 function openDatabase(): Promise<IDBDatabase> {
   if (typeof indexedDB === "undefined") {
     return Promise.reject(new Error("IndexedDB is unavailable in this browser context."));
@@ -84,16 +112,22 @@ function runRequest<T>(
   operation: (store: IDBObjectStore) => IDBRequest<T>,
 ): Promise<T> {
   return openDatabase().then((database) => new Promise<T>((resolve, reject) => {
-    let request: IDBRequest<T>;
-    let result: T;
+    let request: IDBRequest<T> | undefined;
+    let result: T | undefined;
     try {
       const transaction = database.transaction(RECORDS, mode);
       request = operation(transaction.objectStore(RECORDS));
-      request.onsuccess = () => { result = request.result; };
+      request.onsuccess = () => { result = request?.result; };
       request.onerror = () => transaction.abort();
-      transaction.oncomplete = () => resolve(result);
+      transaction.oncomplete = () => {
+        if (result === undefined) {
+          reject(new Error("Kilo browser storage request completed without a result."));
+        } else {
+          resolve(result);
+        }
+      };
       transaction.onerror = () => reject(transaction.error ?? new Error("Kilo browser storage transaction failed."));
-      transaction.onabort = () => reject(transaction.error ?? request.error ?? new Error("Kilo browser storage transaction aborted."));
+      transaction.onabort = () => reject(transaction.error ?? request?.error ?? new Error("Kilo browser storage transaction aborted."));
     } catch (error) {
       reject(error);
     }
@@ -116,7 +150,7 @@ export const kiloBrowserStorage: KiloBrowserStorage = {
       id: recordKey(namespace, projectId, id),
       namespace,
       projectId,
-      value,
+      value: redactSensitiveData(value),
       updatedAt: Date.now(),
     } satisfies KiloBrowserRecord<T>));
     if (typeof navigator !== "undefined" && navigator.storage?.persist) {
