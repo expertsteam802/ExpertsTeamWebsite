@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json } from "@/integrations/supabase/types";
+import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
 
 type VercelTokenResponse = {
   access_token?: string;
@@ -35,6 +36,7 @@ export async function getVercelAccessToken(
   if (connectionError || !connection || connection.status !== "connected") {
     throw new Error("This Vercel connection is unavailable. Reconnect Vercel in Connections.");
   }
+  await assertPluginConnectionAllowed("vercel", userId, connection.provider_account_id);
 
   const { data: secret, error: secretError } = await supabaseAdmin.rpc(
     "get_user_plugin_connection_secret",
