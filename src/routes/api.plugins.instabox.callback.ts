@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { pluginOAuthRedirect, verifyPluginOAuthState } from "@/lib/plugin-oauth.server";
+import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
 
 function popup(url: URL, result: { success: boolean; error?: string }, fallback: string) {
   const payload = JSON.stringify({ type: "experts-plugin-oauth", provider: "instabox", ...result }).replace(/</g, "\\u003c");
@@ -22,6 +23,7 @@ export const Route = createFileRoute("/api/plugins/instabox/callback")({
     try {
       if (state) {
         const signed = verifyPluginOAuthState(state, "instabox");
+      await assertPluginConnectionAllowed("instabox", signed.userId);
         if (signed.returnTo) fallback = signed.returnTo;
       }
     } catch { /* Invalid state is rejected below. */ }
