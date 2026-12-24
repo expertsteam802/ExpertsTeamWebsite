@@ -309,7 +309,7 @@ export async function requestKiloModel(
   signal?: AbortSignal,
   onText?: (text: string) => void,
 ): Promise<KiloProviderResponse> {
-  if (!model.apiKey.trim()) throw new Error("Connect a model provider before chatting with the browser agent.");
+  if (!model.apiKey.trim() && model.provider !== "kilo") throw new Error("Connect a model provider before chatting with the browser agent.");
   if (!model.model.trim()) throw new Error("Choose a model before starting the browser agent.");
   if (model.provider === "anthropic") return callAnthropic(model, messages, tools, signal);
   if (model.provider === "gemini") return callGemini(model, messages, tools, signal);
