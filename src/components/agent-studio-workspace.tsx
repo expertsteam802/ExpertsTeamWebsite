@@ -30,7 +30,8 @@ import { FitAddon } from "@xterm/addon-fit";
 import { baseProjectSlug } from "@/lib/agent-project-slug";
 import { normalizeTerminalInput } from "@/lib/terminal-input";
 import { getPluginCenterData } from "@/lib/plugin-center.functions";
-import { beginInstaBoxPluginOAuth } from "@/lib/plugin-oauth.functions";
+import { beginGitHubPluginOAuth, beginInstaBoxPluginOAuth } from "@/lib/plugin-oauth.functions";
+import { getDevStudioProviderConnections, saveDevStudioProviderConnection, disconnectDevStudioProvider } from "@/lib/devstudio-provider-connections.functions";
 import { PluginCenterPanel } from "@/components/plugin-center";
 import { ExpertAgentChatPanel } from "@/components/expert-agent-chat";
 import "@xterm/xterm/css/xterm.css";
@@ -288,7 +289,16 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const touchAgentTerminalServer = useServerFn(touchAgentTerminal);
   const getPluginData = useServerFn(getPluginCenterData);
   const beginInstaBoxOAuth = useServerFn(beginInstaBoxPluginOAuth);
+  const beginGitHubOAuth = useServerFn(beginGitHubPluginOAuth);
+  const getProviderConnections = useServerFn(getDevStudioProviderConnections);
+  const saveProviderConnection = useServerFn(saveDevStudioProviderConnection);
+  const disconnectProvider = useServerFn(disconnectDevStudioProvider);
   const [showConnectionsCenter, setShowConnectionsCenter] = useState(false);
+  const [daytonaApiKey, setDaytonaApiKey] = useState("");
+  const [upstashRestUrl, setUpstashRestUrl] = useState("");
+  const [upstashRestToken, setUpstashRestToken] = useState("");
+  const [selectedAgentProvider, setSelectedAgentProvider] = useState<"instabox" | "daytona">("instabox");
+  const [savingConnection, setSavingConnection] = useState<"daytona" | "upstash" | null>(null);
   const instaboxConnectionQuery = useQuery({
     queryKey: ["plugin-center", user?.id],
     enabled: Boolean(user),
@@ -297,8 +307,56 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     refetchOnWindowFocus: true,
   });
   const instaboxConnected = (instaboxConnectionQuery.data?.connections ?? []).some((connection: any) => connection.provider === "instabox" && connection.status === "connected");
+  const githubConnection = (instaboxConnectionQuery.data?.connections ?? []).find((connection: any) => connection.provider === "github" && connection.status === "connected");
+  const providerConnectionsQuery = useQuery({
+    queryKey: ["devstudio-provider-connections", user?.id],
+    enabled: Boolean(user),
+    queryFn: () => getProviderConnections({ data: {} }),
+    staleTime: 15_000,
+    refetchOnWindowFocus: true,
+  });
+  const daytonaConnected = Boolean(providerConnectionsQuery.data?.daytona);
+  const upstashConnected = Boolean(providerConnectionsQuery.data?.upstash);
   useEffect(() => { const params = new URLSearchParams(window.location.search); if (params.has("plugin_connected") || params.has("plugin_error")) setShowConnectionsCenter(true); }, []);
   const connectInstaBox = async () => { try { const result = await beginInstaBoxOAuth({ data: { projectId } }); window.location.assign(result.url); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not start InstaBox connection."); } };
+  const connectGitHub = async () => { try { const result = await beginGitHubOAuth({ data: { projectId } }); window.location.assign(result.url); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not start GitHub connection."); } };
+  const saveDaytonaConnection = async () => {
+    if (!daytonaApiKey.trim() || savingConnection) return;
+    setSavingConnection("daytona");
+    try {
+      await saveProviderConnection({ data: { provider: "daytona", apiKey: daytonaApiKey.trim() } });
+      setDaytonaApiKey("");
+      await queryClient.invalidateQueries({ queryKey: ["devstudio-provider-connections", user?.id] });
+      toast.success("Daytona API key verified and encrypted.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not connect Daytona."); }
+    finally { setSavingConnection(null); }
+  };
+  const saveUpstashConnection = async () => {
+    if (!upstashRestUrl.trim() || !upstashRestToken.trim() || savingConnection) return;
+    setSavingConnection("upstash");
+    try {
+      await saveProviderConnection({ data: { provider: "upstash", restUrl: upstashRestUrl.trim(), restToken: upstashRestToken.trim() } });
+      setUpstashRestToken("");
+      await queryClient.invalidateQueries({ queryKey: ["devstudio-provider-connections", user?.id] });
+      toast.success("Upstash Redis connection verified and encrypted.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not connect Upstash."); }
+    finally { setSavingConnection(null); }
+  };
+  const disconnectProviderConnection = async (provider: "daytona" | "upstash") => {
+    try {
+      await disconnectProvider({ data: { provider } });
+      await queryClient.invalidateQueries({ queryKey: ["devstudio-provider-connections", user?.id] });
+      toast.success(provider === "daytona" ? "Daytona disconnected." : "Upstash disconnected.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not disconnect provider."); }
+  };
+  const launchAgentWithProvider = (provider: "instabox" | "daytona") => {
+    setSelectedAgentProvider(provider);
+    setTerminalError(false);
+    setTerminalStartupSeconds(0);
+    setAgentLaunchProgress(5);
+    setAgentLaunchStage("1/5 · PREP");
+    setAgentLaunchRequested(true);
+  };
   const [files, setFiles] = useState<ProjectFiles>({});
   const [binaryAssets, setBinaryAssets] = useState<Record<string, Uint8Array>>({});
   const [activePath, setActivePath] = useState("");
@@ -1798,7 +1856,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         let replacement: AgentTerminalSession | null = null;
         try {
           replacement = await startAgentTerminal({
-            data: { projectId, username: profile?.username || "ExpertsTeam", cli: failedSession.cli },
+            data: { projectId, username: profile?.username || "ExpertsTeam", cli: failedSession.cli, provider: failedSession.provider === "daytona" ? "daytona" : "instabox" },
           });
           if (disposed) return;
           session = replacement;
@@ -1891,7 +1949,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       setAgentLaunchProgress(38);
       setAgentLaunchStage("3/5 · MACHINE");
       const startedSession = await startAgentTerminal({
-        data: { projectId, username: profile?.username || "ExpertsTeam" },
+        data: { projectId, username: profile?.username || "ExpertsTeam", provider: selectedAgentProvider },
       });
       if (disposed) {
         // The user may leave while InstaBox is still provisioning. Delete the
@@ -1951,7 +2009,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       setTerminalConnected(false);
       terminal.dispose();
     };
-  }, [projectId, profile?.username, filesReady, projectLoaded, agentLaunchRequested, stopAgentTerminalServer, touchAgentTerminalServer, workspaceOwnerId, isCreator]);
+  }, [projectId, profile?.username, filesReady, projectLoaded, agentLaunchRequested, selectedAgentProvider, stopAgentTerminalServer, touchAgentTerminalServer, workspaceOwnerId, isCreator]);
 
   // Keep the browser shell alive while switching between Preview, Code and Terminal.
   useEffect(() => () => {
@@ -2124,7 +2182,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             </div>
           </div>
           <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 text-[10px] text-[#94A3B8]">
-            <span>InstaBox machine · disposable session</span>
+            <span>{selectedAgentProvider === "daytona" ? "Your Daytona workspace · disposable session" : "InstaBox machine · disposable session"}</span>
             {agentSandboxName && <button type="button" onClick={() => void syncTerminalFiles()} disabled={busy} className="rounded border border-white/10 px-2 py-1 text-[10px] text-[#CBD5E1] hover:border-blue-400/40 disabled:opacity-50">Sync files</button>}
           </div>
           {!agentLaunchRequested ? <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center"><div className="grid h-12 w-12 place-items-center rounded-xl border border-[#3B82F6]/30 bg-[#3B82F6]/10 text-[#60A5FA]"><TerminalSquare size={22}/></div><div><p className="text-sm font-semibold text-[#E2E8F0]">Connect your workspace</p><p className="mt-1 max-w-[290px] text-xs leading-5 text-[#94A3B8]">Connect your authorized workspace to launch Expert Agent. The machine is deleted when you disconnect; project files remain saved in DevStudio.</p></div><div className="flex flex-wrap justify-center gap-2"><button type="button" disabled={!filesReady} onClick={() => { setMobilePane("workbench"); void openWorkbenchTab("terminal"); }} className="rounded-lg border border-[#334155] bg-[#111827] px-4 py-2 text-xs font-semibold text-[#CBD5E1] hover:border-[#3B82F6]/50 disabled:opacity-50">Open Terminal</button>{instaboxConnectionQuery.isLoading ? <span className="rounded-lg border border-[#1E293B] px-4 py-2 text-xs text-[#94A3B8]">Checking workspace connection…</span> : instaboxConnected ? <button type="button" disabled={!filesReady} onClick={() => { setTerminalError(false); setTerminalStartupSeconds(0); setAgentLaunchProgress(5); setAgentLaunchStage("1/5 · PREP"); setAgentLaunchRequested(true); }} className="rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B82F6] disabled:opacity-50">{filesReady ? "Launch Agent" : "Loading project…"}</button> : <button type="button" onClick={() => void connectInstaBox()} className="inline-flex items-center justify-center rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B82F6]">Connect workspace</button>}</div><p className="max-w-[290px] text-[10px] leading-4 text-[#64748B]">Your project files stay saved in DevStudio. The temporary machine is deleted when you disconnect; a fresh one starts next time.</p></div> : <div ref={chatTerminalHost} className="expert-terminal-host relative min-h-0 flex-1 overflow-hidden p-0 [&_.xterm]:p-2">{!terminalConnected && !terminalError && <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#080D16]/95 p-6 backdrop-blur-sm"><div className="w-full max-w-sm rounded-2xl border border-[#26364D] bg-[linear-gradient(145deg,#121C2B_0%,#0D1420_58%,#0B111B_100%)] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.48)]"><div className="flex items-center gap-2"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#60A5FA] opacity-40 motion-reduce:animate-none"/><span className="relative inline-flex h-2 w-2 rounded-full bg-[#60A5FA]"/></span><span className="text-[9px] font-semibold uppercase tracking-[0.2em] text-[#7FADEB]">EXPERT AGENT · STARTING</span></div><div className="mt-6 flex items-center gap-5"><div className="relative h-[76px] w-[76px] shrink-0" role="progressbar" aria-label="Expert Agent launch progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={agentLaunchProgress}><div className="absolute inset-[-4px] rounded-full border border-[#3B82F6]/20 border-t-[#60A5FA] animate-spin motion-reduce:animate-none"/><div className="absolute inset-0 rounded-full p-[5px]" style={{background: "conic-gradient(#60A5FA " + agentLaunchProgress + "%, #243247 0)"}}><div className="flex h-full w-full items-center justify-center rounded-full border border-[#33465F] bg-[#0D1522]"><span className="text-base font-semibold tabular-nums tracking-tight text-[#EAF3FF]">{agentLaunchProgress}<span className="text-[9px] text-[#8FA6C4]">%</span></span></div></div><span className="absolute right-[1px] top-[8px] h-1.5 w-1.5 rounded-full bg-[#93C5FD] shadow-[0_0_10px_#60A5FA]"/></div><div className="min-w-0 flex-1"><p className="text-sm font-semibold tracking-tight text-[#F1F5F9]">Preparing Expert Agent</p><p className="mt-1 text-[11px] leading-5 text-[#91A2B8]">Connecting your project terminal…</p></div></div><div className="mt-6 border-t border-white/[0.07] pt-4"><div className="flex items-center justify-between gap-3"><span className="min-w-0 truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-[#B8C8DC]">{agentLaunchStage}</span><span className="shrink-0 font-mono text-[10px] tabular-nums text-[#71839B]">{Math.floor(terminalStartupSeconds / 60)}:{String(terminalStartupSeconds % 60).padStart(2, "0")} elapsed</span></div><div className="mt-3 flex items-center gap-1.5" aria-hidden="true"><span className="h-1 flex-1 rounded-full bg-[#60A5FA]"/><span className={agentLaunchProgress >= 25 ? "h-1 flex-1 rounded-full bg-[#60A5FA]" : "h-1 flex-1 rounded-full bg-[#26364D]"}/><span className={agentLaunchProgress >= 50 ? "h-1 flex-1 rounded-full bg-[#60A5FA]" : "h-1 flex-1 rounded-full bg-[#26364D]"}/><span className={agentLaunchProgress >= 75 ? "h-1 flex-1 rounded-full bg-[#60A5FA]" : "h-1 flex-1 rounded-full bg-[#26364D]"}/><span className={agentLaunchProgress >= 100 ? "h-1 flex-1 rounded-full bg-[#60A5FA]" : "h-1 flex-1 rounded-full bg-[#26364D]"}/></div><p className="mt-3 text-[10px] leading-4 text-[#71839B]">Each phase is confirmed by the runtime. The session opens when the terminal handshake completes.</p></div></div></div>}</div>}
