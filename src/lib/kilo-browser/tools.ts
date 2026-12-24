@@ -166,6 +166,31 @@ export function applyKiloPatchChunks(original: string, chunks: KiloPatchChunk[],
   return lines.join("\n") + (lines.length ? "\n" : "");
 }
 
+export async function loadKiloBrowserProjectInstructions(): Promise<string> {
+  const runtime = await getBrowserRuntime();
+  const files = await listFiles(runtime.workdir);
+  const instructionFiles = files.filter((path) => {
+    const name = path.split("/").pop()?.toLowerCase() ?? "";
+    return name === "agents.md" || name === "claude.md" || name === ".cursorrules"
+      || (path.startsWith(".kilocode/rules/") && name.endsWith(".md"))
+      || (path.startsWith(".agents/rules/") && name.endsWith(".md"))
+      || (path.startsWith(".claude/rules/") && name.endsWith(".md"));
+  }).slice(0, 24);
+  const sections: string[] = [];
+  let total = 0;
+  for (const path of instructionFiles) {
+    try {
+      const content = String(await runtime.fs.readFile(`${runtime.workdir}/${path}`, "utf-8"));
+      if (/\\b(?:sk-[A-Za-z0-9_-]{20,}|kilo_(?:pat|bot)_[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,})\\b/.test(content)) continue;
+      const section = `### ${path}\\n${content.slice(0, 12_000)}`;
+      if (total + section.length > 48_000) break;
+      sections.push(section);
+      total += section.length;
+    } catch { /* Ignore unreadable optional instruction files. */ }
+  }
+  return sections.join("\\n\\n");
+}
+
 export const KILO_BROWSER_TOOLS: KiloProviderTool[] = [
   { type: "function", function: { name: "read", description: "Read a project file or directory. Never access credentials or environment secrets.", parameters: { type: "object", properties: { filePath: { type: "string" }, offset: { type: "number" }, limit: { type: "number" } }, required: ["filePath"], additionalProperties: false } } },
   { type: "function", function: { name: "write", description: "Write a complete project file. Requires user approval.", parameters: { type: "object", properties: { filePath: { type: "string" }, content: { type: "string" } }, required: ["filePath", "content"], additionalProperties: false } } },
