@@ -904,8 +904,10 @@ export function ChrisAiChat({
       // character at a time so even large SSE deltas never appear as a block.
       streamUpdateTimerRef.current = window.setInterval(() => {
         if (visibleCharacters < streamedText.length) {
-          visibleCharacters = Math.min(streamedText.length, visibleCharacters + 1);
-          setStreamingReply(streamedText.slice(0, visibleCharacters));
+          // Render each provider delta promptly. Artificial character-by-character
+          // throttling made long answers take many seconds after the model finished.
+          visibleCharacters = streamedText.length;
+          setStreamingReply(streamedText);
         }
       }, 12);
       const consumeEvent = async (event: string) => {
@@ -944,12 +946,8 @@ export function ChrisAiChat({
       buffer += decoder.decode();
       if (buffer.trim()) await consumeEvent(buffer);
       if (voiceModeRef.current) finishVoiceStream();
-      // Let the character renderer catch up with the live provider stream
-      // before finalizing; never replace the in-progress bubble with a full block.
-      while (visibleCharacters < streamedText.length) {
-        if (controller.signal.aborted) throw new DOMException("Response generation stopped.", "AbortError");
-        await new Promise((resolve) => window.setTimeout(resolve, 12));
-      }
+      // Do not delay persistence after the provider has finished streaming.
+      visibleCharacters = streamedText.length;
       if (streamUpdateTimerRef.current !== null) {
         window.clearInterval(streamUpdateTimerRef.current);
         streamUpdateTimerRef.current = null;
