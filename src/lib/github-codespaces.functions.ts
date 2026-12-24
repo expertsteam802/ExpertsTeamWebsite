@@ -7,6 +7,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
 import { assertProjectOwnership } from "@/lib/agent-project-access.server";
 import { getGitHubAccessToken } from "@/lib/github-token.server";
+import { createDevStudioCodespaceDevcontainerConfig } from "@/lib/github-codespaces-config";
 
 type CodespaceApiResponse = {
   name?: string;
@@ -69,17 +70,7 @@ async function ensureCodespaceBranch(
   baseBranch: string,
   projectId: string,
 ): Promise<string> {
-  const config = {
-    name: "DevStudio Kilo CLI",
-    image: "mcr.microsoft.com/devcontainers/universal:2",
-    features: { "ghcr.io/devcontainers/features/node:1": { version: "22" } },
-    postCreateCommand: "npm install --global @kilocode/cli && echo 'Kilo Code is installed in this Codespace. Open the Kilo Code activity-bar panel to use the official agent UI, or run kilo in the terminal. Sign in with your Kilo account to access real Kilo models.'",
-    customizations: {
-      vscode: {
-        extensions: ["kilocode.Kilo-Code"],
-      },
-    },
-  };
+  const config = createDevStudioCodespaceDevcontainerConfig();
   const encodedConfig = Buffer.from(JSON.stringify(config, null, 2) + "\n", "utf8").toString("base64");
   const baseRef = await githubCodespacesRequest<{ object?: { sha?: string } }>(
     token,
