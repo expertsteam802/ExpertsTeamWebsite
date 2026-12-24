@@ -82,9 +82,9 @@ export const EXPERTS_AGENT_BEHAVIOR_GUIDE = [
  */
 export function buildAgentLaunchContext(input: {
   files: Record<string, string>;
-  projectId?: string;
-  requestedFramework?: string;
-  pluginTools?: Array<{ provider: string; displayName: string; actions: string[] }>;
+  projectId?: string | undefined;
+  requestedFramework?: string | undefined;
+  pluginTools?: Array<{ provider: string; displayName: string; actions: string[] }> | undefined;
 }): string {
   const files = input.files ?? {};
   const paths = Object.keys(files).filter((name) => !name.split("/").some((part) => part === ".env" || part.startsWith(".env.") || part === "node_modules" || part === ".git"));
