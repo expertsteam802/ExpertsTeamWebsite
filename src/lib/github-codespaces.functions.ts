@@ -7,7 +7,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
 import { assertProjectOwnership } from "@/lib/agent-project-access.server";
 import { getGitHubAccessToken } from "@/lib/github-token.server";
-import { createDevStudioCodespaceDevcontainerConfig, createDevStudioCodespaceKiloStartupScript } from "@/lib/github-codespaces-config";
+import { createDevStudioCodespaceDevcontainerConfig, createDevStudioCodespaceExpertAgentStartupScript } from "@/lib/github-codespaces-config";
 
 type CodespaceApiResponse = {
   name?: string;
@@ -79,10 +79,10 @@ async function ensureCodespaceBranch(
     const branchName = "devstudio/codespaces-" + projectId.slice(0, 8) + "-" + randomUUID().slice(0, 6);
     const configDirectory = ".devcontainer/" + branchName.split("/").at(-1);
     const configPath = configDirectory + "/devcontainer.json";
-    const startupScriptPath = configDirectory + "/start-kilo.sh";
+    const startupScriptPath = configDirectory + "/start-expert-agent.sh";
     const config = createDevStudioCodespaceDevcontainerConfig(projectId, startupScriptPath);
     const encodedConfig = Buffer.from(JSON.stringify(config, null, 2) + "\n", "utf8").toString("base64");
-    const encodedStartupScript = Buffer.from(createDevStudioCodespaceKiloStartupScript(), "utf8").toString("base64");
+    const encodedStartupScript = Buffer.from(createDevStudioCodespaceExpertAgentStartupScript(repo, startupScriptPath), "utf8").toString("base64");
     try {
       await githubCodespacesRequest(token,
         "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/git/refs",
@@ -98,7 +98,7 @@ async function ensureCodespaceBranch(
         "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/contents/" + configPath,
         "PUT",
         {
-          message: "chore(devstudio): prepare GitHub Codespaces with Kilo CLI",
+          message: "chore(devstudio): prepare headless Expert Agent Codespaces runtime",
           content: encodedConfig,
           branch: branchName,
         },
@@ -107,7 +107,7 @@ async function ensureCodespaceBranch(
         "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/contents/" + startupScriptPath,
         "PUT",
         {
-          message: "chore(devstudio): add private Kilo runtime bootstrap",
+          message: "chore(devstudio): add private Expert Agent runtime bootstrap",
           content: encodedStartupScript,
           branch: branchName,
         },
@@ -186,8 +186,8 @@ export const getGitHubCodespaceInfo = createServerFn({ method: "GET" })
         retention_period_minutes: codespace.retention_period_minutes,
         created_at: codespace.created_at,
         updated_at: codespace.updated_at,
-        kilo_runtime_version: codespace.kilo_runtime_version,
-        kilo_bootstrap_ready: Boolean(codespace.codespace_access_token_ciphertext),
+        runtime_version: codespace.kilo_runtime_version,
+        runtime_bootstrap_ready: Boolean(codespace.codespace_access_token_ciphertext),
       } : null,
     };
   });
@@ -200,8 +200,8 @@ export const prepareGitHubCodespaceBranch = createServerFn({ method: "POST" })
     const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     if (ownerUserId !== context.userId) throw new Error("Only the project owner can prepare a Codespaces branch.");
     const existingCodespace = await getCodespaceRow(context.userId, data.projectId);
-    if (existingCodespace && existingCodespace.kilo_runtime_version >= 1) {
-      throw new Error("This project already has an embedded Kilo Codespace. Open it or resume it instead of creating another one.");
+    if (existingCodespace && existingCodespace.kilo_runtime_version >= 2) {
+      throw new Error("This project already has an headless Expert Agent Codespace. Open it or resume it instead of creating another one.");
     }
     const token = await getGitHubAccessToken(context.userId);
     const { data: repo, error } = await (supabaseAdmin as any).from("project_repos")
@@ -225,12 +225,12 @@ export const prepareGitHubCodespaceBranch = createServerFn({ method: "POST" })
           githubCodespacesRequest<{ content?: string }>(
             token,
             "/repos/" + encodeURIComponent(repo.repo_owner) + "/" + encodeURIComponent(repo.repo_name) +
-              "/contents/" + configDirectory + "/start-kilo.sh?ref=" + encodeURIComponent(activeBranch),
+              "/contents/" + configDirectory + "/start-expert-agent.sh?ref=" + encodeURIComponent(activeBranch),
           ),
         ]);
         const decodedConfig = Buffer.from((existingConfig.content || "").replace(/\\n/g, ""), "base64").toString("utf8");
         const decodedScript = Buffer.from((existingScript.content || "").replace(/\\n/g, ""), "base64").toString("utf8");
-        if (decodedConfig.includes('"name": "DevStudio Kilo Runtime"') && decodedScript.includes("DEVSTUDIO_BOOTSTRAP_URL")) {
+        if (decodedConfig.includes('"name": "DevStudio Headless Expert Agent Runtime"') && decodedScript.includes("/api/devstudio/codespaces/bootstrap")) {
           return { branchName: activeBranch, reused: true, upgradeExisting: false, preserveExistingWorkspace: false };
         }
       } catch (error) {
@@ -252,7 +252,7 @@ export const prepareGitHubCodespaceBranch = createServerFn({ method: "POST" })
       const remoteChanged = !repo.last_synced_sha || baseRef.object?.sha !== repo.last_synced_sha;
       const localChanged = projectRevisionResult.data.file_revision !== repo.last_synced_file_revision;
       if (remoteChanged && localChanged) {
-        throw new Error("Your old Codespace branch and DevStudio both contain changes that have not been synced to each other. I won't overwrite either workspace. Sync or recover one side before upgrading Kilo.");
+        throw new Error("Your old Codespace branch and DevStudio both contain changes that have not been synced to each other. I won't overwrite either workspace. Sync or recover one side before upgrading the Expert Agent runtime.");
       }
       preserveExistingWorkspace = remoteChanged;
     }
@@ -346,7 +346,7 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
             break;
           }
         }
-        if (!stopped) throw new Error("The Codespace is still restarting. Wait a moment, then reconnect to Kilo.");
+        if (!stopped) throw new Error("The Codespace is still restarting. Wait a moment, then reconnect to the Expert Agent runtime.");
         const restarted = await githubCodespacesRequest<CodespaceApiResponse>(
           token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name) + "/start", "POST",
         );
@@ -394,7 +394,7 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
       idle_timeout_minutes: 30,
       retention_period_minutes: 10080,
       codespace_access_token_ciphertext: null,
-      kilo_runtime_version: 1,
+      kilo_runtime_version: 2,
       updated_at: new Date().toISOString(),
     };
     const { error: saveError } = await (supabaseAdmin as any).from("user_devstudio_codespaces").upsert(record, { onConflict: "project_id" });
