@@ -1080,13 +1080,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     }
   }, [filesReady, openPreview, projectId, projectQuery.data, user]);
 
-  useEffect(() => {
-    if (!filesReady || !projectQuery.data || autoBootStarted.current) return;
-    const isNodeProject = ["node", "node.js", "nodejs"].includes(String(projectQuery.data.project.framework).toLowerCase());
-    if (isNodeProject) { autoBootStarted.current = true; return; }
-    autoBootStarted.current = true;
-    void openPreview();
-  }, [filesReady, projectQuery.data, agentSandboxName, files, openPreview]);
+  // Keep Project Chat lightweight: start the browser runtime only when the user
+  // explicitly opens Preview or clicks Run preview. This avoids background
+  // WebContainer startup competing with chat, Advanced Terminal, or Kilo.
 
   // Keep the active InstaBox filesystem in sync with editor changes without
   // overwriting unrelated files changed by the coding agent.
