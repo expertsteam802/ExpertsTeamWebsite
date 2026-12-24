@@ -109,6 +109,19 @@ export async function saveProjectEnvironmentVariable(
   if (error) throw new Error("Could not securely save the environment variable: " + error.message);
 }
 
+/** Remove one encrypted project environment variable by its exact key. */
+export async function deleteProjectEnvironmentVariable(
+  supabase: { from: (table: string) => any }, // eslint-disable-line @typescript-eslint/no-explicit-any
+  userId: string,
+  projectId: string,
+  key: string,
+): Promise<void> {
+  assertSafeProjectEnvironmentKey(key);
+  const { error } = await supabase.from("agent_project_env_vars")
+    .delete().eq("project_id", projectId).eq("user_id", userId).eq("key", key);
+  if (error) throw new Error("Could not remove the project environment variable: " + error.message);
+}
+
 /** Only explicitly approved public configuration is passed to browser builds. */
 export async function loadProjectPublicEnvironment(
   supabase: { from: (table: string) => any }, // eslint-disable-line @typescript-eslint/no-explicit-any

@@ -29,7 +29,10 @@ import { FitAddon } from "@xterm/addon-fit";
 import { baseProjectSlug } from "@/lib/agent-project-slug";
 import { normalizeTerminalInput } from "@/lib/terminal-input";
 import { getPluginCenterData } from "@/lib/plugin-center.functions";
-import { beginInstaBoxPluginOAuth } from "@/lib/plugin-oauth.functions";
+import { beginGitHubPluginOAuth, beginInstaBoxPluginOAuth } from "@/lib/plugin-oauth.functions";
+import { getDevStudioProviderConnections, saveDevStudioProviderConnection, disconnectDevStudioProvider, attachUpstashToProject, detachUpstashFromProject } from "@/lib/devstudio-provider-connections.functions";
+import { getGitHubCodespaceInfo, prepareGitHubCodespaceBranch, discardGitHubCodespaceBranch, createGitHubCodespace, stopGitHubCodespace, deleteGitHubCodespace } from "@/lib/github-codespaces.functions";
+import { syncAgentProjectGitHub } from "@/lib/github-import.functions";
 import { PluginCenterPanel } from "@/components/plugin-center";
 import { ExpertAgentChatPanel } from "@/components/expert-agent-chat";
 import "@xterm/xterm/css/xterm.css";
@@ -287,7 +290,28 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const touchAgentTerminalServer = useServerFn(touchAgentTerminal);
   const getPluginData = useServerFn(getPluginCenterData);
   const beginInstaBoxOAuth = useServerFn(beginInstaBoxPluginOAuth);
+  const beginGitHubOAuth = useServerFn(beginGitHubPluginOAuth);
+  const getProviderConnections = useServerFn(getDevStudioProviderConnections);
+  const saveProviderConnection = useServerFn(saveDevStudioProviderConnection);
+  const disconnectProvider = useServerFn(disconnectDevStudioProvider);
+  const attachUpstash = useServerFn(attachUpstashToProject);
+  const detachUpstash = useServerFn(detachUpstashFromProject);
+  const getCodespaceInfo = useServerFn(getGitHubCodespaceInfo);
+  const prepareCodespaceBranch = useServerFn(prepareGitHubCodespaceBranch);
+  const discardCodespaceBranch = useServerFn(discardGitHubCodespaceBranch);
+  const createCodespace = useServerFn(createGitHubCodespace);
+  const stopCodespace = useServerFn(stopGitHubCodespace);
+  const deleteCodespace = useServerFn(deleteGitHubCodespace);
+  const syncProjectToGitHub = useServerFn(syncAgentProjectGitHub);
   const [showConnectionsCenter, setShowConnectionsCenter] = useState(false);
+  const [daytonaApiKey, setDaytonaApiKey] = useState("");
+  const [upstashRestUrl, setUpstashRestUrl] = useState("");
+  const [upstashRestToken, setUpstashRestToken] = useState("");
+  const [selectedAgentProvider, setSelectedAgentProvider] = useState<"instabox" | "daytona">("instabox");
+  const [savingConnection, setSavingConnection] = useState<"daytona" | "upstash" | null>(null);
+  const [codespaceBusy, setCodespaceBusy] = useState<"sync" | "create" | "stop" | "delete" | null>(null);
+  const [codespaceUrl, setCodespaceUrl] = useState<string | null>(null);
+  const [confirmDeleteCodespace, setConfirmDeleteCodespace] = useState(false);
   const instaboxConnectionQuery = useQuery({
     queryKey: ["plugin-center", user?.id],
     enabled: Boolean(user),
@@ -296,8 +320,129 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     refetchOnWindowFocus: true,
   });
   const instaboxConnected = (instaboxConnectionQuery.data?.connections ?? []).some((connection: any) => connection.provider === "instabox" && connection.status === "connected");
+  const githubConnection = (instaboxConnectionQuery.data?.connections ?? []).find((connection: any) => connection.provider === "github" && connection.status === "connected");
+  const providerConnectionsQuery = useQuery({
+    queryKey: ["devstudio-provider-connections", user?.id],
+    enabled: Boolean(user),
+    queryFn: () => getProviderConnections({ data: {} }),
+    staleTime: 15_000,
+    refetchOnWindowFocus: true,
+  });
+  const daytonaConnected = Boolean(providerConnectionsQuery.data?.daytona);
+  const upstashConnected = Boolean(providerConnectionsQuery.data?.upstash);
+  const codespaceInfoQuery = useQuery({
+    queryKey: ["devstudio-github-codespace", projectId],
+    enabled: Boolean(user && projectId),
+    queryFn: () => getCodespaceInfo({ data: { projectId } }),
+    staleTime: 20_000,
+    refetchOnWindowFocus: true,
+  });
   useEffect(() => { const params = new URLSearchParams(window.location.search); if (params.has("plugin_connected") || params.has("plugin_error")) setShowConnectionsCenter(true); }, []);
   const connectInstaBox = async () => { try { const result = await beginInstaBoxOAuth({ data: { projectId } }); window.location.assign(result.url); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not start InstaBox connection."); } };
+  const connectGitHub = async () => { try { const result = await beginGitHubOAuth({ data: { projectId } }); window.location.assign(result.url); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not start GitHub connection."); } };
+  const saveDaytonaConnection = async () => {
+    if (!daytonaApiKey.trim() || savingConnection) return;
+    setSavingConnection("daytona");
+    try {
+      await saveProviderConnection({ data: { provider: "daytona", apiKey: daytonaApiKey.trim() } });
+      setDaytonaApiKey("");
+      await queryClient.invalidateQueries({ queryKey: ["devstudio-provider-connections", user?.id] });
+      toast.success("Daytona API key verified and encrypted.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not connect Daytona."); }
+    finally { setSavingConnection(null); }
+  };
+  const saveUpstashConnection = async () => {
+    if (!upstashRestUrl.trim() || !upstashRestToken.trim() || savingConnection) return;
+    setSavingConnection("upstash");
+    try {
+      await saveProviderConnection({ data: { provider: "upstash", restUrl: upstashRestUrl.trim(), restToken: upstashRestToken.trim() } });
+      setUpstashRestToken("");
+      await queryClient.invalidateQueries({ queryKey: ["devstudio-provider-connections", user?.id] });
+      toast.success("Upstash Redis connection verified and encrypted.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not connect Upstash."); }
+    finally { setSavingConnection(null); }
+  };
+  const attachUpstashToCurrentProject = async () => {
+    try {
+      await attachUpstash({ data: { projectId } });
+      toast.success("Upstash credentials were added to this project's encrypted server environment.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not attach Upstash to this project."); }
+  };
+  const detachUpstashFromCurrentProject = async () => {
+    try {
+      await detachUpstash({ data: { projectId } });
+      toast.success("Upstash credentials were removed from this project's encrypted environment.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not remove Upstash from this project."); }
+  };
+  const disconnectProviderConnection = async (provider: "daytona" | "upstash") => {
+    try {
+      await disconnectProvider({ data: { provider } });
+      await queryClient.invalidateQueries({ queryKey: ["devstudio-provider-connections", user?.id] });
+      toast.success(provider === "daytona" ? "Daytona credentials removed. Existing workspaces may remain until their idle-stop/TTL." : "Upstash account disconnected. Remove project variables separately if you no longer want the project to use them.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not disconnect provider."); }
+  };
+  const launchGitHubCodespace = async () => {
+    if (codespaceBusy) return;
+    setCodespaceBusy("sync");
+    try {
+      const prepared = await prepareCodespaceBranch({ data: { projectId } });
+      try {
+        await syncProjectToGitHub({ data: { projectId, direction: "push", targetBranch: prepared.branchName } });
+      } catch (syncError) {
+        if (!prepared.reused) {
+          await discardCodespaceBranch({ data: { projectId, branchName: prepared.branchName } }).catch(() => undefined);
+        }
+        throw syncError;
+      }
+      setCodespaceBusy("create");
+      const result = await createCodespace({ data: { projectId } });
+      setCodespaceUrl(result.webUrl);
+      await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
+      toast.success(result.reused ? "Your Kilo workspace is ready to open." : "GitHub is creating your Kilo workspace.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not launch GitHub Codespaces."); }
+    finally { setCodespaceBusy(null); }
+  };
+  const resumeGitHubCodespace = async () => {
+    if (codespaceBusy) return;
+    setCodespaceBusy("create");
+    try {
+      const result = await createCodespace({ data: { projectId } });
+      setCodespaceUrl(result.webUrl);
+      await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
+      toast.success("Your Kilo workspace is ready to open.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not resume GitHub Codespaces."); await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] }); }
+    finally { setCodespaceBusy(null); }
+  };
+  const stopGitHubCodespaceSession = async () => {
+    if (codespaceBusy) return;
+    setCodespaceBusy("stop");
+    try {
+      await stopCodespace({ data: { projectId } });
+      await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
+      toast.success("GitHub Codespace stopped. Its compute usage has paused.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not stop Codespace."); }
+    finally { setCodespaceBusy(null); }
+  };
+  const deleteGitHubCodespaceSession = async () => {
+    if (codespaceBusy) return;
+    setCodespaceBusy("delete");
+    try {
+      await deleteCodespace({ data: { projectId } });
+      setCodespaceUrl(null);
+      setConfirmDeleteCodespace(false);
+      await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
+      toast.success("GitHub Codespace deleted.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not delete Codespace."); }
+    finally { setCodespaceBusy(null); }
+  };
+  const launchAgentWithProvider = (provider: "instabox" | "daytona") => {
+    setSelectedAgentProvider(provider);
+    setTerminalError(false);
+    setTerminalStartupSeconds(0);
+    setAgentLaunchProgress(5);
+    setAgentLaunchStage("1/5 · PREP");
+    setAgentLaunchRequested(true);
+  };
   const [files, setFiles] = useState<ProjectFiles>({});
   const [binaryAssets, setBinaryAssets] = useState<Record<string, Uint8Array>>({});
   const [activePath, setActivePath] = useState("");
@@ -1582,7 +1727,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     const markTerminalActivity = () => {
       const now = Date.now();
       const activeSession = session;
-      if (now - lastActivityTouchAt < 60 * 1000 || activeSession?.provider !== "instabox") return;
+      if (now - lastActivityTouchAt < 60 * 1000 || !activeSession) return;
       lastActivityTouchAt = now;
       void touchAgentTerminalServer({ data: { projectId, sandboxName: activeSession.sandboxName } })
         .catch((error) => {
@@ -1624,7 +1769,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
     const scheduleTerminalReconnect = () => {
       const activeSession = session;
-      if (disposed || recreatingSession || activeSession?.provider !== "instabox") return;
+      if (disposed || recreatingSession || !activeSession) return;
       if (reconnectAttempts >= 20) {
         setTerminalError(true);
         terminal.writeln("\r\n\x1b[31mTerminal could not reconnect after several attempts. Reopen the project or check your workspace connection.\x1b[0m");
@@ -1648,7 +1793,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           })
           .catch((error) => {
             if (disposed || session !== activeSession) return;
-            console.warn("[Agent Studio] InstaBox reconnect attempt failed:", error);
+            console.warn("[Agent Studio] " + activeSession.provider + " reconnect attempt failed:", error);
             void handleInstaBoxRefreshError?.(error, activeSession);
           })
           .finally(() => { refreshingSession = false; });
@@ -1657,7 +1802,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
     const connectSocket = () => {
       const activeSession = session;
-      if (disposed || !activeSession || activeSession.provider !== "instabox" || connecting || socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
+      if (disposed || !activeSession || connecting || socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
       connecting = true;
       try {
         setAgentLaunchProgress((current) => connectedBefore ? current : Math.max(current, 88));
@@ -1782,7 +1927,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     handleInstaBoxRefreshError = async (error, failedSession) => {
       if (disposed || session !== failedSession) return;
       const message = error instanceof Error ? error.message : String(error);
-      const missingSession = /instabox terminal session is unavailable|machine.{0,80}(not found|does not exist)|\b404\b/i.test(message);
+      const missingSession = /instabox terminal session is unavailable|Daytona terminal workspace could not be found|saved Daytona workspace could not be found|connected Daytona terminal workspace could not be found|machine.{0,80}(not found|does not exist)|\b404\b/i.test(message);
       if (missingSession) {
         if (recreatingSession) return;
         recreatingSession = true;
@@ -1797,10 +1942,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         let replacement: AgentTerminalSession | null = null;
         try {
           replacement = await startAgentTerminal({
-            data: { projectId, username: profile?.username || "ExpertsTeam", cli: failedSession.cli },
+            data: { projectId, username: profile?.username || "ExpertsTeam", cli: failedSession.cli, provider: failedSession.provider === "daytona" ? "daytona" : "instabox" },
           });
           if (disposed) return;
           session = replacement;
+          setSelectedAgentProvider(replacement.provider === "daytona" ? "daytona" : "instabox");
           setAgentSandboxName(replacement.sandboxName);
           reconnectAttempts = 0;
           retryDelay = 1000;
@@ -1854,7 +2000,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       const activeSession = session;
       // A healthy socket stays put: visibility changes must not refresh the
       // provider session or create another connection.
-      if (activeSession?.provider === "instabox"
+      if (activeSession
         && socket?.readyState !== WebSocket.OPEN
         && socket?.readyState !== WebSocket.CONNECTING
         && !connecting
@@ -1890,7 +2036,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       setAgentLaunchProgress(38);
       setAgentLaunchStage("3/5 · MACHINE");
       const startedSession = await startAgentTerminal({
-        data: { projectId, username: profile?.username || "ExpertsTeam" },
+        data: { projectId, username: profile?.username || "ExpertsTeam", provider: selectedAgentProvider },
       });
       if (disposed) {
         // The user may leave while InstaBox is still provisioning. Delete the
@@ -1902,6 +2048,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         return;
       }
       session = startedSession;
+      setSelectedAgentProvider(startedSession.provider === "daytona" ? "daytona" : "instabox");
       setAgentLaunchProgress(82);
       setAgentLaunchStage("4/5 · CONNECT");
       setAgentSandboxName(startedSession.sandboxName);
@@ -1950,7 +2097,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       setTerminalConnected(false);
       terminal.dispose();
     };
-  }, [projectId, profile?.username, filesReady, projectLoaded, agentLaunchRequested, stopAgentTerminalServer, touchAgentTerminalServer, workspaceOwnerId, isCreator]);
+  }, [projectId, profile?.username, filesReady, projectLoaded, agentLaunchRequested, selectedAgentProvider, stopAgentTerminalServer, touchAgentTerminalServer, workspaceOwnerId, isCreator]);
 
   // Keep the browser shell alive while switching between Preview, Code and Terminal.
   useEffect(() => () => {
@@ -2109,10 +2256,41 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             </div>
           </div>
           <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.06] px-3 text-[10px] text-[#94A3B8]">
-            <span>InstaBox machine · disposable session</span>
+            <span>{selectedAgentProvider === "daytona" ? "Your Daytona workspace · disposable session" : "InstaBox machine · disposable session"}</span>
             {agentSandboxName && <button type="button" onClick={() => void syncTerminalFiles()} disabled={busy} className="rounded border border-white/10 px-2 py-1 text-[10px] text-[#CBD5E1] hover:border-blue-400/40 disabled:opacity-50">Sync files</button>}
           </div>
-          {!agentLaunchRequested ? <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center"><div className="grid h-12 w-12 place-items-center rounded-xl border border-[#3B82F6]/30 bg-[#3B82F6]/10 text-[#60A5FA]"><TerminalSquare size={22}/></div><div><p className="text-sm font-semibold text-[#E2E8F0]">Connect your workspace</p><p className="mt-1 max-w-[290px] text-xs leading-5 text-[#94A3B8]">Connect your authorized workspace to launch Expert Agent. The machine is deleted when you disconnect; project files remain saved in DevStudio.</p></div><div className="flex flex-wrap justify-center gap-2"><button type="button" disabled={!filesReady} onClick={() => { setMobilePane("workbench"); void openWorkbenchTab("terminal"); }} className="rounded-lg border border-[#334155] bg-[#111827] px-4 py-2 text-xs font-semibold text-[#CBD5E1] hover:border-[#3B82F6]/50 disabled:opacity-50">Open Terminal</button>{instaboxConnectionQuery.isLoading ? <span className="rounded-lg border border-[#1E293B] px-4 py-2 text-xs text-[#94A3B8]">Checking workspace connection…</span> : instaboxConnected ? <button type="button" disabled={!filesReady} onClick={() => { setTerminalError(false); setTerminalStartupSeconds(0); setAgentLaunchProgress(5); setAgentLaunchStage("1/5 · PREP"); setAgentLaunchRequested(true); }} className="rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B82F6] disabled:opacity-50">{filesReady ? "Launch Agent" : "Loading project…"}</button> : <button type="button" onClick={() => void connectInstaBox()} className="inline-flex items-center justify-center rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B82F6]">Connect workspace</button>}</div><p className="max-w-[290px] text-[10px] leading-4 text-[#64748B]">Your project files stay saved in DevStudio. The temporary machine is deleted when you disconnect; a fresh one starts next time.</p></div> : <div ref={chatTerminalHost} className="expert-terminal-host relative min-h-0 flex-1 overflow-hidden p-0 [&_.xterm]:p-2">{!terminalConnected && !terminalError && <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#080D16]/95 p-6 backdrop-blur-sm"><div className="w-full max-w-sm rounded-2xl border border-[#26364D] bg-[linear-gradient(145deg,#121C2B_0%,#0D1420_58%,#0B111B_100%)] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.48)]"><div className="flex items-center gap-2"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#60A5FA] opacity-40 motion-reduce:animate-none"/><span className="relative inline-flex h-2 w-2 rounded-full bg-[#60A5FA]"/></span><span className="text-[9px] font-semibold uppercase tracking-[0.2em] text-[#7FADEB]">EXPERT AGENT · STARTING</span></div><div className="mt-6 flex items-center gap-5"><div className="relative h-[76px] w-[76px] shrink-0" role="progressbar" aria-label="Expert Agent launch progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={agentLaunchProgress}><div className="absolute inset-[-4px] rounded-full border border-[#3B82F6]/20 border-t-[#60A5FA] animate-spin motion-reduce:animate-none"/><div className="absolute inset-0 rounded-full p-[5px]" style={{background: "conic-gradient(#60A5FA " + agentLaunchProgress + "%, #243247 0)"}}><div className="flex h-full w-full items-center justify-center rounded-full border border-[#33465F] bg-[#0D1522]"><span className="text-base font-semibold tabular-nums tracking-tight text-[#EAF3FF]">{agentLaunchProgress}<span className="text-[9px] text-[#8FA6C4]">%</span></span></div></div><span className="absolute right-[1px] top-[8px] h-1.5 w-1.5 rounded-full bg-[#93C5FD] shadow-[0_0_10px_#60A5FA]"/></div><div className="min-w-0 flex-1"><p className="text-sm font-semibold tracking-tight text-[#F1F5F9]">Preparing Expert Agent</p><p className="mt-1 text-[11px] leading-5 text-[#91A2B8]">Connecting your project terminal…</p></div></div><div className="mt-6 border-t border-white/[0.07] pt-4"><div className="flex items-center justify-between gap-3"><span className="min-w-0 truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-[#B8C8DC]">{agentLaunchStage}</span><span className="shrink-0 font-mono text-[10px] tabular-nums text-[#71839B]">{Math.floor(terminalStartupSeconds / 60)}:{String(terminalStartupSeconds % 60).padStart(2, "0")} elapsed</span></div><div className="mt-3 flex items-center gap-1.5" aria-hidden="true"><span className="h-1 flex-1 rounded-full bg-[#60A5FA]"/><span className={agentLaunchProgress >= 25 ? "h-1 flex-1 rounded-full bg-[#60A5FA]" : "h-1 flex-1 rounded-full bg-[#26364D]"}/><span className={agentLaunchProgress >= 50 ? "h-1 flex-1 rounded-full bg-[#60A5FA]" : "h-1 flex-1 rounded-full bg-[#26364D]"}/><span className={agentLaunchProgress >= 75 ? "h-1 flex-1 rounded-full bg-[#60A5FA]" : "h-1 flex-1 rounded-full bg-[#26364D]"}/><span className={agentLaunchProgress >= 100 ? "h-1 flex-1 rounded-full bg-[#60A5FA]" : "h-1 flex-1 rounded-full bg-[#26364D]"}/></div><p className="mt-3 text-[10px] leading-4 text-[#71839B]">Each phase is confirmed by the runtime. The session opens when the terminal handshake completes.</p></div></div></div>}</div>}
+          {!agentLaunchRequested ? <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <div className="mx-auto flex max-w-xl flex-col gap-4">
+              <div className="flex items-start gap-3">
+                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#3B82F6]/30 bg-[#3B82F6]/10 text-[#60A5FA]"><TerminalSquare size={20}/></div>
+                <div><p className="text-sm font-semibold text-[#E2E8F0]">Choose your workspace connection</p><p className="mt-1 text-[11px] leading-5 text-[#94A3B8]">Launch the real coding CLI on InstaBox or your own Daytona account. Upstash adds Redis storage; GitHub connects your repositories.</p></div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-[#26364D] bg-[#111827] p-3">
+                  <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-[#E2E8F0]">InstaBox</p><span className={instaboxConnected ? "rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] text-emerald-300" : "rounded-full bg-white/5 px-2 py-0.5 text-[9px] text-[#94A3B8]"}>{instaboxConnected ? "Connected" : "Not connected"}</span></div>
+                  <p className="mt-1 min-h-[36px] text-[10px] leading-4 text-[#94A3B8]">Uses your connected InstaBox account and its billing. InstaBox manages payment; DevStudio never collects card details.</p>
+                  {instaboxConnected ? <button type="button" disabled={!filesReady} onClick={() => launchAgentWithProvider("instabox")} className="mt-3 w-full rounded-lg bg-[#3B82F6] px-3 py-2 text-[11px] font-semibold text-white disabled:opacity-50">{filesReady ? "Launch with InstaBox" : "Loading project…"}</button> : <button type="button" onClick={() => void connectInstaBox()} className="mt-3 w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1] hover:border-[#3B82F6]/50">Connect InstaBox</button>}
+                </div>
+                <div className="rounded-xl border border-[#26364D] bg-[#111827] p-3">
+                  <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-[#E2E8F0]">Daytona · bring your own</p><span className={daytonaConnected ? "rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] text-emerald-300" : "rounded-full bg-white/5 px-2 py-0.5 text-[9px] text-[#94A3B8]"}>{daytonaConnected ? "Connected" : "API key needed"}</span></div>
+                  <p className="mt-1 min-h-[36px] text-[10px] leading-4 text-[#94A3B8]">Your Daytona account pays for its own compute. Use a key with sandbox read/write/delete access and Daytona v0 compatibility; DevStudio stores it encrypted.</p>
+                  {daytonaConnected ? <div className="mt-3 flex gap-2"><button type="button" disabled={!filesReady} onClick={() => launchAgentWithProvider("daytona")} className="flex-1 rounded-lg bg-[#3B82F6] px-2 py-2 text-[10px] font-semibold text-white disabled:opacity-50">Launch Daytona</button><button type="button" onClick={() => void disconnectProviderConnection("daytona")} className="rounded-lg border border-white/10 px-2 py-2 text-[10px] text-[#94A3B8]">Disconnect</button></div> : <div className="mt-3 space-y-2"><input type="password" autoComplete="new-password" value={daytonaApiKey} onChange={(event) => setDaytonaApiKey(event.target.value)} placeholder="Paste Daytona API key" aria-label="Daytona API key" className="h-9 w-full rounded-md border border-[#334155] bg-[#0B0F17] px-2 text-[10px] text-white outline-none focus:border-[#3B82F6]"/><button type="button" disabled={!daytonaApiKey.trim() || savingConnection === "daytona"} onClick={() => void saveDaytonaConnection()} className="w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1] disabled:opacity-50">{savingConnection === "daytona" ? "Verifying and saving…" : "Verify & connect Daytona"}</button></div>}
+                </div>
+                <div className="rounded-xl border border-[#26364D] bg-[#111827] p-3">
+                  <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-[#E2E8F0]">Upstash Redis · bring your own</p><span className={upstashConnected ? "rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] text-emerald-300" : "rounded-full bg-white/5 px-2 py-0.5 text-[9px] text-[#94A3B8]"}>{upstashConnected ? "Connected" : "Optional storage"}</span></div>
+                  <p className="mt-1 min-h-[36px] text-[10px] leading-4 text-[#94A3B8]">Uses your Upstash account and billing for Redis project data/cache. Storage only, not a terminal machine.</p>
+                  {upstashConnected ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="truncate text-[10px] text-[#94A3B8]">{providerConnectionsQuery.data?.upstash?.endpoint_host}</span><div className="flex gap-1"><button type="button" onClick={() => void attachUpstashToCurrentProject()} className="rounded-lg bg-[#3B82F6] px-2 py-2 text-[10px] font-semibold text-white">Add to project</button><button type="button" onClick={() => void detachUpstashFromCurrentProject()} className="rounded-lg border border-white/10 px-2 py-2 text-[10px] text-[#94A3B8]">Remove from project</button><button type="button" onClick={() => void disconnectProviderConnection("upstash")} className="rounded-lg border border-white/10 px-2 py-2 text-[10px] text-[#94A3B8]">Disconnect</button></div></div> : <div className="mt-3 space-y-2"><input type="url" value={upstashRestUrl} onChange={(event) => setUpstashRestUrl(event.target.value)} placeholder="https://…upstash.io" aria-label="Upstash REST URL" className="h-9 w-full rounded-md border border-[#334155] bg-[#0B0F17] px-2 text-[10px] text-white outline-none focus:border-[#3B82F6]"/><input type="password" autoComplete="new-password" value={upstashRestToken} onChange={(event) => setUpstashRestToken(event.target.value)} placeholder="Upstash REST token" aria-label="Upstash REST token" className="h-9 w-full rounded-md border border-[#334155] bg-[#0B0F17] px-2 text-[10px] text-white outline-none focus:border-[#3B82F6]"/><button type="button" disabled={!upstashRestUrl.trim() || !upstashRestToken.trim() || savingConnection === "upstash"} onClick={() => void saveUpstashConnection()} className="w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1] disabled:opacity-50">{savingConnection === "upstash" ? "Testing Redis…" : "Test & connect Upstash"}</button></div>}
+                </div>
+                <div className="rounded-xl border border-[#26364D] bg-[#111827] p-3">
+                  <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-[#E2E8F0]">GitHub Codespaces</p><span className={githubConnection ? "rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] text-emerald-300" : "rounded-full bg-white/5 px-2 py-0.5 text-[9px] text-[#94A3B8]"}>{githubConnection ? "GitHub connected" : "Connect GitHub"}</span></div>
+                  <p className="mt-1 min-h-[36px] text-[10px] leading-4 text-[#94A3B8]">Uses your GitHub Codespaces allowance and billing. Syncs your project to a dedicated GitHub branch and opens a Codespace with the official Kilo Code VS Code extension and Kilo CLI preinstalled. Open the Kilo Code panel in the editor to use Kilo's real agent UI and model catalog, or run kilo in the terminal. Sign in with your Kilo account. GitHub selects the lowest valid machine by default, auto-stops after 30 idle minutes, and retains stopped workspaces up to 7 days. Runs in GitHub's editor, not embedded inside this DevStudio tab.</p>
+                  {codespaceInfoQuery.data?.codespace && !githubConnection ? <div className="mt-3 space-y-2"><p className="text-[10px] leading-4 text-amber-200">GitHub is disconnected, but this Codespace may still be billable. Open it in GitHub or reconnect to manage it here.</p><a href={codespaceInfoQuery.data.codespace.web_url} target="_blank" rel="noreferrer" className="block w-full rounded-lg bg-[#3B82F6] px-3 py-2 text-center text-[11px] font-semibold text-white">Open Codespace</a><button type="button" onClick={() => void connectGitHub()} className="w-full text-[10px] text-[#94A3B8] underline">Reconnect GitHub</button></div> : !githubConnection ? <button type="button" onClick={() => void connectGitHub()} className="mt-3 w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1] hover:border-[#3B82F6]/50">Connect GitHub</button> : !codespaceInfoQuery.data?.repository ? <div className="mt-3 space-y-2"><button type="button" onClick={() => setWorkspaceModal("github")} className="w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1]">Link project repository</button><button type="button" onClick={() => void connectGitHub()} className="w-full text-[10px] text-[#94A3B8] underline">Reauthorize GitHub with Codespaces access</button></div> : <div className="mt-3 space-y-2"><div className="flex items-center justify-between gap-2"><span className="truncate text-[10px] text-[#94A3B8]">{codespaceInfoQuery.data.codespace?.repo_full_name || codespaceInfoQuery.data.repository.fullName} · {codespaceInfoQuery.data.codespace?.branch_name || codespaceInfoQuery.data.repository.branch}</span><button type="button" onClick={() => setWorkspaceModal("github")} className="shrink-0 text-[10px] text-[#94A3B8] underline">Change</button></div>{codespaceInfoQuery.data.codespace ? <><div className="flex items-center justify-between gap-2"><span className="text-[10px] text-[#94A3B8]">State: {codespaceInfoQuery.data.codespace.state}</span><span className="text-[9px] text-[#64748B]">{codespaceInfoQuery.data.codespace.machine_type || "Default machine"}</span></div><div className="flex gap-2"><a href={codespaceUrl || codespaceInfoQuery.data.codespace.web_url} target="_blank" rel="noreferrer" className="flex-1 rounded-lg bg-[#3B82F6] px-2 py-2 text-center text-[10px] font-semibold text-white">Open Kilo workspace</a><button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void resumeGitHubCodespace()} className="rounded-lg border border-white/10 px-2 py-2 text-[10px] text-[#CBD5E1] disabled:opacity-50">{codespaceBusy === "create" ? "Resuming…" : "Resume"}</button><button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void stopGitHubCodespaceSession()} className="rounded-lg border border-white/10 px-2 py-2 text-[10px] text-[#CBD5E1] disabled:opacity-50">{codespaceBusy === "stop" ? "Stopping…" : "Stop"}</button></div>{!confirmDeleteCodespace ? <button type="button" disabled={Boolean(codespaceBusy)} onClick={() => setConfirmDeleteCodespace(true)} className="w-full text-[10px] text-[#94A3B8] underline disabled:opacity-50">Delete Codespace</button> : <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-2"><p className="text-[10px] leading-4 text-[#CBD5E1]">Delete this cloud workspace? Uncommitted changes will be lost. Its GitHub branch will remain.</p><div className="mt-2 flex gap-2"><button type="button" onClick={() => setConfirmDeleteCodespace(false)} className="flex-1 rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-[#94A3B8]">Cancel</button><button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void deleteGitHubCodespaceSession()} className="flex-1 rounded-md bg-red-500/80 px-2 py-1.5 text-[10px] font-semibold text-white disabled:opacity-50">{codespaceBusy === "delete" ? "Deleting…" : "Confirm delete"}</button></div></div>}</> : <button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void launchGitHubCodespace()} className="w-full rounded-lg bg-[#3B82F6] px-3 py-2 text-[11px] font-semibold text-white disabled:opacity-50">{codespaceBusy === "sync" ? "Preparing branch & syncing…" : codespaceBusy === "create" ? "Creating Codespace…"  : "Launch Kilo with GitHub Codespaces"}</button>}<button type="button" onClick={() => void connectGitHub()} className="w-full text-[10px] text-[#94A3B8] underline">Refresh GitHub permissions</button></div>}
+                </div>
+              </div>
+              
+              <p className="text-center text-[10px] leading-4 text-[#64748B]">Provider keys are verified on the server and stored encrypted. They are never written to browser storage or project files. Project source remains saved in DevStudio.</p>
+            </div>
+          </div> : <div ref={chatTerminalHost} className="expert-terminal-host relative min-h-0 flex-1 overflow-hidden p-0 [&_.xterm]:p-2">{!terminalConnected && !terminalError && <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#080D16]/95 p-6 backdrop-blur-sm"><div className="w-full max-w-sm rounded-2xl border border-[#26364D] bg-[linear-gradient(145deg,#121C2B_0%,#0D1420_58%,#0B111B_100%)] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.48)]"><div className="flex items-center gap-2"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#60A5FA] opacity-40 motion-reduce:animate-none"/><span className="relative inline-flex h-2 w-2 rounded-full bg-[#60A5FA]"/></span><span className="text-[9px] font-semibold uppercase tracking-[0.2em] text-[#7FADEB]">EXPERT AGENT · STARTING</span></div><div className="mt-6 flex items-center gap-5"><div className="relative h-[76px] w-[76px] shrink-0" role="progressbar" aria-label="Expert Agent launch progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={agentLaunchProgress}><div className="absolute inset-[-4px] rounded-full border border-[#3B82F6]/20 border-t-[#60A5FA] animate-spin motion-reduce:animate-none"/><div className="absolute inset-0 rounded-full p-[5px]" style={{background: "conic-gradient(#60A5FA " + agentLaunchProgress + "%, #243247 0)"}}><div className="flex h-full w-full items-center justify-center rounded-full border border-[#33465F] bg-[#0D1522]"><span className="text-base font-semibold tabular-nums tracking-tight text-[#EAF3FF]">{agentLaunchProgress}<span className="text-[9px] text-[#8FA6C4]">%</span></span></div></div><span className="absolute right-[1px] top-[8px] h-1.5 w-1.5 rounded-full bg-[#93C5FD] shadow-[0_0_10px_#60A5FA]"/></div><div className="min-w-0 flex-1"><p className="text-sm font-semibold tracking-tight text-[#F1F5F9]">Preparing Expert Agent</p><p className="mt-1 text-[11px] leading-5 text-[#91A2B8]">Connecting your project terminal…</p></div></div><div className="mt-6 border-t border-white/[0.07] pt-4"><div className="flex items-center justify-between gap-3"><span className="min-w-0 truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-[#B8C8DC]">{agentLaunchStage}</span><span className="shrink-0 font-mono text-[10px] tabular-nums text-[#71839B]">{Math.floor(terminalStartupSeconds / 60)}:{String(terminalStartupSeconds % 60).padStart(2, "0")} elapsed</span></div><div className="mt-3 flex items-center gap-1.5" aria-hidden="true"><span className="h-1 flex-1 rounded-full bg-[#60A5FA]"/><span className={agentLaunchProgress >= 25 ? "h-1 flex-1 rounded-full bg-[#60A5FA]" : "h-1 flex-1 rounded-full bg-[#26364D]"}/><span className={agentLaunchProgress >= 50 ? "h-1 flex-1 rounded-full bg-[#60A5FA]" : "h-1 flex-1 rounded-full bg-[#26364D]"}/><span className={agentLaunchProgress >= 75 ? "h-1 flex-1 rounded-full bg-[#60A5FA]" : "h-1 flex-1 rounded-full bg-[#26364D]"}/><span className={agentLaunchProgress >= 100 ? "h-1 flex-1 rounded-full bg-[#60A5FA]" : "h-1 flex-1 rounded-full bg-[#26364D]"}/></div><p className="mt-3 text-[10px] leading-4 text-[#71839B]">Each phase is confirmed by the runtime. The session opens when the terminal handshake completes.</p></div></div></div>}</div>}
           </>}
         </aside>
         <div role="separator" aria-orientation="vertical" aria-label="Resize chat and workbench panels" className="hidden w-1 shrink-0 cursor-col-resize bg-[#1E293B]/50 transition-colors hover:bg-[#3B82F6] lg:block" onPointerDown={(event) => { const panel = chatTerminalPanel.current; const liveWidth = panel?.getBoundingClientRect().width ?? chatPanelWidth; if (panel) { panel.style.width = liveWidth + "px"; setChatPanelWidth(liveWidth); } setIsResizingPanels(true); chatResizeStart.current = { x: event.clientX, width: liveWidth }; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event) => { if (!chatResizeStart.current) return; const maxWidth = Math.max(340, Math.floor(window.innerWidth * 0.50)); setChatPanelWidth(Math.max(340, Math.min(maxWidth, chatResizeStart.current.width + event.clientX - chatResizeStart.current.x))); }} onPointerUp={() => { chatResizeStart.current = null; manualChatWidthRef.current = true; try { window.localStorage.setItem("experts-studio-chat-width-manual:" + projectId, String(chatPanelWidth)); } catch { /* storage may be unavailable */ } setIsResizingPanels(false); }} onPointerCancel={() => { chatResizeStart.current = null; setIsResizingPanels(false); }} />
