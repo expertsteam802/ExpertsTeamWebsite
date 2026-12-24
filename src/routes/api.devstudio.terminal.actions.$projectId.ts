@@ -6,6 +6,8 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { executePluginActionForTerminal } from "@/lib/plugin-center.functions";
 import { deployProjectToVercelForTerminal } from "@/lib/vercel-deploy.functions";
 import { readInstaBoxTerminalFiles } from "@/lib/instabox-terminal.server";
+import { readGitHubCodespaceProjectFiles } from "@/lib/github-codespaces.functions";
+import { deriveCodespaceActionToken } from "@/lib/github-codespaces-secrets.server";
 
 const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("supabase.sql.read"), sql: z.string().trim().min(1).max(50_000), requestId: z.string().uuid() }),
@@ -61,23 +63,45 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
           }
 
           const db = supabaseAdmin as any;
-          const { data: sessions, error: sessionError } = await db.from("instabox_terminal_sessions")
-            .select("user_id,project_id,machine_id,terminal_token")
-            .eq("project_id", projectId.data)
-            .eq("status", "running")
-            .gt("expires_at", new Date().toISOString());
-          if (sessionError) throw new Error("Could not validate the terminal session.");
-          const session = (Array.isArray(sessions) ? sessions : []).find((row: any) =>
+          const [{ data: sessions, error: sessionError }, { data: codespace, error: codespaceError }] = await Promise.all([
+            db.from("instabox_terminal_sessions")
+              .select("user_id,project_id,machine_id,terminal_token")
+              .eq("project_id", projectId.data)
+              .eq("status", "running")
+              .gt("expires_at", new Date().toISOString()),
+            db.from("user_devstudio_codespaces")
+              .select("user_id,codespace_name,state,kilo_runtime_version,codespace_access_token_ciphertext")
+              .eq("project_id", projectId.data)
+              .maybeSingle(),
+          ]);
+          if (sessionError || codespaceError) throw new Error("Could not validate the terminal session.");
+          const instaBoxSession = (Array.isArray(sessions) ? sessions : []).find((row: any) =>
             typeof row.terminal_token === "string" && sameSecret(row.terminal_token, token),
           );
+          const isCodespacesSession = Boolean(
+            codespace?.state === "Available" &&
+            Number(codespace.kilo_runtime_version) >= 3 &&
+            codespace.codespace_access_token_ciphertext &&
+            sameSecret(deriveCodespaceActionToken(projectId.data, codespace.codespace_name), token),
+          );
+          const session = instaBoxSession ?? (isCodespacesSession
+            ? { user_id: codespace.user_id, project_id: projectId.data, machine_id: codespace.codespace_name }
+            : null);
           if (!session) return Response.json({ ok: false, error: "Terminal session expired or unauthorized." }, { status: 401 });
 
           const now = new Date();
-          const { error: activityError } = await db.from("instabox_terminal_sessions").update({
-            last_activity_at: now.toISOString(),
-            expires_at: new Date(now.getTime() + 10 * 60 * 1000).toISOString(),
-          }).eq("user_id", session.user_id).eq("project_id", projectId.data).eq("machine_id", session.machine_id).eq("status", "running");
-          if (activityError) throw new Error("Could not refresh the terminal session.");
+          if (isCodespacesSession) {
+            const { error: activityError } = await db.from("user_devstudio_codespaces")
+              .update({ updated_at: now.toISOString() })
+              .eq("user_id", session.user_id).eq("project_id", projectId.data);
+            if (activityError) throw new Error("Could not refresh the Codespaces terminal session.");
+          } else {
+            const { error: activityError } = await db.from("instabox_terminal_sessions").update({
+              last_activity_at: now.toISOString(),
+              expires_at: new Date(now.getTime() + 10 * 60 * 1000).toISOString(),
+            }).eq("user_id", session.user_id).eq("project_id", projectId.data).eq("machine_id", session.machine_id).eq("status", "running");
+            if (activityError) throw new Error("Could not refresh the terminal session.");
+          }
 
           let result: unknown;
           if (parsed.data.action === "devstudio.health") {
@@ -122,7 +146,9 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
               note: "supabaseAuthorizedActions lists the actions this project can actually execute; supportedActions lists bridge capabilities only.",
             };
           } else if (parsed.data.action === "vercel.deploy") {
-            const workspaceSnapshot = await readInstaBoxTerminalFiles(session.user_id, projectId.data, session.machine_id);
+            const workspaceSnapshot = isCodespacesSession
+              ? await readGitHubCodespaceProjectFiles(session.user_id, projectId.data)
+              : await readInstaBoxTerminalFiles(session.user_id, projectId.data, session.machine_id);
             result = await deployProjectToVercelForTerminal(session.user_id, projectId.data, workspaceSnapshot);
           } else {
             const { data: link, error: linkError } = await db.from("project_supabase_links")
