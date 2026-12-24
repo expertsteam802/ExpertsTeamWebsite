@@ -56,7 +56,7 @@ function recordKey(namespace: KiloBrowserNamespace, projectId: string, id: strin
 function redactSensitiveData<T>(value: T, seen = new WeakMap<object, unknown>()): T {
   if (typeof value === "string") {
     return value
-      .replace(/\b(?:sk-[A-Za-z0-9_-]{20,}|kilo_(?:pat|bot)_[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|AIza[0-9A-Za-z_-]{30,})\b/g, "[redacted]")
+      .replace(/\b(?:sk-[A-Za-z0-9_-]{20,}|kilo_(?:pat|bot)_[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,})\b/g, "[redacted]")
       .replace(/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key)\s*[:=]\s*["'`])[^"'`]{8,}(["'`])/gi, "$1[redacted]$2");
   }
   if (!value || typeof value !== "object") return value;
