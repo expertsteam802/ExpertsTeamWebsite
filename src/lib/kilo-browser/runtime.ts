@@ -98,7 +98,10 @@ export class KiloBrowserRuntime {
     const input = prompt.trim();
     if (!input) return;
     this.running = true;
-    const signal = turnSignal ?? this.options.signal;
+    const turnTimeout = AbortSignal.timeout(120_000);
+    const inheritedSignals = [turnSignal, this.options.signal].filter((value): value is AbortSignal => Boolean(value));
+    const signal = inheritedSignals.length ? AbortSignal.any([...inheritedSignals, turnTimeout]) : turnTimeout;
+    const timedOut = () => turnTimeout.aborted && !turnSignal?.aborted && !this.options.signal?.aborted;
     try {
       if (!this.messages.length) {
         await this.restore();
@@ -113,7 +116,8 @@ export class KiloBrowserRuntime {
 
       const maxSteps = Math.min(40, Math.max(1, this.options.maxSteps ?? 24));
       for (let step = 0; step < maxSteps; step++) {
-        if (signal?.aborted) {
+        if (signal.aborted) {
+          if (timedOut()) throw new Error("This Kilo task exceeded the 2-minute browser execution limit. The conversation is saved; send a follow-up to continue from the current state.");
           this.options.onEvent?.({ type: "status", status: "cancelled" });
           return;
         }
@@ -141,7 +145,8 @@ export class KiloBrowserRuntime {
         }
 
         for (const call of response.toolCalls) {
-          if (signal?.aborted) {
+          if (signal.aborted) {
+            if (timedOut()) throw new Error("This Kilo task exceeded the 2-minute browser execution limit. The conversation is saved; send a follow-up to continue from the current state.");
             this.options.onEvent?.({ type: "status", status: "cancelled" });
             return;
           }
