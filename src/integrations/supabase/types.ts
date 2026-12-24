@@ -2855,6 +2855,62 @@ export type Database = {
         }
         Relationships: []
       }
+      user_devstudio_codespaces: {
+        Row: {
+          branch_name: string
+          codespace_access_token_ciphertext: string | null
+          codespace_name: string
+          created_at: string
+          idle_timeout_minutes: number
+          machine_type: string | null
+          project_id: string
+          repo_full_name: string
+          retention_period_minutes: number
+          state: string
+          updated_at: string
+          user_id: string
+          web_url: string
+        }
+        Insert: {
+          branch_name?: string
+          codespace_access_token_ciphertext?: string | null
+          codespace_name: string
+          created_at?: string
+          idle_timeout_minutes?: number
+          machine_type?: string | null
+          project_id: string
+          repo_full_name: string
+          retention_period_minutes?: number
+          state?: string
+          updated_at?: string
+          user_id: string
+          web_url: string
+        }
+        Update: {
+          branch_name?: string
+          codespace_access_token_ciphertext?: string | null
+          codespace_name?: string
+          created_at?: string
+          idle_timeout_minutes?: number
+          machine_type?: string | null
+          project_id?: string
+          repo_full_name?: string
+          retention_period_minutes?: number
+          state?: string
+          updated_at?: string
+          user_id?: string
+          web_url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_devstudio_codespaces_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "agent_projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_plugin_connections: {
         Row: {
           connected_at: string
