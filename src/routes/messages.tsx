@@ -1474,6 +1474,21 @@ function MessagesPage() {
               </div>
             )}
           </div>
+          {profileOpen && activeConversation && recipient && (
+            <aside className="hidden min-h-0 flex-col overflow-y-auto border-l border-border/70 bg-background/85 p-4 md:flex">
+              <div className="mb-5 flex items-center justify-between"><p className="text-xs font-bold uppercase tracking-[0.16em] text-muted-foreground">Profile</p><Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label="Close profile panel" onClick={() => setProfileOpen(false)}><X className="h-4 w-4" /></Button></div>
+              <div className="text-center">
+                <div className="relative mx-auto mb-3 w-fit"><Avatar className="h-20 w-20"><AvatarImage src={recipient.avatar_url ?? undefined} /><AvatarFallback>{initials(personName(recipient))}</AvatarFallback></Avatar><span className={"absolute bottom-1 right-1 h-3.5 w-3.5 rounded-full border-2 border-background " + (onlineIds.includes(recipient.id) ? "bg-emerald-500" : "bg-slate-500")} /></div>
+                <p className="text-sm font-bold">{personName(recipient)}</p><p className="text-xs text-muted-foreground">@{recipient.username || "member"}</p>
+              </div>
+              <div className="mt-6 space-y-5">
+                <section><p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">About</p><p className="text-xs leading-5 text-foreground/85">{recipient.bio?.trim() || "This member hasn’t added a bio yet."}</p></section>
+                <section><p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Member since</p><p className="text-xs text-foreground/85">{recipient.created_at ? new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(new Date(recipient.created_at)) : "Not available"}</p></section>
+                <section><p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Mutual spaces</p><p className="text-xs text-muted-foreground">Shared spaces will appear here when available.</p></section>
+                <section><p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Shared roles</p><p className="text-xs text-muted-foreground">Shared roles will appear here when available.</p></section>
+              </div>
+            </aside>
+          )}
         </section>
       </section>
     </PageShell>
