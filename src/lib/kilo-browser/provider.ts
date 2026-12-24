@@ -1,4 +1,4 @@
-import type { KiloBrowserMessage, KiloBrowserModel, KiloBrowserToolCall } from "./types";
+import type { KiloBrowserMessage, KiloBrowserModel, KiloBrowserProvider, KiloBrowserToolCall } from "./types";
 
 export type KiloProviderTool = {
   type: "function";
