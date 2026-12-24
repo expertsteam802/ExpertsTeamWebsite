@@ -101,6 +101,7 @@ export class KiloBrowserRuntime {
         const response = await requestKiloModel(this.options.model, this.messages, KILO_BROWSER_TOOLS, signal, (text) => this.options.onEvent?.({ type: "text", text }));
         const assistant: KiloBrowserMessage = {
           id: id("assistant"),
+          sessionId: this.sessionId,
           role: "assistant",
           content: response.text,
           ...(response.toolCalls.length ? { toolCalls: response.toolCalls.map((call) => ({ id: call.id, name: call.name, arguments: JSON.stringify(call.arguments) })) } : {}),
@@ -131,6 +132,7 @@ export class KiloBrowserRuntime {
           this.options.onEvent?.({ type: "tool-result", result });
           const toolMessage: KiloBrowserMessage = {
             id: id("tool"),
+            sessionId: this.sessionId,
             role: "tool",
             toolCallId: call.id,
             toolName: call.name,
@@ -171,7 +173,9 @@ export class KiloBrowserRuntime {
     };
     await kiloBrowserStorage.put("sessions", this.options.projectId, this.sessionId, session);
     await kiloBrowserStorage.put("sessions", this.options.projectId, "active", { sessionId: this.sessionId });
-  }\n\n  private async persist(message: KiloBrowserMessage) {
+  }
+
+  private async persist(message: KiloBrowserMessage) {
     await kiloBrowserStorage.put("messages", this.options.projectId, `${this.sessionId}:${message.id}`, {
       ...message,
       sessionId: this.sessionId,
