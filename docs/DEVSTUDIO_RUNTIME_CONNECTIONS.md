@@ -28,7 +28,7 @@ Each launch creates a unique project- and user-scoped disposable sandbox. The sa
 1. Apply `20261224140000_devstudio_provider_credentials.sql` to the ExpertsTeam Supabase project before deploying this branch.
 2. Deploy the application branch so the new server functions and terminal provider selector are available.
 3. Verify the GitHub OAuth client configuration and InstaBox OAuth application are still active.
-4. For Daytona, use a key with sandbox read/write permissions. The connection form checks the key against Daytona's current-key endpoint before saving it.
+4. For Daytona, use a key with sandbox read/write/delete permissions. The connection form checks the key against Daytona's current-key endpoint before saving it.
 5. For Upstash, use the database's HTTPS REST URL and a standard REST token. The form sends a Redis `PING` and requires a `PONG` response before saving.
 
 ## Verification boundary
