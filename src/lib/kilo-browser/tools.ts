@@ -61,7 +61,7 @@ type KiloPatchHunk =
   | { type: "update"; path: string; movePath?: string; chunks: KiloPatchChunk[] };
 
 export function parseKiloBrowserPatch(patchText: string): KiloPatchHunk[] {
-  const lines = patchText.trim().replace(/\\r\\n/g, "\\n").split("\\n");
+  const lines = patchText.trim().replace(/\r\n/g, "\n").split("\n");
   const begin = lines.findIndex((line) => line.trim() === "*** Begin Patch");
   const end = lines.findIndex((line) => line.trim() === "*** End Patch");
   if (begin < 0 || end <= begin) throw new Error("Invalid patch format: missing Begin/End markers.");
@@ -79,7 +79,7 @@ export function parseKiloBrowserPatch(patchText: string): KiloPatchHunk[] {
         else throw new Error("Add File patch lines must start with '+'.");
         i++;
       }
-      hunks.push({ type: "add", path, content: content.join("\\n") + (content.length ? "\\n" : "") });
+      hunks.push({ type: "add", path, content: content.join("\n") + (content.length ? "\n" : "") });
       continue;
     }
     if (header.startsWith("*** Delete File:")) {
@@ -128,7 +128,7 @@ export function parseKiloBrowserPatch(patchText: string): KiloPatchHunk[] {
 }
 
 export function applyKiloPatchChunks(original: string, chunks: KiloPatchChunk[], path: string): string {
-  const lines = original.replace(/\\r\\n/g, "\\n").split("\\n");
+  const lines = original.replace(/\r\n/g, "\n").split("\n");
   if (lines.length && lines[lines.length - 1] === "") lines.pop();
   const replacements: Array<[number, number, string[]]> = [];
   let cursor = 0;
@@ -157,13 +157,13 @@ export function applyKiloPatchChunks(original: string, chunks: KiloPatchChunk[],
       if (newLines[newLines.length - 1] === "") newLines = newLines.slice(0, -1);
       at = find(oldLines, cursor, chunk.eof);
     }
-    if (at < 0) throw new Error(`Patch could not find the expected lines in ${path}:\\n${chunk.oldLines.join("\\n")}`);
+    if (at < 0) throw new Error(`Patch could not find the expected lines in ${path}:\\n${chunk.oldLines.join("\n")}`);
     replacements.push([at, oldLines.length, newLines]);
     cursor = at + oldLines.length;
   }
   replacements.sort((a, b) => b[0] - a[0]);
   for (const [at, removeCount, insert] of replacements) lines.splice(at, removeCount, ...insert);
-  return lines.join("\\n") + (lines.length ? "\\n" : "");
+  return lines.join("\n") + (lines.length ? "\n" : "");
 }
 
 export const KILO_BROWSER_TOOLS: KiloProviderTool[] = [
@@ -344,7 +344,7 @@ export async function executeKiloBrowserTool(
         });
         if (!response.ok) throw new Error(`Kilo web search failed (${response.status}).`);
         const data = await response.json() as { results?: Array<{ title?: string; url?: string; publishedDate?: string; highlights?: string[] }> };
-        output = (data.results ?? []).map((item, index) => `[${index + 1}] ${item.title ?? item.url ?? "Result"}\n${item.url ?? ""}${item.publishedDate ? ` (${item.publishedDate})` : ""}${item.highlights?.length ? `\n${item.highlights.join("\\n")}` : ""}`).join("\\n\\n") || "No search results found.";
+        output = (data.results ?? []).map((item, index) => `[${index + 1}] ${item.title ?? item.url ?? "Result"}\n${item.url ?? ""}${item.publishedDate ? ` (${item.publishedDate})` : ""}${item.highlights?.length ? `\n${item.highlights.join("\n")}` : ""}`).join("\\n\\n") || "No search results found.";
         break;
       }
       case "webfetch": {
