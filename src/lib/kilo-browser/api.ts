@@ -7,6 +7,8 @@
 import { kiloBrowserStorage } from "./storage";
 import { KILO_BROWSER_TOOLS } from "./tools";
 import { KiloBrowserRuntime } from "./runtime";
+import { getBrowserRuntime } from "../browser-webcontainer";
+import { createKiloBrowserSnapshot, deleteKiloBrowserSnapshot, listKiloBrowserSnapshots, restoreKiloBrowserSnapshot } from "./snapshots";
 import { defaultProviderBaseUrl, fetchKiloBrowserModels } from "./provider";
 import type { KiloBrowserMessage, KiloBrowserModel, KiloBrowserProvider, KiloBrowserRuntimeOptions, KiloBrowserSession } from "./types";
 
@@ -72,6 +74,16 @@ export const KiloBrowserAPI = {
       const active = await kiloBrowserStorage.get<{ sessionId?: string }>("sessions", projectId, "active");
       if (active?.sessionId === sessionId) await kiloBrowserStorage.delete("sessions", projectId, "active");
     },
+  },
+  snapshots: {
+    list: listKiloBrowserSnapshots,
+    async create(projectId: string, label: string) {
+      return createKiloBrowserSnapshot(projectId, await getBrowserRuntime(), label);
+    },
+    async restore(projectId: string, snapshotId: string) {
+      return restoreKiloBrowserSnapshot(projectId, await getBrowserRuntime(), snapshotId);
+    },
+    delete: deleteKiloBrowserSnapshot,
   },
   messages: {
     async list(projectId: string, sessionId: string): Promise<KiloBrowserMessage[]> {
