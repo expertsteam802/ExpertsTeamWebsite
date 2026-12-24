@@ -1498,12 +1498,9 @@ export const pushAgentTerminalFiles = createServerFn({ method: "POST" })
       const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
       const credential = await getUserDevStudioProviderCredential(context.userId, "daytona");
       if (!credential?.apiKey) throw new Error("Your Daytona connection is missing. Reconnect it before syncing files.");
-      const { assertDaytonaTerminalSandboxName, readDaytonaProjectFiles, writeDaytonaProjectFiles } = await import("./daytona-terminal.server");
+      const { assertDaytonaTerminalSandboxName, patchDaytonaProjectFiles } = await import("./daytona-terminal.server");
       const name = assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId);
-      const snapshot = await readDaytonaProjectFiles(name, 0, credential.apiKey);
-      const nextFiles = { ...snapshot.files, ...data.files };
-      for (const filePath of data.deletePaths) delete nextFiles[filePath];
-      const result = await writeDaytonaProjectFiles(name, nextFiles, snapshot.binaryAssets, credential.apiKey);
+      const result = await patchDaytonaProjectFiles(name, data.files, data.deletePaths, credential.apiKey);
       return { synced: Object.keys(data.files).length, ...result };
     }
     const result = await (await import("./instabox-terminal.server")).writeInstaBoxTerminalFiles(
