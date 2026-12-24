@@ -46,13 +46,13 @@ test("Kilo apply_patch adapter parses and applies native file hunks", () => {
     "+const newValue = true;",
     "*** Delete File: src/old.ts",
     "*** End Patch",
-  ].join("\\n");
+  ].join("\n");
   const hunks = parseKiloBrowserPatch(patch);
   assert.equal(hunks.length, 3);
   assert.equal(hunks[0].type, "add");
   assert.equal(hunks[2].type, "delete");
   if (hunks[1].type !== "update") throw new Error("Expected update hunk.");
-  assert.equal(applyKiloPatchChunks("const before = 1;\\nconst oldValue = true;\\n", hunks[1].chunks, "src/app.ts"), "const before = 1;\\nconst newValue = true;\\n");
+  assert.equal(applyKiloPatchChunks("const before = 1;\nconst oldValue = true;\n", hunks[1].chunks, "src/app.ts"), "const before = 1;\nconst newValue = true;\n");
 });
 
 test("Kilo native tool registry includes browser-adapted CLI tools", () => {
