@@ -7,7 +7,7 @@ const MAX_SEARCH_RESULTS = 120;
 const IGNORED = new Set(["node_modules", ".git", ".next", "dist", "build", ".vercel", ".turbo"]);
 const SECRET_FILE = /^(?:\.env(?:$|\.(?!example$|sample$|template$))|\.npmrc|\.netrc|id_rsa|id_ed25519|credentials?(?:\..*)?|secrets?(?:\..*)?)$/i;
 
-function normalizePath(path: string): string {
+export function normalizeKiloBrowserPath(path: string): string {
   const clean = path.replace(/\\/g, "/").replace(/^\.\//, "");
   if (!clean || clean.startsWith("/") || clean.split("/").some((part) => part === ".." || part === ".")) {
     throw new Error("The requested path is outside the project workspace.");
@@ -77,14 +77,14 @@ export async function executeKiloBrowserTool(
       case "list_files":
       case "glob": {
         const prefix = stringArg("path");
-        if (prefix) normalizePath(prefix);
+        if (prefix) normalizeKiloBrowserPath(prefix);
         const files = await listFiles(root, prefix);
         output = files.slice(0, 5000).join("\n") || "No project files found.";
         break;
       }
       case "read_file":
       case "read": {
-        const path = normalizePath(stringArg("path") || stringArg("filePath"));
+        const path = normalizeKiloBrowserPath(stringArg("path") || stringArg("filePath"));
         const file = await runtime.fs.readFile(`${root}/${path}`, "utf-8");
         const lines = String(file).split("\n");
         const offset = Math.max(0, Number(args.offset ?? 0));
@@ -94,7 +94,7 @@ export async function executeKiloBrowserTool(
       }
       case "write_file":
       case "write": {
-        const path = normalizePath(stringArg("path") || stringArg("filePath"));
+        const path = normalizeKiloBrowserPath(stringArg("path") || stringArg("filePath"));
         await requirePermission("write", `Create or replace ${path}`);
         const content = stringArg("content");
         if (content.length > 2_000_000) throw new Error("File exceeds the 2 MB per-write safety limit.");
@@ -107,7 +107,7 @@ export async function executeKiloBrowserTool(
       }
       case "edit_file":
       case "edit": {
-        const path = normalizePath(stringArg("path") || stringArg("filePath"));
+        const path = normalizeKiloBrowserPath(stringArg("path") || stringArg("filePath"));
         await requirePermission("write", `Edit ${path}`);
         const target = `${root}/${path}`;
         const current = String(await runtime.fs.readFile(target, "utf-8"));
@@ -125,7 +125,7 @@ export async function executeKiloBrowserTool(
         const query = stringArg("query") || stringArg("pattern");
         if (!query) throw new Error("A search query is required.");
         const prefix = stringArg("path");
-        if (prefix) normalizePath(prefix);
+        if (prefix) normalizeKiloBrowserPath(prefix);
         const files = await listFiles(root, prefix);
         const include = stringArg("include");
         const matcher = (() => { try { return new RegExp(query, "i"); } catch { return new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"); } })();
@@ -147,7 +147,7 @@ export async function executeKiloBrowserTool(
         break;
       }
       case "delete_file": {
-        const path = normalizePath(stringArg("path"));
+        const path = normalizeKiloBrowserPath(stringArg("path"));
         await requirePermission("write", `Delete ${path}`);
         await runtime.fs.rm(`${root}/${path}`);
         output = `Deleted ${path}.`;
