@@ -404,7 +404,7 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
   };
 
   const rail = [
-    { id: "chat", label: "Chat", icon: MessageSquare },
+    { id: "chat", label: "CLI Workspace", icon: TerminalSquare },
     { id: "checkpoints", label: "Checkpoints", icon: Clock3 },
     { id: "secrets", label: "Secrets", icon: KeyRound },
     { id: "community", label: "Community Showcase", icon: Share2 },
