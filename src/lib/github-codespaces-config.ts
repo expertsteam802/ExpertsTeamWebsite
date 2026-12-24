@@ -2,12 +2,8 @@ export const DEVSTUDIO_KILO_VSCODE_EXTENSION = "kilocode.Kilo-Code";
 export const DEVSTUDIO_KILO_CLI_PACKAGE = "@kilocode/cli";
 export const DEVSTUDIO_KILO_SERVER_PORT = 4096;
 
-/**
- * The Codespace is the execution host. DevStudio talks to Kilo through the
- * private forwarded port; the user-facing chat stays inside DevStudio.
- */
-export function createDevStudioCodespaceDevcontainerConfig(projectId: string) {
-  const bootstrapUrl = (process.env["APP_URL"] || "https://expertsteam.us.ci").replace(/\\/+$/, "");
+export function createDevStudioCodespaceDevcontainerConfig(projectId: string, startupScriptPath: string) {
+  const bootstrapUrl = (process.env["APP_URL"] || "https://expertsteam.us.ci").replace(/\/+$/, "");
   return {
     name: "DevStudio Kilo Runtime",
     image: "mcr.microsoft.com/devcontainers/universal:2",
@@ -24,14 +20,30 @@ export function createDevStudioCodespaceDevcontainerConfig(projectId: string) {
         onAutoForward: "silent",
       },
     },
-    postCreateCommand:
-      "npm install --global @kilocode/cli && kilo --version",
-    postStartCommand:
-      "bash -lc 'set -e; export KILO_SERVER_PASSWORD=\\\"$(curl --silent --show-error --fail -H \\\"Authorization: Bearer $GITHUB_TOKEN\\\" \\\"$DEVSTUDIO_BOOTSTRAP_URL/api/devstudio/kilo/bootstrap?projectId=$DEVSTUDIO_PROJECT_ID&codespaceName=$CODESPACE_NAME\\\" | node -p \\\"JSON.parse(require(\\\\\\\"fs\\\\\\\").readFileSync(0,\\\\\\\"utf8\\\\\\")).password\\\")\\\"; if ! curl --silent --fail --user \\\"kilo:$KILO_SERVER_PASSWORD\\\" http://127.0.0.1:4096/global/health >/dev/null 2>&1; then (nohup kilo serve --hostname 0.0.0.0 --port 4096 >/tmp/devstudio-kilo-serve.log 2>&1 </dev/null &); fi'",
+    postCreateCommand: "npm install --global @kilocode/cli && kilo --version",
+    postStartCommand: "bash " + startupScriptPath,
     customizations: {
-      vscode: {
-        extensions: [DEVSTUDIO_KILO_VSCODE_EXTENSION],
-      },
+      vscode: { extensions: [DEVSTUDIO_KILO_VSCODE_EXTENSION] },
     },
   };
+}
+
+export function createDevStudioCodespaceKiloStartupScript(): string {
+  return [
+    "#!/usr/bin/env bash",
+    "set -euo pipefail",
+    'if [[ -z "${GITHUB_TOKEN:-}" || -z "${CODESPACE_NAME:-}" || -z "${DEVSTUDIO_PROJECT_ID:-}" || -z "${DEVSTUDIO_BOOTSTRAP_URL:-}" ]]; then echo "DevStudio Kilo bootstrap environment is incomplete." >&2; exit 1; fi',
+    'bootstrap_json="$(curl --silent --show-error --fail -H "Authorization: Bearer ${GITHUB_TOKEN}" "${DEVSTUDIO_BOOTSTRAP_URL}/api/devstudio/kilo/bootstrap?projectId=${DEVSTUDIO_PROJECT_ID}&codespaceName=${CODESPACE_NAME}")"',
+    'export KILO_SERVER_PASSWORD="$(node -e \'let data="";process.stdin.on("data",c=>data+=c).on("end",()=>process.stdout.write(JSON.parse(data).password))\' <<< "$bootstrap_json")"',
+    'if [[ -z "$KILO_SERVER_PASSWORD" ]]; then echo "DevStudio did not issue a Kilo runtime credential." >&2; exit 1; fi',
+    'if ! curl --silent --fail --user "kilo:${KILO_SERVER_PASSWORD}" http://127.0.0.1:4096/global/health >/dev/null 2>&1; then',
+    '  nohup kilo serve --hostname 0.0.0.0 --port 4096 >/tmp/devstudio-kilo-serve.log 2>&1 </dev/null &',
+    '  for attempt in $(seq 1 30); do',
+    '    if curl --silent --fail --user "kilo:${KILO_SERVER_PASSWORD}" http://127.0.0.1:4096/global/health >/dev/null 2>&1; then exit 0; fi',
+    '    sleep 1',
+    "  done",
+    '  echo "Kilo did not become ready. Check /tmp/devstudio-kilo-serve.log inside the Codespace." >&2',
+    "  exit 1",
+    "fi",
+  ].join("\n") + "\n";
 }
