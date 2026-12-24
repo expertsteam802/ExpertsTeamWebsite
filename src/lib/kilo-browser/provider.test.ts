@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { fetchKiloBrowserModels, requestKiloModel } from "./provider";
+import type { KiloBrowserMessage, KiloBrowserModel } from "./types";
+
+const originalFetch = globalThis.fetch;
+
+test("Kilo Gateway Anthropic-compatible SSE streams text and native tool calls", async () => {
+  const events = [
+    'event: message_start\ndata: {"type":"message_start","message":{"id":"msg_1"}}\n\n',
+    'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\n\n',
+    'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Inspecting project "}}\n\n',
+    'event: content_block_start\ndata: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"tool_1","name":"read","input":{}}}\n\n',
+    'event: content_block_delta\ndata: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\\"filePath\\":\\"/experts-project/src/App.tsx\\"}"}}\n\n',
+    'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}\n\n',
+    'event: message_stop\ndata: {"type":"message_stop"}\n\n',
+  ].join("");
+  globalThis.fetch = async () => new Response(events, { status: 200, headers: { "content-type": "text/event-stream" } });
+  try {
+    const model: KiloBrowserModel = { provider: "kilo", model: "example/model", apiKey: "kilo_pat_test", baseUrl: "https://ai-gateway.kilo.ai/api/v1" };
+    const messages: KiloBrowserMessage[] = [{ id: "u1", role: "user", content: "Inspect the project", createdAt: 1 }];
+    const streamed: string[] = [];
+    const result = await requestKiloModel(model, messages, [], undefined, (chunk) => streamed.push(chunk));
+    assert.equal(result.text, "Inspecting project ");
+    assert.equal(result.finishReason, "tool_use");
+    assert.equal(result.toolCalls.length, 1);
+    assert.equal(result.toolCalls[0].name, "read");
+    assert.equal(result.toolCalls[0].arguments.filePath, "/experts-project/src/App.tsx");
+    assert.deepEqual(streamed, ["Inspecting project "]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Kilo free model catalog omits authorization and filters to free model IDs", async () => {
+  let headers: HeadersInit | undefined;
+  globalThis.fetch = async (_input, init) => {
+    headers = init?.headers;
+    return Response.json({ data: [{ id: "vendor/paid-model" }, { id: "vendor/free-model:free" }] });
+  };
+  try {
+    const models = await fetchKiloBrowserModels("kilo", "");
+    assert.deepEqual(models, ["vendor/free-model:free"]);
+    assert.deepEqual(headers, {});
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
