@@ -101,7 +101,6 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
       .then((found) => {
         if (!cancelled) {
           setModels(found);
-          setModel((current) => current || found.find((item) => item.isFree && !item.id.startsWith("kilo-auto/"))?.id || found.find((item) => item.isFree)?.id || found[0]?.id || "");
         }
       })
       .catch((error) => {
@@ -114,7 +113,7 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
   const loadModels = async () => {
     if (!apiKey.trim() && provider !== "kilo") { toast.error("Enter your API key first."); return; }
     setLoadingModels(true);
-    try { const found=await KiloBrowserAPI.models.list(provider,apiKey.trim(),baseUrl.trim()); setModels(found); if(!model && found[0]) setModel(found.find((item) => item.isFree && !item.id.startsWith("kilo-auto/"))?.id || found.find((item) => item.isFree)?.id || found[0].id); }
+    try { const found=await KiloBrowserAPI.models.list(provider,apiKey.trim(),baseUrl.trim()); setModels(found); }
     catch(error) { toast.error(error instanceof Error ? error.message : "Could not load models; enter a model ID manually."); }
     finally { setLoadingModels(false); }
   };
