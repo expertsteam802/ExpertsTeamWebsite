@@ -22,12 +22,14 @@ import {
   Eye,
   FileDown,
   Flag,
+  Plug,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { PageShell } from "@/components/layout/page-shell";
 import { PlatformActivityPanel } from "@/components/platform-activity-panel";
+import { IntegrationAccessPanel } from "@/components/integration-access-panel";
 import { AdminCreditTopupsPanel } from "@/components/admin-credit-topups-panel";
 import { AdminSupabaseBackupsPanel } from "@/components/admin-supabase-backups-panel";
 import { FileGrid, type CommunityFile } from "@/components/file-grid";
@@ -980,6 +982,9 @@ function AdminPage() {
                 </TabsTrigger>
                     <TabsTrigger value="system" className="w-full min-w-0 justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary">
                   <Database className="h-4 w-4 shrink-0" /> <span className="truncate">System health</span>
+                </TabsTrigger>
+                    <TabsTrigger value="integrations" className="w-full min-w-0 justify-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm data-[state=active]:bg-primary/10 data-[state=active]:text-primary">
+                  <Plug className="h-4 w-4 shrink-0" /> <span className="truncate">Integrations</span>
                 </TabsTrigger>
                   </TabsList>
                 </div>
@@ -2223,7 +2228,10 @@ function AdminPage() {
                 </div>
               </TabsContent>
 
-              <TabsContent value="system" className="mt-0 space-y-4">
+              <TabsContent value="integrations" className="mt-0 space-y-4">
+                <IntegrationAccessPanel />
+              </TabsContent>
+                            <TabsContent value="system" className="mt-0 space-y-4">
                 <div>
                   <h2 className="font-display text-xl font-semibold">System health</h2>
                   <p className="text-sm text-muted-foreground">
