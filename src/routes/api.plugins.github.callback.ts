@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { pluginOAuthRedirect, verifyPluginOAuthState } from "@/lib/plugin-oauth.server";
+import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
 
 function githubOAuthPopupResponse(
   url: URL,
@@ -32,6 +33,7 @@ export const Route = createFileRoute("/api/plugins/github/callback")({
     try {
       if (state) {
         const signed = verifyPluginOAuthState(state, "github");
+      await assertPluginConnectionAllowed("github", signed.userId);
         if (signed.returnTo && (signed.returnTo === "/devstudio" || /^\/(?:agent|studio)\/[0-9a-f-]{36}$/i.test(signed.returnTo))) fallbackPath = signed.returnTo;
       }
     } catch { /* Invalid or missing state is rejected below; never trust a raw redirect URL. */ }
