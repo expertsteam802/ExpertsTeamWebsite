@@ -98,7 +98,8 @@ export class KiloBrowserRuntime {
           this.options.onEvent?.({ type: "status", status: "cancelled" });
           return;
         }
-        const response = await requestKiloModel(this.options.model, this.messages, KILO_BROWSER_TOOLS, signal, (text) => this.options.onEvent?.({ type: "text", text }));
+        const availableTools = this.options.allowSubagents === false ? KILO_BROWSER_TOOLS.filter((tool) => tool.function.name !== "task") : KILO_BROWSER_TOOLS;
+        const response = await requestKiloModel(this.options.model, this.messages, availableTools, signal, (text) => this.options.onEvent?.({ type: "text", text }));
         const assistant: KiloBrowserMessage = {
           id: id("assistant"),
           sessionId: this.sessionId,
@@ -123,13 +124,15 @@ export class KiloBrowserRuntime {
           }
           this.options.onEvent?.({ type: "status", status: "running-tool" });
           this.options.onEvent?.({ type: "tool-start", tool: call.name, input: call.arguments });
-          const result = await executeKiloBrowserTool(call, {
-            projectId: this.options.projectId,
-            onPermission: this.options.requestPermission,
-            signal,
-            onTodos: this.options.onTodos,
-            onOutput: (text) => this.options.onEvent?.({ type: "tool-output", tool: call.name, text }),
-          });
+          const result = call.name === "task"
+            ? await this.runSubagent(call, signal)
+            : await executeKiloBrowserTool(call, {
+                projectId: this.options.projectId,
+                onPermission: this.options.requestPermission,
+                signal,
+                onTodos: this.options.onTodos,
+                onOutput: (text) => this.options.onEvent?.({ type: "tool-output", tool: call.name, text }),
+              });
           this.options.onEvent?.({ type: "tool-result", result });
           const toolMessage: KiloBrowserMessage = {
             id: id("tool"),
@@ -151,6 +154,46 @@ export class KiloBrowserRuntime {
       throw error;
     } finally {
       this.running = false;
+    }
+  }
+
+  private async runSubagent(call: import("./types").KiloBrowserToolCall, signal?: AbortSignal) {
+    const description = String(call.arguments.description ?? "Focused subtask").slice(0, 120);
+    const prompt = String(call.arguments.prompt ?? "").trim();
+    const type = String(call.arguments.subagent_type ?? "general").slice(0, 80);
+    if (!prompt) return { toolCallId: call.id, name: call.name, output: "Subagent prompt is required.", isError: true as const };
+    const taskId = typeof call.arguments.task_id === "string" && call.arguments.task_id.trim()
+      ? call.arguments.task_id.trim().slice(0, 120)
+      : id("task");
+    const permission = {
+      tool: "task",
+      description: `Start ${type} subagent: ${description}`,
+      input: { task_id: taskId, subagent_type: type, prompt },
+      risk: "execute" as const,
+    };
+    if (!this.options.requestPermission || !(await this.options.requestPermission(permission))) {
+      return { toolCallId: call.id, name: call.name, output: "The user declined or approval is unavailable for this subagent.", isError: true as const };
+    }
+    const child = new KiloBrowserRuntime({
+      projectId: `${this.options.projectId}:subagent:${taskId}`,
+      model: this.options.model,
+      maxSteps: 16,
+      allowSubagents: false,
+      requestPermission: this.options.requestPermission,
+      onTodos: this.options.onTodos,
+      onEvent: (event) => {
+        if (event.type === "text") this.options.onEvent?.({ type: "tool-output", tool: `task:${type}`, text: event.text });
+        if (event.type === "tool-output") this.options.onEvent?.(event);
+        if (event.type === "tool-start") this.options.onEvent?.(event);
+      },
+    });
+    try {
+      await child.restore();
+      await child.send(`You are the ${type} specialist subagent. Complete this delegated task only: ${prompt}`);
+      const answer = child.getHistory().filter((message) => message.role === "assistant" && message.content.trim()).map((message) => message.content).join("\\n\\n");
+      return { toolCallId: call.id, name: call.name, output: `Subagent ${description} (${taskId}) completed.\\n\\n${answer || "The subagent made workspace changes but returned no final text."}` };
+    } catch (error) {
+      return { toolCallId: call.id, name: call.name, output: `Subagent ${taskId} failed: ${error instanceof Error ? error.message : String(error)}`, isError: true as const };
     }
   }
 
