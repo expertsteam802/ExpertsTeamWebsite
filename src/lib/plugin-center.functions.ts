@@ -163,6 +163,48 @@ async function checkedJson(url: string, token: string, init: RequestInit = {}, g
   return body;
 }
 
+function hasMultipleSqlStatements(source: string): boolean {
+  let quote = "";
+  let dollarTag = "";
+  let lineComment = false;
+  let blockDepth = 0;
+  let statements = 0;
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i] ?? "";
+    const next = source[i + 1] ?? "";
+    if (lineComment) { if (ch === "\n") lineComment = false; continue; }
+    if (blockDepth > 0) {
+      if (ch === "/" && next === "*") { blockDepth += 1; i += 1; }
+      else if (ch === "*" && next === "/") { blockDepth -= 1; i += 1; }
+      continue;
+    }
+    if (dollarTag) {
+      if (source.startsWith(dollarTag, i)) { i += dollarTag.length - 1; dollarTag = ""; }
+      continue;
+    }
+    if (quote === "'") {
+      if (ch === "'" && next === "'") { i += 1; continue; }
+      if (ch === "'") quote = "";
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '"' && next === '"') { i += 1; continue; }
+      if (ch === '"') quote = "";
+      continue;
+    }
+    if (ch === "-" && next === "-") { lineComment = true; i += 1; continue; }
+    if (ch === "/" && next === "*") { blockDepth = 1; i += 1; continue; }
+    if (ch === "'" || ch === '"') { quote = ch; continue; }
+    if (ch === "$") {
+      const match = /^\$[A-Za-z_][A-Za-z0-9_]*\$|^\$\$/.exec(source.slice(i));
+      if (match) { dollarTag = match[0]; i += dollarTag.length - 1; continue; }
+    }
+    if (ch === ";") statements += 1;
+    if (statements > 1) return true;
+  }
+  return false;
+}
+
 async function executePluginActionCore(
   data: z.infer<typeof pluginActionInput>,
   context: { supabase: any; userId: string },
@@ -360,7 +402,7 @@ async function executePluginActionCore(
           .replace(/^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)+/g, "")
           .trim()
           .replace(/;\s*$/, "");
-        if (normalizedSql.includes(";")) throw new Error("Run one SQL statement per action.");
+        if (hasMultipleSqlStatements(normalizedSql)) throw new Error("Run one SQL statement per action. Use the sequential migration runner for a migration file.");
         const first = normalizedSql.split(/\s+/)[0]?.toLowerCase();
         const readOnly = data.action === "schemas.read" || data.action === "sql.read";
         const containsDestructiveDdl = /\b(?:drop|alter|create)\s+table\b/i.test(normalizedSql);
@@ -368,8 +410,24 @@ async function executePluginActionCore(
         if (data.action === "sql.write" && containsDestructiveDdl) throw new Error("Use the separately permissioned Create, Alter or Drop tables action for table-definition changes.");
         if (data.action === "sql.write" && containsDestructiveDml && !data.approved) throw new Error("DELETE and TRUNCATE statements require explicit confirmation.");
         if (readOnly && !["select", "with", "show", "explain"].includes(first ?? "")) throw new Error("Read-only SQL permission accepts SELECT, WITH, SHOW or EXPLAIN statements only.");
+        if (data.action === "sql.write") {
+          const safeWrite = /^(?:insert\s+into|update\s+[a-z_"]|delete\s+from|create\s+(?:unique\s+)?index|create\s+policy|create\s+type|create\s+(?:or\s+replace\s+)?function|create\s+trigger|comment\s+on)\b/i.test(normalizedSql) ||
+            (/^create\s+(?:or\s+replace\s+)?view\b/i.test(normalizedSql) && /\bwith\s*\(\s*security_invoker\s*=\s*true\s*\)/i.test(normalizedSql));
+          if (!safeWrite) throw new Error("This SQL operation is outside the Agent's safe write allowlist. Supported: INSERT, UPDATE, approved DELETE, indexes, policies, types, invoker functions/triggers, and security-invoker views.");
+          if (/^create\s+(?:or\s+replace\s+)?function\b/i.test(normalizedSql) && /\bsecurity\s+definer\b/i.test(normalizedSql)) {
+            throw new Error("SECURITY DEFINER functions require a separate security review and cannot be auto-applied by the Agent.");
+          }
+          if (/^create\s+policy\b/i.test(normalizedSql) && /\b(?:using|with\s+check)\s*\(\s*(?:true|1\s*=\s*1)\s*\)/i.test(normalizedSql)) {
+            throw new Error("Permissive RLS policies are blocked. Scope policies to the intended user or role.");
+          }
+        }
         if (!readOnly && data.action === "tables.create" && !/^create\s+table\b/i.test(normalizedSql)) throw new Error("The Create tables permission only accepts CREATE TABLE statements.");
-        if (!readOnly && data.action === "tables.alter" && !/^alter\s+table\b/i.test(normalizedSql)) throw new Error("The Alter tables permission only accepts ALTER TABLE statements.");
+        if (!readOnly && data.action === "tables.alter") {
+          if (!/^alter\s+table\b/i.test(normalizedSql)) throw new Error("The Alter tables permission only accepts ALTER TABLE statements.");
+          if (!/\b(?:add\s+(?:column|constraint)|alter\s+column|enable\s+row\s+level\s+security|force\s+row\s+level\s+security)\b/i.test(normalizedSql) || /\bdisable\s+row\s+level\s+security\b/i.test(normalizedSql)) {
+            throw new Error("The Agent's safe ALTER TABLE permission only accepts adding columns/constraints, altering column settings, or enabling/forcing RLS.");
+          }
+        }
         if (!readOnly && data.action === "tables.drop" && !/^drop\s+table\b/i.test(normalizedSql)) throw new Error("The Drop tables permission only accepts DROP TABLE statements.");
         const endpoint = readOnly ? "/projects/" + encodeURIComponent(ref) + "/database/query/read-only" : "/projects/" + encodeURIComponent(ref) + "/database/query";
         result = await checkedJson(api + endpoint, token, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: sql, ...(readOnly ? {} : { read_only: false }) }) });
