@@ -359,7 +359,13 @@ async function deployProjectToVercelCore(
     } else if (project.file_storage_ready_at) {
       const rows: { file_path: string; content: string }[] = [];
       for (let offset = 0; ; offset += 500) {
-        const { data: page, error } = await context.supabase
+        // The project owner has already been verified above. Read the owner's
+        // saved source snapshot with the server-only admin client: a creator or
+        // delegated project viewer may be allowed to deploy this project while
+        // RLS correctly prevents their session from selecting the owner's rows.
+        // Using the viewer session here silently returned [] and produced
+        // "This project has no deployable files" for otherwise populated projects.
+        const { data: page, error } = await supabaseAdmin
           .from("agent_project_files")
           .select("file_path,content")
           .eq("project_id", data.projectId)
