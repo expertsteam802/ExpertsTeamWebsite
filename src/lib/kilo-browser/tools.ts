@@ -351,8 +351,6 @@ export async function executeKiloBrowserTool(
           if (!path) throw new Error("Patch paths must point to files inside the project.");
           if (hunk.type === "add") {
             if (await browserPathExists(runtime, root + "/" + path)) throw new Error("Cannot add " + path + ": the file already exists.");
-              if (error instanceof Error && error.message.startsWith("Cannot add")) throw error;
-            }
             planned.push({ type: "add", path, target: path, content: hunk.content });
           } else if (hunk.type === "delete") {
             if (!(await browserPathExists(runtime, root + "/" + path))) throw new Error("Cannot delete " + path + ": the file does not exist.");
@@ -362,6 +360,7 @@ export async function executeKiloBrowserTool(
             const content = applyKiloPatchChunks(current, hunk.chunks, path);
             const target = hunk.movePath ? normalizeKiloBrowserPath(hunk.movePath, root) : path;
             if (!target) throw new Error("Patch move target must point to a file inside the project.");
+            if (target !== path && await browserPathExists(runtime, root + "/" + target)) throw new Error("Cannot move " + path + ": target " + target + " already exists.");
             planned.push({ type: "update", path, target, content });
           }
         }
