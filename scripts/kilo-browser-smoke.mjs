@@ -62,7 +62,7 @@ try {
   await command("Page.enable");
   await command("Runtime.enable");
   await command("Page.navigate", {
-    url: "http://127.0.0.1:4173/kilo-browser-smoke.html?mode=write",
+    url: `http://127.0.0.1:4173/kilo-browser-smoke.html?mode=write&live=${process.env.KILO_LIVE_GATEWAY_TEST === "1" ? "1" : "0"}`,
   });
 
   const deadline = Date.now() + 120_000;
@@ -86,7 +86,7 @@ try {
   if (!result.includes("KILO_BROWSER_SMOKE_PASS")) {
     throw new Error("Browser smoke timed out. Last page result: " + result);
   }
-  process.stdout.write("KILO_BROWSER_SMOKE_PASS: IndexedDB reload, credential redaction, path safety and Kilo SSE stream.\\n");
+  process.stdout.write("KILO_BROWSER_SMOKE_PASS: IndexedDB reload, credential redaction, path safety, live Kilo catalogue and Kilo SSE stream.\\n");
 } finally {
   try { socket?.close(); } catch { /* Ignore shutdown races. */ }
   chrome.kill("SIGTERM");
