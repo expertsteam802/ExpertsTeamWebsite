@@ -382,6 +382,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not disconnect provider."); }
   };
   const launchGitHubCodespace = async () => {
+    if (saveStatus !== "saved") {
+      toast.error("Save your current DevStudio edits before starting or upgrading Kilo, so nothing is missed.");
+      return;
+    }
     if (codespaceBusy) return;
     setCodespaceBusy("sync");
     try {
@@ -406,6 +410,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         toast.success(result.previousStopped ? "Embedded Kilo is ready. Your previous Codespace was stopped and kept for recovery." : "Embedded Kilo is ready. Your previous Codespace may still be running; check its usage in GitHub.");
       } else {
         toast.success(result.reused ? "Your embedded Kilo workspace is ready." : "GitHub is creating your embedded Kilo workspace.");
+        if (prepared.upgradeExisting && !prepared.preserveExistingWorkspace) toast.info("Your previous Codespace will be stopped and kept for recovery. Any uncommitted work remains in that older workspace.");
       }
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not launch GitHub Codespaces."); }
     finally { setCodespaceBusy(null); }
