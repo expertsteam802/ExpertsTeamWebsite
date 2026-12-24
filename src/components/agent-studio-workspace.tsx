@@ -365,7 +365,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     ].filter(Boolean).join(" ");
     // Automatically submit captured errors to the active Agent session;
     // manual handoff keeps the existing insert-and-review behavior.
-    writeToAgent(prompt + (automatic ? "\\r" : ""));
+    writeToAgent(prompt + (automatic ? "\r" : ""));
     setMobilePane("chat");
     toast.info(automatic ? "Agent detected a preview error and is investigating it automatically." : "Preview issue inserted into the Agent terminal. Review it and press Enter to submit.");
   }, [terminalConnected]);
