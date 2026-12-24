@@ -311,7 +311,7 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
           token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name) + "/start", "POST",
         );
         const nextState = String(restarted.state || "Starting");
-        await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state: nextState, updated_at: new Date().toISOString() })
+        await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state: nextState, codespace_access_token_ciphertext: null, updated_at: new Date().toISOString() })
           .eq("project_id", data.projectId).eq("user_id", context.userId);
         return { codespaceName: existing.codespace_name, webUrl: codespaceWebUrl(existing.codespace_name, current.web_url || existing.web_url), state: nextState, reused: true, upgraded: false, previousStopped: false };
       }
@@ -331,7 +331,7 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
           token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name) + "/start", "POST",
         );
         const nextState = String(restarted.state || "Starting");
-        await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state: nextState, updated_at: new Date().toISOString() })
+        await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state: nextState, codespace_access_token_ciphertext: null, updated_at: new Date().toISOString() })
           .eq("project_id", data.projectId).eq("user_id", context.userId);
         return { codespaceName: existing.codespace_name, webUrl: codespaceWebUrl(existing.codespace_name, current.web_url || existing.web_url), state: nextState, reused: true, upgraded: false, previousStopped: false };
       }
@@ -419,12 +419,12 @@ export const stopGitHubCodespace = createServerFn({ method: "POST" })
       return { stopped: false };
     }
     if (["Shutdown", "Stopped", "Deleted"].includes(String(current.state || codespace.state))) {
-      await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state: String(current.state || "Shutdown"), updated_at: new Date().toISOString() })
+      await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state: String(current.state || "Shutdown"), codespace_access_token_ciphertext: null, updated_at: new Date().toISOString() })
         .eq("project_id", data.projectId).eq("user_id", context.userId);
       return { stopped: false };
     }
     await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(codespace.codespace_name) + "/stop", "POST");
-    await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state: "Shutdown", updated_at: new Date().toISOString() })
+    await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state: "Shutdown", codespace_access_token_ciphertext: null, updated_at: new Date().toISOString() })
       .eq("project_id", data.projectId).eq("user_id", context.userId);
     return { stopped: true };
   });
