@@ -593,11 +593,31 @@ export async function runAgent(
           }
         }
         let supabaseWriteFailedThisRound = false;
-        for (const command of pluginCommands) {
+        let migrationActionExecutedThisRound = false;
+        const orderedPluginCommands = [...pluginCommands].sort((left, right) =>
+          Number(right.tool === "plugin_action" && right.action === "migrations.apply") -
+          Number(left.tool === "plugin_action" && left.action === "migrations.apply"),
+        );
+        for (const command of orderedPluginCommands) {
           if (command.tool !== "plugin_action") continue;
           const connectedTool = pluginTools.find((item) => item.connectionId === command.connectionId);
           const isSupabaseWrite = connectedTool?.provider === "supabase" &&
             ["sql.write", "tables.create", "tables.alter", "tables.drop", "migrations.apply"].includes(command.action);
+          const sqlWrite = command.action === "sql.write" && typeof command.payload.sql === "string"
+            ? command.payload.sql.replace(/^(?:\\s|--[^\\n]*(?:\\n|$)|\\/\\*[\\s\\S]*?\\*\\/)+/g, "").trim()
+            : "";
+          const isLegacySchemaWrite = connectedTool?.provider === "supabase" &&
+            (["tables.create", "tables.alter", "tables.drop"].includes(command.action) ||
+              (command.action === "sql.write" && /^(?:create|alter|drop|truncate|comment|grant|revoke|do|begin)\\b/i.test(sqlWrite)));
+          if (isLegacySchemaWrite) {
+            commandResult.results.push("plugin_action blocked: schema changes must be combined into one migrations.apply request; no statement-by-statement schema writes were sent.");
+            continue;
+          }
+          if (command.action === "migrations.apply" && migrationActionExecutedThisRound) {
+            commandResult.results.push("plugin_action skipped: only one complete Supabase migration request is allowed per Agent round.");
+            continue;
+          }
+          if (command.action === "migrations.apply") migrationActionExecutedThisRound = true;
           if (isSupabaseWrite && supabaseWriteFailedThisRound) {
             commandResult.results.push("plugin_action skipped: a previous Supabase write failed in this migration batch; dependent SQL was not executed.");
             continue;
