@@ -48,6 +48,7 @@ type SendVariables = {
   prompt: string;
   historyOverride?: { role: string; content: string }[];
   saveUserMessage?: boolean;
+  editMessageId?: string;
 };
 type UploadedFile = {
   name: string;
@@ -470,6 +471,7 @@ export function ChrisAiChat({
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [input, setInput] = useState("");
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<UploadedFile[]>([]);
   const [streamingReply, setStreamingReply] = useState("");
@@ -803,7 +805,7 @@ export function ChrisAiChat({
   }
 
   const send = useMutation({
-    mutationFn: async ({ prompt, historyOverride, saveUserMessage = true }: SendVariables) => {
+    mutationFn: async ({ prompt, historyOverride, saveUserMessage = true, editMessageId }: SendVariables) => {
       const activeThreadId = threadId ?? crypto.randomUUID();
       if (user && !threadId) setThreadId(activeThreadId);
 
@@ -814,6 +816,45 @@ export function ChrisAiChat({
         content: message.content,
       }));
       let persistedUserMessageId: string | undefined;
+      if (editMessageId) {
+        const editedIndex = messages.findIndex((message) => message.id === editMessageId);
+        const editedMessage = editedIndex >= 0 ? messages[editedIndex] : undefined;
+        if (!editedMessage || editedMessage.role !== "user") {
+          throw new Error("That message can no longer be edited. Please refresh the conversation.");
+        }
+        if (user) {
+          const laterIds = messages.slice(editedIndex + 1)
+            .filter((message) => message.thread_id === activeThreadId)
+            .map((message) => message.id);
+          const { error: updateError } = await supabase
+            .from("ai_chats")
+            .update({ content: prompt })
+            .eq("id", editMessageId)
+            .eq("user_id", user.id)
+            .eq("thread_id", activeThreadId);
+          if (updateError) throw updateError;
+          if (laterIds.length) {
+            const { error: deleteError } = await supabase
+              .from("ai_chats")
+              .delete()
+              .eq("user_id", user.id)
+              .eq("thread_id", activeThreadId)
+              .in("id", laterIds);
+            if (deleteError) throw deleteError;
+          }
+          queryClient.setQueryData<ChatRow[]>(["ai-chats", user.id, activeThreadId], (current) =>
+            (current ?? savedMessages).slice(0, editedIndex).concat({
+              ...editedMessage,
+              content: prompt,
+            }).sort((a, b) => a.created_at.localeCompare(b.created_at)),
+          );
+        } else {
+          setGuestMessages((current) => {
+            const index = current.findIndex((message) => message.id === editMessageId);
+            return index < 0 ? current : current.slice(0, index).concat({ ...current[index]!, content: prompt });
+          });
+        }
+      }
       if (saveUserMessage) {
         const userMessage: ChatRow = {
           id: crypto.randomUUID(),
@@ -1002,6 +1043,7 @@ export function ChrisAiChat({
       }
 
       setAttachments([]);
+      setEditingMessageId(null);
       setStreamingReply("");
       abortControllerRef.current = null;
       readerRef.current = null;
@@ -1380,6 +1422,19 @@ export function ChrisAiChat({
     if (!prompt && attachments.length === 0) return;
     if (send.isPending) return;
     setInput("");
+    if (editingMessageId) {
+      const editedIndex = messages.findIndex((message) => message.id === editingMessageId);
+      if (editedIndex >= 0) {
+        send.mutate({
+          prompt: prompt || "Review the uploaded files and analyze them.",
+          historyOverride: messages.slice(0, editedIndex).map((message) => ({ role: message.role, content: message.content })),
+          saveUserMessage: false,
+          editMessageId: editingMessageId,
+        });
+        return;
+      }
+      setEditingMessageId(null);
+    }
     send.mutate({ prompt: prompt || "Review the uploaded files and analyze them." });
   }
 
@@ -1779,7 +1834,8 @@ export function ChrisAiChat({
                       aria-label="Edit message"
                       onClick={() => {
                         setInput(message.content);
-                        toast.message("Message loaded into the composer. Edit it and send again.");
+                        setEditingMessageId(message.id);
+                        toast.message("Editing this message will replace it and regenerate the conversation from here.");
                       }}
                     >
                       <Pencil className="h-3.5 w-3.5" />
@@ -1813,6 +1869,14 @@ export function ChrisAiChat({
         </div>
 
         <div className="expert-chat-composer border-t border-border/70 p-3">
+          {editingMessageId && (
+            <div className="mb-2 flex items-center justify-between rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
+              <span>Editing a previous message — later replies will be replaced.</span>
+              <Button type="button" size="sm" variant="ghost" className="h-6 px-2" onClick={() => { setEditingMessageId(null); setInput(""); }}>
+                <X className="mr-1 h-3 w-3" /> Cancel
+              </Button>
+            </div>
+          )}
           {guestCreditsExhausted && (
             <div
               role="status"
