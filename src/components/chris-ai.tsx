@@ -1129,7 +1129,7 @@ export function ChrisAiChat({
     const recognition = new SpeechRecognitionApi();
     recognition.lang = navigator.language || "en-US";
     recognition.interimResults = true;
-    recognition.continuous = false;
+    recognition.continuous = true;
     recognition.onstart = () => setIsListening(true);
     recognition.onresult = (event) => {
       // Ignore acoustic echo if the browser delivers a late mic event during TTS.
@@ -1147,6 +1147,12 @@ export function ChrisAiChat({
       if (finalTranscript) {
         voiceTranscriptRef.current = (voiceTranscriptRef.current + " " + finalTranscript).trim();
         setInput(voiceTranscriptRef.current);
+        // End the current listening turn after a natural pause, not after every browser phrase.
+        if (voicePauseTimerRef.current !== null) window.clearTimeout(voicePauseTimerRef.current);
+        voicePauseTimerRef.current = window.setTimeout(() => {
+          voicePauseTimerRef.current = null;
+          if (voiceModeRef.current && !voiceGeneratingRef.current) recognitionRef.current?.stop();
+        }, 1250);
       } else if (interimTranscript) {
         setInput((voiceTranscriptRef.current + " " + interimTranscript).trim());
       }
@@ -1811,7 +1817,7 @@ export function ChrisAiChat({
               size="icon"
               onClick={toggleVoiceMode}
               aria-label={isVoiceMode ? "Stop voice conversation" : "Start voice conversation"}
-              title={isVoiceMode ? "Stop voice chat" : "Start spoken voice chat"}
+              title={isVoiceMode ? "Stop hands-free voice conversation" : "Start hands-free voice conversation (browser speech)"}
             >
               {isVoiceMode ? <MicOff className="h-4 w-4" /> : <Headphones className="h-4 w-4" />}
             </Button>
