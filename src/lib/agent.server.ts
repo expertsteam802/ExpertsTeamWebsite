@@ -1,5 +1,5 @@
 import { posix as path } from "node:path";
-import { isSensitiveProjectPath } from "./agent-project-paths";
+import { isInternalRuntimeProjectPath, isSensitiveProjectPath } from "./agent-project-paths";
 
 import { generateExpertAiContent } from "./kilo-gateway.server";
 import { EXPERTS_AGENT_BEHAVIOR_GUIDE } from "./agent-behavior.config";
@@ -802,7 +802,7 @@ export async function pushToGithub({
   const seenPaths = new Set<string>();
   if (!entries.length) throw new Error("There are no project files to push.");
   for (const entry of entries) {
-    if (!isSafeProjectPath(entry.filePath) || isSensitiveProjectPath(entry.filePath)) {
+    if (!isSafeProjectPath(entry.filePath) || isSensitiveProjectPath(entry.filePath) || isInternalRuntimeProjectPath(entry.filePath)) {
       throw new Error("Refusing to push an unsafe or sensitive file path: " + entry.filePath);
     }
     if (seenPaths.has(entry.filePath)) throw new Error("A text file and binary asset share the same project path: " + entry.filePath);
@@ -860,7 +860,7 @@ export async function pushToGithub({
     const nextPathSet = new Set(managedPaths);
     deletedPaths.push(...(previousPaths as unknown[]).filter(
       (value): value is string => typeof value === "string" && value !== manifestPath &&
-        isSafeProjectPath(value) && !isSensitiveProjectPath(value) && !nextPathSet.has(value),
+        isSafeProjectPath(value) && !isSensitiveProjectPath(value) && !isInternalRuntimeProjectPath(value) && !nextPathSet.has(value),
     ));
   } else if (previousManifestResponse.status !== 404) {
     throw new Error("GitHub could not read the previous project manifest (" + previousManifestResponse.status + ").");
