@@ -434,6 +434,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setSaveStatus("loading");
     setHydratedFilesKey("");
     setAgentLaunchRequested(false);
+    setAgentPanelMode("chat");
     setTerminalConnected(false);
     setTerminalError(false);
     hydratedRef.current = "";
