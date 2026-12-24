@@ -1,11 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createServerFn } from "@tanstack/react-start";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
 import { assertProjectOwnership } from "@/lib/agent-project-access.server";
+import { isInternalRuntimeProjectPath, isSensitiveProjectPath } from "@/lib/agent-project-paths";
 import { getGitHubAccessToken } from "@/lib/github-token.server";
 import { deriveCodespaceTerminalToken } from "@/lib/github-codespaces-secrets.server";
 import { DEVSTUDIO_CODESPACES_TERMINAL_PORT } from "@/lib/github-codespaces-config";
@@ -535,4 +536,152 @@ export async function startGitHubCodespaceTerminalForProject(userId: string, pro
     provider: "codespaces" as const,
     accountId: "github" as const,
   };
+}
+
+
+function safeCodespaceProjectPath(filePath: string) {
+  return Boolean(
+    filePath && filePath.length <= 500 && !filePath.startsWith("/") && !filePath.includes("\\") &&
+    !filePath.split("/").some((part) => !part || part === "." || part === "..") &&
+    !isSensitiveProjectPath(filePath) && !isInternalRuntimeProjectPath(filePath) &&
+    !filePath.startsWith(".git/") &&
+    !filePath.split("/").some((part) => ["node_modules", "dist", "build", ".next", ".turbo", ".ssh", ".venv", "venv"].includes(part))
+  );
+}
+
+async function codespaceRepositoryContext(userId: string, projectId: string) {
+  const ownerUserId = await assertProjectOwnership(supabaseAdmin, projectId, userId);
+  if (ownerUserId !== userId) throw new Error("Only the project owner can sync this Codespaces workspace.");
+  const codespace = await getCodespaceRow(userId, projectId);
+  if (!codespace || codespace.kilo_runtime_version < 2) throw new Error("The headless Expert Agent Codespace is not ready.");
+  const token = await getGitHubAccessToken(userId);
+  const [owner, repo] = codespace.repo_full_name.split("/");
+  if (!owner || !repo || !/^[a-zA-Z0-9._-]{1,100}$/.test(repo)) throw new Error("The linked GitHub repository identity is invalid.");
+  const prefix = "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo);
+  const ref = await githubCodespacesRequest<{ object?: { sha?: string } }>(
+    token, prefix + "/git/ref/heads/" + encodeURIComponent(codespace.branch_name),
+  );
+  if (!ref.object?.sha) throw new Error("Could not read the Codespaces Git branch.");
+  return { token, prefix, branch: codespace.branch_name, baseSha: ref.object.sha };
+}
+
+export async function writeGitHubCodespaceProjectFiles(
+  userId: string,
+  projectId: string,
+  files: Record<string, string>,
+  deletePaths: string[] = [],
+) {
+  const entries = Object.entries(files);
+  if (entries.length > 500 || deletePaths.length > 500 || entries.reduce((sum, [, value]) => sum + Buffer.byteLength(value, "utf8"), 0) > 12 * 1024 * 1024) {
+    throw new Error("The Codespaces file sync exceeds the 12 MiB session limit.");
+  }
+  if (entries.some(([filePath]) => !safeCodespaceProjectPath(filePath)) || deletePaths.some((filePath) => !safeCodespaceProjectPath(filePath))) {
+    throw new Error("The project contains a file path that cannot be synchronized to Codespaces.");
+  }
+  const context = await codespaceRepositoryContext(userId, projectId);
+  const treeEntries: Array<Record<string, unknown>> = [];
+  for (let index = 0; index < entries.length; index += 6) {
+    const batch = await Promise.all(entries.slice(index, index + 6).map(async ([filePath, content]) => {
+      const blob = await githubCodespacesRequest<{ sha?: string }>(
+        context.token, context.prefix + "/git/blobs", "POST",
+        { content: Buffer.from(content, "utf8").toString("base64"), encoding: "base64" },
+      );
+      if (!blob.sha) throw new Error("GitHub did not return a source file blob for " + filePath + ".");
+      return { path: filePath, mode: "100644", type: "blob", sha: blob.sha };
+    }));
+    treeEntries.push(...batch);
+  }
+  for (const filePath of deletePaths) treeEntries.push({ path: filePath, mode: "100644", type: "blob", sha: null });
+  if (!treeEntries.length) return { syncedFiles: 0, changedFiles: 0, removedFiles: 0 };
+  const tree = await githubCodespacesRequest<{ sha?: string }>(
+    context.token, context.prefix + "/git/trees", "POST",
+    { base_tree: context.baseSha, tree: treeEntries },
+  );
+  if (!tree.sha) throw new Error("GitHub did not create the Codespaces source tree.");
+  const commit = await githubCodespacesRequest<{ sha?: string }>(
+    context.token, context.prefix + "/git/commits", "POST",
+    { message: "Sync DevStudio editor changes", tree: tree.sha, parents: [context.baseSha] },
+  );
+  if (!commit.sha) throw new Error("GitHub did not create the Codespaces sync commit.");
+  await githubCodespacesRequest(
+    context.token, context.prefix + "/git/refs/heads/" + encodeURIComponent(context.branch),
+    "PATCH", { sha: commit.sha, force: false },
+  );
+  const { data: project } = await (supabaseAdmin as any).from("agent_projects")
+    .select("file_revision").eq("id", projectId).eq("user_id", userId).maybeSingle();
+  await (supabaseAdmin as any).from("project_repos")
+    .update({
+      last_synced_sha: commit.sha,
+      last_synced_file_revision: project?.file_revision ?? null,
+      active_branch: context.branch,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("project_id", projectId).eq("user_id", userId);
+  return { syncedFiles: entries.length, changedFiles: entries.length, removedFiles: deletePaths.length, commit: commit.sha };
+}
+
+export async function readGitHubCodespaceProjectFiles(userId: string, projectId: string) {
+  const context = await codespaceRepositoryContext(userId, projectId);
+  const remoteTree = await githubCodespacesRequest<{
+    truncated?: boolean;
+    tree: Array<{ path: string; type: string; sha: string; size?: number }>;
+  }>(context.token, context.prefix + "/git/trees/" + encodeURIComponent(context.branch) + "?recursive=1");
+  if (remoteTree.truncated) throw new Error("The Codespaces Git branch is too large to sync safely.");
+  const sourceFiles = remoteTree.tree.filter((item) => item.type === "blob" && safeCodespaceProjectPath(item.path));
+  if (sourceFiles.length > 400 || sourceFiles.some((file) => (file.size ?? 0) > 30_000_000) ||
+      sourceFiles.reduce((sum, file) => sum + (file.size ?? 0), 0) > 38_000_000) {
+    throw new Error("The Codespaces Git branch exceeds the safe file sync limits.");
+  }
+  const files: Record<string, string> = {};
+  const binaryAssets: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }> = [];
+  const mimeByExtension: Record<string, string> = {
+    png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp",
+    svg: "image/svg+xml", ico: "image/x-icon", bmp: "image/bmp", avif: "image/avif",
+    mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", mp4: "video/mp4", webm: "video/webm",
+    pdf: "application/pdf", zip: "application/zip", gz: "application/gzip", wasm: "application/wasm",
+    woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf",
+  };
+  let textBytes = 0;
+  let binaryBytes = 0;
+  for (let index = 0; index < sourceFiles.length; index += 8) {
+    const batch = await Promise.all(sourceFiles.slice(index, index + 8).map(async (file) => {
+      const blob = await githubCodespacesRequest<{ encoding?: string; content?: string }>(
+        context.token, context.prefix + "/git/blobs/" + file.sha,
+      );
+      if (blob.encoding !== "base64" || typeof blob.content !== "string") return null;
+      const bytes = Buffer.from(blob.content.replace(/\\s/g, ""), "base64");
+      const text = bytes.toString("utf8");
+      const binary = bytes.includes(0) || !Buffer.from(text, "utf8").equals(bytes);
+      return { path: file.path, bytes, text, binary };
+    }));
+    for (const item of batch) {
+      if (!item) continue;
+      if (item.binary) {
+        binaryBytes += item.bytes.byteLength;
+        if (binaryBytes > 30_000_000) throw new Error("The Codespaces binary file snapshot exceeds 30 MB.");
+        const extension = item.path.split(".").at(-1)?.toLowerCase() ?? "";
+        binaryAssets.push({
+          filePath: item.path,
+          buffer: item.bytes,
+          mimeType: mimeByExtension[extension] ?? "application/octet-stream",
+          sha256: createHash("sha256").update(item.bytes).digest("hex"),
+        });
+      } else {
+        textBytes += item.bytes.byteLength;
+        if (textBytes > 8_000_000) throw new Error("The Codespaces text file snapshot exceeds 8 MB.");
+        files[item.path] = item.text;
+      }
+    }
+  }
+  return { files, binaryAssets };
+}
+
+export async function touchGitHubCodespaceTerminal(userId: string, projectId: string) {
+  const ownerUserId = await assertProjectOwnership(supabaseAdmin, projectId, userId);
+  if (ownerUserId !== userId) throw new Error("Only the project owner can use this Codespaces terminal.");
+  const { error } = await (supabaseAdmin as any).from("user_devstudio_codespaces")
+    .update({ updated_at: new Date().toISOString() })
+    .eq("project_id", projectId).eq("user_id", userId);
+  if (error) throw new Error("Could not refresh the Codespaces session activity.");
+  return { touched: true };
 }
