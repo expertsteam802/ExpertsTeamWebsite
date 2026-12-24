@@ -46,6 +46,7 @@ export const Route = createFileRoute("/api/plugins/instabox/callback")({
       });
       const token = await tokenResponse.json() as { access_token?: string; refresh_token?: string; expires_in?: number; token_type?: string; scope?: string; error?: string; error_description?: string };
       if (!tokenResponse.ok || !token.access_token || !token.refresh_token) throw new Error(token.error_description || token.error || "InstaBox token exchange failed.");
+      await assertPluginConnectionAllowed("instabox", signed.userId, "oauth-workspace-grant");
       // InstaBox binds the OAuth grant to the single workspace selected on its consent screen.
       // Do not call GET /v1/orgs here: OAuth grants cannot enumerate workspace membership.
       const { error } = await supabaseAdmin.rpc("store_plugin_oauth_connection", {
