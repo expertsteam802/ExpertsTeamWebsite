@@ -129,7 +129,7 @@ export function createDevStudioCodespaceExpertAgentStartupScript(
     'chmod 700 "$HOME/.experts-terminal-bridge/action.cjs" "$LOCAL_BIN/devstudio"',
     'if [[ ! -d "$BRIDGE_DIR/node_modules/ws" ]]; then npm install --prefix "$BRIDGE_DIR" --no-audit --no-fund ws; fi',
     'if ! curl --silent --fail http://127.0.0.1:4175/health >/dev/null 2>&1; then',
-    '  NODE_PATH="$BRIDGE_DIR/node_modules" TERMINAL_TOKEN="$TERMINAL_TOKEN" TERMINAL_PORT=4175 TERMINAL_CWD="$WORKDIR" TERMINAL_CLI_RELAUNCH_ENABLED=1 nohup node "$BRIDGE_DIR/server.cjs" >"$BRIDGE_DIR/server.log" 2>&1 </dev/null &',
+    '  NODE_PATH="$BRIDGE_DIR/node_modules" TERMINAL_TOKEN="$TERMINAL_TOKEN" TERMINAL_PORT=4175 TERMINAL_CWD="$WORKDIR" TERMINAL_CLI_RELAUNCH_ENABLED=1 TERMINAL_GIT_SYNC_ENABLED=1 nohup node "$BRIDGE_DIR/server.cjs" >"$BRIDGE_DIR/server.log" 2>&1 </dev/null &',
     '  ready=0',
     '  for attempt in $(seq 1 40); do if curl --silent --fail http://127.0.0.1:4175/health >/dev/null 2>&1; then ready=1; break; fi; sleep 1; done',
     '  if [[ "$ready" != "1" ]]; then echo "The DevStudio terminal bridge did not become ready. Check $BRIDGE_DIR/server.log." >&2; exit 1; fi',
