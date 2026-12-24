@@ -975,11 +975,14 @@ export async function openIndependentBrowserTerminal(
 ) {
   const runtime = await getBrowserRuntime();
   const shellKey = cwd || runtime.workdir;
+  const workdirPrefix = runtime.workdir.replace(/^\\/+/, "").replace(/\\/$/, "");
+  const requestedCwd = (cwd || "").replaceAll(String.fromCharCode(92), "/").replace(/^\\/+/, "");
+  const shellCwd = requestedCwd.startsWith(workdirPrefix + "/") ? requestedCwd.slice(workdirPrefix.length + 1) || "." : requestedCwd || ".";
   const shells = runtimeState.independentShells ?? (runtimeState.independentShells = new Map<string, IndependentShell>());
   let shell = shells.get(shellKey) ?? null;
   if (!shell || shell.closed) {
     const process = await runtime.spawn("/bin/jsh", ["--osc"], {
-      cwd: shellKey,
+      cwd: shellCwd,
       terminal: { cols: dimensions.cols || 80, rows: dimensions.rows || 15 },
     });
     const writer = process.input.getWriter();
