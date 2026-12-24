@@ -79,6 +79,7 @@ declare v_user_id uuid := auth.uid(); v_secret_id uuid;
 begin
   if v_user_id is null then raise exception 'Authentication required'; end if;
   if p_provider is null or p_provider not in ('daytona','upstash') then raise exception 'Unsupported DevStudio provider'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(v_user_id::text || ':' || p_provider, 0));
   delete from public.user_devstudio_provider_credentials
     where user_id=v_user_id and provider=p_provider returning secret_id into v_secret_id;
   if v_secret_id is not null then delete from vault.secrets where id=v_secret_id; end if;
