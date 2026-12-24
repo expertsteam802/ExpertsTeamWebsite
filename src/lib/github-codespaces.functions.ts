@@ -194,14 +194,24 @@ export const prepareGitHubCodespaceBranch = createServerFn({ method: "POST" })
     const branchPattern = new RegExp("^devstudio/codespaces-" + data.projectId.slice(0, 8) + "-[a-f0-9]{6}$");
     if (!existingCodespace && branchPattern.test(activeBranch)) {
       try {
-        const configPath = ".devcontainer/" + activeBranch.split("/").at(-1) + "/devcontainer.json";
-        const existingConfig = await githubCodespacesRequest<{ content?: string }>(
-          token,
-          "/repos/" + encodeURIComponent(repo.repo_owner) + "/" + encodeURIComponent(repo.repo_name) +
-            "/contents/" + configPath + "?ref=" + encodeURIComponent(activeBranch),
-        );
-        const decoded = Buffer.from((existingConfig.content || "").replace(/\\n/g, ""), "base64").toString("utf8");
-        if (decoded.includes('"name": "DevStudio Kilo Runtime"')) return { branchName: activeBranch, reused: true, upgradeExisting: false, preserveExistingWorkspace: false };
+        const configDirectory = ".devcontainer/" + activeBranch.split("/").at(-1);
+        const [existingConfig, existingScript] = await Promise.all([
+          githubCodespacesRequest<{ content?: string }>(
+            token,
+            "/repos/" + encodeURIComponent(repo.repo_owner) + "/" + encodeURIComponent(repo.repo_name) +
+              "/contents/" + configDirectory + "/devcontainer.json?ref=" + encodeURIComponent(activeBranch),
+          ),
+          githubCodespacesRequest<{ content?: string }>(
+            token,
+            "/repos/" + encodeURIComponent(repo.repo_owner) + "/" + encodeURIComponent(repo.repo_name) +
+              "/contents/" + configDirectory + "/start-kilo.sh?ref=" + encodeURIComponent(activeBranch),
+          ),
+        ]);
+        const decodedConfig = Buffer.from((existingConfig.content || "").replace(/\\n/g, ""), "base64").toString("utf8");
+        const decodedScript = Buffer.from((existingScript.content || "").replace(/\\n/g, ""), "base64").toString("utf8");
+        if (decodedConfig.includes('"name": "DevStudio Kilo Runtime"') && decodedScript.includes("DEVSTUDIO_BOOTSTRAP_URL")) {
+          return { branchName: activeBranch, reused: true, upgradeExisting: false, preserveExistingWorkspace: false };
+        }
       } catch (error) {
         if (!(error instanceof Error) || !error.message.startsWith("GitHub could not access the linked repository or Codespace.")) throw error;
       }
