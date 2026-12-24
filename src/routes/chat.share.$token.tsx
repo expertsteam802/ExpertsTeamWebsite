@@ -33,7 +33,7 @@ function SharedConversationPage() {
         setShare({ title: row.title, messages, created_at: row.created_at });
       }
       setLoading(false);
-    }).catch(() => { if (active) { setUnavailable(true); setLoading(false); } });
+    }, () => { if (active) { setUnavailable(true); setLoading(false); } });
     return () => { active = false; };
   }, [token]);
 
