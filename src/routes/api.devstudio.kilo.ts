@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { getGitHubAccessToken } from "@/lib/github-token.server";
 import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
-import { DEVSTUDIO_KILO_SERVER_PORT } from "@/lib/github-codespaces-config";
+import { buildCodespaceKiloTarget } from "@/lib/github-codespaces-kilo";
 
 const MAX_KILO_REQUEST_BYTES = 20 * 1024 * 1024;
 const ALLOWED_METHODS = new Set(["GET", "POST", "PATCH", "PUT", "DELETE"]);
@@ -11,17 +11,6 @@ function errorResponse(message: string, status: number) {
   return Response.json({ error: message }, { status, headers: { "cache-control": "no-store" } });
 }
 
-function safeKiloPath(value: string | null): URL | null {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\") || /(^|\/)\.\.(?:\/|$)/.test(value)) return null;
-  try {
-    const target = new URL(value, "https://kilo.invalid");
-    if (target.origin !== "https://kilo.invalid" || target.username || target.password) return null;
-    if (!/^\/(?:global\/|session(?:\/|$)|provider(?:\/|$)|config(?:\/|$)|agent(?:\/|$)|command(?:\/|$)|file(?:\/|$)|find(?:\/|$)|formatter(?:\/|$)|mcp(?:\/|$)|permission(?:\/|$)|project(?:\/|$)|pty(?:\/|$)|skill(?:\/|$)|worktree(?:\/|$)|experimental\/)/.test(target.pathname)) return null;
-    return target;
-  } catch {
-    return null;
-  }
-}
 
 export const Route = createFileRoute("/api/devstudio/kilo")({
   server: {
@@ -45,8 +34,8 @@ async function proxyKiloRequest(request: Request): Promise<Response> {
 
   const url = new URL(request.url);
   const projectId = url.searchParams.get("projectId") ?? "";
-  const targetPath = safeKiloPath(url.searchParams.get("path"));
-  if (!/^[0-9a-f-]{36}$/i.test(projectId) || !targetPath) {
+  const requestedPath = url.searchParams.get("path") ?? "";
+  if (!/^[0-9a-f-]{36}$/i.test(projectId) || !requestedPath) {
     return errorResponse("Invalid Kilo workspace request.", 400);
   }
   if (!ALLOWED_METHODS.has(request.method)) return errorResponse("This Kilo operation is not supported.", 405);
@@ -67,11 +56,8 @@ async function proxyKiloRequest(request: Request): Promise<Response> {
   try {
     await assertPluginConnectionAllowed("github", auth.user.id);
     const githubToken = await getGitHubAccessToken(auth.user.id);
-    const repositoryName = String(codespace.repo_full_name).split("/").at(-1) || "";
-    if (!/^[a-z0-9._-]{1,100}$/i.test(repositoryName)) return errorResponse("The linked repository name is invalid.", 502);
-
-    const upstreamUrl = new URL(targetPath.pathname + targetPath.search, `https://${codespace.codespace_name.toLowerCase()}-${DEVSTUDIO_KILO_SERVER_PORT}.app.github.dev`);
-    upstreamUrl.searchParams.set("directory", "/workspaces/" + repositoryName);
+    const upstreamUrl = buildCodespaceKiloTarget(codespace.codespace_name, codespace.repo_full_name, requestedPath);
+    if (!upstreamUrl) return errorResponse("The requested Kilo API path is not allowed.", 400);
 
     const headers = new Headers({
       "X-Github-Token": githubToken,
@@ -79,7 +65,7 @@ async function proxyKiloRequest(request: Request): Promise<Response> {
     });
     const contentType = request.headers.get("content-type");
     if (contentType) headers.set("Content-Type", contentType);
-    const isEventStream = targetPath.pathname.endsWith("/event");
+    const isEventStream = upstreamUrl.pathname.endsWith("/event");
     const init: RequestInit = {
       method: request.method,
       headers,
@@ -104,7 +90,7 @@ async function proxyKiloRequest(request: Request): Promise<Response> {
     if (upstream.status === 401 || upstream.status === 403) {
       return errorResponse("GitHub denied access to the private Kilo port. Reconnect GitHub with Codespaces access, then resume this Codespace.", 403);
     }
-    if (upstream.status === 404 && targetPath.pathname === "/global/health") {
+    if (upstream.status === 404 && upstreamUrl.pathname === "/global/health") {
       return errorResponse("The Kilo service is still starting in your Codespace. Try again in a few seconds.", 503);
     }
 
