@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -89,4 +90,21 @@ export const disconnectDevStudioProvider = createServerFn({ method: "POST" })
     if (error) throw new Error("Could not disconnect " + data.provider + ": " + error.message);
     if (!removed) return { disconnected: false };
     return { disconnected: true };
+  });
+
+export const attachUpstashToProject = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ projectId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { assertProjectOwnership } = await import("@/lib/agent-project-access.server");
+    const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    if (ownerUserId !== context.userId) throw new Error("Only the project owner can attach their Upstash database.");
+    const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
+    const credential = await getUserDevStudioProviderCredential(context.userId, "upstash");
+    if (!credential?.restUrl || !credential.restToken) throw new Error("Connect Upstash before adding it to this project.");
+    const { saveProjectEnvironmentVariable } = await import("./project-secrets.server");
+    const secretsDb = context.supabase as any;
+    await saveProjectEnvironmentVariable(secretsDb, ownerUserId, data.projectId, "UPSTASH_REDIS_REST_URL", credential.restUrl);
+    await saveProjectEnvironmentVariable(secretsDb, ownerUserId, data.projectId, "UPSTASH_REDIS_REST_TOKEN", credential.restToken);
+    return { attached: true, variables: ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"] };
   });
