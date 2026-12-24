@@ -18,6 +18,7 @@ const ALLOWED_NAMESPACES = new Set([
   "todos",
   "permissions",
   "agent-state",
+  "snapshots",
 ]);
 
 export type KiloBrowserNamespace =
@@ -25,7 +26,8 @@ export type KiloBrowserNamespace =
   | "messages"
   | "todos"
   | "permissions"
-  | "agent-state";
+  | "agent-state"
+  | "snapshots";
 
 export interface KiloBrowserRecord<T = unknown> {
   id: string;
