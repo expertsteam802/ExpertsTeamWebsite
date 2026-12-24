@@ -338,7 +338,7 @@ export const importConnectedGitHubRepository = createServerFn({ method: "POST" }
 const projectSyncInput = z.object({
   projectId: z.string().uuid(),
   direction: z.enum(["push", "pull"]),
-  targetBranch: z.string().regex(/^devstudio\\/codespaces-[a-f0-9]{8}-[a-f0-9]{6}$/).optional(),
+  targetBranch: z.string().regex(/^devstudio\/codespaces-[a-f0-9]{8}-[a-f0-9]{6}$/).optional(),
   files: z.record(z.string().min(1).max(512), z.string().max(25_000_000)).optional(),
 }).refine(({ files }) => !files || (Object.keys(files).length <= 2_000 && Object.values(files).reduce((total, content) => total + content.length, 0) <= 100_000_000), "This GitHub sync exceeds the 100 MB transport safety envelope.");
 
