@@ -323,8 +323,23 @@ export const stopGitHubCodespace = createServerFn({ method: "POST" })
     if (ownerUserId !== context.userId) throw new Error("Only the project owner can stop this Codespace.");
     const codespace = await getCodespaceRow(context.userId, data.projectId);
     if (!codespace) return { stopped: false };
-    if (["Shutdown", "Stopped", "Deleted"].includes(codespace.state)) return { stopped: false };
     const token = await getGitHubAccessToken(context.userId);
+    let current: CodespaceApiResponse;
+    try {
+      current = await githubCodespacesRequest<CodespaceApiResponse>(
+        token, "/user/codespaces/" + encodeURIComponent(codespace.codespace_name),
+      );
+    } catch (error) {
+      if (!(error instanceof Error) || !error.message.startsWith("GitHub could not access the linked repository or Codespace.")) throw error;
+      await (supabaseAdmin as any).from("user_devstudio_codespaces").delete()
+        .eq("project_id", data.projectId).eq("user_id", context.userId);
+      return { stopped: false };
+    }
+    if (["Shutdown", "Stopped", "Deleted"].includes(String(current.state || codespace.state))) {
+      await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state: String(current.state || "Shutdown"), updated_at: new Date().toISOString() })
+        .eq("project_id", data.projectId).eq("user_id", context.userId);
+      return { stopped: false };
+    }
     await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(codespace.codespace_name) + "/stop", "POST");
     await (supabaseAdmin as any).from("user_devstudio_codespaces").update({ state: "Shutdown", updated_at: new Date().toISOString() })
       .eq("project_id", data.projectId).eq("user_id", context.userId);
