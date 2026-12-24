@@ -42,7 +42,7 @@ test("startup script fetches a per-Codespace password and starts Kilo with Basic
   assert.match(script, /DEVSTUDIO_BOOTSTRAP_URL/);
   assert.match(script, /KILO_SERVER_PASSWORD/);
   assert.match(script, /KILO_ENABLE_QUESTION_TOOL=1/);
-  assert.match(script, /"\\*\\.env": "ask"/);
+  assert.match(script, /"\*\.env": "ask"/);
   assert.match(script, /"websearch": "allow"/);
   assert.match(script, /kilo serve --hostname 0\.0\.0\.0 --port 4096/);
   assert.match(script, /--user "kilo:/);
