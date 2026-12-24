@@ -93,7 +93,7 @@
       if (!(await listKiloBrowserSnapshots(projectId)).some((item) => item.id === checkpoint.id)) throw new Error("Kilo checkpoint was not retained in IndexedDB.");
       const smokeFile = "kilo-browser-smoke.txt";
       await webContainer.fs.writeFile(smokeFile, "WebContainer browser filesystem is writable.");
-      const process = await webContainer.spawn("node", ["-e", "console.log('WEB_CONTAINER_SMOKE_PASS')"]);
+      const process = await webContainer.spawn("node", ["-e", "let sqlite=false;try{require('node:sqlite');sqlite=true}catch{};console.log('WEB_CONTAINER_SMOKE_PASS '+JSON.stringify({node:process.version,bun:Boolean(process.versions.bun),sqlite,platform:process.platform,arch:process.arch}))"]);
       const outputPromise = (async () => {
         const reader = process.output.getReader();
         let output = "";
@@ -109,9 +109,10 @@
       const exitCode = await process.exit;
       const commandOutput = await outputPromise;
       if (exitCode !== 0 || !commandOutput.includes("WEB_CONTAINER_SMOKE_PASS")) throw new Error("WebContainer command execution failed: " + commandOutput);
+      const runtimeInfo = JSON.parse(commandOutput.split("WEB_CONTAINER_SMOKE_PASS ")[1]?.trim() ?? "{}");
       await webContainer.fs.rm(smokeFile);
       await kiloBrowserStorage.clearProject("messages", projectId);
-      result.textContent = "KILO_BROWSER_SMOKE_PASS: live Kilo model " + explicitFreeModel.id + " returned assistant text.";
+      result.textContent = "KILO_BROWSER_SMOKE_PASS: live Kilo model " + explicitFreeModel.id + " returned assistant text; WebContainer runtime " + JSON.stringify(runtimeInfo) + ".";
     }
 
     run().catch((error) => {
