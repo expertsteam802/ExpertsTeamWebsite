@@ -227,7 +227,7 @@ export class KiloBrowserRuntime {
       summary = response.text.trim();
     } catch (error) {
       if (signal?.aborted) throw error;
-      summary = older.slice(-12).map((message) => `${message.role}: ${message.content.slice(0, 1_200)}`).join("\\n\\n");
+      summary = older.slice(-12).map((message) => `${message.role}: ${message.content.slice(0, 1_200)}`).join(separator);
     }
     const summaryMessage: KiloBrowserMessage = {
       id: id("summary"),
