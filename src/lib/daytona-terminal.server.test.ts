@@ -139,6 +139,7 @@ test("DevStudio terminal action client is valid JavaScript and uses only the sco
   assert.match(source, /splitSqlStatements/);
   assert.match(source, /await sendAction\(baseUrl, projectId, token, action, statement\)/);
   assert.match(source, /Execution stopped immediately/);
+  assert.match(source, /schemaReadbackVerified/);
   assert.match(source, /vercel\.deploy/);
   assert.doesNotMatch(source, /SUPABASE_SERVICE_ROLE_KEY|DATABASE_URL/);
 });
