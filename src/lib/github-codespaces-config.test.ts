@@ -51,7 +51,7 @@ test("startup creates the existing DevStudio terminal bridge and authenticates i
   assert.match(script, /TERMINAL_CLI_RELAUNCH_ENABLED=1/);
   assert.match(script, /node_modules\/ws/);
   assert.match(script, /127\.0\.0\.1:4175\/health/);
-  assert.match(script, /api\\/devstudio\\/codespaces\\/bootstrap\\?projectId=.*ready=1/);\n  assert.match(script, /DevStudio headless Expert Agent runtime is ready/);
+  assert.match(script, /api\\/devstudio\\/codespaces\\/bootstrap\\?projectId=.*ready=1/);\n  assert.match(script, /api\\/devstudio\\/codespaces\\/bootstrap\\?projectId=.*ready=1/);\n  assert.match(script, /DevStudio headless Expert Agent runtime is ready/);
 });
 
 test("repository names are validated before becoming Codespaces work paths", () => {
