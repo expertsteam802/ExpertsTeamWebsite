@@ -212,19 +212,34 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
       }
     }
     const codespaceBranch = await ensureCodespaceBranch(token, repo.repo_owner, repo.repo_name, baseBranch, data.projectId);
-    const created = await githubCodespacesRequest<CodespaceApiResponse>(
-      token,
-      "/repos/" + encodeURIComponent(repo.repo_owner) + "/" + encodeURIComponent(repo.repo_name) + "/codespaces",
-      "POST",
-      {
-        ref: codespaceBranch,
-        devcontainer_path: ".devcontainer/devstudio-codespaces.json",
-        display_name: "DevStudio · " + String(project?.name || repo.repo_name).slice(0, 48),
-        idle_timeout_minutes: 30,
-        retention_period_minutes: 43200,
-      },
-    );
-    if (!created.name) throw new Error("GitHub accepted the Codespace request but did not return a Codespace name.");
+    let created: CodespaceApiResponse;
+    try {
+      created = await githubCodespacesRequest<CodespaceApiResponse>(
+        token,
+        "/repos/" + encodeURIComponent(repo.repo_owner) + "/" + encodeURIComponent(repo.repo_name) + "/codespaces",
+        "POST",
+        {
+          ref: codespaceBranch,
+          devcontainer_path: ".devcontainer/devstudio-codespaces.json",
+          display_name: "DevStudio · " + String(project?.name || repo.repo_name).slice(0, 48),
+          idle_timeout_minutes: 30,
+          retention_period_minutes: 43200,
+        },
+      );
+    } catch (error) {
+      await githubCodespacesRequest(token,
+        "/repos/" + encodeURIComponent(repo.repo_owner) + "/" + encodeURIComponent(repo.repo_name) + "/git/refs/heads/" + encodeURIComponent(codespaceBranch),
+        "DELETE",
+      ).catch(() => undefined);
+      throw error;
+    }
+    if (!created.name) {
+      await githubCodespacesRequest(token,
+        "/repos/" + encodeURIComponent(repo.repo_owner) + "/" + encodeURIComponent(repo.repo_name) + "/git/refs/heads/" + encodeURIComponent(codespaceBranch),
+        "DELETE",
+      ).catch(() => undefined);
+      throw new Error("GitHub accepted the Codespace request but did not return a Codespace name.");
+    }
     const webUrl = codespaceWebUrl(created.name, created.web_url);
     const record = {
       project_id: data.projectId,
@@ -242,6 +257,10 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
     const { error: saveError } = await (supabaseAdmin as any).from("user_devstudio_codespaces").upsert(record, { onConflict: "project_id" });
     if (saveError) {
       await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(created.name), "DELETE").catch(() => undefined);
+      await githubCodespacesRequest(token,
+        "/repos/" + encodeURIComponent(repo.repo_owner) + "/" + encodeURIComponent(repo.repo_name) + "/git/refs/heads/" + encodeURIComponent(codespaceBranch),
+        "DELETE",
+      ).catch(() => undefined);
       throw new Error("Codespace was created, but its session record could not be saved. Try launching again.");
     }
     return { codespaceName: created.name, webUrl, state: record.state, reused: false };
