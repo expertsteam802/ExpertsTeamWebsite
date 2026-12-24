@@ -27,7 +27,7 @@ import { BoltPreviewPanel } from "@/components/bolt-port/Preview";
 import { WorkspaceControls, type WorkspaceModal } from "@/components/WorkspaceControls";
 import { FitAddon } from "@xterm/addon-fit";
 import { baseProjectSlug } from "@/lib/agent-project-slug";
-import { normalizeTerminalInput } from "@/lib/terminal-input";
+import { getReconnectSafeTerminalInput, normalizeTerminalInput } from "@/lib/terminal-input";
 import { getPluginCenterData } from "@/lib/plugin-center.functions";
 import { beginGitHubPluginOAuth, beginInstaBoxPluginOAuth } from "@/lib/plugin-oauth.functions";
 import { getDevStudioProviderConnections, saveDevStudioProviderConnection, disconnectDevStudioProvider, attachUpstashToProject, detachUpstashFromProject } from "@/lib/devstudio-provider-connections.functions";
@@ -1898,11 +1898,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (socket?.readyState === WebSocket.OPEN) {
         try { socket.send(value); }
         catch {
-          pendingInput = (pendingInput + value).slice(-262144);
+          pendingInput = (pendingInput + getReconnectSafeTerminalInput(value)).slice(-262144);
           forceSocketReconnect();
         }
       } else {
-        pendingInput = (pendingInput + value).slice(-262144);
+        pendingInput = (pendingInput + getReconnectSafeTerminalInput(value)).slice(-262144);
         if (socket?.readyState === WebSocket.OPEN) forceSocketReconnect();
         else if (!connecting && retryTimer === null) scheduleTerminalReconnect();
       }
@@ -1980,11 +1980,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (socket?.readyState === WebSocket.OPEN) {
         try { socket.send(value); }
         catch {
-          pendingInput = (pendingInput + value).slice(-262144);
+          pendingInput = (pendingInput + getReconnectSafeTerminalInput(value)).slice(-262144);
           forceSocketReconnect();
         }
       } else {
-        pendingInput = (pendingInput + value).slice(-262144);
+        pendingInput = (pendingInput + getReconnectSafeTerminalInput(value)).slice(-262144);
         if (socket?.readyState === WebSocket.OPEN) forceSocketReconnect();
         else if (!connecting && retryTimer === null) scheduleTerminalReconnect();
       }
