@@ -54,6 +54,13 @@ export const KiloBrowserAPI = {
       ]);
       return { session, messages, todos: todos ?? [] };
     },
+    async rename(projectId: string, sessionId: string, title: string) {
+      const session = await kiloBrowserStorage.get<KiloBrowserSession>("sessions", projectId, sessionId);
+      if (!session) throw new Error("That Kilo session could not be found.");
+      const updated = { ...session, title: title.trim().slice(0, 100) || "New session", updatedAt: Date.now() };
+      await kiloBrowserStorage.put("sessions", projectId, sessionId, updated);
+      return updated;
+    },
     async delete(projectId: string, sessionId: string) {
       const records = await kiloBrowserStorage.list<KiloBrowserMessage>("messages", projectId);
       await Promise.all(records.filter((record) => record.value.sessionId === sessionId)
