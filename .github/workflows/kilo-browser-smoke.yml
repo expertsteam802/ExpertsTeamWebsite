@@ -25,6 +25,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Install Chrome
         uses: browser-actions/setup-chrome@v1
+      - name: Prepare browser smoke fixture
+        run: cp tests/kilo-browser-smoke.html public/kilo-browser-smoke.html
       - name: Start Vite
         run: |
           npm run dev -- --host 127.0.0.1 --port 4173 > /tmp/kilo-vite.log 2>&1 &
