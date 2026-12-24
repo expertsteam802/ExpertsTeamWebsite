@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { KiloBrowserRuntime } from "@/lib/kilo-browser/runtime";
 import { defaultProviderBaseUrl, fetchKiloBrowserModels } from "@/lib/kilo-browser/provider";
 import { watchBrowserProject } from "@/lib/browser-webcontainer";
-import type { KiloBrowserMessage, KiloBrowserModel, KiloBrowserPermission, KiloBrowserProvider, KiloBrowserSession } from "@/lib/kilo-browser/types";
+import type { KiloBrowserMessage, KiloBrowserModel, KiloBrowserPermission, KiloBrowserProvider, KiloBrowserSession, KiloBrowserQuestion } from "@/lib/kilo-browser/types";
 
 const PROVIDERS: Array<{ id: KiloBrowserProvider; label: string }> = [
   { id: "kilo", label: "Kilo Gateway" }, { id: "openai", label: "OpenAI" }, { id: "anthropic", label: "Anthropic" }, { id: "gemini", label: "Google Gemini" },
@@ -32,10 +32,14 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
   const [streamingText, setStreamingText] = useState("");
   const [toolOutput, setToolOutput] = useState("");
   const [permission, setPermission] = useState<KiloBrowserPermission | null>(null);
+  const [pendingQuestions, setPendingQuestions] = useState<KiloBrowserQuestion[]>([]);
+  const [questionAnswers, setQuestionAnswers] = useState<string[][]>([]);
+  const [questionCustomAnswers, setQuestionCustomAnswers] = useState<string[]>([]);
   const [todos, setTodos] = useState<Array<{text:string;status:"pending"|"in_progress"|"completed"}>>([]);
   const runtime = useRef<KiloBrowserRuntime | null>(null);
   const abort = useRef<AbortController | null>(null);
   const permissionResolver = useRef<((ok:boolean)=>void)|null>(null);
+  const questionResolver = useRef<{ resolve: (answers: string[][]) => void; reject: (error: Error) => void } | null>(null);
   const latestFiles = useRef(files);
   const saveQueue = useRef(Promise.resolve());
   useEffect(() => { latestFiles.current = files; }, [files]);
@@ -51,7 +55,7 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
         .catch((error)=>console.warn("[DevStudio] Browser agent file sync failed:",error));
     }).then((unsubscribe)=>{ if(disposed) unsubscribe(); else stop=unsubscribe; })
       .catch((error)=>console.warn("[DevStudio] Browser project watcher unavailable:",error));
-    return ()=>{ disposed=true; stop?.(); abort.current?.abort(); permissionResolver.current?.(false); };
+    return ()=>{ disposed=true; stop?.(); abort.current?.abort(); permissionResolver.current?.(false); questionResolver.current?.reject(new Error("Question dismissed.")); };
   }, [onApplyChanges, projectId]);
 
   const connect = async () => {
@@ -70,6 +74,12 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
         setMessages(instance.getHistory());
       },
       requestPermission: (next) => new Promise<boolean>((resolve) => { permissionResolver.current=resolve; setPermission(next); }),
+      requestQuestions: (questions) => new Promise<string[][]>((resolve, reject) => {
+        questionResolver.current = { resolve, reject };
+        setPendingQuestions(questions);
+        setQuestionAnswers(questions.map((question) => question.default && question.options.some((option) => option.label === question.default) ? [question.default] : []));
+        setQuestionCustomAnswers(questions.map(() => ""));
+      }),
       onTodos: setTodos,
     });
     try {
@@ -97,7 +107,9 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
   const startNewSession=async()=>{ if(!runtime.current) return; await runtime.current.newSession(); setMessages([]); setSessions(await runtime.current.listSessions()); };
   const switchSession=async(id:string)=>{ if(!runtime.current) return; setMessages(await runtime.current.switchSession(id)); };
   const decidePermission=(ok:boolean)=>{ permissionResolver.current?.(ok); permissionResolver.current=null; setPermission(null); };
-  const disconnect=()=>{ abort.current?.abort(); runtime.current=null; setConnected(false); setMessages([]); setSessions([]); setSettingsOpen(true); setActivity("Disconnected"); };
+  const submitQuestions=()=>{ const answers=pendingQuestions.map((question,index)=>[...(questionAnswers[index]??[]),...(questionCustomAnswers[index]?.trim()?[questionCustomAnswers[index].trim()]:[])]); questionResolver.current?.resolve(answers); questionResolver.current=null; setPendingQuestions([]); };
+  const dismissQuestions=()=>{ questionResolver.current?.reject(new Error("The user dismissed the question.")); questionResolver.current=null; setPendingQuestions([]); };
+  const disconnect=()=>{ abort.current?.abort(); dismissQuestions(); runtime.current=null; setConnected(false); setMessages([]); setSessions([]); setSettingsOpen(true); setActivity("Disconnected"); };
 
   return <div className="flex min-h-0 flex-1 flex-col bg-[#0B0F17] text-[#E8EEF8]">
     <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1E293B] px-4">
@@ -121,6 +133,6 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
       {working&&<div className="flex items-center gap-2 rounded-xl border border-[#202E41] bg-[#101722] px-4 py-3 text-[11px] text-[#AFC0D6]"><LoaderCircle size={14} className="animate-spin text-[#75AFFF]"/>{activity}</div>}
     </div></div>
     {permission&&<div className="shrink-0 border-t border-amber-500/30 bg-[#211B12] px-4 py-3"><div className="mx-auto max-w-[680px]"><p className="text-[11px] font-semibold text-amber-200">Kilo needs your approval</p><p className="mt-1 text-[10px] text-[#D7C6A7]">{permission.description}</p><div className="mt-2 flex justify-end gap-2"><button onClick={()=>decidePermission(false)} className="h-8 rounded-lg border border-[#6B5638] px-3 text-[10px] text-[#D7C6A7]">Decline</button><button onClick={()=>decidePermission(true)} className="h-8 rounded-lg bg-amber-500 px-3 text-[10px] font-semibold text-black">Approve action</button></div></div></div>}
-    <div className="shrink-0 border-t border-[#1E293B] bg-[#0D1420] px-3 pb-3 pt-3 sm:px-4"><div className="mx-auto w-full max-w-[680px] overflow-hidden rounded-2xl border border-[#2B3B52] bg-[#111B29]"><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();void send();}}} placeholder={connected?"Describe what you want Kilo to build…":"Connect a provider to start…"} rows={3} disabled={!connected||working} className="max-h-36 min-h-[76px] w-full resize-y bg-transparent px-4 py-3 text-[13px] leading-6 text-white outline-none placeholder:text-[#73849B] disabled:opacity-50"/><div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] px-3 py-2"><span className="text-[9px] text-[#8192A9]">{framework} · Browser workspace · IndexedDB sessions</span><div className="flex gap-2">{working&&<button onClick={()=>abort.current?.abort()} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#4A3340] px-3 text-[10px] text-rose-200"><CircleStop size={13}/>Stop</button>}<button onClick={()=>void send()} disabled={!connected||!prompt.trim()||working} className="inline-flex h-9 items-center gap-2 rounded-xl bg-[#3B82F6] px-4 text-[11px] font-semibold text-white disabled:opacity-40"><ArrowUp size={14}/>Send</button></div></div></div><p className="mx-auto mt-2 max-w-[680px] text-center text-[9px] text-[#65768D]">Browser-native Kilo adaptation · API key not persisted · Runs in this tab</p></div>
+    <div className="shrink-0 border-t border-[#1E293B] bg-[#0D1420] px-3 pb-3 pt-3 sm:px-4"><div className="mx-auto w-full max-w-[680px] overflow-hidden rounded-2xl border border-[#2B3B52] bg-[#111B29]"><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();void send();}}} placeholder={connected?"Describe what you want Kilo to build…":"Connect a provider to start…"} rows={3} disabled={!connected||working} className="max-h-36 min-h-[76px] w-full resize-y bg-transparent px-4 py-3 text-[13px] leading-6 text-white outline-none placeholder:text-[#73849B] disabled:opacity-50"/><div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] px-3 py-2"><span className="text-[9px] text-[#8192A9]">{framework} · Browser workspace · IndexedDB sessions</span><div className="flex gap-2">{working&&<button onClick={()=>{abort.current?.abort();dismissQuestions();}} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#4A3340] px-3 text-[10px] text-rose-200"><CircleStop size={13}/>Stop</button>}<button onClick={()=>void send()} disabled={!connected||!prompt.trim()||working} className="inline-flex h-9 items-center gap-2 rounded-xl bg-[#3B82F6] px-4 text-[11px] font-semibold text-white disabled:opacity-40"><ArrowUp size={14}/>Send</button></div></div></div><p className="mx-auto mt-2 max-w-[680px] text-center text-[9px] text-[#65768D]">Browser-native Kilo adaptation · API key not persisted · Runs in this tab</p></div>
   </div>;
 }
