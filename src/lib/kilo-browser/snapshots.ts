@@ -59,7 +59,7 @@ export async function createKiloBrowserSnapshot(
     if (!isSafeLocalProjectPath(path)) continue;
     try {
       const content = await runtime.fs.readFile(path, "utf-8");
-      if (typeof content !== "string" || content.includes("\\0") || content.length > MAX_FILE_CHARS || containsCredentialMaterial(content)) continue;
+      if (typeof content !== "string" || content.includes(String.fromCharCode(0)) || content.length > MAX_FILE_CHARS || containsCredentialMaterial(content)) continue;
       if (totalChars + content.length > MAX_TOTAL_CHARS) break;
       files[path] = content;
       totalChars += content.length;
@@ -100,7 +100,7 @@ export async function restoreKiloBrowserSnapshot(
     if (wanted.has(path) || !isSafeLocalProjectPath(path)) continue;
     try {
       const content = await runtime.fs.readFile(path, "utf-8");
-      if (typeof content !== "string" || content.includes("\\0") || containsCredentialMaterial(content)) continue;
+      if (typeof content !== "string" || content.includes(String.fromCharCode(0)) || containsCredentialMaterial(content)) continue;
       await runtime.fs.rm(path);
     } catch {
       // Preserve binary, secret-bearing, or unreadable files.
@@ -108,7 +108,7 @@ export async function restoreKiloBrowserSnapshot(
   }
 
   for (const [path, content] of Object.entries(snapshot.files)) {
-    if (!isSafeLocalProjectPath(path) || content.includes("\\0") || containsCredentialMaterial(content)) continue;
+    if (!isSafeLocalProjectPath(path) || content.includes(String.fromCharCode(0)) || containsCredentialMaterial(content)) continue;
     const parent = path.split("/").slice(0, -1).join("/");
     if (parent) await runtime.fs.mkdir(parent, { recursive: true });
     await runtime.fs.writeFile(path, content);
