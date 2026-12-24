@@ -9,6 +9,7 @@ import {
   MessageCircle,
   MoreVertical,
   Paperclip,
+  Phone,
   Smile,
   Code2,
   UserRound,
@@ -121,6 +122,7 @@ function MessagesPage() {
   const [attachmentPreview, setAttachmentPreview] = useState("");
   const [recording, setRecording] = useState(false);
   const [callState, setCallState] = useState<"idle" | "incoming" | "calling" | "connected">("idle");
+  const [callMode, setCallMode] = useState<"voice" | "video">("video");
   const [incomingCall, setIncomingCall] = useState<{
     from_user_id: string;
     payload: RTCSessionDescriptionInit;
@@ -139,6 +141,7 @@ function MessagesPage() {
   const processingCallSignalsRef = useRef(new Set<string>());
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
   const [typing, setTyping] = useState(false);
   const [onlineIds, setOnlineIds] = useState<string[]>([]);
   const [mobileChatOpen, setMobileChatOpen] = useState(() => typeof window !== "undefined" && Boolean(new URLSearchParams(window.location.search).get("conversation")));
@@ -418,6 +421,7 @@ function MessagesPage() {
   useEffect(() => {
     if (localVideoRef.current) localVideoRef.current.srcObject = localStream;
     if (remoteVideoRef.current) remoteVideoRef.current.srcObject = remoteStream;
+    if (remoteAudioRef.current) remoteAudioRef.current.srcObject = remoteStream;
   }, [localStream, remoteStream]);
 
   useEffect(() => {
