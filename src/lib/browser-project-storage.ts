@@ -18,14 +18,27 @@ export interface BrowserProjectSnapshot {
   messages?: unknown[];
 }
 
-function isSafeLocalProjectPath(path: string) {
-  const normalized = path.replace(/\\\\/g, "/");
+export function isSafeLocalProjectPath(path: string) {
+  const normalized = path.replaceAll(String.fromCharCode(92), "/");
   const parts = normalized.split("/");
-  const name = parts[parts.length - 1] ?? "";
+  const name = (parts[parts.length - 1] ?? "").toLowerCase();
   if (!normalized || normalized.startsWith("/") || parts.some((part) => part === ".." || part === ".")) return false;
   if (parts.some((part) => ["node_modules", ".git", ".next", "dist", "build", ".vercel"].includes(part))) return false;
-  if (/^(?:\.env(?:$|\.(?!example$|sample$|template$))|\.npmrc|\.netrc|\.pypirc|id_rsa|id_ed25519|credentials?(?:\..*)?|secrets?(?:\..*)?)$/i.test(name)) return false;
+  const safeEnvExamples = [".env.example", ".env.sample", ".env.template"];
+  if (name === ".env" || (name.startsWith(".env.") && !safeEnvExamples.includes(name))) return false;
+  if ([".npmrc", ".netrc", ".pypirc", ".git-credentials", ".dockerconfigjson", "id_rsa", "id_ed25519"].includes(name)) return false;
+  if ([".pem", ".p12", ".pfx", ".key", ".keystore"].some((extension) => name.endsWith(extension))) return false;
+  if (name.startsWith("credential") || name.startsWith("secret")) return false;
+  if ((name.startsWith("service-account") || name.startsWith("firebase-adminsdk")) && name.endsWith(".json")) return false;
   return true;
+}
+
+export function containsCredentialMaterial(value: string) {
+  const slash = String.fromCharCode(92);
+  const token = new RegExp(slash + "b(?:sk-[A-Za-z0-9_-]{20,}|kilo_(?:pat|bot)_[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,})" + slash + "b");
+  const quote = "[" + String.fromCharCode(34) + String.fromCharCode(39) + String.fromCharCode(96) + "]";
+  const assignment = new RegExp("(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key|password)" + slash + "s*[:=]" + slash + "s*" + quote + "[^" + String.fromCharCode(34) + String.fromCharCode(39) + String.fromCharCode(96) + "]{8,}" + quote, "i");
+  return token.test(value) || assignment.test(value) || value.includes("-----BEGIN PRIVATE KEY-----") || value.includes("-----BEGIN RSA PRIVATE KEY-----");
 }
 
 function openDatabase(): Promise<IDBDatabase> {
@@ -89,7 +102,7 @@ export async function saveBrowserProjectSnapshot(
   files: Record<string, string>,
 ): Promise<boolean> {
   try {
-    const entries = Object.entries(files).filter(([path, value]) => isSafeLocalProjectPath(path) && typeof value === "string");
+    const entries = Object.entries(files).filter(([path, value]) => isSafeLocalProjectPath(path) && typeof value === "string" && !containsCredentialMaterial(value));
     if (entries.length > MAX_FILES) return false;
     const total = entries.reduce((size, [, value]) => size + value.length, 0);
     if (total > MAX_TOTAL_CHARACTERS) return false;
