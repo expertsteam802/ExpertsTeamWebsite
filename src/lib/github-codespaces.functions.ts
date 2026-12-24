@@ -10,6 +10,7 @@ import { isInternalRuntimeProjectPath, isSensitiveProjectPath } from "@/lib/agen
 import { getGitHubAccessToken } from "@/lib/github-token.server";
 import { deriveCodespaceTerminalToken } from "@/lib/github-codespaces-secrets.server";
 import { DEVSTUDIO_CODESPACES_TERMINAL_PORT } from "@/lib/github-codespaces-config";
+import { buildExpertsCliInstructions } from "@/lib/daytona-terminal.server";
 import { createDevStudioCodespaceDevcontainerConfig, createDevStudioCodespaceExpertAgentStartupScript } from "@/lib/github-codespaces-config";
 
 type CodespaceApiResponse = {
@@ -66,6 +67,34 @@ async function githubCodespacesRequest<T>(
   catch { throw new Error("GitHub returned an unreadable Codespaces response."); }
 }
 
+
+
+async function ensureCodespaceAgentInstructions(token: string, owner: string, repo: string, branch: string) {
+  const prefix = "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo);
+  let existingFile: { sha?: string; content?: string } | null = null;
+  try {
+    existingFile = await githubCodespacesRequest<{ sha?: string; content?: string }>(
+      token, prefix + "/contents/AGENTS.md?ref=" + encodeURIComponent(branch),
+    );
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.startsWith("GitHub could not access the linked repository or Codespace.")) throw error;
+  }
+  const existing = existingFile?.content
+    ? Buffer.from(existingFile.content.replace(/\\s/g, ""), "base64").toString("utf8")
+    : "";
+  const managed = buildExpertsCliInstructions({ "AGENTS.md": existing });
+  if (managed === existing) return;
+  await githubCodespacesRequest(
+    token, prefix + "/contents/AGENTS.md", "PUT",
+    {
+      message: "chore(devstudio): add managed Expert Agent workspace instructions",
+      content: Buffer.from(managed, "utf8").toString("base64"),
+      branch,
+      ...(existingFile?.sha ? { sha: existingFile.sha } : {}),
+    },
+  );
+}
+
 async function ensureCodespaceBranch(
   token: string,
   owner: string,
@@ -115,6 +144,7 @@ async function ensureCodespaceBranch(
           branch: branchName,
         },
       );
+      await ensureCodespaceAgentInstructions(token, owner, repo, branchName);
       return branchName;
     } catch (error) {
       await githubCodespacesRequest(token,
@@ -234,6 +264,7 @@ export const prepareGitHubCodespaceBranch = createServerFn({ method: "POST" })
         const decodedConfig = Buffer.from((existingConfig.content || "").replace(/\s/g, ""), "base64").toString("utf8");
         const decodedScript = Buffer.from((existingScript.content || "").replace(/\s/g, ""), "base64").toString("utf8");
         if (decodedConfig.includes('"name": "DevStudio Headless Expert Agent Runtime"') && decodedScript.includes("/api/devstudio/codespaces/bootstrap")) {
+          await ensureCodespaceAgentInstructions(token, repo.repo_owner, repo.repo_name, activeBranch);
           return { branchName: activeBranch, reused: true, upgradeExisting: false, preserveExistingWorkspace: false };
         }
       } catch (error) {
