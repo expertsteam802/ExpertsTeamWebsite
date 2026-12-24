@@ -70,7 +70,6 @@ async function ensureCodespaceBranch(
   baseBranch: string,
   projectId: string,
 ): Promise<string> {
-");
   const baseRef = await githubCodespacesRequest<{ object?: { sha?: string } }>(
     token,
     "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/git/ref/heads/" + encodeURIComponent(baseBranch),
