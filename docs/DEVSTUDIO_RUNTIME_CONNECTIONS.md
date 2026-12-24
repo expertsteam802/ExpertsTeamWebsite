@@ -27,7 +27,7 @@ Each launch creates a unique project- and user-scoped disposable sandbox. The sa
 
 - Disconnecting Daytona removes the saved API key. Any already-created Daytona sandboxes may remain until their configured idle-stop/TTL or until the user removes them in Daytona. Reconnect the key if manual cleanup is needed.
 - Disconnecting Upstash removes the account credential from Vault but does not silently remove environment variables previously attached to projects. Use **Remove from project** for each project that should stop using those values. Existing deployed copies may remain until the next deployment or hosting-provider environment update.
-- Deleting a GitHub Codespace leaves its dedicated GitHub branch intact so user changes are not discarded. The branch remains the project's linked active branch and can be merged or deleted from GitHub separately. Subsequent DevStudio syncs use the same branch and refuse to overwrite newer remote commits.
+- Disconnecting GitHub does not automatically stop or delete existing Codespaces. Stop/delete them first, or they will auto-stop after 30 idle minutes and expire after 7 days.\n- Deleting a GitHub Codespace leaves its dedicated GitHub branch intact so user changes are not discarded. The branch remains the project's linked active branch and can be merged or deleted from GitHub separately. Subsequent DevStudio syncs use the same branch and refuse to overwrite newer remote commits.
 
 ## Operational requirements
 
