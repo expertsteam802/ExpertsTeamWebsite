@@ -172,12 +172,13 @@ export const prepareGitHubCodespaceBranch = createServerFn({ method: "POST" })
       throw new Error("This project already has a Codespace. Resume it or delete it before creating a fresh one.");
     }
     const token = await getGitHubAccessToken(context.userId);
-    await githubCodespacesRequest<unknown>(token, "/user/codespaces?per_page=1");
     const { data: repo, error } = await (supabaseAdmin as any).from("project_repos")
       .select("repo_owner,repo_name,default_branch,active_branch")
       .eq("project_id", data.projectId).eq("user_id", context.userId).maybeSingle();
     if (error) throw new Error("Could not load the linked GitHub repository.");
     if (!repo) throw new Error("Link a GitHub repository to this project before launching Codespaces.");
+    await githubCodespacesRequest<unknown>(token,
+      "/repos/" + encodeURIComponent(repo.repo_owner) + "/" + encodeURIComponent(repo.repo_name) + "/codespaces?per_page=1");
     const activeBranch = String(repo.active_branch || "");
     const branchPattern = new RegExp("^devstudio/codespaces-" + data.projectId.slice(0, 8) + "-[a-f0-9]{6}$");
     if (branchPattern.test(activeBranch)) {
