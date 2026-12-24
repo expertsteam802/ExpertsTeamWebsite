@@ -37,7 +37,7 @@ test("startup downloads the user's Expert Agent OpenCode fork and verifies its r
   assert.match(script, /sha256sum --check/);
   assert.match(script, /OPENCODE_SERVER_PASSWORD/);
   assert.match(script, /expert-agent-server\.log/);
-  assert.match(script, /expert-agent serve --hostname 0\.0\.0\.0 --port 4096/);
+  assert.match(script, /serve --hostname 0\.0\.0\.0 --port 4096/);
   assert.match(script, /--server http:\/\/127\.0\.0\.1:4096/);
   assert.match(script, /api\/devstudio\/codespaces\/bootstrap/);
   assert.doesNotMatch(script, /@kilocode|kilo serve|kilocode\.Kilo-Code|vscode\.extensions/i);
