@@ -229,6 +229,88 @@ test("coding agent sends 8192 output tokens to ExpertAI and returns complete fil
   assert.equal(result.files["index.html"], "<h1>Game</h1>");
 });
 
+test("Supabase build requests send the project file inventory without source contents", async () => {
+  let requestBody = "";
+  globalThis.fetch = (async (_url, init) => {
+    requestBody = String(init?.body ?? "");
+    return Response.json({
+      choices: [{
+        finish_reason: "stop",
+        message: { content: JSON.stringify({
+          message: "Prepared the database change.",
+          files: { "supabase/schema.sql": "create table public.example_items (id uuid primary key);" },
+          complete: true,
+        }) },
+      }],
+    });
+  }) as typeof fetch;
+
+  await runAgent({
+    prompt: "Create a Supabase database table for saved items.",
+    files: {
+      "src/App.tsx": "SOURCE_BODY_MUST_NOT_BE_SENT_TO_THE_MODEL",
+      "supabase/migrations/20261224000100_existing.sql": "EXISTING_MIGRATION_BODY_MUST_NOT_BE_SENT",
+    },
+    history: [],
+    pluginTools: [{
+      connectionId: "123e4567-e89b-12d3-a456-426614174000",
+      provider: "supabase",
+      displayName: "Supabase",
+      actions: ["schemas.read", "sql.read", "sql.write", "tables.create", "tables.alter"],
+      projectContext: { projectRef: "abcdefghijklmnopqrst", projectName: "Customer DB" },
+    }],
+  });
+
+  assert.match(requestBody, /src\/App\.tsx/);
+  assert.match(requestBody, /supabase\/migrations\/20261224000100_existing\.sql/);
+  assert.doesNotMatch(requestBody, /SOURCE_BODY_MUST_NOT_BE_SENT_TO_THE_MODEL/);
+  assert.doesNotMatch(requestBody, /EXISTING_MIGRATION_BODY_MUST_NOT_BE_SENT/);
+  assert.match(requestBody, /folder paths and filenames only/);
+});
+
+test("Supabase migration writes stop after the first failed statement in a batch", async () => {
+  let modelCalls = 0;
+  const executedActions: string[] = [];
+  globalThis.fetch = (async () => {
+    modelCalls += 1;
+    const responseContent = modelCalls === 1
+      ? JSON.stringify({
+          message: "Apply the two statements in order.",
+          commands: [
+            { tool: "plugin_action", connectionId: "123e4567-e89b-12d3-a456-426614174000", action: "tables.create", payload: { projectRef: "abcdefghijklmnopqrst", sql: "create table public.first_items (id uuid primary key)" } },
+            { tool: "plugin_action", connectionId: "123e4567-e89b-12d3-a456-426614174000", action: "tables.create", payload: { projectRef: "abcdefghijklmnopqrst", sql: "create table public.second_items (id uuid primary key)" } },
+          ],
+          complete: false,
+        })
+      : JSON.stringify({
+          message: "The failed statement was isolated.",
+          files: { "README.md": "Database action sequence reviewed." },
+          complete: true,
+        });
+    return Response.json({ choices: [{ finish_reason: "stop", message: { content: responseContent } }] });
+  }) as typeof fetch;
+
+  await runAgent({
+    prompt: "Create two Supabase tables in order.",
+    files: {},
+    history: [],
+    pluginTools: [{
+      connectionId: "123e4567-e89b-12d3-a456-426614174000",
+      provider: "supabase",
+      displayName: "Supabase",
+      actions: ["tables.create", "sql.write"],
+      projectContext: { projectRef: "abcdefghijklmnopqrst", projectName: "Customer DB" },
+    }],
+    executePluginAction: async ({ action }) => {
+      executedActions.push(action);
+      throw new Error("Simulated first statement failure");
+    },
+  });
+
+  assert.equal(modelCalls, 2);
+  assert.deepEqual(executedActions, ["tables.create"]);
+});
+
 test("coding agent stops immediately when ExpertAI's IP quota is exhausted", async () => {
   let calls = 0;
   globalThis.fetch = (async () => {
