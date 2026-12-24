@@ -137,11 +137,9 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
                 ...(parsed.data.action === "supabase.schemas.read" ? {} : { sql: parsed.data.sql }),
                 ...(parsed.data.action === "supabase.migrations.apply" ? { name: parsed.data.name } : {}),
               },
-              // Explicitly authorized autonomous execution, scoped to the attached project.
-              // A migration must not inherit blanket terminal approval. Destructive SQL
-              // remains blocked unless an explicit approval is supplied through the
-              // authenticated Agent approval flow.
-              approved: parsed.data.action !== "supabase.migrations.apply",
+              // The terminal session authorizes access only to the attached project;
+              // it is not explicit user approval for destructive SQL or table drops.
+              approved: false,
             }, session.user_id);
           }
           return Response.json({ ok: true, requestId: parsed.data.requestId, action: parsed.data.action, result });
