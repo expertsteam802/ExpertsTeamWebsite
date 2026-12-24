@@ -44,4 +44,5 @@ export type KiloBrowserRuntimeOptions = {
   requestPermission?: (permission: KiloBrowserPermission) => Promise<boolean>;
   signal?: AbortSignal;
   maxSteps?: number;
+  onTodos?: (todos: Array<{ text: string; status: "pending" | "in_progress" | "completed" }>) => void;
 };
