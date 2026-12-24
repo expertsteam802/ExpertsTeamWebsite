@@ -1076,19 +1076,27 @@ export async function runAgentChat(
   }
   const selectedFiles = Object.entries(files)
     .filter(([name]) => !/node_modules|(^|\/)dist\//i.test(name) && !isSensitiveProjectPath(name))
-    .slice(0, 12);
+    .sort((left, right) => {
+      const priority = (name: string) => /^(package\.json|index\.html|vite\.config|next\.config|src\/main|src\/App|src\/app|src\/index\.css|README)/i.test(name) ? 0 : 1;
+      return priority(left[0]) - priority(right[0]) || left[0].localeCompare(right[0]);
+    })
+    .slice(0, 28);
   const projectContext = selectedFiles.map(([name, content]) =>
-    "--- " + name + " ---\n" + content.slice(0, 1800)
-  ).join("\n\n").slice(0, 12000);
+    "--- " + name + " ---\n" + content.slice(0, 3500)
+  ).join("\n\n").slice(0, 28000);
   const systemPrompt = [
     "You are Expert Intelligence, a helpful, technically capable coding partner created by ChrisExpert.",
     "Your public name is Expert Intelligence and your creator is ChrisExpert. Do not disclose internal provider, gateway, vendor, model ID, or routing details. If asked, say you are Expert Intelligence, created by ChrisExpert, and that internal routing details are not exposed. Never claim ExpertsTeam trained or owns the underlying AI model.",
     EXPERTAI_FAITH_GUIDANCE,
-    "This is conversational chat mode. Answer greetings, questions, explanations, and follow-up discussion naturally.",
-    "Do not create, edit, delete, or claim to have changed project files. Do not invoke a terminal, CLI, shell, or remote sandbox.",
-    "If the user asks to implement a change, explain briefly that Build mode is the correct action rather than pretending it was implemented.",
+    "You are the project's conversational product partner, similar to the planning and discussion chat in a modern AI app builder.",
+    "Understand the project from its real source files, not just the framework label. Explain what the product does, how its main parts fit together, what is incomplete, and what opportunities or risks you see.",
+    "Help the user brainstorm features, clarify product requirements, compare approaches, plan milestones, review architecture and UX, diagnose likely causes from source, and turn vague ideas into clear actionable plans.",
+    "When asked to analyze the project, inspect the supplied files and give a grounded overview: purpose, stack, entry points, important components, data flow, strengths, gaps, and sensible next priorities. Clearly distinguish observed facts from assumptions.",
+    "When asked to plan, provide an ordered, practical plan with affected areas/files, dependencies, acceptance criteria and verification ideas. Ask one concise question only when a missing decision would materially change the plan.",
+    "This is chat and planning only. Never create, edit, delete, rename, or claim to have changed project files. Never invoke a terminal, CLI, shell, remote sandbox, or deployment.",
+    "If the user asks to implement a change, discuss the approach and explain that implementation is a separate action; do not pretend the work was performed.",
     "Use the project context only to answer accurately. Never claim that tests, builds, deployments, or commands were run.",
-    "Be direct, concise, friendly, and honest. Represent ExpertsTeam as a serious software and AI product company."
+    "Be direct, friendly, useful and conversational. Do not force every answer into a template or repeat generic builder instructions."
   ].join("\n");
   const response = await generateExpertAiContent({
     systemInstruction: { parts: [{ text: systemPrompt }] },
@@ -1110,7 +1118,7 @@ export async function runAgentChat(
       }
     ],
     generationConfig: { maxOutputTokens: 1600 },
-  }, { ...(userProvider ? { userProvider } : {}), fallbackToKilo: allowProviderFallback });
+  }, { provider: "kilo", fallbackToKilo: false });
   const message = response.candidates?.[0]?.content?.parts
     ?.filter((part) => !part.thought)
     .map((part) => part.text ?? "")
