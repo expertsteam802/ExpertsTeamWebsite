@@ -342,10 +342,10 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
     if (repoError || projectError) throw new Error("Could not load the linked project repository.");
     if (!repo) throw new Error("Link a GitHub repository to this project before launching Codespaces.");
     const fullName = repo.repo_owner + "/" + repo.repo_name;
-    const branch = String(data.branchName || repo.active_branch || repo.default_branch || "main");
+    const existing = await getCodespaceRow(context.userId, data.projectId);
+    const branch = String(data.branchName || existing?.branch_name || repo.active_branch || repo.default_branch || "main");
     const branchPattern = new RegExp("^devstudio/codespaces-" + data.projectId.slice(0, 8) + "-[a-f0-9]{6}$");
     if (data.branchName && !branchPattern.test(branch)) throw new Error("This Codespaces branch does not belong to the current DevStudio project.");
-    const existing = await getCodespaceRow(context.userId, data.projectId);
     const legacyUpgrade = Boolean(existing && existing.kilo_runtime_version < 3 && branch !== existing.branch_name);
     const instructionBranch = existing && !legacyUpgrade ? existing.branch_name : branch;
     if (branchPattern.test(instructionBranch)) {
