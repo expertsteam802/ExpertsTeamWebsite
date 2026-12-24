@@ -360,11 +360,11 @@ function toFileTree(files: BrowserProjectFiles): FileSystemTree {
 
 async function clearRuntimeFiles() {
   const runtime = await getBrowserRuntime();
-  await runtime.fs.mkdir(runtime.workdir, { recursive: true });
-  const entries = await runtime.fs.readdir(runtime.workdir);
+  await runtime.fs.mkdir(".", { recursive: true });
+  const entries = await runtime.fs.readdir(".");
   await Promise.all(entries.map(async (entry) => {
     const name = typeof entry === "string" ? entry : String(entry);
-    await runtime.fs.rm(runtime.workdir + "/" + name, { recursive: true, force: true });
+    await runtime.fs.rm(name, { recursive: true, force: true });
   }));
 }
 
@@ -417,7 +417,7 @@ export async function syncBrowserProject(
     const makeParentDirectories = async (paths: string[]) => {
       const parents = [...new Set(paths.map((path) => path.split("/").slice(0, -1).join("/")).filter(Boolean))];
       await runInBatches(parents, 12, (parent) =>
-        runtime.fs.mkdir(runtime.workdir + "/" + parent, { recursive: true }),
+        runtime.fs.mkdir(parent, { recursive: true }),
       );
     };
 
@@ -432,7 +432,7 @@ export async function syncBrowserProject(
       // round-trips made large workspaces take much longer to open.
       await makeParentDirectories(entries.map((entry) => entry.path));
       await runInBatches(entries, 12, ({ path, contents }) =>
-        runtime.fs.writeFile(runtime.workdir + "/" + path, contents),
+        runtime.fs.writeFile(path, contents),
       );
       runtimeState.activeProjectId = projectId;
       runtimeState.installedDependencySignature = null;
@@ -445,7 +445,7 @@ export async function syncBrowserProject(
     const removed = [...runtimeState.activePaths].filter((previousPath) => !nextPaths.has(previousPath));
     if (removed.length) {
       await runInBatches(removed, 12, (previousPath) =>
-        runtime.fs.rm(runtime.workdir + "/" + previousPath, { recursive: true, force: true }),
+        runtime.fs.rm(previousPath, { recursive: true, force: true }),
       );
       for (const previousPath of removed) runtimeState.lastSyncedFiles.delete(previousPath);
     }
@@ -464,7 +464,7 @@ export async function syncBrowserProject(
     if (changed.length) {
       await makeParentDirectories(changed.map((entry) => entry.path));
       await runInBatches(changed, 12, ({ path, contents }) =>
-        runtime.fs.writeFile(runtime.workdir + "/" + path, contents),
+        runtime.fs.writeFile(path, contents),
       );
       for (const { path, contents } of changed) runtimeState.lastSyncedFiles.set(path, contents);
     }
@@ -515,7 +515,7 @@ function dependencySignature(
 
 async function hasInstalledDependencies(runtime: WebContainer) {
   try {
-    const entries = await runtime.fs.readdir(runtime.workdir + "/node_modules");
+    const entries = await runtime.fs.readdir("node_modules");
     return entries.length > 0;
   } catch {
     return false;
@@ -532,7 +532,7 @@ async function runCommand(
   // bars and ANSI cursor-control sequences otherwise appear as stray symbols
   // in plain-text logs and can look corrupted in embedded terminals.
   const process = await runtime.spawn(command, args, {
-    cwd: runtime.workdir,
+    cwd: ".",
     env: {
       CI: "true",
       TERM: "dumb",
@@ -666,11 +666,11 @@ async function startBrowserPreviewOnce(
       : "This project has dependencies but no dev or start script in package.json.");
 
     // Use one explicit project root for filesystem checks, npm, and the dev server.
-    await runtime.fs.mkdir(runtime.workdir, { recursive: true });
-    const manifestPath = runtime.workdir.replace(/\/$/, "") + "/package.json";
+    await runtime.fs.mkdir(".", { recursive: true });
+    const manifestPath = "package.json";
     const runtimeManifest = await runtime.fs.readFile(manifestPath, "utf-8").catch(() => "");
     if (!runtimeManifest) {
-      const entries = await runtime.fs.readdir(runtime.workdir).catch(() => []);
+      const entries = await runtime.fs.readdir(".").catch(() => []);
       throw new Error(
         "Project root mismatch: npm's working directory is " + runtime.workdir +
         " but package.json is not present there. Root entries: " +
@@ -810,7 +810,7 @@ async function startBrowserPreviewOnce(
   }
   let devProcess: WebContainerProcess;
   try {
-    devProcess = await runtime.spawn(commandToRun, args, { cwd: runtime.workdir, env: environment });
+    devProcess = await runtime.spawn(commandToRun, args, { cwd: ".", env: environment });
     process = devProcess;
     if (runtimeState.previewGeneration !== generation || runtimeState.previewProjectId !== projectId) {
       devProcess.kill();
@@ -905,7 +905,7 @@ const binaryRuntimeExtension = /\.(?:png|jpe?g|gif|webp|ico|pdf|zip|gz|tar|woff2
 
 export async function watchBrowserProject(onFileChange: (path: string, contents: string | null) => void) {
   const runtime = await getBrowserRuntime();
-  const rootPath = runtime.workdir;
+  const rootPath = ".";
   let closed = false;
   let scanning = false;
 
