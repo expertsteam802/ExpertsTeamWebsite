@@ -1423,7 +1423,7 @@ function MessagesPage() {
                       <Button type="button" size="icon" variant="ghost" className="h-10 w-10 shrink-0 rounded-xl" aria-label="Attachment options" title="Attach a file" onClick={() => setComposerMenuOpen((open) => !open)}><Paperclip className="h-5 w-5" /></Button>
                       {composerMenuOpen && <div className="absolute bottom-12 left-0 z-30 w-52 rounded-xl border border-border bg-popover p-2 shadow-xl">
                         <label className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs hover:bg-secondary"><ImagePlus className="h-4 w-4" /> Photo, audio or file<input type="file" accept="image/*,audio/*,.txt,.md,.json,.js,.jsx,.ts,.tsx,.css,.html,.sql,.py,.java,.c,.cpp,.sh,.yml,.yaml,.xml,.csv" className="sr-only" onChange={(event) => { chooseAttachment(event.target.files?.[0]); event.currentTarget.value = ""; setComposerMenuOpen(false); }} /></label>
-                        <button type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-secondary" onClick={() => { setDraft((value) => value + (value.endsWith("\n") || !value ? "" : "\n") + "```\n\n```"); setComposerMenuOpen(false); }}><Code2 className="h-4 w-4" /> Insert code snippet</button>
+                        <button type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-secondary" onClick={() => { updateDraft(draft + (draft.endsWith("\n") || !draft ? "" : "\n") + "```\n\n```"); setComposerMenuOpen(false); }}><Code2 className="h-4 w-4" /> Insert code snippet</button>
                       </div>}
                     </div>
                     <div className="relative">
