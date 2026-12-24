@@ -44,6 +44,7 @@ export function EmbeddedKiloPanel({
   const [messages, setMessages] = useState<KiloMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [isRunning, setIsRunning] = useState(false);
   const [connecting, setConnecting] = useState(true);
   const [error, setError] = useState("");
   const [syncing, setSyncing] = useState(false);
@@ -148,6 +149,7 @@ export function EmbeddedKiloPanel({
 
   const createSession = useCallback(async () => {
     setBusy(true);
+    setIsRunning(true);
     setError("");
     try {
       const created = await kiloRequest<KiloSession>("/session", "POST", { title: "DevStudio · Kilo" });
@@ -222,9 +224,14 @@ export function EmbeddedKiloPanel({
               if (line.startsWith("data:")) {
                 void refresh();
                 try {
-                  const event = JSON.parse(line.slice(5).trim()) as { payload?: { type?: string; sessionID?: string; properties?: { sessionID?: string } }; type?: string; sessionID?: string };
+                  const event = JSON.parse(line.slice(5).trim()) as { payload?: { type?: string; sessionID?: string; properties?: { sessionID?: string; status?: { type?: string } } }; type?: string; sessionID?: string };
                   const payload = event.payload ?? event;
                   const eventSession = payload.sessionID ?? payload.properties?.sessionID;
+                  const status = payload.properties?.status?.type;
+                  if (!eventSession || eventSession === activeSession) {
+                    if (payload.type === "session.idle" || status === "idle") setIsRunning(false);
+                    else if (status === "busy" || status === "retry") setIsRunning(true);
+                  }
                   if (payload.type === "session.idle" && (!eventSession || eventSession === activeSession) && !syncLockRef.current) {
                     syncLockRef.current = true;
                     setSyncing(true);
@@ -271,8 +278,9 @@ export function EmbeddedKiloPanel({
         model: selectedModel ? { providerID: "kilo", modelID: selectedModel } : undefined,
         agent: selectedAgent || undefined,
       });
-      await loadMessages(activeSession);
+      await loadSnapshot(activeSession);
     } catch (cause) {
+      setIsRunning(false);
       setError(cause instanceof Error ? cause.message : "Kilo could not send this request.");
       setDraft(prompt);
     } finally {
@@ -324,6 +332,17 @@ export function EmbeddedKiloPanel({
     }
   };
 
+  const stopSession = async () => {
+    if (!activeSession || !isRunning) return;
+    try {
+      await kiloRequest("/session/" + encodeURIComponent(activeSession) + "/abort", "POST");
+      setIsRunning(false);
+      await loadSnapshot(activeSession);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Kilo could not stop this task.");
+    }
+  };
+
   const syncFiles = async () => {
     if (syncLockRef.current) return;
     syncLockRef.current = true;
@@ -348,6 +367,7 @@ export function EmbeddedKiloPanel({
           <div className="min-w-0"><p className="truncate text-xs font-semibold text-[#E2E8F0]">Kilo · DevStudio</p><p className="text-[9px] text-[#64748B]">Official Kilo runtime · GitHub Codespaces</p></div>
         </div>
         <div className="flex items-center gap-1.5">
+          {isRunning && <button type="button" onClick={() => void stopSession()} className="rounded-md border border-rose-400/30 px-2 py-1.5 text-[10px] text-rose-200 hover:bg-rose-400/10">Stop</button>}
           <button type="button" onClick={() => void syncFiles()} disabled={syncing || connecting} className="rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-[#CBD5E1] hover:border-blue-400/40 disabled:opacity-50">{syncing ? <LoaderCircle size={12} className="animate-spin"/> : <RefreshCw size={12}/>} Sync files</button>
           <button type="button" onClick={() => void resumeAndReconnect()} className="rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-[#CBD5E1] hover:border-blue-400/40">Resume Codespace</button>
           <button type="button" onClick={() => void createSession()} disabled={busy || connecting} className="rounded-md bg-[#2563EB] px-2 py-1.5 text-[10px] font-semibold text-white hover:bg-[#3B82F6] disabled:opacity-50"><MessageSquarePlus size={12} className="mr-1 inline"/>New chat</button>
