@@ -104,7 +104,7 @@ export function ExpertAgentChatPanel({ projectId, framework, files, onApplyChang
     const value=prompt.trim(); if(!value || !runtime.current || working) return;
     setPrompt(""); setStreamingText(""); setToolOutput(""); setWorking(true); const controller=new AbortController(); abort.current=controller;
     try { await runtime.current.send(value,controller.signal); setMessages(runtime.current.getHistory()); setActivity("Completed"); }
-    catch(error) { setMessages(runtime.current.getHistory()); toast.error(error instanceof Error ? error.message : "Kilo failed."); }
+    catch(error) { setMessages(runtime.current.getHistory()); if(controller.signal.aborted) setActivity("Stopped"); else toast.error(error instanceof Error ? error.message : "Kilo failed."); }
     finally { setWorking(false); abort.current=null; setStreamingText(""); }
   };
   const startNewSession=async()=>{ if(!runtime.current) return; await runtime.current.newSession(); setMessages([]); setSessions(await runtime.current.listSessions()); setRenamingSession(false); setConfirmDeleteSession(false); };
