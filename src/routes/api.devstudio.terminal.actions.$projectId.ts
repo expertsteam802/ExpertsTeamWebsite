@@ -74,13 +74,41 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
               .eq("user_id", session.user_id)
               .maybeSingle();
             if (linkError) throw new Error("Authenticated terminal, but could not inspect the Supabase attachment.");
+            let authorizedActions: string[] = [];
+            let supabaseConnectionStatus = "not_connected";
+            if (link?.supabase_project_ref && link?.plugin_connection_id) {
+              const { data: connection, error: connectionError } = await db.from("user_plugin_connections")
+                .select("id,status,scopes")
+                .eq("id", link.plugin_connection_id)
+                .eq("user_id", session.user_id)
+                .eq("provider", "supabase")
+                .maybeSingle();
+              if (connectionError) throw new Error("Could not verify the attached Supabase Management connection.");
+              supabaseConnectionStatus = connection?.status ?? "missing";
+              if (connection?.status === "connected") {
+                const { data: permissionRows, error: permissionError } = await db.from("user_plugin_permissions")
+                  .select("actions,project_id")
+                  .eq("connection_id", connection.id)
+                  .eq("user_id", session.user_id);
+                if (permissionError) throw new Error("Could not verify DevStudio Agent Supabase permissions.");
+                const rows = Array.isArray(permissionRows) ? permissionRows : [];
+                const scoped = rows.find((row: any) => row.project_id === projectId.data);
+                const global = rows.find((row: any) => row.project_id === null);
+                const permission = scoped ?? global;
+                authorizedActions = permission
+                  ? (Array.isArray(permission.actions) ? permission.actions.filter((action: unknown): action is string => typeof action === "string") : [])
+                  : ["schemas.read", "sql.read", "sql.write", "tables.create", "tables.alter"];
+              }
+            }
             result = {
               authenticated: true,
               projectId: projectId.data,
               terminalSession: "active",
               supabaseAttached: Boolean(link?.supabase_project_ref && link?.plugin_connection_id),
+              supabaseConnectionStatus,
+              supabaseAuthorizedActions: authorizedActions,
               supportedActions: ["devstudio.health", "supabase.schemas.read", "supabase.sql.read", "supabase.sql.write", "supabase.tables.create", "supabase.tables.alter", "vercel.deploy"],
-              note: "Provider connections and action permissions are checked separately for each request.",
+              note: "supabaseAuthorizedActions lists the actions this project can actually execute; supportedActions lists bridge capabilities only.",
             };
           } else if (parsed.data.action === "vercel.deploy") {
             const workspaceSnapshot = await readInstaBoxTerminalFiles(session.user_id, projectId.data, session.machine_id);
