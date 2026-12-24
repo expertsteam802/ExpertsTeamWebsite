@@ -113,7 +113,7 @@ function runRequest<T>(
 ): Promise<T> {
   return openDatabase().then((database) => new Promise<T>((resolve, reject) => {
     let request: IDBRequest<T> | undefined;
-    let result: T;
+    let result: T | undefined;
     let requestSucceeded = false;
     try {
       const transaction = database.transaction(RECORDS, mode);
@@ -127,7 +127,7 @@ function runRequest<T>(
         if (!requestSucceeded) {
           reject(new Error("Kilo browser storage transaction completed before its request."));
         } else {
-          resolve(result);
+          resolve(result as T);
         }
       };
       transaction.onerror = () => reject(transaction.error ?? new Error("Kilo browser storage transaction failed."));
