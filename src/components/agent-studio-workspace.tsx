@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { loadProjectBinaryAssets, loadProjectFiles, saveProjectFiles } from "@/lib/project-files";
+import { loadBrowserProjectSnapshot, saveBrowserProjectSnapshot } from "@/lib/browser-project-storage";
 import { uploadViaDriveChunks } from "@/lib/upload";
 import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles, pushAgentTerminalFiles, refreshAgentTerminal, touchAgentTerminal, stopAgentTerminal } from "@/lib/agent.functions";
 import { getBrowserRuntime, resetBrowserRuntime, isGeneratedVitePreviewManifest, openIndependentBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, beginBrowserProjectPublish, watchBrowserProject, getBrowserPreviewDiagnostics, subscribeBrowserPreviewDiagnostics, clearBrowserPreviewDiagnostics, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
@@ -420,8 +421,17 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       if (!data) throw new Error("Project not found or you do not have access.");
       if (data.user_id !== user.id && !isCreator) throw new Error("Project not found or you do not have access.");
       if (error) throw error;
-      const files = await loadProjectFiles(projectId);
-      return { project: data, files };
+      let files: ProjectFiles;
+      let recoveredLocally = false;
+      try {
+        files = await loadProjectFiles(projectId);
+      } catch (remoteError) {
+        const localSnapshot = await loadBrowserProjectSnapshot(projectId);
+        if (!localSnapshot || !Object.keys(localSnapshot.files).length) throw remoteError;
+        files = localSnapshot.files;
+        recoveredLocally = true;
+      }
+      return { project: data, files, recoveredLocally };
     },
   });
   const workspaceOwnerId = projectQuery.data?.project.user_id ?? user?.id ?? "";
@@ -553,6 +563,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     hydratedRef.current = hydrationKey;
     setFiles(projectQuery.data.files);
     persistedFilesRef.current = projectQuery.data.files;
+    if (projectQuery.data.recoveredLocally) {
+      toast.warning("Recovered the browser-saved project copy. Reconnect GitHub to synchronize it.");
+    }
     setBinaryAssets({});
     if (projectQuery.data.project.published && projectQuery.data.project.slug) setPublishedUrl(window.location.origin + "/apps/" + projectQuery.data.project.slug);
     else setPublishedUrl("");
@@ -578,6 +591,14 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   }, [files, projectQuery.data, projectId]);
 
   useEffect(() => {
+    if (!filesReady || !Object.keys(files).length) return;
+    const timer = window.setTimeout(() => {
+      void saveBrowserProjectSnapshot(projectId, files);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [files, filesReady, projectId]);
+
+  useEffect(() => {
     if (!user || !projectQuery.data || !filesReady || hydratedFilesKey !== `${projectId}:${projectQuery.data.project.updated_at}` || hydratedRef.current !== `${projectId}:${projectQuery.data.project.updated_at}` || projectFilesEqual(persistedFilesRef.current, files)) return;
     const timer = window.setTimeout(async () => {
       saveTimerRef.current = null;
@@ -588,7 +609,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           let lastError: unknown = null;
           for (let attempt = 0; attempt < 3; attempt += 1) {
             try {
-              await saveProjectFiles(projectId, workspaceOwnerId, files);
+              await saveBrowserProjectSnapshot(projectId, files);\n              await saveProjectFiles(projectId, workspaceOwnerId, files);
               lastError = null;
               break;
             } catch (error) {
@@ -711,7 +732,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
 
 
 
-  const openPreview = useCallback(async (): Promise<boolean> => {
+  const openPreview = useCallback(async (previewFiles?: ProjectFiles): Promise<boolean> => {
     if (previewBootingRef.current) {
       const waitStartedAt = Date.now();
       while (previewBootingRef.current && Date.now() - waitStartedAt < 180_000) {
@@ -757,7 +778,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setPreviewPorts([]);
     setSelectedPreviewPort(null);
     try {
-      const sourceFiles = { ...files };
+      const sourceFiles = { ...(previewFiles ?? files) };
       if (sourceFiles["index.html"] && isGeneratedVitePreviewManifest(sourceFiles["package.json"])) {
         delete sourceFiles["package.json"];
       }
@@ -2114,7 +2135,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
               }
               setSaveStatus("saved");
             }}
-            onOpenTerminal={() => setAgentPanelMode("terminal")}
+            onOpenTerminal={() => { setMobilePane("workbench"); void openWorkbenchTab("terminal"); }}\n            onOpenPreview={(nextFiles) => { void openPreview(nextFiles); }}
           /> : <>
           <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
             <button type="button" onClick={() => setAgentPanelMode("chat")} className="flex items-center gap-2 text-[13px] font-semibold tracking-tight text-[#F1F5F9] hover:text-white"><ArrowLeft size={14} className="text-[#60A5FA]"/> Back to chat</button>
