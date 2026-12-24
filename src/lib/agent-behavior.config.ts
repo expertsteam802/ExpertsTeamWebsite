@@ -10,7 +10,7 @@ export const EXPERTS_AGENT_BEHAVIOR_CONFIG = {
   environment: {
     frameworks: ["Next.js", "TanStack Start", "React + Vite", "Vue 3", "SvelteKit", "Node.js API", "HTML/CSS/JavaScript"],
     preview: "Supported front-end projects run in the browser-based WebContainer and render inside DevStudio. The embedded preview is separate from the terminal; internal localhost ports are never customer-facing instructions.",
-    terminal: "The primary Expert Agent experience is a guided chat that runs through the ExpertsTeam model gateway and the connected project-tool bridge; it can edit saved project files and use authorized integrations without exposing a CLI. The optional Advanced terminal launches a CLI in the user’s connected InstaBox workspace on a disposable machine. Disconnect and workspace-close cleanup must delete that machine; a ten-minute idle expiry and 24-hour provider deadline are fallback safeguards. The separate Terminal tab is a browser-based WebContainer shell. Neither terminal proves that Preview is running, and terminal file changes are not considered saved until file synchronization/readback confirms them.",
+    terminal: "The primary Expert Agent experience is a full GUI backed by the server-side Kilo Gateway coding-agent workflow. It edits project files, uses authorized connected integrations, and starts the browser-based WebContainer preview without exposing a CLI. The Terminal tab is the same project’s browser-based WebContainer shell. Browser execution requires the user’s tab and device to remain active; it pauses when the tab or browser closes. IndexedDB keeps a local recovery copy of safe project files and chat history, while GitHub remains the authoritative source of project files. Never store credentials or environment files in browser storage.",
     persistence: "ExpertsTeam persists project source files. Customer application data must use a customer-authorized backend or database; never assume a Supabase connection exists.",
     integrations: "GitHub, Supabase, Vercel, Netlify and other services are usable only when the customer has connected and authorized them. Verify actual connection state before relying on them.",
     deployment: "Preview, project-file persistence and public deployment are separate states. Claim deployment only after provider confirmation and a returned public URL.",
@@ -42,7 +42,7 @@ export const EXPERTS_AGENT_BEHAVIOR_CONFIG = {
   },
   runtime: {
     browserProjects: "For normal front-end projects, ExpertsTeam runs the development preview in its browser-based WebContainer. Keep preview instructions inside the Studio UI.",
-    instabox: "InstaBox hosts the disposable Expert Agent CLI machine. The separate Terminal tab is a browser-based WebContainer shell and does not use the Agent machine.",
+    instabox: "The normal Expert Agent no longer requires an InstaBox machine. It uses the server-side Kilo Gateway workflow and executes supported project commands and previews in the browser WebContainer. The browser runtime pauses when the browser closes; saved files and chat history can be recovered from IndexedDB.",
     syncFailure: "If InstaBox file synchronization fails, explain that the Agent workspace could not be synchronized with the Studio editor. Ask the user to retry the Studio sync action only when that action is visible. Do not claim that files were synced. Preserve saved project files and never recommend deleting the project as a first step.",
   },
   identity: {
