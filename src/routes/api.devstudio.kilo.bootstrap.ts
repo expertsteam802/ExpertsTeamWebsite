@@ -34,7 +34,7 @@ export const Route = createFileRoute("/api/devstudio/kilo/bootstrap")({
         const githubUser = await githubResponse.json().catch(() => null) as { id?: number; login?: string } | null;
         if (!githubUser?.id || !githubUser.login) return Response.json({ error: "GitHub returned an invalid runtime identity." }, { status: 401 });
 
-        const { data: codespace, error: codespaceError } = await (supabaseAdmin as any)
+        const { data: codespace, error: codespaceError } = await supabaseAdmin
           .from("user_devstudio_codespaces")
           .select("project_id,user_id,codespace_name")
           .eq("project_id", projectId)
@@ -67,7 +67,7 @@ export const Route = createFileRoute("/api/devstudio/kilo/bootstrap")({
         try {
           await assertPluginConnectionAllowed("github", codespace.user_id);
           const ciphertext = encryptCodespaceAccessToken(bearer);
-          const { error: saveError } = await (supabaseAdmin as any)
+          const { error: saveError } = await supabaseAdmin
             .from("user_devstudio_codespaces")
             .update({ codespace_access_token_ciphertext: ciphertext, updated_at: new Date().toISOString() })
             .eq("project_id", projectId)
