@@ -926,6 +926,37 @@ export type Database = {
         }
         Relationships: []
       }
+      ai_chat_thread_metadata: {
+        Row: {
+          created_at: string
+          is_archived: boolean
+          is_pinned: boolean
+          thread_id: string
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          is_archived?: boolean
+          is_pinned?: boolean
+          thread_id: string
+          title?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          is_archived?: boolean
+          is_pinned?: boolean
+          thread_id?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       ai_credit_transactions: {
         Row: {
           amount: number
