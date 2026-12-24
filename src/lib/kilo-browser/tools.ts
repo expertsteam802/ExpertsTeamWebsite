@@ -292,7 +292,7 @@ export async function executeKiloBrowserTool(
       }
       case "write_file":
       case "write": {
-        const path = normalizeKiloBrowserPath(stringArg("path") || stringArg("filePath"));
+        const path = normalizeKiloBrowserPath(stringArg("path") || stringArg("filePath"), workspaceRoot);
         if (!path) throw new Error("A file path inside the project is required.");
         await requirePermission("write", `Create or replace ${path}`);
         const content = stringArg("content");
@@ -306,7 +306,7 @@ export async function executeKiloBrowserTool(
       }
       case "edit_file":
       case "edit": {
-        const path = normalizeKiloBrowserPath(stringArg("path") || stringArg("filePath"));
+        const path = normalizeKiloBrowserPath(stringArg("path") || stringArg("filePath"), workspaceRoot);
         if (!path) throw new Error("A file path inside the project is required.");
         await requirePermission("write", `Edit ${path}`);
         const target = `${root}/${path}`;
@@ -480,7 +480,7 @@ export async function executeKiloBrowserTool(
         const requestedTimeout = Number(args.timeout ?? args.timeout_ms ?? 120_000);
         const timeout = Math.min(300_000, Math.max(1000, Number.isFinite(requestedTimeout) ? requestedTimeout : 120_000));
         const workdir = stringArg("workdir");
-        const cwd = workdir ? `${root}/${normalizeKiloBrowserPath(workdir, root)}` : root;
+        const cwd = workdir ? `${root}/${normalizeKiloBrowserPath(workdir, workspaceRoot)}` : root;
         if (options.signal?.aborted) throw new DOMException("The command was cancelled.", "AbortError");
         const process = await runtime.spawn("/bin/jsh", ["-c", command], { cwd, env: { CI: "1", FORCE_COLOR: "0" } });
         let outputText = "";
