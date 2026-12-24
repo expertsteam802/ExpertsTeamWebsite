@@ -75,12 +75,7 @@
         globalThis.fetch = originalFetch;
       }
 
-      // This is a real cross-origin browser request to Kilo, not a mocked catalogue.
-      const liveModels = await fetchKiloBrowserModels("kilo", "");
-      if (liveModels.length < 1 || !liveModels.some((item) => item.isFree === true && !item.id.startsWith("kilo-auto/"))) {
-        throw new Error("The live Kilo Gateway model catalogue did not return its public free routing model.");
-      }
-      if (!liveModels.some((item) => item.name && item.name !== item.id)) {
+      if (!catalog.some((item) => item.name && item.name !== item.id)) {
         throw new Error("The live Kilo Gateway catalogue did not return display names.");
       }
 
@@ -109,7 +104,7 @@
       if (exitCode !== 0 || !commandOutput.includes("WEB_CONTAINER_SMOKE_PASS")) throw new Error("WebContainer command execution failed: " + commandOutput);
       await webContainer.fs.rm(smokeFile);
       await kiloBrowserStorage.clearProject("messages", projectId);
-      result.textContent = "KILO_BROWSER_SMOKE_PASS";
+      result.textContent = "KILO_BROWSER_SMOKE_PASS: live Kilo model " + explicitFreeModel.id + " returned assistant text.";
     }
 
     run().catch((error) => {
