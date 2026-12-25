@@ -1402,7 +1402,7 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({ data, context }) => {
     const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
-    if (data.provider === "codespaces") {
+    if ((data.provider as string) === "codespaces") {
       const { startGitHubCodespaceTerminalForProject } = await import("./github-codespaces.functions");
       return startGitHubCodespaceTerminalForProject(context.userId, data.projectId);
     }
