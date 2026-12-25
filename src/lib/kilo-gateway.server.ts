@@ -66,7 +66,7 @@ async function callKilo(request: GatewayRequest, signal?: AbortSignal): Promise<
   const payload: Record<string, unknown> = {
     model: DEFAULT_KILO_MODEL,
     messages: toMessages(request),
-    max_tokens: Math.min(request.generationConfig?.maxOutputTokens ?? 4096, 16384),
+    ...(request.generationConfig?.maxOutputTokens ? { max_tokens: request.generationConfig.maxOutputTokens } : {}),
   };
   if (request.generationConfig?.responseMimeType === "application/json") {
     payload.response_format = { type: "json_object" };
@@ -151,7 +151,7 @@ async function callOpenApis(request: GatewayRequest): Promise<GatewayResponse> {
     model: (process.env["OPENAPIS_MODEL"] || DEFAULT_OPENAPIS_MODEL).trim(),
     messages: toMessages(request),
     stream: true,
-    max_completion_tokens: Math.min(request.generationConfig?.maxOutputTokens ?? 4096, 16384),
+    ...(request.generationConfig?.maxOutputTokens ? { max_completion_tokens: request.generationConfig.maxOutputTokens } : {}),
   };
   if (request.generationConfig?.responseMimeType === "application/json") {
     payload.response_format = { type: "json_object" };
@@ -211,7 +211,7 @@ async function callOpenApis(request: GatewayRequest): Promise<GatewayResponse> {
       }
     } else if (response.status === 400 && /max_completion_tokens|unsupported parameter/i.test(detail)) {
       delete payload.max_completion_tokens;
-      payload.max_tokens = Math.min(request.generationConfig?.maxOutputTokens ?? 4096, 16384);
+      payload.max_tokens = request.generationConfig?.maxOutputTokens;
       response = await fetch(OPENAPIS_GATEWAY_URL, {
         method: "POST",
         headers: {
@@ -979,7 +979,7 @@ export async function* streamExpertAiText(
     body: JSON.stringify({
       model: DEFAULT_KILO_MODEL,
       messages: toMessages(activeRequest),
-      max_tokens: Math.min(request.generationConfig?.maxOutputTokens ?? 4096, 16384),
+      ...(request.generationConfig?.maxOutputTokens ? { max_tokens: request.generationConfig.maxOutputTokens } : {}),
       stream: true,
     }),
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(90000)]) : AbortSignal.timeout(90000),
