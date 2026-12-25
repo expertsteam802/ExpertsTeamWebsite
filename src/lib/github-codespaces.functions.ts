@@ -21,13 +21,9 @@ type CodespaceApiResponse = {
   repository?: { full_name?: string } | null;
 };
 
-function codespaceWebUrl(name: string, value?: string): string {
-  if (value) {
-    try {
-      const url = new URL(value);
-      if (url.protocol === "https:" && (["github.com", "codespaces.new"].includes(url.hostname) || url.hostname.endsWith(".github.dev"))) return url.origin + url.pathname;
-    } catch { /* fall through to the canonical GitHub Codespaces URL */ }
-  }
+function codespaceWebUrl(name: string, _value?: string): string {
+  // Always open the authenticated GitHub Codespaces launcher. Direct editor
+  // hosts can be unavailable while GitHub is still provisioning the workspace.
   return "https://github.com/codespaces/" + encodeURIComponent(name);
 }
 
@@ -212,7 +208,7 @@ export const getGitHubCodespaceInfo = createServerFn({ method: "GET" })
         codespace_name: codespace.codespace_name,
         repo_full_name: codespace.repo_full_name,
         branch_name: codespace.branch_name,
-        web_url: codespace.web_url,
+        web_url: codespaceWebUrl(codespace.codespace_name, codespace.web_url),
         state: liveCodespaceState || codespace.state,
         machine_type: codespace.machine_type,
         idle_timeout_minutes: codespace.idle_timeout_minutes,
