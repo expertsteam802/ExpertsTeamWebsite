@@ -25,8 +25,28 @@ export function decryptCodespaceAccessToken(value: string): string {
   return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
 }
 
+export function deriveExpertAgentServerPassword(projectId: string, codespaceName: string): string {
+  return createHmac("sha256", secretKey())
+    .update("experts-team-devstudio-expert-agent-v1:" + projectId.toLowerCase() + ":" + codespaceName.toLowerCase())
+    .digest("hex");
+}
+
+export function deriveCodespaceTerminalToken(projectId: string, codespaceName: string, userId: string): string {
+  return createHmac("sha256", secretKey())
+    .update("experts-team-devstudio-terminal-v1:" + userId.toLowerCase() + ":" + projectId.toLowerCase() + ":" + codespaceName.toLowerCase())
+    .digest("hex");
+}
+
+// Preserve the legacy Kilo credential derivation for Codespaces that have not upgraded yet.
 export function deriveKiloServerPassword(projectId: string, codespaceName: string): string {
   return createHmac("sha256", secretKey())
     .update("experts-team-devstudio-kilo-v1:" + projectId.toLowerCase() + ":" + codespaceName.toLowerCase())
+    .digest("hex");
+}
+
+
+export function deriveCodespaceActionToken(projectId: string, codespaceName: string, userId: string): string {
+  return createHmac("sha256", secretKey())
+    .update("experts-team-devstudio-actions-v1:" + userId.toLowerCase() + ":" + projectId.toLowerCase() + ":" + codespaceName.toLowerCase())
     .digest("hex");
 }
