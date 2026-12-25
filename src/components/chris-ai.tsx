@@ -216,7 +216,7 @@ function MessageBody({ content, animateCharacters = false, streaming = false, on
         let listType: "ul" | "ol" | null = null;
         const flushParagraph = () => {
           if (paragraph.length) {
-            blocks.push(<p key={`p-${blocks.length}`} className="whitespace-pre-wrap">{renderInline(paragraph.join("\n"), animateCharacters)}</p>);
+            blocks.push(<p key={`p-${blocks.length}`} className="whitespace-pre-wrap">{renderInline(paragraph.join("\n"))}</p>);
             paragraph = [];
           }
         };
@@ -224,7 +224,7 @@ function MessageBody({ content, animateCharacters = false, streaming = false, on
           if (!listItems.length || !listType) return;
           const List = listType;
           blocks.push(<List key={`l-${blocks.length}`} className={listType === "ul" ? "list-disc" : "list-decimal"} style={{ paddingLeft: "1.35rem" }}>
-            {listItems.map((item, itemIndex) => <li key={itemIndex} className="pl-1">{renderInline(item, animateCharacters)}</li>)}
+            {listItems.map((item, itemIndex) => <li key={itemIndex} className="pl-1">{renderInline(item)}</li>)}
           </List>);
           listItems = [];
           listType = null;
