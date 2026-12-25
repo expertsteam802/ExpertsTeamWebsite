@@ -438,7 +438,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       const initialResume = await createCodespace({ data: { projectId } });
       let startRequested = ["Starting", "Queued", "Provisioning", "Available"].includes(initialResume.state);
       let lastState = initialResume.state || "Starting";
-      for (let attempt = 0; attempt < 24; attempt += 1) {
+      for (let attempt = 0; attempt < 72; attempt += 1) {
         const info = await getCodespaceInfo({ data: { projectId } });
         queryClient.setQueryData(["devstudio-github-codespace", projectId], info);
         const codespace = info.codespace;
@@ -462,7 +462,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       }
       throw new Error(lastState === "Available"
         ? "The Codespace is running, but its secure Expert Agent connection is not ready yet. Retry Resume in a moment."
-        : "GitHub is still starting your Codespace (" + lastState + "). Retry Resume shortly.");
+        : "GitHub is still preparing your Codespace (" + lastState + "). DevStudio waited six minutes; your existing Codespace and project files are safe. Check GitHub Codespaces for its creation status before retrying.");
     } catch (error) {
       await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
       toast.error(error instanceof Error ? error.message : "Could not resume GitHub Codespaces.");
