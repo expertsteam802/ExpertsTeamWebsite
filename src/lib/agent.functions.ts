@@ -1445,7 +1445,7 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     const enabledClis = configuredClis.length ? configuredClis : ["kilo", "opencode", "aider"];
     const defaultCli = typeof terminal.defaultCli === "string" && enabledClis.includes(terminal.defaultCli)
       ? terminal.defaultCli : (enabledClis[0] ?? "kilo");
-    const cli = data.provider === "codespaces" ? "opencode" : (data.cli ?? defaultCli);
+    const cli = data.cli ?? defaultCli;
     if (!enabledClis.includes(cli)) throw new Error("This coding CLI is not enabled by the administrator.");
     if (data.provider === "daytona") {
       const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
