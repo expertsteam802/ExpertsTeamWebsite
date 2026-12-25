@@ -435,8 +435,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     if (codespaceBusy) return;
     setCodespaceBusy("create");
     try {
-      await createCodespace({ data: { projectId } });
-      let lastState = "Starting";
+      const initialResume = await createCodespace({ data: { projectId } });
+      let startRequested = ["Starting", "Queued", "Provisioning", "Available"].includes(initialResume.state);
+      let lastState = initialResume.state || "Starting";
       for (let attempt = 0; attempt < 24; attempt += 1) {
         const info = await getCodespaceInfo({ data: { projectId } });
         queryClient.setQueryData(["devstudio-github-codespace", projectId], info);
@@ -451,9 +452,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         // GitHub may finish shutting down after the initial Resume request.
         // Re-enter the server-side resume action once it reaches Shutdown;
         // polling alone cannot start a stopped Codespace.
-        if (codespace.state === "Shutdown" || codespace.state === "Stopped") {
+        if (!startRequested && (codespace.state === "Shutdown" || codespace.state === "Stopped")) {
           const restarted = await createCodespace({ data: { projectId } });
           lastState = restarted.state;
+          startRequested = ["Starting", "Queued", "Provisioning", "Available"].includes(restarted.state);
           await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
         }
         await new Promise((resolve) => setTimeout(resolve, 5000));
