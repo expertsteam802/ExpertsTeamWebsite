@@ -174,10 +174,10 @@ function buildArtifactPreviewDocument(code: string, language: string): string {
   return '<!doctype html><html><head><meta charset="utf-8">' + meta + '</head><body>' + code + '</body></html>';
 }
 
-function MessageBody({ content, animateCharacters = false, onPreviewArtifact }: { content: string; animateCharacters?: boolean; onPreviewArtifact?: (code: string, language: string) => void }) {
+function MessageBody({ content, animateCharacters = false, streaming = false, onPreviewArtifact }: { content: string; animateCharacters?: boolean; streaming?: boolean; onPreviewArtifact?: (code: string, language: string) => void }) {
   const parts = content.split(/```/);
   return (
-    <div className="space-y-2 text-sm leading-relaxed">
+    <div className={`space-y-2 text-sm leading-relaxed ${animateCharacters ? "expertai-response-reveal" : ""}`}>
       {parts.map((part, index) => {
         if (index % 2 === 1) {
           const language = (part.match(/^([a-zA-Z0-9+#.-]+)\n/)?.[1] ?? "").toLowerCase();
@@ -204,7 +204,7 @@ function MessageBody({ content, animateCharacters = false, onPreviewArtifact }: 
                 </Button>
                 </div>
               </div>
-              <CodeMirror value={code} theme={oneDark} editable={false} basicSetup={{ lineNumbers: true, foldGutter: true, highlightActiveLine: false }} extensions={language === "html" || language === "svg" ? [html()] : language === "css" ? [css()] : language === "json" ? [json()] : ["js", "jsx", "ts", "tsx"].includes(language) ? [javascript({ jsx: language === "jsx" || language === "tsx", typescript: language === "ts" || language === "tsx" })] : []} className="text-xs [&_.cm-editor]:bg-[#0b111b] [&_.cm-gutters]:bg-[#0b111b]" />
+              {streaming ? <pre className="max-h-[420px] overflow-auto whitespace-pre rounded-b-lg p-3 text-xs leading-5 text-[#dce6f3] [tab-size:2]">{code}</pre> : <div className="max-h-[420px] overflow-auto [&_.cm-editor]:max-h-[420px] [&_.cm-scroller]:overflow-auto"><CodeMirror value={code} theme={oneDark} editable={false} basicSetup={{ lineNumbers: true, foldGutter: true, highlightActiveLine: false }} extensions={language === "html" || language === "svg" ? [html()] : language === "css" ? [css()] : language === "json" ? [json()] : ["js", "jsx", "ts", "tsx"].includes(language) ? [javascript({ jsx: language === "jsx" || language === "tsx", typescript: language === "ts" || language === "tsx" })] : []} className="text-xs [&_.cm-editor]:bg-[#0b111b] [&_.cm-gutters]:bg-[#0b111b]" /></div>}
             </div>
           );
         }
@@ -573,6 +573,7 @@ export function ChrisAiChat({
   });
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  const shouldFollowChatRef = useRef(true);
   const streamUpdateTimerRef = useRef<number | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const readerRef = useRef<ReadableStreamDefaultReader<Uint8Array> | null>(null);
@@ -814,10 +815,12 @@ export function ChrisAiChat({
 
   useEffect(() => {
     const container = messagesContainerRef.current;
-    if (!container || !streamingReply) return;
-    // Streaming can update many times per second; jump to the newest line
-    // instead of repeatedly starting a smooth-scroll animation.
-    container.scrollTop = container.scrollHeight;
+    if (!container || !streamingReply || !shouldFollowChatRef.current) return;
+    // Wait until streamed markdown has committed before measuring its height.
+    const frame = window.requestAnimationFrame(() => {
+      if (shouldFollowChatRef.current) container.scrollTop = container.scrollHeight;
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [streamingReply]);
 
 
@@ -1740,7 +1743,10 @@ export function ChrisAiChat({
         </div>
       )}
       <style>{`@keyframes expertai-character-fade { from { opacity: 0; } to { opacity: 1; } }
-.expertai-character-reveal { animation: expertai-character-fade 180ms ease-out both; }
+ .expertai-character-reveal { animation: none; }
+.expertai-response-reveal { animation: expertai-character-fade 1.4s ease-out both; }
+.expert-chat-messages { overflow-anchor: auto; scrollbar-gutter: stable; }
+.expert-chat-messages pre { max-width: 100%; }
 .expert-chat-shell { background: #090e17; color: #e8eef8; }
 .expert-chat-panel { border: 0; border-radius: 0; background: #0b111b; box-shadow: none; }
 .expert-chat-shell aside { width: 272px; background: #0b111b; border-color: #1c293a; }
@@ -1949,7 +1955,7 @@ export function ChrisAiChat({
         </div>
 
         <ChatWorkspaceControls user={user ? { id: user.id, email: user.email ?? "" } : null} threadId={threadId} messages={messages} onContextChange={setChatContext} responseMode={responseMode} onResponseModeChange={setResponseMode} />
-        <div ref={messagesContainerRef} className="expert-chat-messages min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+        <div ref={messagesContainerRef} onScroll={(event) => { const element = event.currentTarget; shouldFollowChatRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 120; }} className="expert-chat-messages min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
           {chatNotice && (
             <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
               {chatNotice}
@@ -2128,7 +2134,7 @@ export function ChrisAiChat({
               </span>
               <div className="max-w-[80%] rounded-2xl border border-border bg-secondary px-4 py-2">
                 {streamingReply ? (
-                  <MessageBody content={streamingReply} animateCharacters onPreviewArtifact={(code, language) => setArtifactPreview({ code, language })} />
+                  <MessageBody content={streamingReply} streaming onPreviewArtifact={(code, language) => setArtifactPreview({ code, language })} />
                 ) : (
                   <p className="flex items-center gap-2 text-xs text-muted-foreground">
                     <Loader2 className="h-3 w-3 animate-spin" /> Expert Intelligence is thinking…
