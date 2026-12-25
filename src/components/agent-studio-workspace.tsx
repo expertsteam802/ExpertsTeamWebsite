@@ -1863,7 +1863,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           setTerminalError(false);
           setAgentLaunchProgress(100);
           setAgentLaunchStage("5/5 · READY");
-          if (!connectedBefore) terminal.writeln("\r\n\x1b[90mConnected · " + (activeSession.cli === "opencode" ? "Expert Agent" : activeSession.cli === "Expert Agent" ? "Expert Agent" : "Aider") + " · project workspace" + "\x1b[0m");
+          if (!connectedBefore) terminal.writeln("\r\n\x1b[90mConnected · " + (activeSession.cli === "opencode" ? "Expert Agent" : "Aider") + " · project workspace" + "\x1b[0m");
           connectedBefore = true;
           if (pendingInput) {
             try { nextSocket.send(pendingInput); pendingInput = ""; }
