@@ -204,7 +204,7 @@ test("managed CLI instructions explicitly authorize public ExpertsTeam and Commu
   const instructions = buildExpertsCliInstructions({ "package.json": "{}", "src/App.tsx": "DO_NOT_INCLUDE_THIS_SOURCE_BODY" });
   assert.match(instructions, /https:\/\/expertsteam\.us\.ci/);
   assert.match(instructions, /public Community pages/);
-  assert.match(instructions, /Kilo-native websearch and webfetch/);
+  assert.match(instructions, /Expert Agent's configured web search and fetch tools/);
   assert.match(instructions, /Public repository research/);
   assert.match(instructions, /free public sources/);
   assert.match(instructions, /not expected to appear as shell environment variables/);
