@@ -397,7 +397,7 @@ Be conversational and responsive to the user's tone without sacrificing clarity.
                 for await (const text of streamExpertAiWithWebSearch({
                   systemInstruction: { parts: [{ text: systemText }] },
                   contents: compactedContents,
-                  generationConfig: { maxOutputTokens: body.thinkingMode || body.responseMode === "deep" ? 4096 : 3072 },
+                  generationConfig: { maxOutputTokens: thinkingMode || responseMode === "deep" ? 4096 : 3072 },
                 }, upstreamAbortController.signal, undefined, {
                   tools: platformTools,
                   executeAction: async (input) => executePluginAction({
