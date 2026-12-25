@@ -397,7 +397,7 @@ Be conversational and responsive to the user's tone without sacrificing clarity.
                 for await (const text of streamExpertAiWithWebSearch({
                   systemInstruction: { parts: [{ text: systemText }] },
                   contents: compactedContents,
-                  generationConfig: { maxOutputTokens: thinkingMode || responseMode === "deep" ? 4096 : 3072 },
+                  ...(Number(process.env.EXPERT_AI_MAX_OUTPUT_TOKENS) > 0 ? { generationConfig: { maxOutputTokens: Number(process.env.EXPERT_AI_MAX_OUTPUT_TOKENS) } } : {}),
                 }, upstreamAbortController.signal, undefined, {
                   tools: platformTools,
                   executeAction: async (input) => executePluginAction({
@@ -420,7 +420,7 @@ Be conversational and responsive to the user's tone without sacrificing clarity.
                       ],
                     },
                     contents: compactedContents,
-                    generationConfig: { maxOutputTokens: 3072 },
+                    ...(Number(process.env.EXPERT_AI_MAX_OUTPUT_TOKENS) > 0 ? { generationConfig: { maxOutputTokens: Number(process.env.EXPERT_AI_MAX_OUTPUT_TOKENS) } } : {}),
                   };
                   for await (const text of streamExpertAiText(recoveryRequest, upstreamAbortController.signal)) {
                     if (upstreamAbortController.signal.aborted) return;
