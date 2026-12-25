@@ -7,7 +7,7 @@ import {
   type SmartContent,
   type SmartPart,
 } from "@/lib/smart-processing.server";
-import { streamExpertAiWithWebSearch } from "@/lib/kilo-gateway.server";
+import { streamExpertAiText, streamExpertAiWithWebSearch } from "@/lib/kilo-gateway.server";
 import { executePluginAction } from "@/lib/plugin-center.functions";
 import { extractUploadedDocument } from "@/lib/document-extract.server";
 import { EXPERTAI_FAITH_GUIDANCE, EXPERTAI_RESPONSE_STYLE, EXPERTSTEAM_SITE_GUIDANCE } from "@/lib/ai-prompt";
@@ -392,11 +392,12 @@ Be conversational and responsive to the user's tone without sacrificing clarity.
           else request.signal.addEventListener("abort", abortUpstream, { once: true });
           const stream = new ReadableStream<Uint8Array>({
             async start(responseController) {
+              let emittedText = false;
               try {
                 for await (const text of streamExpertAiWithWebSearch({
                   systemInstruction: { parts: [{ text: systemText }] },
                   contents: compactedContents,
-                  generationConfig: { maxOutputTokens: 1536 },
+                  generationConfig: { maxOutputTokens: body.thinkingMode || body.responseMode === "deep" ? 4096 : 3072 },
                 }, upstreamAbortController.signal, undefined, {
                   tools: platformTools,
                   executeAction: async (input) => executePluginAction({
@@ -404,10 +405,36 @@ Be conversational and responsive to the user's tone without sacrificing clarity.
                   }),
                 })) {
                   if (upstreamAbortController.signal.aborted) return;
+                  if (!text.trim()) continue;
+                  emittedText = true;
                   const event = { candidates: [{ content: { parts: [{ text }] } }] };
                   responseController.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\n\n"));
                 }
+                if (!upstreamAbortController.signal.aborted && !emittedText) {
+                  console.warn("[Expert Intelligence stream] Provider completed without visible text; attempting one safe recovery response.");
+                  const recoveryRequest = {
+                    systemInstruction: {
+                      parts: [
+                        { text: systemText },
+                        { text: "The previous generation produced no visible answer. Answer the user's original question directly using stable knowledge only. Do not claim live research or verification succeeded. If the question depends on current facts that were not verified, clearly say so. Return a useful concise answer rather than an empty response." },
+                      ],
+                    },
+                    contents: compactedContents,
+                    generationConfig: { maxOutputTokens: 3072 },
+                  };
+                  for await (const text of streamExpertAiText(recoveryRequest, upstreamAbortController.signal)) {
+                    if (upstreamAbortController.signal.aborted) return;
+                    if (!text.trim()) continue;
+                    emittedText = true;
+                    const event = { candidates: [{ content: { parts: [{ text }] } }] };
+                    responseController.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\n\n"));
+                  }
+                }
                 if (!upstreamAbortController.signal.aborted) {
+                  if (!emittedText) {
+                    const event = { candidates: [{ content: { parts: [{ text: "I couldn't produce a complete answer this time. Please try again, or split the question into smaller parts." }] } }] };
+                    responseController.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\n\n"));
+                  }
                   responseController.enqueue(encoder.encode("data: [DONE]\n\n"));
                   responseController.close();
                 }
