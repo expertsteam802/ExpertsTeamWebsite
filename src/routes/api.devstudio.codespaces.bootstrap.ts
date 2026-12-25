@@ -79,8 +79,8 @@ export const Route = createFileRoute("/api/devstudio/codespaces/bootstrap")({
 
           return Response.json({
             password: deriveExpertAgentServerPassword(projectId, codespaceName),
-            terminalToken: deriveCodespaceTerminalToken(projectId, codespaceName, userId),
-            actionToken: deriveCodespaceActionToken(projectId, codespaceName, userId),
+            terminalToken: deriveCodespaceTerminalToken(projectId, codespaceName, codespace.user_id),
+            actionToken: deriveCodespaceActionToken(projectId, codespaceName, codespace.user_id),
           }, {
             headers: { "cache-control": "no-store, private", "pragma": "no-cache" },
           });
