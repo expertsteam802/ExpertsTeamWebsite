@@ -448,6 +448,14 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           toast.success("Your headless Expert Agent CLI is connected in DevStudio.");
           return;
         }
+        // GitHub may finish shutting down after the initial Resume request.
+        // Re-enter the server-side resume action once it reaches Shutdown;
+        // polling alone cannot start a stopped Codespace.
+        if (codespace.state === "Shutdown" || codespace.state === "Stopped") {
+          const restarted = await createCodespace({ data: { projectId } });
+          lastState = restarted.state;
+          await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
+        }
         await new Promise((resolve) => setTimeout(resolve, 5000));
       }
       throw new Error(lastState === "Available"
