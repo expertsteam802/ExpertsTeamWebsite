@@ -12,6 +12,7 @@ export function createDevStudioCodespaceDevcontainerConfig(
   return {
     name: "DevStudio Headless Expert Agent Runtime",
     image: "mcr.microsoft.com/devcontainers/universal:2",
+    remoteUser: "vscode",
     features: { "ghcr.io/devcontainers/features/node:1": { version: "22" } },
     containerEnv: {
       DEVSTUDIO_PROJECT_ID: projectId,
