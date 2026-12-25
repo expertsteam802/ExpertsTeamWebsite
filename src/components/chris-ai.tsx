@@ -1749,27 +1749,27 @@ export function ChrisAiChat({
 .expert-chat-messages pre { max-width: 100%; }
 .expert-chat-shell { background: #090e17; color: #e8eef8; }
 .expert-chat-panel { border: 0; border-radius: 0; background: #0b111b; box-shadow: none; }
-.expert-chat-shell aside { width: 272px; background: #0b111b; border-color: #1c293a; }
+.expert-chat-shell aside { width: 248px; background: #0b111b; border-color: #1c293a; }
 .expert-chat-shell aside > div:first-child { min-height: 64px; padding-inline: 18px; border-color: #1c293a; }
 .expert-chat-shell aside input { height: 38px; border-radius: 11px; border-color: #243247; background: #101a29; color: #e8eef8; }
 .expert-chat-header { min-height: 68px; padding: 12px 22px; border-color: #1c293a; background: rgba(11,17,27,.92); }
 .expert-chat-header p { color: #f1f5fb; }
 .expert-chat-messages { padding: 30px clamp(16px, 5vw, 76px); scroll-padding-bottom: 32px; }
-.expert-chat-messages > * { width: 100%; max-width: 900px; margin-inline: auto; }
-.expert-chat-message-wrap { max-width: min(82%, 760px); }
+.expert-chat-messages > * { width: 100%; max-width: 1160px; margin-inline: auto; }
+.expert-chat-message-wrap { width: 100%; max-width: min(96%, 1160px); }
 .expert-chat-message { padding: 14px 17px; border-radius: 18px; line-height: 1.75; box-shadow: 0 8px 28px rgba(0,0,0,.12); }
 .expert-chat-message[data-role="user"] { border: 1px solid rgba(83,145,230,.22); background: #172b46; color: #eff6ff; border-bottom-right-radius: 6px; }
 .expert-chat-message[data-role="ai"] { border: 1px solid #202d40; background: #111a27; color: #dce6f3; border-bottom-left-radius: 6px; }
 .expert-chat-composer { padding: 18px clamp(12px, 4vw, 48px) 22px; border-color: #1c293a; background: linear-gradient(180deg, rgba(11,17,27,.82), #0b111b 35%); }
-.expert-chat-composer > div { max-width: 900px; margin-inline: auto; }
+.expert-chat-composer > div { max-width: 1160px; margin-inline: auto; }
  .expert-chat-composer textarea { min-height: 52px; max-height: 180px; color: #f3f7fc; font-size: 14px; line-height: 1.6; }
 .expert-chat-composer textarea:focus { border-color: transparent; box-shadow: none; }
 .expert-chat-composer button { transition: transform .16s ease, background .16s ease, border-color .16s ease; }
 .expert-chat-composer button:active { transform: scale(.96); }
-@media (max-width: 767px) { .expert-chat-shell aside { display:flex; } .expert-chat-header { min-height:58px; padding-inline:12px; } .expert-chat-messages { padding:18px 12px; } .expert-chat-message-wrap { max-width:91%; } .expert-chat-composer { padding:12px 10px max(14px, env(safe-area-inset-bottom)); } .expert-chat-composer > div { gap:7px; } }`}</style>
+@media (max-width: 767px) { .expert-chat-shell aside { display:flex; } .expert-chat-header { min-height:58px; padding-inline:12px; } .expert-chat-messages { padding:18px 12px; } .expert-chat-message-wrap { max-width:100%; } .expert-chat-composer { padding:12px 10px max(14px, env(safe-area-inset-bottom)); } .expert-chat-composer > div { gap:7px; } }`}</style>
       {user && !compact && sidebarOpen && <button type="button" aria-label="Close chat sidebar" className="absolute inset-0 z-30 bg-black/45 md:hidden" onClick={() => setSidebarOpen(false)} />}
       {user && !compact && sidebarOpen && (
-        <aside className="absolute inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col border-r border-border/70 bg-card shadow-2xl transition-[width] duration-200 md:relative md:inset-auto md:z-auto md:w-64 md:shadow-none">
+        <aside className="absolute inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col border-r border-border/70 bg-card shadow-2xl transition-[width] duration-200 md:relative md:inset-auto md:z-auto md:w-[248px] md:shadow-none">
           <div className="flex items-center justify-between border-b border-border/70 p-3">
             <div className="flex min-w-0 items-center gap-2 text-sm font-semibold">
               <MessageSquare className="h-4 w-4 shrink-0 text-primary" />
@@ -2007,7 +2007,7 @@ export function ChrisAiChat({
                   <Bot className="h-3.5 w-3.5 text-primary" />
                 </span>
               )}
-              <div className="expert-chat-message-wrap max-w-[80%] min-w-0">
+              <div className="expert-chat-message-wrap max-w-full min-w-0">
                 <div
                   className={`expert-chat-message rounded-2xl px-4 py-2 ${
                     message.role === "user"
@@ -2132,7 +2132,7 @@ export function ChrisAiChat({
               <span className="mt-1 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary/15">
                 <Bot className="h-3.5 w-3.5 text-primary" />
               </span>
-              <div className="max-w-[80%] rounded-2xl border border-border bg-secondary px-4 py-2">
+              <div className="w-full max-w-[1160px] rounded-2xl border border-border bg-secondary px-4 py-2">
                 {streamingReply ? (
                   <MessageBody content={streamingReply} streaming onPreviewArtifact={(code, language) => setArtifactPreview({ code, language })} />
                 ) : (
