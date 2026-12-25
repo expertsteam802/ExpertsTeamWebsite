@@ -405,11 +405,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         toast.info("The previous Codespace branch is being carried forward without overwriting its committed work.");
       }
       setCodespaceBusy("create");
-      toast.loading("Starting the headless runtime…", { id: progressToastId, description: "GitHub is provisioning the workspace. This can take a minute or two." });
+      toast.loading("Starting the headless runtime…", { id: progressToastId, description: "GitHub is provisioning the workspace. This can take several minutes; DevStudio will keep checking the same Codespace." });
       const result = await createCodespace({ data: { projectId, branchName: prepared.branchName } });
       await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
       let lastState = result.state;
-      for (let attempt = 0; attempt < 24; attempt += 1) {
+      for (let attempt = 0; attempt < 72; attempt += 1) {
         const info = await getCodespaceInfo({ data: { projectId } });
         queryClient.setQueryData(["devstudio-github-codespace", projectId], info);
         const codespace = info.codespace;
