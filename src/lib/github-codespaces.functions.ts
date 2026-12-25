@@ -373,18 +373,31 @@ export const createGitHubCodespace = createServerFn({ method: "POST" })
           .eq("project_id", data.projectId).eq("user_id", context.userId);
         return { codespaceName: existing.codespace_name, webUrl: codespaceWebUrl(existing.codespace_name, current.web_url || existing.web_url), state: nextState, reused: true, upgraded: false, previousStopped: false };
       }
-      if (state === "Available" && !existing.codespace_access_token_ciphertext) {
-        await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name) + "/stop", "POST");
+      if ((state === "Available" && !existing.codespace_access_token_ciphertext) || state === "ShuttingDown") {
+        // A previous recovery attempt may still be shutting the VM down. Do not
+        // issue another stop request; resume polling the same shutdown transition.
+        if (state === "Available") {
+          await githubCodespacesRequest(token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name) + "/stop", "POST");
+        }
         let stopped = false;
-        for (let attempt = 0; attempt < 20; attempt += 1) {
-          await new Promise((resolve) => setTimeout(resolve, 1000));
-          const refreshed = await githubCodespacesRequest<CodespaceApiResponse>(token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name));
-          if (refreshed.state === "Shutdown" || refreshed.state === "Stopped") {
+        let lastShutdownState = state === "ShuttingDown" ? "ShuttingDown" : "Stopping";
+        for (let attempt = 0; attempt < 60; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          const refreshed = await githubCodespacesRequest<CodespaceApiResponse>(
+            token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name),
+          );
+          lastShutdownState = String(refreshed.state || lastShutdownState);
+          await (supabaseAdmin as any).from("user_devstudio_codespaces")
+            .update({ state: lastShutdownState, updated_at: new Date().toISOString() })
+            .eq("project_id", data.projectId).eq("user_id", context.userId);
+          if (lastShutdownState === "Shutdown" || lastShutdownState === "Stopped") {
             stopped = true;
             break;
           }
         }
-        if (!stopped) throw new Error("The Codespace is still restarting. Wait a moment, then reconnect to the Expert Agent runtime.");
+        if (!stopped) {
+          throw new Error("GitHub is taking longer than expected to stop this Codespace (" + lastShutdownState + "). Your project files are safe. Wait briefly and retry; DevStudio will continue the same recovery instead of starting another restart.");
+        }
         const restarted = await githubCodespacesRequest<CodespaceApiResponse>(
           token, "/user/codespaces/" + encodeURIComponent(existing.codespace_name) + "/start", "POST",
         );
