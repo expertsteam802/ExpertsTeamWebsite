@@ -100,7 +100,7 @@ type BrowserSpeechRecognitionConstructor = (new () => BrowserSpeechRecognition) 
 
 function renderInline(text: string, animateCharacters = false) {
   const characterText = (value: string, prefix: string) => animateCharacters
-    ? Array.from(value).map((character, index) => <span key={prefix + "-" + index} className="expertai-character-reveal">{character}</span>)
+    ? Array.from(value).map((character, index) => <span key={prefix + "-" + index} className="expertai-character-reveal" style={{ animationDelay: `${Math.min(index * 10, 700)}ms` }}>{character}</span>)
     : value;
   const tokenPattern = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
   const nodes: React.ReactNode[] = [];
@@ -530,6 +530,7 @@ export function ChrisAiChat({
   const [threadId, setThreadId] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<UploadedFile[]>([]);
   const [streamingReply, setStreamingReply] = useState("");
+  const [animatedMessageId, setAnimatedMessageId] = useState<string | null>(null);
   const [isListening, setIsListening] = useState(false);
   const [isVoiceMode, setIsVoiceMode] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -1019,6 +1020,7 @@ export function ChrisAiChat({
       }
 
       setStreamingReply("");
+      setAnimatedMessageId(null);
       setChatNotice("");
       voiceGeneratingRef.current = true;
       if (voiceModeRef.current) {
@@ -1136,6 +1138,7 @@ export function ChrisAiChat({
         // Cache the final row before removing the temporary stream bubble so
         // the reply never disappears during the database refetch.
         const savedRow = savedAiMessage as ChatRow;
+        setAnimatedMessageId(savedRow.id);
         queryClient.setQueryData<ChatRow[]>(["ai-chats", user.id, activeThreadId], (current) => {
           const existing = current ?? [];
           if (existing.some((message) => message.id === savedRow.id)) return existing;
@@ -1149,6 +1152,7 @@ export function ChrisAiChat({
           created_at: new Date().toISOString(),
           thread_id: activeThreadId,
         };
+        setAnimatedMessageId(guestReply.id);
         setGuestMessages((current) => [...current, guestReply]);
         setGuestCredits((current) => {
           const limitReached = /reached the 15-message guest limit/i.test(reply);
@@ -2006,7 +2010,7 @@ export function ChrisAiChat({
                   }`}
                   data-role={message.role}
                 >
-                  <MessageBody content={message.content} onPreviewArtifact={(code, language) => { setArtifactPreview({ code, language }); setArtifactTab("preview"); }} />
+                  <MessageBody content={message.content} animateCharacters={message.role === "ai" && message.id === animatedMessageId} onPreviewArtifact={(code, language) => { setArtifactPreview({ code, language }); setArtifactTab("preview"); }} />
                   {message.role === "ai" && extractMarkdownSources(message.content).length > 0 && (
                     <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border/50 pt-2">
                       {extractMarkdownSources(message.content).map((source) => (
