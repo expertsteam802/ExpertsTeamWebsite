@@ -410,7 +410,7 @@ async function runFreePublicWebSearch(query: string, signal?: AbortSignal): Prom
   const tavilyKey = (process.env.TAVILY_API_KEY || "").trim();
   if (tavilyKey) {
     try {
-      const response = await fetch("https://api.tavily.com/search", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ api_key: tavilyKey, query: query.slice(0, 500), search_depth: "advanced", max_results: 10, include_answer: false }), signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000) });
+      const response = await fetch("https://api.tavily.com/search", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ api_key: tavilyKey, query: query.slice(0, 500), search_depth: "basic", max_results: 8, include_answer: false }), signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000) });
       const body = await readResponseTextLimited(response, KILO_WEBSEARCH_MAX_RESPONSE_BYTES);
       if (!response.ok) throw new Error("Tavily HTTP " + response.status);
       const payload = JSON.parse(body) as unknown;
