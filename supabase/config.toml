@@ -6,4 +6,3 @@ enabled = true
 [auth.email]
 enable_signup = true
 enable_confirmations = true
-minimum_password_length = 8
