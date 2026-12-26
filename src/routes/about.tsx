@@ -11,7 +11,7 @@ export const Route = createFileRoute("/about")({
       {
         name: "description",
         content:
-          "Meet ExpertsTeam Technologies: a technology company creating custom software, websites, business systems and digital products, with learning and community experiences.",
+          "Meet ExpertsTeam Technologies, a software company delivering custom software, websites, web applications, business systems and digital products.",
       },
       { property: "og:title", content: "About ExpertsTeam Technologies" },
       {
@@ -31,13 +31,10 @@ function AboutPage() {
         <section className="max-w-3xl">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">About the company</p>
           <h1 className="mt-3 font-display text-4xl font-bold tracking-tight sm:text-5xl">
-            Technology that moves ideas forward.
+            Custom software and digital products that move business forward.
           </h1>
           <p className="mt-5 text-lg leading-8 text-muted-foreground">
-            ExpertsTeam Technologies is a technology company focused on building useful digital
-            products, custom software and connected online experiences. We bring together software
-            development, practical technology resources, learning and community in one growing
-            ecosystem.
+            ExpertsTeam Technologies is a software company focused on designing, developing and delivering custom software, websites, web applications, business systems and digital products. We help people and businesses turn complex requirements into reliable, useful technology.
           </p>
         </section>
         <section className="mt-10 grid gap-4 sm:grid-cols-2" aria-label="What ExpertsTeam does">
@@ -55,16 +52,15 @@ function AboutPage() {
             </p>
           </Card>
           <Card className="p-6">
-            <h2 className="font-display text-xl font-semibold">Learning and resources</h2>
+            <h2 className="font-display text-xl font-semibold">Technology resources</h2>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              Tutorials, coding lessons, videos and useful downloads that support continuous
-              learning and hands-on progress.
+              Technical guides, product documentation and practical resources that help customers use technology effectively.
             </p>
           </Card>
           <Card className="p-6">
             <h2 className="font-display text-xl font-semibold">Community and collaboration</h2>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              A place for learners and creators to exchange ideas, ask questions and share projects.
+              A place for customers, developers and creators to exchange ideas, discuss technology and collaborate on projects.
             </p>
           </Card>
         </section>
@@ -73,9 +69,7 @@ function AboutPage() {
           <h2 className="mt-2 font-display text-2xl font-bold">Products built under ExpertsTeam</h2>
           <p className="mt-3 max-w-3xl text-sm leading-7 text-muted-foreground">
             DevStudio is one of the products developed by ExpertsTeam Technologies. It provides
-            an integrated environment for creating and improving software projects. It sits
-            alongside our wider software services, learning resources, community and digital
-            products—not in place of the company itself.
+            an integrated environment for creating, testing and improving software projects. It complements our custom software services and wider digital product portfolio—not in place of the company itself.
           </p>
         </section>
         <div className="mt-10 flex flex-wrap gap-4 text-sm">
