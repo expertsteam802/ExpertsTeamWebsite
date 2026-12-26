@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { HardDrive, LockKeyhole, MessageCircle, Sparkles, Users, Video } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { AddVideoDialog } from "@/components/add-video-dialog";
@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -64,6 +65,39 @@ function DashboardPage() {
   const [displayName, setDisplayName] = useState("");
   const [bio, setBio] = useState("");
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [primaryGoal, setPrimaryGoal] = useState("");
+  const [experienceLevel, setExperienceLevel] = useState("");
+  const [assistanceStyle, setAssistanceStyle] = useState("");
+
+  useEffect(() => {
+    const onboarding = user?.user_metadata?.onboarding;
+    const complete = onboarding && typeof onboarding === "object"
+      && "primary_goal" in onboarding && "experience_level" in onboarding && "assistance_style" in onboarding;
+    if (user && !complete) setOnboardingOpen(true);
+  }, [user]);
+
+  async function completeOnboarding(): Promise<void> {
+    if (!primaryGoal || !experienceLevel || !assistanceStyle) {
+      toast.error("Please answer all three quick questions.");
+      return;
+    }
+    try {
+      const { error } = await supabase.auth.updateUser({
+        data: { onboarding: {
+          primary_goal: primaryGoal,
+          experience_level: experienceLevel,
+          assistance_style: assistanceStyle,
+          completed_at: new Date().toISOString(),
+        } },
+      });
+      if (error) throw error;
+      setOnboardingOpen(false);
+      toast.success("Your preferences are saved.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save your preferences. Please try again.");
+    }
+  }
 
   const { data: files } = useQuery({
     queryKey: ["files", "mine", user?.id],
@@ -167,6 +201,38 @@ function DashboardPage() {
 
   return (
     <PageShell>
+      <Dialog open={onboardingOpen} onOpenChange={setOnboardingOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Welcome to ExpertsTeam</DialogTitle>
+            <DialogDescription>Three quick questions to personalize your dashboard. You can skip this and answer later.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="dashboard-goal">What brings you here?</Label>
+              <select id="dashboard-goal" value={primaryGoal} onChange={(event) => setPrimaryGoal(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+                <option value="">Choose one</option><option value="build_apps">Build websites and apps</option><option value="learn">Learn coding and technology</option><option value="create">Create content and grow a community</option><option value="earn">Complete tasks and earn rewards</option><option value="explore">Explore digital tools</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="dashboard-experience">Your experience level?</Label>
+              <select id="dashboard-experience" value={experienceLevel} onChange={(event) => setExperienceLevel(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+                <option value="">Choose one</option><option value="beginner">I’m just starting</option><option value="intermediate">I know the basics</option><option value="advanced">I’m experienced</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="dashboard-assistance">How would you like ExpertsTeam to help?</Label>
+              <select id="dashboard-assistance" value={assistanceStyle} onChange={(event) => setAssistanceStyle(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+                <option value="">Choose one</option><option value="step_by_step">Guide me step by step</option><option value="build_for_me">Build it for me</option><option value="learn_while_building">Teach me while we build</option>
+              </select>
+            </div>
+          </div>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" onClick={() => setOnboardingOpen(false)}>Skip for now</Button>
+            <Button onClick={() => void completeOnboarding()}>Save preferences</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
       <section className="hero-surface border-b border-border/60 px-4 py-12">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-5">
           <div className="flex min-w-0 items-center gap-4">
