@@ -119,11 +119,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "theme-color", content: "#080B12" },
       // YouTube requires a Referer header for embedded playback (error 153).
       { name: "referrer", content: "strict-origin-when-cross-origin" },
-      { title: "ExpertsTeam Technologies | Digital Products, Software & Community" },
+      { title: "ExpertsTeam Technologies" },
       {
         name: "description",
         content:
-          "ExpertsTeam Technologies is a technology company building digital products, software solutions and online experiences, while bringing people together through learning, community and creative tools.",
+          "ExpertsTeam Technologies is a software company delivering custom software, web applications, business systems and digital products for people and businesses.",
       },
 
       {
@@ -134,32 +134,28 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:site_name", content: "ExpertsTeam Technologies" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { property: "og:title", content: "ExpertsTeam Technologies | Digital Products, Software & Community" },
+      { property: "og:title", content: "ExpertsTeam Technologies" },
       { name: "twitter:title", content: "ExpertsTeam Technologies | Digital Products, Software & Community" },
       {
         property: "og:description",
         content:
-          "Discover digital products, software solutions, learning resources, community spaces and creative tools from ExpertsTeam Technologies.",
+          "Discover custom software development, web applications, business systems and digital products from ExpertsTeam Technologies.",
       },
       {
         name: "twitter:description",
         content:
-          "Explore digital products, software, learning resources, community and creative technology from ExpertsTeam Technologies.",
+          "ExpertsTeam Technologies builds custom software, websites, web applications and digital products that solve real business needs.",
       },
-      { property: "og:image", content: appUrl("/experts-team-brand.svg?v=20261222-1") },
+      { property: "og:image", content: appUrl("/logo.svg?v=20261226-1") },
       { property: "og:image:width", content: "1200" },
       { property: "og:image:height", content: "670" },
-      { property: "og:image:alt", content: "ExpertsTeam logo" },
-      { name: "twitter:image", content: appUrl("/experts-team-brand.svg?v=20261222-1") },
+      { property: "og:image:alt", content: "ExpertsTeam Technologies silver and electric-blue ET emblem" },
+      { name: "twitter:image", content: appUrl("/logo.svg?v=20261226-1") },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
       { rel: "manifest", href: "/manifest.webmanifest" },
-      { rel: "icon", type: "image/svg+xml", sizes: "any", href: "/favicon.svg?v=20261222-1" },
-      { rel: "icon", type: "image/svg+xml", href: "/logo.svg?v=20261222-1" },
-      { rel: "icon", type: "image/png", sizes: "180x180", href: "/favicon.png?v=20261222-1" },
-      { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png?v=20261222-1" },
-      { rel: "shortcut icon", type: "image/svg+xml", href: "/favicon.svg?v=20261222-1" },
+      { rel: "icon", type: "image/svg+xml", sizes: "any", href: "/logo.svg?v=20261226-1" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
@@ -234,7 +230,7 @@ function RootShell({ children }: { children: ReactNode }) {
                 "@type": "Organization",
                 name: "ExpertsTeam Technologies",
                 alternateName: ["ExpertsTeam", "Experts Team"],
-                description: "A technology company building digital products, software solutions and online experiences, with learning resources, community spaces and creative tools.",
+                description: "A software company delivering custom software, web applications, business systems and digital products.",
                 url: appUrl("/"),
                 logo: appUrl("/logo.svg?v=20261222-1"),
               }),
@@ -250,7 +246,7 @@ function RootShell({ children }: { children: ReactNode }) {
               name: "ExpertsTeam Technologies",
               alternateName: ["ExpertsTeam", "Experts Team"],
               url: appUrl("/"),
-              description: "ExpertsTeam Technologies is a technology company building digital products, software solutions and online experiences, with learning resources, community spaces and creative tools.",
+              description: "ExpertsTeam Technologies is a software company delivering custom software, web applications, business systems and digital products.",
             }),
           }}
         />
@@ -320,25 +316,10 @@ function RootContent() {
   // Keep browser icons, social previews and cinematic backdrops tied to the
   // single logo/background uploaded from Admin -> Site settings.
   useEffect(() => {
-    const logo = siteSettings.logo_url || "/logo.svg?v=20261121-3";
     const background = siteSettings.background_image_url || "/experts-team-background.svg?v=20261205-1";
-    document.querySelectorAll<HTMLMetaElement>('meta[property="og:image"], meta[name="twitter:image"]').forEach((meta) => {
-      meta.content = logo;
-    });
-    document.querySelectorAll<HTMLScriptElement>('script[type="application/ld+json"]').forEach((script) => {
-      try {
-        const data = JSON.parse(script.textContent || "null");
-        if (data && typeof data === "object" && data["@type"] === "Organization") {
-          data.logo = logo;
-          script.textContent = JSON.stringify(data);
-        }
-      } catch {
-        // Ignore unrelated structured data blocks.
-      }
-    });
-    const safeBackground = background.replace(/["\\\\]/g, "");
+    const safeBackground = background.replace(/["\\]/g, "");
     document.documentElement.style.setProperty("--et-site-background-image", `url("${safeBackground}")`);
-  }, [siteSettings.logo_url, siteSettings.background_image_url]);
+  }, [siteSettings.background_image_url]);
 
   // Record unexpected browser errors for debugging without interrupting a page
   // that has already rendered. Background rejections must never open a modal.
