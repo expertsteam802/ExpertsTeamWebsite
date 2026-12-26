@@ -38,6 +38,22 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
+function getPasswordChecks(value: string) {
+  return {
+    length: value.length >= 12,
+    lowercase: /[a-z]/.test(value),
+    uppercase: /[A-Z]/.test(value),
+    number: /[0-9]/.test(value),
+    symbol: /[^A-Za-z0-9]/.test(value),
+  };
+}
+
+function isStrongPassword(value: string): boolean {
+  const checks = getPasswordChecks(value);
+  const characterTypes = [checks.lowercase, checks.uppercase, checks.number, checks.symbol].filter(Boolean).length;
+  return checks.length && characterTypes >= 3;
+}
+
 function AuthPage() {
   const { user } = useAuth();
   const getPostAuthPath = useCallback(() => {
@@ -146,8 +162,8 @@ function AuthPage() {
   }
 
   async function signUp(): Promise<void> {
-    if (password.length < 8) {
-      toast.error("Use at least 8 characters for your password.");
+    if (!isStrongPassword(password)) {
+      toast.error("Use at least 12 characters and a mix of uppercase, lowercase, numbers, and symbols (at least 3 of these 4 types).");
       return;
     }
     if (username.trim().length < 3) {
@@ -344,11 +360,23 @@ function AuthPage() {
                   id="signup-password"
                   type="password"
                   autoComplete="new-password"
-                  minLength={8}
+                  minLength={12}
                   required
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                 />
+                {password.length > 0 && (
+                  <div className="space-y-1 rounded-lg border border-border/70 bg-secondary/20 p-2 text-xs">
+                    <p className={isStrongPassword(password) ? "font-medium text-emerald-500" : "text-muted-foreground"}>
+                      {isStrongPassword(password) ? "Strong password" : "Use at least 12 characters and meet 3 of the 4 character-type checks"}
+                    </p>
+                    {Object.entries(getPasswordChecks(password)).map(([key, passed]) => (
+                      <p key={key} className={passed ? "text-emerald-500" : "text-muted-foreground"}>
+                        {passed ? "✓" : "○"} {key === "length" ? "At least 12 characters" : key === "lowercase" ? "Lowercase letter" : key === "uppercase" ? "Uppercase letter" : key === "number" ? "Number" : "Symbol"}
+                      </p>
+                    ))}
+                  </div>
+                )}
               </div>
               <div className="space-y-2 rounded-xl border border-border/70 bg-secondary/30 p-3">
                 <Label htmlFor="signup-avatar">
