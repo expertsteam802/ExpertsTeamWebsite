@@ -28,9 +28,8 @@ function ResetPasswordPage() {
 
   // A normal cached login session is not enough. Supabase must explicitly emit
   // PASSWORD_RECOVERY after validating the one-time email recovery link.
-  const hasVerifiedRecovery = Boolean(
-    session && passwordRecovery === true,
-  );
+  const recoveryUserId = session?.user.id ?? null;
+  const hasVerifiedRecovery = Boolean(recoveryUserId && passwordRecovery === true);
 
   async function updatePassword(): Promise<void> {
     if (!hasVerifiedRecovery) {
@@ -51,7 +50,7 @@ function ResetPasswordPage() {
       // Re-check the active Supabase session immediately before changing the
       // password; updateUser is authorized by the recovery session's access token.
       const { data, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError || !data.session || data.session.user.id !== session.user.id) {
+      if (sessionError || !data.session || data.session.user.id !== recoveryUserId) {
         throw new Error("Your password reset session is no longer valid. Request a fresh email link.");
       }
       if (passwordRecovery !== true) {
