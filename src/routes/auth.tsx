@@ -79,7 +79,7 @@ function AuthPage() {
 
   async function sendPasswordReset(): Promise<void> {
     const normalizedEmail = email.trim();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       toast.error("Enter a valid email address first.");
       return;
     }
