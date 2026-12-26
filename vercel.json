@@ -172,15 +172,6 @@
       ]
     },
     {
-      "source": "/experts-team-brand.svg",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=0, must-revalidate"
-        }
-      ]
-    },
-    {
       "source": "/experts-team-background.svg",
       "headers": [
         {
@@ -212,43 +203,7 @@
       ]
     },
     {
-      "source": "/apple-touch-icon.png",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=31536000, immutable"
-        }
-      ]
-    },
-    {
       "source": "/logo.svg",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=0, must-revalidate"
-        }
-      ]
-    },
-    {
-      "source": "/favicon.svg",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=0, must-revalidate"
-        }
-      ]
-    },
-    {
-      "source": "/experts-team-brand.svg",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=0, must-revalidate"
-        }
-      ]
-    },
-    {
-      "source": "/favicon.png",
       "headers": [
         {
           "key": "Cache-Control",
@@ -267,16 +222,36 @@
   },
   "rewrites": [
     {
-      "source": "/favicon-48x48.png",
-      "destination": "/favicon.svg?v=20261222-1"
+      "source": "/favicon.svg",
+      "destination": "/logo.svg?v=20261226-1"
     },
     {
-      "source": "/logo.png",
-      "destination": "/favicon.svg?v=20261222-1"
+      "source": "/favicon.png",
+      "destination": "/logo.svg?v=20261226-1"
+    },
+    {
+      "source": "/favicon-48x48.png",
+      "destination": "/logo.svg?v=20261226-1"
+    },
+    {
+      "source": "/apple-touch-icon.png",
+      "destination": "/logo.svg?v=20261226-1"
     },
     {
       "source": "/favicon.ico",
-      "destination": "/favicon.svg?v=20261222-1"
+      "destination": "/logo.svg?v=20261226-1"
+    },
+    {
+      "source": "/logo.png",
+      "destination": "/logo.svg?v=20261226-1"
+    },
+    {
+      "source": "/experts-team-brand.svg",
+      "destination": "/logo.svg?v=20261226-1"
+    },
+    {
+      "source": "/agent-mark.svg",
+      "destination": "/logo.svg?v=20261226-1"
     }
   ],
   "schedules": {
