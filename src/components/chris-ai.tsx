@@ -1084,16 +1084,14 @@ export function ChrisAiChat({
       let buffer = "";
       let streamedText = "";
       let visibleCharacters = 0;
-      // Provider chunks arrive live; reveal the accumulated stream one
-      // character at a time so even large SSE deltas never appear as a block.
+      // Reveal incoming provider text progressively. A small multi-character
+      // step keeps the fade/typing effect visible without making long answers crawl.
       streamUpdateTimerRef.current = window.setInterval(() => {
         if (visibleCharacters < streamedText.length) {
-          // Render each provider delta promptly. Artificial character-by-character
-          // throttling made long answers take many seconds after the model finished.
-          visibleCharacters = streamedText.length;
-          setStreamingReply(streamedText);
+          visibleCharacters = Math.min(streamedText.length, visibleCharacters + 3);
+          setStreamingReply(streamedText.slice(0, visibleCharacters));
         }
-      }, 12);
+      }, 16);
       const consumeEvent = async (event: string) => {
         const payload = event
           .split(/\r?\n/)
@@ -1130,8 +1128,11 @@ export function ChrisAiChat({
       buffer += decoder.decode();
       if (buffer.trim()) await consumeEvent(buffer);
       if (voiceModeRef.current) finishVoiceStream();
-      // Do not delay persistence after the provider has finished streaming.
-      visibleCharacters = streamedText.length;
+      // Finish revealing any buffered text before replacing the live bubble
+      // with the persisted message, so the final characters never pop in.
+      while (visibleCharacters < streamedText.length && !controller.signal.aborted) {
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 16));
+      }
       if (streamUpdateTimerRef.current !== null) {
         window.clearInterval(streamUpdateTimerRef.current);
         streamUpdateTimerRef.current = null;
