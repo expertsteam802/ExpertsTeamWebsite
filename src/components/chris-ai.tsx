@@ -204,7 +204,7 @@ function MessageBody({ content, animateCharacters = false, streaming = false, on
                 </Button>
                 </div>
               </div>
-              {streaming ? <pre className="max-h-[420px] overflow-auto whitespace-pre rounded-b-lg p-3 text-xs leading-5 text-[#dce6f3] [tab-size:2]">{code}</pre> : <div className="max-h-[420px] overflow-auto [&_.cm-editor]:max-h-[420px] [&_.cm-scroller]:overflow-auto"><CodeMirror value={code} theme={oneDark} editable={false} basicSetup={{ lineNumbers: true, foldGutter: true, highlightActiveLine: false }} extensions={language === "html" || language === "svg" ? [html()] : language === "css" ? [css()] : language === "json" ? [json()] : ["js", "jsx", "ts", "tsx"].includes(language) ? [javascript({ jsx: language === "jsx" || language === "tsx", typescript: language === "ts" || language === "tsx" })] : []} className="text-xs [&_.cm-editor]:bg-[#0b111b] [&_.cm-gutters]:bg-[#0b111b]" /></div>}
+              {streaming ? <pre className="max-h-[420px] overflow-auto whitespace-pre rounded-b-lg p-3 text-xs leading-5 text-[#dce6f3] [tab-size:2]">{code.split("\n").map((line, lineIndex) => <span key={lineIndex} className="expertai-code-line-reveal">{line || " "}\n</span>)}</pre> : <div className="max-h-[420px] overflow-auto [&_.cm-editor]:max-h-[420px] [&_.cm-scroller]:overflow-auto"><CodeMirror value={code} theme={oneDark} editable={false} basicSetup={{ lineNumbers: true, foldGutter: true, highlightActiveLine: false }} extensions={language === "html" || language === "svg" ? [html()] : language === "css" ? [css()] : language === "json" ? [json()] : ["js", "jsx", "ts", "tsx"].includes(language) ? [javascript({ jsx: language === "jsx" || language === "tsx", typescript: language === "ts" || language === "tsx" })] : []} className="text-xs [&_.cm-editor]:bg-[#0b111b] [&_.cm-gutters]:bg-[#0b111b]" /></div>}
             </div>
           );
         }
@@ -1751,8 +1751,9 @@ export function ChrisAiChat({
       )}
       <style>{`@keyframes expertai-character-fade { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: translateY(0); } }
  .expertai-character-reveal { display: inline; animation: expertai-character-fade 220ms ease-out both; }
+.expertai-code-line-reveal { display: block; animation: expertai-character-fade 220ms ease-out both; }
 .expertai-response-reveal { animation: expertai-character-fade 420ms ease-out both; }
-@media (prefers-reduced-motion: reduce) { .expertai-character-reveal, .expertai-response-reveal { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .expertai-character-reveal, .expertai-code-line-reveal, .expertai-response-reveal { animation: none !important; } }
 .expert-chat-messages { overflow-anchor: auto; scrollbar-gutter: stable; }
 .expert-chat-messages pre { max-width: 100%; }
 .expert-chat-shell { background: #090e17; color: #e8eef8; }
