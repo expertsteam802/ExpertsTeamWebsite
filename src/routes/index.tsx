@@ -27,26 +27,26 @@ import { resolvePublishedAppHost } from "@/lib/deployment.functions";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "ExpertsTeam Technologies | Software Development & Digital Products" },
+      { title: "ExpertsTeam Technologies" },
       {
         name: "description",
-        content: "ExpertsTeam Technologies builds custom software, websites, business systems and digital products, alongside learning resources and community experiences.",
+        content: "ExpertsTeam Technologies is a software company specialising in custom software development, website development, web applications, business systems and digital products.",
       },
-      { property: "og:title", content: "ExpertsTeam Technologies | Software Solutions & Digital Products" },
+      { property: "og:title", content: "ExpertsTeam Technologies" },
       {
         property: "og:description",
         content:
-          "Explore custom software development, digital products, technology services and the ExpertsTeam learning and creator ecosystem.",
+          "Explore custom software development, website development, business applications and digital products from ExpertsTeam Technologies.",
       },
       { property: "og:url", content: appUrl("/") },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: "ExpertsTeam Technologies | Digital Products & Software" },
+      { name: "twitter:title", content: "ExpertsTeam Technologies" },
       {
         name: "twitter:description",
-        content: "Discover software solutions, digital products, learning resources and community experiences from ExpertsTeam Technologies.",
+        content: "ExpertsTeam Technologies builds custom software, websites, web applications and digital products for modern businesses.",
       },
-      { property: "og:image", content: appUrl("/experts-team-brand.svg?v=20261121-3") },
-      { name: "twitter:image", content: appUrl("/experts-team-brand.svg?v=20261121-3") },
+      { property: "og:image", content: appUrl("/logo.svg?v=20261226-1") },
+      { name: "twitter:image", content: appUrl("/logo.svg?v=20261226-1") },
     ],
     links: [{ rel: "canonical", href: appUrl("/") }],
   }),
@@ -71,9 +71,9 @@ const CAPABILITIES = [
   {
     icon: Users,
     number: "03",
-    title: "Learn and connect.",
-    body: "Build skills with practical learning resources and connect with a community of learners and creators.",
-    tag: "LEARNING & COMMUNITY",
+    title: "Community and collaboration.",
+    body: "Connect with creators, exchange ideas and collaborate around projects and technology.",
+    tag: "COMMUNITY",
   },
   {
     icon: WandSparkles,
@@ -136,7 +136,7 @@ function Index() {
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-50" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
               </span>
-              LEARN · CODE · PLAY · CREATE
+              SOFTWARE · DIGITAL PRODUCTS · TECHNOLOGY
             </div>
 
             <div className="space-y-5">
@@ -147,7 +147,7 @@ function Index() {
 
               </h1>
               <p className="max-w-xl text-base leading-8 text-muted-foreground sm:text-lg">
-                ExpertsTeam Technologies designs and builds software, digital products and online experiences for people, businesses and communities. Explore our services, products and learning ecosystem.
+                ExpertsTeam Technologies is a software company that designs and builds custom software, websites, web applications, business systems and digital products for people and businesses.
               </p>
             </div>
 
@@ -183,7 +183,7 @@ function Index() {
                 <Braces className="h-4 w-4 text-primary" /> Real editable code
               </span>
               <span className="inline-flex items-center gap-2">
-                <Compass className="h-4 w-4 text-primary" /> Learn as you build
+                <Compass className="h-4 w-4 text-primary" /> Connected product ecosystem
               </span>
             </div>
           </div>
@@ -193,7 +193,7 @@ function Index() {
             <div className="relative overflow-hidden rounded-[2rem] border border-border bg-card shadow-2xl shadow-black/40 ring-1 ring-white/10">
               <img
                 src="/experts-team-platform-visual.svg"
-                alt="ExpertsTeam platform overview showing developer projects, learning, community and personal files"
+                alt="ExpertsTeam Technologies software platform and digital product ecosystem"
                 className="block h-auto w-full"
                 loading="eager"
               />
@@ -203,9 +203,9 @@ function Index() {
                 <Users className="h-4 w-4" />
               </span>
               <span>
-                <span className="block text-xs font-semibold">More than a coding studio</span>
+                <span className="block text-xs font-semibold">More than a software studio</span>
                 <span className="block text-[10px] text-muted-foreground">
-                  Learn · Connect · Create · Share
+                  Build · Integrate · Launch · Grow
                 </span>
               </span>
             </div>
@@ -257,7 +257,7 @@ function Index() {
               One company. Many ways to move forward.
             </h2>
             <p className="mt-4 text-sm leading-7 text-muted-foreground sm:text-base">
-              Learn new skills, meet people, discover useful digital content and build your ideas.
+              Build custom software, explore digital products, connect with collaborators and bring your ideas to market.
               Explore the parts of ExpertsTeam that help you learn, create and connect.
             </p>
           </div>
