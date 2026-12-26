@@ -258,13 +258,13 @@ function Index() {
             </h2>
             <p className="mt-4 text-sm leading-7 text-muted-foreground sm:text-base">
               Build custom software, explore digital products, connect with collaborators and bring your ideas to market.
-              Explore the parts of ExpertsTeam that help you learn, create and connect.
+              Explore software products, technical resources and community spaces built around technology.
             </p>
           </div>
           <div className="mt-9 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { icon: GraduationCap, title: "Learning", text: "Practical lessons and coding resources.", to: "/learn" },
-              { icon: Users, title: "Community", text: "Share ideas and learn with others.", to: "/community" },
+              { icon: GraduationCap, title: "Technical resources", text: "Practical coding guides and developer references.", to: "/learn" },
+              { icon: Users, title: "Community", text: "Share ideas and collaborate with others.", to: "/community" },
               { icon: Gamepad2, title: "Games & downloads", text: "Explore games, apps and useful files.", to: "/entertainment" },
               { icon: Sparkles, title: "DevStudio", text: "Build and improve software projects.", to: "/devstudio" },
             ].map((item) => (
@@ -287,7 +287,7 @@ function Index() {
                 FROM THE CREATOR
               </span>
               <h2 className="mt-2 font-display text-3xl font-bold sm:text-4xl">
-                Watch. Learn. Get inspired.
+                Technology in action.
               </h2>
               <p className="mt-2 max-w-xl text-sm text-muted-foreground">
                 Explore the latest videos and practical ideas from the ExpertsTeam creator
@@ -315,15 +315,12 @@ function Index() {
             Welcome to ExpertsTeam
           </h2>
           <p className="mt-4 text-sm leading-7 text-muted-foreground sm:text-base">
-            Learn programming, explore practical tutorials, share questions with the community,
-            build websites and apps, and discover free games, apps and downloadable resources.
-            Whether you are just starting or already creating, ExpertsTeam gives you useful tools
-            and a place to grow.
+            Explore custom software, build websites and applications, discover digital products, connect with technology professionals and access practical developer resources through ExpertsTeam Technologies.
           </p>
           <p className="mt-3 text-sm leading-7 text-muted-foreground sm:text-base">
             Start with{" "}
-            <Link to="/learn" className="font-medium text-primary hover:underline">
-              coding lessons
+            <Link to="/software" className="font-medium text-primary hover:underline">
+              our software services
             </Link>
             , browse{" "}
             <Link to="/entertainment" className="font-medium text-primary hover:underline">
