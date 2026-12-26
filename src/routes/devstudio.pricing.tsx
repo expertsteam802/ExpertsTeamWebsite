@@ -25,7 +25,7 @@ const freeFeatures = [
   "100 free AI credits to get started",
   "Create and save software projects",
   "Code editor, terminal and browser preview when available",
-  "GitHub, publishing, learning and community features",
+  "GitHub, publishing, developer resources and community features",
 ];
 const starterFeatures = [
   "25,000 AI credits for 30 days",
