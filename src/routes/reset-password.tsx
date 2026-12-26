@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
 
@@ -7,45 +7,36 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
     meta: [
       { name: "robots", content: "noindex, nofollow" },
-      { title: "Reset your password — ExpertsTeam" },
+      { title: "Reset your password — ExpertsTeam Technologies" },
     ],
   }),
   component: ResetPasswordPage,
 });
 
 function ResetPasswordPage() {
-  const [checking, setChecking] = useState(true);
-  const [hasSession, setHasSession] = useState(false);
+  const { session, loading, passwordRecovery } = useAuth();
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!active) return;
-      setHasSession(Boolean(session));
-      setChecking(false);
-    });
-    void supabase.auth.getSession().then(({ data, error }) => {
-      if (!active) return;
-      if (error) toast.error("This password reset link could not be verified. Request a new one.");
-      setHasSession(Boolean(data.session));
-      setChecking(false);
-    });
-    return () => {
-      active = false;
-      listener.subscription.unsubscribe();
-    };
-  }, []);
+  // A normal cached login session is not enough. Supabase must explicitly emit
+  // PASSWORD_RECOVERY after validating the one-time email recovery link.
+  const hasVerifiedRecovery = Boolean(
+    session && passwordRecovery === true,
+  );
 
   async function updatePassword(): Promise<void> {
+    if (!hasVerifiedRecovery) {
+      toast.error("Open the latest password reset link sent to your email.");
+      return;
+    }
     if (password.length < 8) {
       toast.error("Use at least 8 characters for your new password.");
       return;
@@ -54,15 +45,31 @@ function ResetPasswordPage() {
       toast.error("The passwords do not match.");
       return;
     }
+
     setBusy(true);
     try {
+      // Re-check the active Supabase session immediately before changing the
+      // password; updateUser is authorized by the recovery session's access token.
+      const { data, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !data.session || data.session.user.id !== session.user.id) {
+        throw new Error("Your password reset session is no longer valid. Request a fresh email link.");
+      }
+      if (passwordRecovery !== true) {
+        throw new Error("This is not an active password recovery session. Request a fresh email link.");
+      }
+
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
-      toast.success("Your password has been updated. You can now sign in.");
+
+      toast.success("Your password has been updated. Please sign in with your new password.");
       await supabase.auth.signOut();
       window.location.replace("/auth");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not update your password. Request a new reset link.");
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Could not update your password. Request a new reset link.",
+      );
     } finally {
       setBusy(false);
     }
@@ -75,12 +82,12 @@ function ResetPasswordPage() {
           <div>
             <h1 className="font-display text-2xl font-semibold">Choose a new password</h1>
             <p className="mt-2 text-sm text-muted-foreground">
-              Use at least 8 characters. Choose a password you do not use on other websites.
+              Your email reset link verifies your identity. Choose a new password you do not use on other websites.
             </p>
           </div>
-          {checking ? (
-            <p className="text-sm text-muted-foreground">Verifying your secure reset link…</p>
-          ) : hasSession ? (
+          {loading || passwordRecovery === null ? (
+            <p className="text-sm text-muted-foreground">Verifying your secure email reset link…</p>
+          ) : hasVerifiedRecovery ? (
             <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void updatePassword(); }}>
               <div className="space-y-2">
                 <Label htmlFor="new-password">New password</Label>
@@ -97,7 +104,7 @@ function ResetPasswordPage() {
           ) : (
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground">
-                This link is invalid, expired, or has already been used. Request a fresh password reset email to continue.
+                This reset link is invalid, expired, or already used. Request a fresh password reset email to continue.
               </p>
               <Button className="w-full" onClick={() => window.location.replace("/auth")}>Return to sign in</Button>
             </div>
