@@ -446,12 +446,11 @@ async function runFreePublicWebSearch(query: string, signal?: AbortSignal): Prom
 
 async function runExpertAiWebSearch(query: string, signal?: AbortSignal): Promise<string> {
   const startedAt = Date.now();
-  // Three focused passes give research answers broader coverage without relying
-  // on model-native tool calling: general results, primary sources, and recency.
+  // Two focused passes balance source coverage with interactive latency:
+  // one broad query and one primary-source query.
   const queries = [
     query.slice(0, 500),
-    (query + " official documentation primary sources").slice(0, 500),
-    (query + " latest updates recent developments").slice(0, 500),
+    (query + " official announcement primary sources").slice(0, 500),
   ];
   const settled = await Promise.allSettled(queries.map((item) => runFreePublicWebSearch(item, signal)));
   if (signal?.aborted) throw new DOMException("Search cancelled", "AbortError");
@@ -478,7 +477,7 @@ async function runExpertAiWebSearch(query: string, signal?: AbortSignal): Promis
   // Search snippets are useful for discovery but weak evidence on their own.
   // Read a small set of the strongest pages directly, with strict size/time
   // limits and redirect re-validation, then pass extracted text to the model.
-  const pageCandidates = results.slice(0, 6);
+  const pageCandidates = results.slice(0, 3);
   const pageReads = await Promise.allSettled(pageCandidates.map(async (result) => ({
     url: result.url,
     pageContent: await fetchResearchPageText(result.url, signal),
@@ -635,7 +634,7 @@ function isFactualResearchQuestion(userText: string): boolean {
 }
 
 function explicitResearchRequest(userText: string): boolean {
-  return /\b(search|look up|browse|find online|on the internet|web search|live search|latest|current|currently|today|tonight|this week|this month|recent|breaking|price now|version now|release date|when did .{1,100} release|when was .{1,100} released|when is .{1,80} coming out|public.{0,30}(?:figure|fidgure|profile|bio)|full biography|complete biography|biography|public profile|background information|right now|as of now)\b/i.test(userText);
+  return /\b(search|look up|browse|find online|on the internet|web search|live search|latest|current|currently|today|tonight|this week|this month|recent|breaking|price now|version now|release date|releas\w*|relese|releasee|releese|when did .{1,100} release|when was .{1,100} released|when is .{1,80} coming out|public.{0,30}(?:figure|fidgure|profile|bio)|full biography|complete biography|biography|public profile|background information|right now|as of now)\b/i.test(userText);
 }
 
 /**
@@ -646,8 +645,14 @@ function explicitResearchRequest(userText: string): boolean {
 function contextualResearchFollowUp(contents: GatewayRequest["contents"], lastUserIndex: number, userText: string): string | null {
   const value = userText.trim();
   if (!value || value.length > 110) return null;
-  const asksForChangingFact = /\b(?:releas\w*|relese|laun\w*|date|price|cost|platforms?|available|availability|when|where|latest|current|today|trailer|preorder|edition|version|status|schedule)\b/i.test(value);
+  const asksForChangingFact = /\b(?:releas\w*|relese|releasee|releese|laun\w*|date|price|cost|platforms?|available|availability|when|where|latest|current|today|trailer|preorder|edition|version|status|schedule)\b/i.test(value);
   if (!asksForChangingFact) return null;
+  // If the user supplied a subject (for example "GTA 6 release date"),
+  // search that exact request. Only inherit the prior subject for fragments
+  // such as "release date?" or "what about the price?".
+  const intentIndex = value.search(/\b(?:releas\w*|relese|releasee|releese|laun\w*|date|price|cost|platforms?|available|availability|when|where|latest|current|today|trailer|preorder|edition|version|status|schedule)\b/i);
+  const prefix = intentIndex >= 0 ? value.slice(0, intentIndex).trim() : value;
+  if (prefix && !/^(?:(?:and|also)\s+)?(?:what about|how about|when|where|how much)\s*$/i.test(prefix)) return null;
   const previousUser = contents.slice(0, lastUserIndex).reverse().find((item) => {
     if (item.role !== "user") return false;
     const text = item.parts.map((part) => part.text ?? "").join(" ").trim();
@@ -954,7 +959,11 @@ export async function* streamExpertAiWithWebSearch(
       if (!query) throw new Error("I couldn't determine what to search for.");
       console.info("[Expert Intelligence web search] Executing server-side research plan:", query);
       toolResult = await runExpertAiWebSearch(query, signal);
-      if (process.env.GEMINI_API_KEY?.trim()) {
+      // Keep the extra Gemini synthesis call for genuinely involved research.
+      // Short factual lookups should go straight from search evidence to Kilo.
+      const useGeminiReview = userText.trim().split(/\s+/).length > 14 ||
+        /\b(compare|comparison|comprehensive|deep research|investigate|analy[sz]e|pros and cons|in-depth|timeline)\b/i.test(userText);
+      if (process.env.GEMINI_API_KEY?.trim() && useGeminiReview) {
         try {
           const geminiNotes = await runGeminiEvidenceReview(userText, toolResult, signal);
           if (geminiNotes) {
