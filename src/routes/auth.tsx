@@ -1,4 +1,4 @@
-import { APP_URL } from "@/lib/app-url";
+import { APP_URL, appUrl } from "@/lib/app-url";
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -57,6 +57,8 @@ function AuthPage() {
   const [username, setUsername] = useState("");
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [forgotPasswordOpen, setForgotPasswordOpen] = useState(false);
+  const [resetEmailSent, setResetEmailSent] = useState(false);
   const [authTab, setAuthTab] = useState<"signin" | "signup">("signin");
   const signupFlow = useRef(false);
   const [signupResult, setSignupResult] = useState<{
@@ -68,6 +70,40 @@ function AuthPage() {
     if (!user || signupFlow.current) return;
     window.location.replace(getPostAuthPath());
   }, [user, getPostAuthPath]);
+
+  async function sendPasswordReset(): Promise<void> {
+    const normalizedEmail = email.trim();
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) {
+      toast.error("Enter a valid email address first.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
+        redirectTo: appUrl("/reset-password"),
+      });
+      if (error) throw error;
+      setResetEmailSent(true);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not send the password reset email.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resendConfirmation(): Promise<void> {
+    if (!signupResult?.email) return;
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.resend({ type: "signup", email: signupResult.email, options: { emailRedirectTo: appUrl("/auth") } });
+      if (error) throw error;
+      toast.success("If confirmation is still required, a new email has been sent.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not resend the confirmation email.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function signIn(): Promise<void> {
     setBusy(true);
@@ -85,8 +121,8 @@ function AuthPage() {
   }
 
   async function signUp(): Promise<void> {
-    if (password.length < 6) {
-      toast.error("Use at least 6 characters for your password.");
+    if (password.length < 8) {
+      toast.error("Use at least 8 characters for your password.");
       return;
     }
     if (username.trim().length < 3) {
@@ -102,7 +138,7 @@ function AuthPage() {
         password,
         options: {
           emailRedirectTo: (() => {
-            const returnTo = new URL("/auth", window.location.origin);
+            const returnTo = new URL("/auth", APP_URL);
             returnTo.searchParams.set("next", getPostAuthPath());
             return returnTo.toString();
           })(),
@@ -231,6 +267,9 @@ function AuthPage() {
                   onChange={(event) => setPassword(event.target.value)}
                 />
               </div>
+              <div className="flex justify-end -mt-2">
+                <Button type="button" variant="link" className="h-auto px-0 text-xs" onClick={() => { setResetEmailSent(false); setForgotPasswordOpen(true); }}>Forgot password?</Button>
+              </div>
               <Button className="w-full" onClick={() => void signIn()} disabled={busy}>
                 Sign in
               </Button>
@@ -332,6 +371,36 @@ function AuthPage() {
           >
             {signupResult?.needsConfirmation ? "Back to sign in" : "Continue to ExpertsTeam"}
           </Button>
+          {signupResult?.needsConfirmation && (
+            <Button type="button" variant="outline" className="w-full" onClick={() => void resendConfirmation()} disabled={busy}>
+              Resend confirmation email
+            </Button>
+          )}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={forgotPasswordOpen} onOpenChange={setForgotPasswordOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reset your password</DialogTitle>
+            <DialogDescription>
+              {resetEmailSent
+                ? "If an account exists for this email, a password reset link has been sent. Check your inbox and spam folder."
+                : "Enter your account email and we’ll send you a secure password reset link."}
+            </DialogDescription>
+          </DialogHeader>
+          {!resetEmailSent ? (
+            <div className="space-y-3">
+              <div className="space-y-2">
+                <Label htmlFor="reset-email">Email address</Label>
+                <Input id="reset-email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+              </div>
+              <Button className="w-full" onClick={() => void sendPasswordReset()} disabled={busy}>
+                {busy ? "Sending..." : "Send reset link"}
+              </Button>
+            </div>
+          ) : (
+            <Button className="w-full" onClick={() => setForgotPasswordOpen(false)}>Back to sign in</Button>
+          )}
         </DialogContent>
       </Dialog>
     </PageShell>
