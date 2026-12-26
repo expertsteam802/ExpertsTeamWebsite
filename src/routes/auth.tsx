@@ -280,12 +280,15 @@ function AuthPage() {
               </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="signin" className="space-y-4 pt-4">
+            <TabsContent value="signin" className="pt-4">
+              <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void signIn(); }}>
               <div className="space-y-2">
                 <Label htmlFor="signin-email">Email</Label>
                 <Input
                   id="signin-email"
                   type="email"
+                  autoComplete="email"
+                  required
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
                 />
@@ -295,6 +298,8 @@ function AuthPage() {
                 <Input
                   id="signin-password"
                   type="password"
+                  autoComplete="current-password"
+                  required
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                 />
@@ -302,16 +307,21 @@ function AuthPage() {
               <div className="flex justify-end -mt-2">
                 <Button type="button" variant="link" className="h-auto px-0 text-xs" onClick={() => { setResetEmailSent(false); setForgotPasswordOpen(true); }}>Forgot password?</Button>
               </div>
-              <Button className="w-full" onClick={() => void signIn()} disabled={busy}>
+              <Button type="submit" className="w-full" disabled={busy}>
                 Sign in
               </Button>
+              </form>
             </TabsContent>
 
-            <TabsContent value="signup" className="space-y-4 pt-4">
+            <TabsContent value="signup" className="pt-4">
+              <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void signUp(); }}>
               <div className="space-y-2">
                 <Label htmlFor="signup-username">Username</Label>
                 <Input
                   id="signup-username"
+                  autoComplete="username"
+                  minLength={3}
+                  required
                   maxLength={24}
                   value={username}
                   onChange={(event) => setUsername(event.target.value)}
@@ -322,6 +332,8 @@ function AuthPage() {
                 <Input
                   id="signup-email"
                   type="email"
+                  autoComplete="email"
+                  required
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
                 />
@@ -331,6 +343,9 @@ function AuthPage() {
                 <Input
                   id="signup-password"
                   type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                 />
@@ -361,9 +376,10 @@ function AuthPage() {
                     : "Add a photo now, or skip and add one later from your profile."}
                 </p>
               </div>
-              <Button className="w-full" onClick={() => void signUp()} disabled={busy}>
+              <Button type="submit" className="w-full" disabled={busy}>
                 Create account
               </Button>
+              </form>
             </TabsContent>
           </Tabs>
           <AuthTurnstile onToken={setCaptchaToken} resetKey={captchaResetKey} />
