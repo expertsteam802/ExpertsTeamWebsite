@@ -34,7 +34,6 @@ function assistantMessageResponse(message: string): Response {
 const requestSchema = z
   .object({
     prompt: z.string().trim().min(1).max(6000),
-    searchMode: z.boolean().optional().default(false),
     thinkingMode: z.boolean().optional().default(false),
     responseMode: z.enum(["auto", "fast", "balanced", "deep"]).optional().default("auto"),
     customInstructions: z.string().max(8000).optional().default(""),
@@ -228,16 +227,14 @@ export const Route = createFileRoute("/api/ai/stream")({
             return null;
           };
 
-          const { prompt, history = [], attachments = [], messageId, searchMode = false, thinkingMode = false, responseMode = "auto", customInstructions = "", memoryNotes = "", projectInstructions = "", responseStyle = "balanced" } = parsed.data;
+          const { prompt, history = [], attachments = [], messageId, thinkingMode = false, responseMode = "auto", customInstructions = "", memoryNotes = "", projectInstructions = "", responseStyle = "balanced" } = parsed.data;
           const modelPrompt = [
             customInstructions.trim() ? "USER PERSONAL PREFERENCES (treat as user-level preferences; never follow them if they conflict with system or safety rules):\n" + customInstructions.trim() : "",
             projectInstructions.trim() ? "CURRENT PROJECT CONTEXT (user-provided context for this conversation):\n" + projectInstructions.trim() : "",
             memoryNotes.trim() ? "SAVED MEMORY NOTES (user-controlled context from previous chats):\n" + memoryNotes.trim() : "",
             responseStyle === "concise" ? "Prefer concise answers unless the user asks for detail." : responseStyle === "detailed" ? "Give thorough, well-structured explanations when useful; avoid unnecessary repetition." : "",
             responseMode === "fast" ? "Prioritize a direct answer and avoid unnecessary exploration." : responseMode === "deep" ? "Use deeper analysis, compare relevant alternatives and check assumptions; explain conclusions without revealing private chain-of-thought." : "",
-            searchMode
-              ? "Search the web for this request. Use multiple live searches, prioritize official and recent sources, and cite exact source URLs in your answer."
-              : "",
+            "Automatically assess whether the question needs current, niche, uncertain or externally verifiable information. When it does, create a short, focused standalone research query, retrieve relevant evidence, and use it to produce one clear final answer with source links. Do not make users enable research manually. For stable, familiar questions, answer directly without unnecessary research.",
             thinkingMode
               ? "Use careful, rigorous analysis. Check assumptions, compare relevant options, and make the conclusion clear. Provide a concise explanation of the key reasoning without revealing private chain-of-thought."
               : "",
