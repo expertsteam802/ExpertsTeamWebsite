@@ -140,6 +140,25 @@ function buildStaticPreviewDocument(
   binaryAssets: Record<string, Uint8Array> = {},
 ) {
   let document = projectFiles["index.html"] ?? Object.entries(projectFiles).find(([path]) => /\.html?$/i.test(path))?.[1] ?? "<!doctype html><html><head></head><body></body></html>";
+  // Static srcDoc previews have an opaque sandbox origin, so the browser's
+  // navigator.serviceWorker getter can throw SecurityError. Shadow it before
+  // project scripts run: service workers are unavailable in static previews,
+  // but this must not crash otherwise-working applications just by probing it.
+  const serviceWorkerPreviewGuard = `<script>
+    try {
+      Object.defineProperty(navigator, "serviceWorker", {
+        configurable: true,
+        value: undefined
+      });
+    } catch (error) {
+      console.warn("[DevStudio Preview] Service workers are unavailable in isolated static preview. Run the project server to test service-worker features.", error);
+    }
+  </script>`;
+  if (/<head\\b[^>]*>/i.test(document)) {
+    document = document.replace(/<head\\b[^>]*>/i, (head) => head + serviceWorkerPreviewGuard);
+  } else {
+    document = serviceWorkerPreviewGuard + document;
+  }
   let embeddedBytes = 0;
   const normalizeAssetPath = (reference: string) => {
     const clean = (reference.split(/[?#]/, 1)[0] ?? "").replace(/\\/g, "/").replace(/^\.\//, "").replace(/^\//, "");
