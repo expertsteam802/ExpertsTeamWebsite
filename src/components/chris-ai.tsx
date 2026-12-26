@@ -546,7 +546,6 @@ export function ChrisAiChat({
   const [threadSearch, setThreadSearch] = useState("");
   const [showArchivedThreads, setShowArchivedThreads] = useState(false);
   const [folderFilter, setFolderFilter] = useState("");
-  const [searchMode, setSearchMode] = useState(false);
   const [thinkingMode, setThinkingMode] = useState(false);
   const [responseMode, setResponseMode] = useState("auto");
   const [chatContext, setChatContext] = useState({ customInstructions: "", memoryNotes: "", projectInstructions: "", responseStyle: "balanced" });
@@ -1064,7 +1063,7 @@ export function ChrisAiChat({
       const response = await fetch("/api/ai/stream", {
         method: "POST",
         headers,
-        body: JSON.stringify({ prompt, history, attachments, messageId: persistedUserMessageId, searchMode, thinkingMode, responseMode, customInstructions: chatContext.customInstructions, memoryNotes: chatContext.memoryNotes, projectInstructions: chatContext.projectInstructions, responseStyle: chatContext.responseStyle }),
+        body: JSON.stringify({ prompt, history, attachments, messageId: persistedUserMessageId, thinkingMode, responseMode, customInstructions: chatContext.customInstructions, memoryNotes: chatContext.memoryNotes, projectInstructions: chatContext.projectInstructions, responseStyle: chatContext.responseStyle }),
         signal: controller.signal,
       });
       if (!response.ok) {
@@ -2224,8 +2223,7 @@ export function ChrisAiChat({
               ))}
             </div>
           )}
-
-          {(searchMode || thinkingMode) && <p className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-primary">{searchMode && <span className="inline-flex items-center gap-1.5"><Globe className="h-3.5 w-3.5" /> Live web research enabled</span>}{thinkingMode && <span className="inline-flex items-center gap-1.5"><Brain className="h-3.5 w-3.5" /> Deeper analysis enabled</span>}</p>}
+          {thinkingMode && <p className="mb-2 flex items-center gap-2 text-[11px] text-primary"><Brain className="h-3.5 w-3.5" /> Deeper analysis enabled</p>}
           <input
             ref={fileInputRef}
             type="file"
@@ -2260,18 +2258,7 @@ export function ChrisAiChat({
               <Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground" onClick={() => fileInputRef.current?.click()} aria-label="Attach files" title="Attach files">
                 <Paperclip className="h-4 w-4" />
               </Button>
-              <Button
-                type="button"
-                variant={searchMode ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setSearchMode((current) => !current)}
-                aria-pressed={searchMode}
-                aria-label={searchMode ? "Turn web research off" : "Search the web for this message"}
-                title={searchMode ? "Web research is on" : "Search the web"}
-                className={searchMode ? "h-8 shrink-0 gap-1.5 bg-primary px-2.5 text-xs text-primary-foreground" : "h-8 shrink-0 gap-1.5 px-2.5 text-xs text-muted-foreground"}
-              >
-                <Globe className="h-4 w-4" /><span>Search</span>
-              </Button>
+
               <Button
                 type="button"
                 variant={thinkingMode ? "default" : "ghost"}
