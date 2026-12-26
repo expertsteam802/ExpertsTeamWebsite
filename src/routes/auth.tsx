@@ -1,5 +1,5 @@
 import { APP_URL } from "@/lib/app-url";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -39,7 +39,6 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const { user } = useAuth();
-  const navigate = useNavigate();
   const getPostAuthPath = useCallback(() => {
     const requested = new URLSearchParams(window.location.search).get("next");
     if (!requested) return "/dashboard";
@@ -56,10 +55,6 @@ function AuthPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
-  const [primaryGoal, setPrimaryGoal] = useState("");
-  const [experienceLevel, setExperienceLevel] = useState("");
-  const [assistanceStyle, setAssistanceStyle] = useState("");
-  const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [authTab, setAuthTab] = useState<"signin" | "signup">("signin");
@@ -71,46 +66,8 @@ function AuthPage() {
 
   useEffect(() => {
     if (!user || signupFlow.current) return;
-    const onboarding = user.user_metadata?.onboarding;
-    if (
-      !onboarding ||
-      typeof onboarding !== "object" ||
-      !("primary_goal" in onboarding) ||
-      !("experience_level" in onboarding) ||
-      !("assistance_style" in onboarding)
-    ) {
-      setNeedsOnboarding(true);
-      return;
-    }
     window.location.replace(getPostAuthPath());
-  }, [user, navigate, getPostAuthPath]);
-
-  async function completeOnboarding(): Promise<void> {
-    if (!primaryGoal || !experienceLevel || !assistanceStyle) {
-      toast.error("Please answer all three quick questions.");
-      return;
-    }
-    setBusy(true);
-    try {
-      const { error } = await supabase.auth.updateUser({
-        data: {
-          onboarding: {
-            primary_goal: primaryGoal,
-            experience_level: experienceLevel,
-            assistance_style: assistanceStyle,
-            completed_at: new Date().toISOString(),
-          },
-        },
-      });
-      if (error) throw error;
-      setNeedsOnboarding(false);
-      window.location.replace(getPostAuthPath());
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not save your preferences. Please try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
+  }, [user, getPostAuthPath]);
 
   async function signIn(): Promise<void> {
     setBusy(true);
@@ -136,10 +93,6 @@ function AuthPage() {
       toast.error("Pick a username with at least 3 characters.");
       return;
     }
-    if (!primaryGoal || !experienceLevel || !assistanceStyle) {
-      toast.error("Please answer the three quick questions so we can personalize ExpertsTeam.");
-      return;
-    }
     setBusy(true);
 
     signupFlow.current = true;
@@ -156,12 +109,6 @@ function AuthPage() {
           data: {
             username: username.trim(),
             display_name: username.trim(),
-            onboarding: {
-              primary_goal: primaryGoal,
-              experience_level: experienceLevel,
-              assistance_style: assistanceStyle,
-              completed_at: new Date().toISOString(),
-            },
             ...(new URLSearchParams(window.location.search).get("ref")?.trim()
               ? { referral_code: new URLSearchParams(window.location.search).get("ref")!.trim().toUpperCase() }
               : {}),
@@ -227,8 +174,8 @@ function AuthPage() {
     <PageShell>
       <div className="hero-surface min-h-[80vh] px-4 py-16">
         <Card
-          className="animate-rise mx-auto w-full max-w-[320px] p-5 glow-panel"
-          style={{ width: "100%", maxWidth: "320px" }}
+          className="animate-rise mx-auto w-full max-w-[384px] p-5 glow-panel"
+          style={{ width: "100%", maxWidth: "384px" }}
         >
           <h1 className="font-display text-2xl font-semibold">Welcome to ExpertsTeam Technologies</h1>
           <p className="text-sm text-muted-foreground">
@@ -317,41 +264,6 @@ function AuthPage() {
                   onChange={(event) => setPassword(event.target.value)}
                 />
               </div>
-              <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-3">
-                <div>
-                  <p className="text-sm font-semibold">Make ExpertsTeam yours</p>
-                  <p className="text-xs text-muted-foreground">Three quick questions to personalize your experience.</p>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="signup-goal">1. What brings you here?</Label>
-                  <select id="signup-goal" required value={primaryGoal} onChange={(event) => setPrimaryGoal(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
-                    <option value="">Choose one</option>
-                    <option value="build_apps">Build websites and apps</option>
-                    <option value="learn">Learn coding and technology</option>
-                    <option value="create">Create content and grow a community</option>
-                    <option value="earn">Complete tasks and earn rewards</option>
-                    <option value="explore">Explore AI and digital tools</option>
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="signup-experience">2. Your experience level?</Label>
-                  <select id="signup-experience" required value={experienceLevel} onChange={(event) => setExperienceLevel(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
-                    <option value="">Choose one</option>
-                    <option value="beginner">I'm just starting</option>
-                    <option value="intermediate">I know the basics</option>
-                    <option value="advanced">I'm experienced</option>
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="signup-assistance">3. How would you like ExpertsTeam to help?</Label>
-                  <select id="signup-assistance" required value={assistanceStyle} onChange={(event) => setAssistanceStyle(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
-                    <option value="">Choose one</option>
-                    <option value="step_by_step">Guide me step by step</option>
-                    <option value="build_for_me">Build it for me</option>
-                    <option value="learn_while_building">Teach me while we build</option>
-                  </select>
-                </div>
-              </div>
               <div className="space-y-2 rounded-xl border border-border/70 bg-secondary/30 p-3">
                 <Label htmlFor="signup-avatar">
                   Profile photo{" "}
@@ -419,53 +331,6 @@ function AuthPage() {
             }}
           >
             {signupResult?.needsConfirmation ? "Back to sign in" : "Continue to ExpertsTeam"}
-          </Button>
-        </DialogContent>
-      </Dialog>
-      <Dialog
-        open={needsOnboarding}
-        onOpenChange={(open) => {
-          if (open) setNeedsOnboarding(true);
-        }}
-      >
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Welcome to ExpertsTeam Technologies</DialogTitle>
-            <DialogDescription>Answer three quick questions so we can personalize your experience.</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="welcome-goal">1. What brings you here?</Label>
-              <select id="welcome-goal" value={primaryGoal} onChange={(event) => setPrimaryGoal(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
-                <option value="">Choose one</option>
-                <option value="build_apps">Build websites and apps</option>
-                <option value="learn">Learn coding and technology</option>
-                <option value="create">Create content and grow a community</option>
-                <option value="earn">Complete tasks and earn rewards</option>
-                <option value="explore">Explore AI and digital tools</option>
-              </select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="welcome-experience">2. Your experience level?</Label>
-              <select id="welcome-experience" value={experienceLevel} onChange={(event) => setExperienceLevel(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
-                <option value="">Choose one</option>
-                <option value="beginner">I'm just starting</option>
-                <option value="intermediate">I know the basics</option>
-                <option value="advanced">I'm experienced</option>
-              </select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="welcome-assistance">3. How would you like ExpertsTeam to help?</Label>
-              <select id="welcome-assistance" value={assistanceStyle} onChange={(event) => setAssistanceStyle(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
-                <option value="">Choose one</option>
-                <option value="step_by_step">Guide me step by step</option>
-                <option value="build_for_me">Build it for me</option>
-                <option value="learn_while_building">Teach me while we build</option>
-              </select>
-            </div>
-          </div>
-          <Button className="w-full" onClick={() => void completeOnboarding()} disabled={busy}>
-            {busy ? "Saving..." : "Continue to ExpertsTeam"}
           </Button>
         </DialogContent>
       </Dialog>
