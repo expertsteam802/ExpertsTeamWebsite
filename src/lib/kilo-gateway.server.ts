@@ -515,7 +515,7 @@ async function runGeminiEvidenceReview(
 ): Promise<string> {
   const apiKey = (process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey) return "";
-  const model = (process.env.GEMINI_MODEL || "gemini-2.5-flash").trim();
+  const model = (process.env.GEMINI_MODEL || "gemini-3.8-flash").trim();
   const prompt = [
     "You are a research assistant helping answer the user's question.",
     "Use only the supplied web research evidence for factual claims that need verification.",
