@@ -47,7 +47,6 @@ import type { Json } from "@/integrations/supabase/types";
 import { deleteUserAccount } from "@/lib/accounts.functions";
 import { formatBytes, formatDate } from "@/lib/format";
 import { paymentMethodLabel, type UpgradeRequest } from "@/lib/subscription";
-import { optimizeImageForWeb } from "@/lib/image-optimization";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
@@ -67,7 +66,6 @@ export const Route = createFileRoute("/_authenticated/admin")({
 
 type SettingsForm = {
   site_name: string;
-  logo_url: string;
   logo_scale: string;
   background_image_url: string;
   banner_image_url: string;
@@ -148,7 +146,6 @@ function AdminPage() {
   const [memberSearch, setMemberSearch] = useState("");
   const [contactSearch, setContactSearch] = useState("");
   const [backgroundUploadPending, setBackgroundUploadPending] = useState(false);
-  const [logoUploadPending, setLogoUploadPending] = useState(false);
 
   // Reuse the exact public site-settings query already mounted by the root
   // layout. Admin-only fields are included in its narrow projection.
@@ -390,7 +387,6 @@ function AdminPage() {
     if (settings && !form) {
       setForm({
         site_name: settings.site_name,
-        logo_url: settings.logo_url ?? "",
         logo_scale: (() => {
           const root = settings.site_branding_settings && typeof settings.site_branding_settings === "object" && !Array.isArray(settings.site_branding_settings)
             ? settings.site_branding_settings as Record<string, unknown> : {};
@@ -645,8 +641,8 @@ function AdminPage() {
       const { error } = await supabase
         .from("site_settings")
         .update({
-          site_name: form.site_name.trim().slice(0, 60),
-          logo_url: form.logo_url.trim() || null,
+          site_name: "ExpertsTeam Technologies",
+          logo_url: null,
           site_branding_settings: {
             ...existingBranding,
             siteBranding: {
@@ -1513,140 +1509,30 @@ function AdminPage() {
                   {form ? (
                     <>
                       <div className="space-y-3 rounded-xl border border-border/70 p-4">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-4">
+                          <img src="/logo.svg?v=20261226-1" alt="ExpertsTeam Technologies official emblem" className="h-16 w-16 rounded-full object-contain" />
                           <div>
-                            <Label htmlFor="site-logo-upload">Website logo</Label>
-                            <p className="mt-1 text-xs text-muted-foreground">PNG, JPG or WebP · maximum 5 MB. Transparent images are recommended.</p>
+                            <p className="text-sm font-semibold">Official company logo</p>
+                            <p className="text-xs text-muted-foreground">The ExpertsTeam Technologies silver-and-blue emblem is used consistently across the website. It cannot be replaced by an uploaded legacy logo.</p>
                           </div>
-                          <label className="inline-flex h-10 cursor-pointer items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90">
-                            <ImagePlus className="mr-2 h-4 w-4" />
-                            {logoUploadPending ? "Uploading…" : "Upload logo"}
-                            <input id="site-logo-upload" type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={logoUploadPending}
-                              onChange={async (event) => {
-                                const file = event.target.files?.[0];
-                                if (!file) return;
-                                try {
-                                  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new Error("Choose a PNG, JPG or WebP image.");
-                                  if (file.size > 5 * 1024 * 1024) throw new Error("Logo must be 5 MB or smaller.");
-                                  setLogoUploadPending(true);
-                                  const optimizedFile = await optimizeImageForWeb(file, { maxDimension: 512, quality: 0.82 });
-                                  if (optimizedFile.size > 500 * 1024) throw new Error("The optimized logo is still too large. Use a simpler image.");
-                                  const filePath = "site-branding/logo-" + Date.now() + ".webp";
-                                  const { error: uploadError } = await supabase.storage.from("site-assets").upload(filePath, optimizedFile, { cacheControl: "31536000", contentType: "image/webp", upsert: true });
-                                  if (uploadError) throw uploadError;
-                                  const { data } = supabase.storage.from("site-assets").getPublicUrl(filePath);
-                                  setForm((current) => current ? { ...current, logo_url: data.publicUrl } : current);
-                                  toast.success("Logo uploaded. Click Save settings to apply it across the website.");
-                                } catch (error) {
-                                  toast.error(error instanceof Error ? error.message : "Logo upload failed.");
-                                } finally {
-                                  setLogoUploadPending(false);
-                                  event.target.value = "";
-                                }
-                              }}
-                            />
-                          </label>
                         </div>
-                        {form.logo_url ? (
-                          <div className="flex flex-wrap items-center gap-4 rounded-lg border border-border/70 bg-muted/20 p-4">
-                            <div className="flex h-24 w-40 items-center justify-center rounded-lg bg-background p-3">
-                              <img src={form.logo_url} alt="Website logo preview" className="max-h-full max-w-full object-contain" />
-                            </div>
-                            <div className="flex flex-wrap gap-2">
-                              {form.logo_url?.includes("/storage/v1/object/public/site-assets/") && (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                disabled={logoUploadPending}
-                                onClick={async () => {
-                                  if (!form.logo_url) return;
-                                  try {
-                                    setLogoUploadPending(true);
-                                    const logoUrl = new URL(form.logo_url);
-                                    const bucketMarker = "/storage/v1/object/public/site-assets/";
-                                    const bucketIndex = logoUrl.pathname.indexOf(bucketMarker);
-                                    if (bucketIndex < 0) {
-                                      throw new Error("This logo is not stored in the site-assets bucket. Upload a new logo to optimize it.");
-                                    }
-                                    const storagePath = decodeURIComponent(logoUrl.pathname.slice(bucketIndex + bucketMarker.length));
-                                    const { data: sourceBlob, error: downloadError } = await supabase.storage
-                                      .from("site-assets")
-                                      .download(storagePath);
-                                    if (downloadError || !sourceBlob) {
-                                      throw new Error("Could not read the current logo from storage.");
-                                    }
-                                    const mimeType = sourceBlob.type.toLowerCase();
-                                    if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
-                                      throw new Error("The current logo must be PNG, JPG or WebP to optimize it.");
-                                    }
-                                    const extension = mimeType === "image/jpeg" ? "jpg" : mimeType === "image/webp" ? "webp" : "png";
-                                    const sourceFile = new File([sourceBlob], "current-logo." + extension, { type: mimeType });
-                                    const optimizedFile = await optimizeImageForWeb(sourceFile, { maxDimension: 512, quality: 0.82 });
-                                    if (optimizedFile.size > 500 * 1024) {
-                                      throw new Error("The optimized logo is still too large. Use a simpler image.");
-                                    }
-                                    const optimizedPath = "site-branding/logo-optimized-" + Date.now() + ".webp";
-                                    const { error: uploadError } = await supabase.storage
-                                      .from("site-assets")
-                                      .upload(optimizedPath, optimizedFile, {
-                                        cacheControl: "31536000",
-                                        contentType: "image/webp",
-                                        upsert: true,
-                                      });
-                                    if (uploadError) throw uploadError;
-                                    const { data: publicUrl } = supabase.storage.from("site-assets").getPublicUrl(optimizedPath);
-                                    setForm((current) => current ? { ...current, logo_url: publicUrl.publicUrl } : current);
-                                    toast.success("Optimized logo is ready. Save settings to publish it.");
-                                  } catch (error) {
-                                    toast.error(error instanceof Error ? error.message : "Could not optimize the current logo.");
-                                  } finally {
-                                    setLogoUploadPending(false);
-                                  }
-                                }}
-                              >
-                                {logoUploadPending ? "Optimizing…" : "Optimize current logo"}
-                              </Button>
-                              )}
-                              <Button type="button" variant="outline" size="sm" onClick={() => setForm({ ...form, logo_url: "" })}>Remove logo</Button>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">No custom logo selected. Upload an image to preview it here.</div>
-                        )}
                         <div className="space-y-3 rounded-lg border border-border/70 bg-background/50 p-4">
                           <div className="flex items-center justify-between gap-3">
                             <Label htmlFor="logo-display-size">Logo display size</Label>
                             <span className="rounded-md bg-primary/10 px-2 py-1 text-xs font-semibold tabular-nums text-primary">{form.logo_scale}%</span>
                           </div>
-                          <input
-                            id="logo-display-size"
-                            type="range"
-                            min="50"
-                            max="150"
-                            step="5"
-                            value={form.logo_scale}
-                            onChange={(event) => setForm({ ...form, logo_scale: event.target.value })}
-                            className="w-full cursor-pointer accent-primary"
-                          />
+                          <input id="logo-display-size" type="range" min="50" max="150" step="5" value={form.logo_scale} onChange={(event) => setForm({ ...form, logo_scale: event.target.value })} className="w-full cursor-pointer accent-primary" />
                           <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                            <span>50% · Compact</span>
-                            <span>100% · Default</span>
-                            <span>150% · Large</span>
+                            <span>50% · Compact</span><span>100% · Default</span><span>150% · Large</span>
                           </div>
                           <div className="flex min-h-24 items-center gap-4 rounded-lg bg-muted/40 p-3">
-                            <img
-                              src={form.logo_url || "/logo.svg?v=20261222-1"}
-                              alt="Logo size preview"
-                              className="shrink-0 rounded-full object-contain"
-                              style={{ width: `${72 * Number(form.logo_scale) / 100}px`, height: `${72 * Number(form.logo_scale) / 100}px` }}
-                            />
+                            <img src="/logo.svg?v=20261226-1" alt="Official logo preview" className="shrink-0 rounded-full object-contain" style={{ width: `${72 * Number(form.logo_scale) / 100}px`, height: `${72 * Number(form.logo_scale) / 100}px` }} />
                             <div className="min-w-0">
-                              <p className="text-sm font-semibold">Experts<span className="text-primary">Team</span></p>
+                              <p className="text-sm font-semibold">ExpertsTeam Technologies</p>
                               <p className="text-xs text-muted-foreground">Live header-size preview</p>
                             </div>
                           </div>
-                          <p className="text-xs text-muted-foreground">This controls the logo size in the website header on desktop and mobile. Save settings to publish the size everywhere.</p>
+                          <p className="text-xs text-muted-foreground">This changes only the display size, never the official logo artwork.</p>
                         </div>
                       </div>
                       <div className="space-y-3 rounded-xl border border-border/70 p-4">
