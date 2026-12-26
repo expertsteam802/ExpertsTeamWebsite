@@ -87,7 +87,7 @@ export function SiteHeader() {
             decoding="async"
             width={56}
             height={56}
-            alt="ExpertsTeam logo"
+            alt="ExpertsTeam Technologies emblem"
             className="et-site-logo h-12 w-12 rounded-full border-0 bg-transparent object-contain p-0 transition duration-200 group-hover:scale-[1.04] sm:h-14 sm:w-14"
             style={{
               "--logo-size-mobile": `${48 * settings.logo_scale / 100}px`,
