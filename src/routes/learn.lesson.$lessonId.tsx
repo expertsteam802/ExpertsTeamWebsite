@@ -10,7 +10,7 @@ import { Card } from "@/components/ui/card";
 export const Route = createFileRoute("/learn/lesson/$lessonId")({
   head: ({ params }) => ({
     meta: [
-      { title: "Coding lesson | ExpertsTeam" },
+      { title: "Developer Tutorial | ExpertsTeam Technologies" },
       { name: "description", content: "A practical step-by-step coding lesson with examples and a live HTML, CSS and JavaScript workspace." },
       { name: "robots", content: "index, follow" },
     ],
