@@ -32,7 +32,7 @@ const button = document.querySelector("button");
 button?.addEventListener("click", () => {
   console.log("The button was clicked!");
 });`,
-    task: "Create a button in the learning workspace. When it is clicked, change a paragraph to say that your first program is running.",
+    task: "Create a button in the code workspace. When it is clicked, change a paragraph to say that your first program is running.",
     takeaway: "Write a small instruction, run it, observe the result, then improve it. Debugging is part of programming.",
   },
   {
@@ -47,7 +47,7 @@ const topics = ["HTML", "CSS", "JavaScript"];
 
 completedLessons += 1;
 console.log(learner, completedLessons, isLearning, topics);`,
-    task: "Create variables for your name, your current lesson number and three technologies you want to learn. Display them on the page.",
+    task: "Create variables for your name, your current lesson number and three technologies you want to explore. Display them on the page.",
     takeaway: "Choose clear variable names and the simplest data type that represents the information.",
   },
   {
@@ -112,7 +112,7 @@ form?.addEventListener("submit", (event) => {
   {
     id: "6",
     title: "Databases and the web",
-    summary: "Learn how apps communicate with servers, APIs and databases.",
+    summary: "Explore how apps communicate with servers, APIs and databases.",
     concept: "A browser sends requests to a server using HTTP. An API defines how the client and server exchange data. A database stores information so it can be retrieved later. Authentication identifies a user, while authorization decides what that user is allowed to do.",
     example: `async function loadPosts() {
   const response = await fetch("/api/posts");
@@ -144,8 +144,8 @@ function CodingLessonPage() {
         <main className="mx-auto max-w-4xl px-4 py-16">
           <Card className="p-8 text-center">
             <h1 className="text-2xl font-bold">Lesson not found</h1>
-            <p className="mt-2 text-sm text-muted-foreground">Choose a lesson from the ExpertsTeam learning path.</p>
-            <Button asChild className="mt-5"><a href="/learn">Back to learning</a></Button>
+            <p className="mt-2 text-sm text-muted-foreground">Choose a developer tutorial from ExpertsTeam Technologies.</p>
+            <Button asChild className="mt-5"><a href="/learn">Back to resources</a></Button>
           </Card>
         </main>
       </PageShell>
@@ -156,7 +156,7 @@ function CodingLessonPage() {
     <PageShell>
       <main className="mx-auto max-w-5xl px-4 py-8 sm:py-12">
         <a href="/learn" className="mb-6 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="h-4 w-4" /> All learning
+          <ArrowLeft className="h-4 w-4" /> All developer tutorials
         </a>
         <header className="mb-8">
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">Coding path · Lesson {lesson.id} of 6</p>
@@ -194,7 +194,7 @@ function CodingLessonPage() {
             </Card>
           </div>
           <aside className="h-fit rounded-2xl border border-primary/20 bg-primary/[0.04] p-5 lg:sticky lg:top-24">
-            <h2 className="font-semibold">Your learning path</h2>
+            <h2 className="font-semibold">Tutorial sequence</h2>
             <ol className="mt-4 space-y-2">
               {lessons.map((item) => (
                 <li key={item.id}>
@@ -208,7 +208,7 @@ function CodingLessonPage() {
         </div>
         <nav className="mt-8 flex flex-wrap justify-between gap-3 border-t border-border pt-5">
           {previous ? <Button asChild variant="outline"><a href={`/learn/lesson/${previous.id}`}><ArrowLeft className="mr-2 h-4 w-4" /> Previous lesson</a></Button> : <span />}
-          {next ? <Button asChild><a href={`/learn/lesson/${next.id}`}>Next lesson <ArrowRight className="ml-2 h-4 w-4" /></a></Button> : <Button asChild><a href="/learn">Finish learning path</a></Button>}
+          {next ? <Button asChild><a href={`/learn/lesson/${next.id}`}>Next lesson <ArrowRight className="ml-2 h-4 w-4" /></a></Button> : <Button asChild><a href="/learn">Finish tutorial sequence</a></Button>}
         </nav>
       </main>
     </PageShell>
