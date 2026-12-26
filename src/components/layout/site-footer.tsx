@@ -22,7 +22,7 @@ const footerGroups = [
   {
     title: "Company",
     links: [
-      { label: "About ExpertsTeam", to: "/about" as const },
+      { label: "About the company", to: "/about" as const },
       { label: "Contact & Support", to: "/contact" as const },
     ],
   },
