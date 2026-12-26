@@ -18,19 +18,19 @@ import { Card } from "@/components/ui/card";
 export const Route = createFileRoute("/explore")({
   head: () => ({
     meta: [
-      { title: "Explore ExpertsTeam — Community, learning and creative tools" },
+      { title: "Explore ExpertsTeam Technologies | Software and Digital Products" },
       {
         name: "description",
         content:
-          "Explore the ExpertsTeam platform: coding lessons, creator videos, developer community, project tools and DevStudio.",
+          "Explore software products, developer resources, project tools, community spaces and DevStudio from ExpertsTeam Technologies.",
       },
       { property: "og:title", content: "Explore ExpertsTeam" },
       {
         property: "og:description",
-        content: "Choose a space to learn, connect, discover projects or build with DevStudio.",
+        content: "Explore software products, developer resources, community spaces and project tools.",
       },
       { property: "og:url", content: appUrl("/explore") },
-      { property: "og:image", content: appUrl("/experts-team-brand.svg?v=20261121-3") },
+      { property: "og:image", content: appUrl("/logo.svg?v=20261226-1") },
     ],
     links: [{ rel: "canonical", href: appUrl("/explore") }],
   }),
@@ -61,9 +61,9 @@ const DESTINATIONS = [
   },
   {
     to: "/learn",
-    title: "Learn",
-    eyebrow: "Build your skills",
-    description: "Open books, learning files, tutorial videos and coding lessons.",
+    title: "Developer resources",
+    eyebrow: "Technical guides",
+    description: "Explore technical guides, coding references and practical developer resources.",
     icon: GraduationCap,
   },
   {
