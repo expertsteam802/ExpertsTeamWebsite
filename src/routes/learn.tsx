@@ -16,16 +16,16 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/learn")({
   head: () => ({
     meta: [
-      { title: "Learn to Code — Become a Pro Coder | ExpertsTeam" },
+      { title: "Developer Resources | ExpertsTeam Technologies" },
       {
         name: "description",
         content:
-          "Learn to code, become a pro coder, and study programming through beginner-friendly lessons, books, files and videos.",
+          "Browse practical programming guides, coding references, developer files and technical videos from ExpertsTeam Technologies.",
       },
-      { property: "og:title", content: "Learn to Code — Become a Pro Coder" },
+      { property: "og:title", content: "Developer Resources | ExpertsTeam Technologies" },
       {
         property: "og:description",
-        content: "Learn programming through coding lessons, books, videos and practical resources.",
+        content: "Explore practical programming guides, coding references, technical videos and developer resources.",
       },
     ],
     links: [{ rel: "canonical", href: appUrl("/learn") }],
