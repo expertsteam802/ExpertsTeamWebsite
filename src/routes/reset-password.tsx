@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
 
@@ -47,16 +47,10 @@ function ResetPasswordPage() {
   const recoveryUserId = session?.user.id ?? null;
   const hasVerifiedRecovery = Boolean(recoveryUserId && passwordRecovery === true);
 
-  // This route is only meaningful after Supabase has exchanged a valid, one-time
-  // recovery link for a recovery session. Do not leave a public reset form/page
-  // accessible when someone visits /reset-password directly or without a user ID.
-  useEffect(() => {
-    if (loading || passwordRecovery === null) return;
-    if (!recoveryUserId || passwordRecovery !== true) {
-      window.location.replace("/auth");
-    }
-  }, [loading, passwordRecovery, recoveryUserId]);
-
+  // Keep this route mounted while Supabase settles the recovery session. An
+  // immediate redirect here can discard a valid recovery flow when auth emits
+  // an intermediate state. The password form remains gated by the verified
+  // recovery event and a matching live session in updatePassword().
   async function updatePassword(): Promise<void> {
     if (!hasVerifiedRecovery) {
       toast.error("Open the latest password reset link sent to your email.");
