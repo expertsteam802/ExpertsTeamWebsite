@@ -40,7 +40,7 @@ export const Route = createFileRoute("/community")({
       {
         name: "description",
         content:
-          "Join the ExpertsTeam community to ask coding questions, share ideas, discuss software and learn from developers and creators.",
+          "Join the ExpertsTeam community to discuss software, share project ideas, connect with developers and collaborate with creators.",
       },
       { property: "og:title", content: "ExpertsTeam Community — Coding Help & Ideas" },
       {
