@@ -45,7 +45,7 @@ export const Route = createFileRoute("/community")({
       { property: "og:title", content: "ExpertsTeam Community — Coding Help & Ideas" },
       {
         property: "og:description",
-        content: "Ask questions, share ideas and learn with developers and creators in the ExpertsTeam community.",
+        content: "Ask questions, share ideas and collaborate with developers and creators in the ExpertsTeam community.",
       },
       { property: "og:url", content: appUrl("/community") },
     ],
@@ -406,7 +406,7 @@ function CommunityPage() {
                 Ask anything. Get answers.
               </h1>
               <p className="mt-1 text-sm text-muted-foreground">
-                Get help with any question, share what you're building and learn from the community.
+                Get help with any question, share what you're building and exchange ideas with the community.
               </p>
             </div>
             <div className="flex flex-wrap gap-2 lg:hidden">
