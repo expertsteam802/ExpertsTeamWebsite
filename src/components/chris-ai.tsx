@@ -185,7 +185,7 @@ function buildArtifactPreviewDocument(code: string, language: string): string {
 function MessageBody({ content, animateCharacters = false, streaming = false, onPreviewArtifact }: { content: string; animateCharacters?: boolean; streaming?: boolean; onPreviewArtifact?: (code: string, language: string) => void }) {
   const parts = content.split(/```/);
   return (
-    <div className={`space-y-2 text-sm leading-relaxed ${animateCharacters ? "expertai-response-reveal" : ""}`}>
+    <div className="space-y-2 text-sm leading-relaxed">
       {parts.map((part, index) => {
         if (index % 2 === 1) {
           const language = (part.match(/^([a-zA-Z0-9+#.-]+)\n/)?.[1] ?? "").toLowerCase();
@@ -1757,11 +1757,10 @@ export function ChrisAiChat({
           </div>
         </div>
       )}
-      <style>{`@keyframes expertai-character-fade { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: translateY(0); } }
- .expertai-character-reveal { display: inline; animation: expertai-character-fade 220ms ease-out both; }
-.expertai-code-line-reveal { display: block; animation: expertai-character-fade 220ms ease-out both; }
-.expertai-response-reveal { animation: expertai-character-fade 420ms ease-out both; }
-@media (prefers-reduced-motion: reduce) { .expertai-character-reveal, .expertai-code-line-reveal, .expertai-response-reveal { animation: none !important; } }
+      <style>{`@keyframes expertai-character-fade { from { opacity: 0; } to { opacity: 1; } }
+ .expertai-character-reveal { display: inline; animation: expertai-character-fade 320ms ease-out both; }
+.expertai-code-line-reveal { display: block; animation: expertai-character-fade 320ms ease-out both; }
+@media (prefers-reduced-motion: reduce) { .expertai-character-reveal, .expertai-code-line-reveal { animation: none !important; } }
 .expert-chat-messages { overflow-anchor: auto; scrollbar-gutter: stable; }
 .expert-chat-messages pre { max-width: 100%; }
 .expert-chat-shell { background: #090e17; color: #e8eef8; }
