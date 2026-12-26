@@ -14,8 +14,8 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/videoplayer/$videoId")({
   head: ({ params }) => ({
     meta: [
-      { title: "Video lesson | ExpertsTeam" },
-      { name: "description", content: "Watch a programming lesson and practise with the ExpertsTeam interactive code editor and live preview." },
+      { title: "Technology Video | ExpertsTeam Technologies" },
+      { name: "description", content: "Watch a technology tutorial and practise with the ExpertsTeam Technologies interactive code editor and live preview." },
       { name: "robots", content: "index, follow" },
       { property: "og:type", content: "video.other" },
       { property: "og:url", content: appUrl(`/videoplayer/${params.videoId}`) },
