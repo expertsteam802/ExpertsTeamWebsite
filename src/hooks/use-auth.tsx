@@ -109,8 +109,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           recoveryMatchesSession = false;
         }
         setPasswordRecovery((current) => current ?? recoveryMatchesSession);
-      } else if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
-        // A normal sign-in or sign-out must never inherit a recovery-only state.
+      } else if (event === "SIGNED_IN") {
+        // Supabase can emit SIGNED_IN while completing a recovery-link exchange.
+        // Preserve recovery mode only when this exact user already has the
+        // same-tab marker written by PASSWORD_RECOVERY. A normal sign-in has
+        // no marker and therefore cannot unlock the password-reset form.
+        let recoveryMatchesSession = false;
+        try {
+          recoveryMatchesSession = Boolean(
+            nextSession?.user.id &&
+            window.sessionStorage.getItem("expertsteam-password-recovery-user") === nextSession.user.id,
+          );
+          if (!recoveryMatchesSession) {
+            window.sessionStorage.removeItem("expertsteam-password-recovery-user");
+          }
+        } catch {
+          recoveryMatchesSession = false;
+        }
+        setPasswordRecovery(recoveryMatchesSession);
+      } else if (event === "SIGNED_OUT") {
         try {
           window.sessionStorage.removeItem("expertsteam-password-recovery-user");
         } catch {
