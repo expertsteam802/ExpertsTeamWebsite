@@ -99,9 +99,17 @@ type BrowserSpeechRecognitionConstructor = (new () => BrowserSpeechRecognition) 
 };
 
 function renderInline(text: string, animateCharacters = false) {
-  const characterText = (value: string, prefix: string) => animateCharacters
-    ? Array.from(value).map((character, index) => <span key={prefix + "-" + index} className="expertai-character-reveal">{character}</span>)
-    : value;
+  const characterText = (value: string, prefix: string) => {
+    if (!animateCharacters) return value;
+    const characters = Array.from(value);
+    // Keep the live animation lightweight: only the newest 240 characters
+    // become animated nodes; the older streamed text stays plain text.
+    const animatedStart = Math.max(0, characters.length - 240);
+    return [
+      characters.slice(0, animatedStart).join(""),
+      ...characters.slice(animatedStart).map((character, index) => <span key={prefix + "-" + (animatedStart + index)} className="expertai-character-reveal">{character}</span>),
+    ];
+  };
   const tokenPattern = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
   const nodes: React.ReactNode[] = [];
   let cursor = 0;
@@ -204,7 +212,7 @@ function MessageBody({ content, animateCharacters = false, streaming = false, on
                 </Button>
                 </div>
               </div>
-              {streaming ? <pre className="max-h-[420px] overflow-auto whitespace-pre rounded-b-lg p-3 text-xs leading-5 text-[#dce6f3] [tab-size:2]">{code.split("\n").map((line, lineIndex) => <span key={lineIndex} className="expertai-code-line-reveal">{line || " "}\n</span>)}</pre> : <div className="max-h-[420px] overflow-auto [&_.cm-editor]:max-h-[420px] [&_.cm-scroller]:overflow-auto"><CodeMirror value={code} theme={oneDark} editable={false} basicSetup={{ lineNumbers: true, foldGutter: true, highlightActiveLine: false }} extensions={language === "html" || language === "svg" ? [html()] : language === "css" ? [css()] : language === "json" ? [json()] : ["js", "jsx", "ts", "tsx"].includes(language) ? [javascript({ jsx: language === "jsx" || language === "tsx", typescript: language === "ts" || language === "tsx" })] : []} className="text-xs [&_.cm-editor]:bg-[#0b111b] [&_.cm-gutters]:bg-[#0b111b]" /></div>}
+              {streaming ? <pre className="max-h-[420px] overflow-auto whitespace-pre rounded-b-lg p-3 text-xs leading-5 text-[#dce6f3] [tab-size:2]">{code.split("\n").map((line, lineIndex, lines) => lineIndex < lines.length - 24 ? line + "\n" : <span key={lineIndex} className="expertai-code-line-reveal">{line || " "}\n</span>)}</pre> : <div className="max-h-[420px] overflow-auto [&_.cm-editor]:max-h-[420px] [&_.cm-scroller]:overflow-auto"><CodeMirror value={code} theme={oneDark} editable={false} basicSetup={{ lineNumbers: true, foldGutter: true, highlightActiveLine: false }} extensions={language === "html" || language === "svg" ? [html()] : language === "css" ? [css()] : language === "json" ? [json()] : ["js", "jsx", "ts", "tsx"].includes(language) ? [javascript({ jsx: language === "jsx" || language === "tsx", typescript: language === "ts" || language === "tsx" })] : []} className="text-xs [&_.cm-editor]:bg-[#0b111b] [&_.cm-gutters]:bg-[#0b111b]" /></div>}
             </div>
           );
         }
