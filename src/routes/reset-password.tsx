@@ -81,19 +81,19 @@ function ResetPasswordPage() {
           {checking ? (
             <p className="text-sm text-muted-foreground">Verifying your secure reset link…</p>
           ) : hasSession ? (
-            <div className="space-y-4">
+            <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void updatePassword(); }}>
               <div className="space-y-2">
                 <Label htmlFor="new-password">New password</Label>
-                <Input id="new-password" type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+                <Input id="new-password" type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(event) => setPassword(event.target.value)} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="confirm-password">Confirm new password</Label>
-                <Input id="confirm-password" type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} />
+                <Input id="confirm-password" type="password" autoComplete="new-password" minLength={8} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} />
               </div>
-              <Button className="w-full" onClick={() => void updatePassword()} disabled={busy}>
+              <Button type="submit" className="w-full" disabled={busy}>
                 {busy ? "Updating password…" : "Update password"}
               </Button>
-            </div>
+            </form>
           ) : (
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground">
