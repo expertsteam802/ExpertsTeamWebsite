@@ -62,12 +62,12 @@ const LESSONS = [
 
 const SECTIONS = [
   { id: "library", label: "Books & files", icon: BookOpen, hint: "Read and download resources" },
-  { id: "videos", label: "Learning videos", icon: Video, hint: "Watch tutorials and walkthroughs" },
+  { id: "videos", label: "Technical videos", icon: Video, hint: "Watch tutorials and walkthroughs" },
   {
     id: "lessons",
     label: "Coding lessons",
     icon: GraduationCap,
-    hint: "Learn the foundations step by step",
+    hint: "Explore the foundations step by step",
   },
 ] as const;
 
@@ -112,10 +112,10 @@ function LearnPage() {
       <section className="hero-surface border-b border-border/60 px-4 py-10 sm:py-12">
         <div className="mx-auto max-w-7xl">
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">
-            Your learning space
+            Developer resources
           </p>
           <h1 className="mt-2 font-display text-3xl font-bold sm:text-5xl">
-            Learn to <span className="brand-text">code</span>
+            Build with <span className="brand-text">code</span>
           </h1>
           <p className="mt-3 max-w-2xl text-muted-foreground">
             Start as a beginner, practise step by step and grow into a pro coder with coding
@@ -126,7 +126,7 @@ function LearnPage() {
       <section className="mx-auto grid max-w-7xl gap-5 px-4 py-8 lg:grid-cols-[260px_minmax(0,1fr)]">
         <aside className="h-fit rounded-2xl border border-border/70 bg-card p-3 lg:sticky lg:top-24">
           <p className="px-3 py-2 text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-            Learn menu
+            Resources menu
           </p>
           <nav className="flex gap-2 overflow-x-auto lg:flex-col">
             {SECTIONS.map((item) => (
@@ -163,7 +163,7 @@ function LearnPage() {
                   {filteredFiles.length} resources
                 </span>
               </div>
-              <div className="mb-4 flex items-center gap-2 rounded-xl border border-border bg-card/70 px-3"><Search className="h-4 w-4 shrink-0 text-muted-foreground" /><Input value={resourceSearch} onChange={(event) => setResourceSearch(event.target.value)} placeholder="Search books, files and learning resources…" className="border-0 bg-transparent shadow-none focus-visible:ring-0" /></div>
+              <div className="mb-4 flex items-center gap-2 rounded-xl border border-border bg-card/70 px-3"><Search className="h-4 w-4 shrink-0 text-muted-foreground" /><Input value={resourceSearch} onChange={(event) => setResourceSearch(event.target.value)} placeholder="Search technical guides, files and developer resources…" className="border-0 bg-transparent shadow-none focus-visible:ring-0" /></div>
               {filesLoading ? (
                 <Card className="p-8 text-sm text-muted-foreground">Loading books and files…</Card>
               ) : (
@@ -172,7 +172,7 @@ function LearnPage() {
               <div className="mt-8 rounded-2xl border border-dashed border-border bg-card/60 p-5">
                 <div className="mb-3 flex items-center gap-2">
                   <FileText className="h-5 w-5 text-primary" />
-                  <h3 className="font-semibold">Share a learning resource</h3>
+                  <h3 className="font-semibold">Share a developer resource</h3>
                 </div>
                 <p className="mb-4 text-sm text-muted-foreground">
                   Add a book, notes or a useful file for other learners.
@@ -188,14 +188,14 @@ function LearnPage() {
                   <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
                     Watch and practise
                   </p>
-                  <h2 className="mt-1 font-display text-2xl font-bold">Learning videos</h2>
+                  <h2 className="mt-1 font-display text-2xl font-bold">Technical videos</h2>
                   <p className="mt-1 text-sm text-muted-foreground">
                     Tutorials and practical walkthroughs shared by the community.
                   </p>
                 </div>
                 <AddVideoDialog category="lesson" triggerLabel="Add learning video" />
               </div>
-              <div className="mb-4 flex items-center gap-2 rounded-xl border border-border bg-card/70 px-3"><Search className="h-4 w-4 shrink-0 text-muted-foreground" /><Input value={resourceSearch} onChange={(event) => setResourceSearch(event.target.value)} placeholder="Search learning videos by title or creator…" className="border-0 bg-transparent shadow-none focus-visible:ring-0" /></div>
+              <div className="mb-4 flex items-center gap-2 rounded-xl border border-border bg-card/70 px-3"><Search className="h-4 w-4 shrink-0 text-muted-foreground" /><Input value={resourceSearch} onChange={(event) => setResourceSearch(event.target.value)} placeholder="Search technical videos by title or creator…" className="border-0 bg-transparent shadow-none focus-visible:ring-0" /></div>
               {videosLoading ? (
                 <Card className="p-8 text-sm text-muted-foreground">Loading videos…</Card>
               ) : (
@@ -234,10 +234,10 @@ function LearnPage() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-7xl px-4 pb-16" aria-labelledby="learning-guides-title">
+      <section className="mx-auto max-w-7xl px-4 pb-16" aria-labelledby="developer-guides-title">
         <div className="mb-7 max-w-3xl">
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">Original learning guides</p>
-          <h2 id="learning-guides-title" className="mt-2 font-display text-2xl font-bold sm:text-3xl">
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">Original developer guides</p>
+          <h2 id="developer-guides-title" className="mt-2 font-display text-2xl font-bold sm:text-3xl">
             A practical path from first line of code to a working web app
           </h2>
           <p className="mt-3 text-sm leading-7 text-muted-foreground">
@@ -245,7 +245,7 @@ function LearnPage() {
             you can run yourself, and give you a task to practise. Work through them in order and
             change the examples rather than only copying them.
           </p>
-          <p className="mt-2 text-xs text-muted-foreground">Written for the ExpertsTeam learning community · Updated November 10, 2026</p>
+          <p className="mt-2 text-xs text-muted-foreground">Written for the ExpertsTeam developer community · Updated November 10, 2026</p>
         </div>
         <div className="grid gap-5 lg:grid-cols-2">
           <article className="rounded-2xl border border-primary/25 bg-primary/[0.04] p-5 sm:p-6">
