@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
 
@@ -46,6 +46,16 @@ function ResetPasswordPage() {
   // PASSWORD_RECOVERY after validating the one-time email recovery link.
   const recoveryUserId = session?.user.id ?? null;
   const hasVerifiedRecovery = Boolean(recoveryUserId && passwordRecovery === true);
+
+  // This route is only meaningful after Supabase has exchanged a valid, one-time
+  // recovery link for a recovery session. Do not leave a public reset form/page
+  // accessible when someone visits /reset-password directly or without a user ID.
+  useEffect(() => {
+    if (loading || passwordRecovery === null) return;
+    if (!recoveryUserId || passwordRecovery !== true) {
+      window.location.replace("/auth");
+    }
+  }, [loading, passwordRecovery, recoveryUserId]);
 
   async function updatePassword(): Promise<void> {
     if (!hasVerifiedRecovery) {
