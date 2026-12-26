@@ -139,9 +139,9 @@ function Index() {
 
             <div className="space-y-5">
               <h1 className="max-w-3xl font-display text-5xl font-bold leading-[1.04] tracking-tight sm:text-6xl lg:text-7xl">
-                Building digital solutions
+                Custom software and digital products
                 <br />
-                <span className="brand-text">for a connected world.</span>
+                <span className="brand-text">built for real-world needs.</span>
 
               </h1>
               <p className="max-w-xl text-base leading-8 text-muted-foreground sm:text-lg">
