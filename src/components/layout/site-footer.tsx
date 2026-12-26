@@ -1,11 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { useSiteSettings } from "@/hooks/use-site-settings";
 
 const footerGroups = [
   {
     title: "Platform",
     links: [
-      { label: "Learn to Code", to: "/learn" as const },
+      { label: "Developer resources", to: "/learn" as const },
       { label: "Community", to: "/community" as const },
       { label: "Project Showcase", to: "/showcase" as const },
       { label: "DevStudio", to: "/devstudio" as const },
@@ -38,7 +37,6 @@ const footerGroups = [
 ] as const;
 
 export function SiteFooter() {
-  const settings = useSiteSettings();
   const year = new Date().getFullYear();
 
   return (
@@ -47,17 +45,17 @@ export function SiteFooter() {
         <div className="grid grid-cols-2 gap-x-6 gap-y-9 sm:grid-cols-3 lg:grid-cols-[minmax(220px,1.5fr)_repeat(4,minmax(0,1fr))] lg:gap-8">
           <div className="col-span-2 flex min-w-0 items-start gap-3 sm:col-span-1">
             <img
-              src={settings.logo_url || "/logo.svg?v=20261222-1"}
-              alt="ExpertsTeam logo"
+              src="/logo.svg?v=20261226-1"
+              alt="ExpertsTeam Technologies emblem"
               loading="lazy"
               width={40}
               height={40}
               className="h-10 w-10 shrink-0 rounded-full object-contain"
             />
             <div className="min-w-0">
-              <p className="truncate font-display text-base font-bold">{settings.site_name}</p>
+              <p className="truncate font-display text-base font-bold">ExpertsTeam Technologies</p>
               <p className="mt-1 max-w-xs text-sm leading-6 text-muted-foreground">
-                Learn. Build. Connect.
+                Software. Products. Technology.
               </p>
             </div>
           </div>
@@ -82,8 +80,8 @@ export function SiteFooter() {
         </div>
 
         <div className="mt-9 flex flex-col gap-2 border-t border-border pt-5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-          <p>© {year} {settings.site_name}. All rights reserved.</p>
-          <p>Built for people who learn, create and collaborate. · ChrisExpert</p>
+          <p>© {year} ExpertsTeam Technologies. All rights reserved.</p>
+          <p>Software and digital products built for real-world needs. · ChrisExpert</p>
         </div>
       </div>
     </footer>
