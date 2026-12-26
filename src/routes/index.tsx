@@ -20,7 +20,6 @@ import { PageShell } from "@/components/layout/page-shell";
 import { VideoGrid, type VideoItem } from "@/components/video-grid";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { useSiteSettings } from "@/hooks/use-site-settings";
 import { supabase } from "@/integrations/supabase/client";
 import { resolvePublishedAppHost } from "@/lib/deployment.functions";
 
@@ -85,7 +84,6 @@ const CAPABILITIES = [
 ];
 
 function Index() {
-  const settings = useSiteSettings();
   const resolvePublishedHost = useServerFn(resolvePublishedAppHost);
 
   useEffect(() => {
