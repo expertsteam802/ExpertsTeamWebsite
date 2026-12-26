@@ -533,7 +533,7 @@ function AdminPage() {
               ? saved
               : {
                   home: "Home",
-                  learn: "Learn",
+                  resources: "Resources",
                   community: "Community",
                   intelligence: "Dev Studio",
                   messages: "Messages",
