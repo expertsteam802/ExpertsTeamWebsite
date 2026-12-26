@@ -801,8 +801,13 @@ export function ChrisAiChat({
 
   useEffect(() => {
     const container = messagesContainerRef.current;
-    if (!container) return;
-    container.scrollTo({ top: container.scrollHeight, behavior: "smooth" });
+    if (!container || !shouldFollowChatRef.current) return;
+    // Follow only while the reader is already at the bottom. Use an instant
+    // layout correction for long streamed/code messages to avoid scroll lag.
+    const frame = window.requestAnimationFrame(() => {
+      if (shouldFollowChatRef.current) container.scrollTop = container.scrollHeight;
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [messages.length, messages[messages.length - 1]?.content]);
 
   useEffect(() => {
@@ -934,6 +939,8 @@ export function ChrisAiChat({
 
   const send = useMutation({
     mutationFn: async ({ prompt, historyOverride, saveUserMessage = true, editMessageId }: SendVariables) => {
+      // A new user turn should bring the conversation back to the live bottom.
+      shouldFollowChatRef.current = true;
       const activeThreadId = threadId ?? crypto.randomUUID();
       if (user && !threadId) setThreadId(activeThreadId);
 
