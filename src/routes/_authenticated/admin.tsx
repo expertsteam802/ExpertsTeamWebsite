@@ -65,7 +65,6 @@ export const Route = createFileRoute("/_authenticated/admin")({
 });
 
 type SettingsForm = {
-  site_name: string;
   logo_scale: string;
   background_image_url: string;
   banner_image_url: string;
@@ -386,7 +385,6 @@ function AdminPage() {
   useEffect(() => {
     if (settings && !form) {
       setForm({
-        site_name: settings.site_name,
         logo_scale: (() => {
           const root = settings.site_branding_settings && typeof settings.site_branding_settings === "object" && !Array.isArray(settings.site_branding_settings)
             ? settings.site_branding_settings as Record<string, unknown> : {};
@@ -1620,8 +1618,6 @@ function AdminPage() {
                       </div>
                       {(
                         [
-                          ["site_name", "Website name"],
-                          ["logo_url", "Logo image URL"],
                           ["background_image_url", "Website background image URL"],
                           ["banner_image_url", "Top banner image URL"],
                           ["youtube_url", "YouTube channel URL"],
@@ -1648,8 +1644,6 @@ function AdminPage() {
                                   ? "https://instagram.com/yourhandle"
                                   : key === "youtube_url"
                                     ? "https://youtube.com/@yourchannel"
-                                    : key === "logo_url"
-                                      ? "https://example.com/logo.png"
                                       : key === "background_image_url"
                                         ? "https://example.com/background.jpg"
                                         : key === "banner_image_url"
