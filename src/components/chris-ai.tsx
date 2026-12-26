@@ -100,7 +100,7 @@ type BrowserSpeechRecognitionConstructor = (new () => BrowserSpeechRecognition) 
 
 function renderInline(text: string, animateCharacters = false) {
   const characterText = (value: string, prefix: string) => animateCharacters
-    ? Array.from(value).map((character, index) => <span key={prefix + "-" + index} className="expertai-character-reveal" style={{ animationDelay: `${Math.min(index * 10, 700)}ms` }}>{character}</span>)
+    ? Array.from(value).map((character, index) => <span key={prefix + "-" + index} className="expertai-character-reveal">{character}</span>)
     : value;
   const tokenPattern = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
   const nodes: React.ReactNode[] = [];
@@ -216,7 +216,7 @@ function MessageBody({ content, animateCharacters = false, streaming = false, on
         let listType: "ul" | "ol" | null = null;
         const flushParagraph = () => {
           if (paragraph.length) {
-            blocks.push(<p key={`p-${blocks.length}`} className="whitespace-pre-wrap">{renderInline(paragraph.join("\n"))}</p>);
+            blocks.push(<p key={`p-${blocks.length}`} className="whitespace-pre-wrap">{renderInline(paragraph.join("\n"), streaming)}</p>);
             paragraph = [];
           }
         };
@@ -224,7 +224,7 @@ function MessageBody({ content, animateCharacters = false, streaming = false, on
           if (!listItems.length || !listType) return;
           const List = listType;
           blocks.push(<List key={`l-${blocks.length}`} className={listType === "ul" ? "list-disc" : "list-decimal"} style={{ paddingLeft: "1.35rem" }}>
-            {listItems.map((item, itemIndex) => <li key={itemIndex} className="pl-1">{renderInline(item)}</li>)}
+            {listItems.map((item, itemIndex) => <li key={itemIndex} className="pl-1">{renderInline(item, streaming)}</li>)}
           </List>);
           listItems = [];
           listType = null;
@@ -249,8 +249,8 @@ function MessageBody({ content, animateCharacters = false, streaming = false, on
             blocks.push(
               <div key={`table-${blocks.length}`} className="overflow-x-auto rounded-lg border border-border">
                 <table className="w-full border-collapse text-left text-xs">
-                  <thead className="bg-background/70"><tr>{header.map((cell, cellIndex) => <th key={cellIndex} className="border-b border-border px-3 py-2 font-semibold">{renderInline(cell)}</th>)}</tr></thead>
-                  <tbody>{rows.map((row, rowIndex) => <tr key={rowIndex} className="odd:bg-background/30">{header.map((_, cellIndex) => <td key={cellIndex} className="border-b border-border/60 px-3 py-2 align-top">{renderInline(row[cellIndex] ?? "")}</td>)}</tr>)}</tbody>
+                  <thead className="bg-background/70"><tr>{header.map((cell, cellIndex) => <th key={cellIndex} className="border-b border-border px-3 py-2 font-semibold">{renderInline(cell, streaming)}</th>)}</tr></thead>
+                  <tbody>{rows.map((row, rowIndex) => <tr key={rowIndex} className="odd:bg-background/30">{header.map((_, cellIndex) => <td key={cellIndex} className="border-b border-border/60 px-3 py-2 align-top">{renderInline(row[cellIndex] ?? "", streaming)}</td>)}</tr>)}</tbody>
                 </table>
               </div>,
             );
@@ -259,13 +259,13 @@ function MessageBody({ content, animateCharacters = false, streaming = false, on
           if (line.startsWith("> ")) {
             flushParagraph();
             flushList();
-            blocks.push(<blockquote key={`quote-${blocks.length}`} className="border-l-2 border-primary/60 pl-3 text-muted-foreground">{renderInline(line.slice(2))}</blockquote>);
+            blocks.push(<blockquote key={`quote-${blocks.length}`} className="border-l-2 border-primary/60 pl-3 text-muted-foreground">{renderInline(line.slice(2), streaming)}</blockquote>);
             continue;
           }
           const heading = line.match(/^(#{1,4})\s+(.+)$/);
           if (heading) {
             flushParagraph(); flushList();
-            blocks.push(<h3 key={`h-${blocks.length}`} className="font-semibold leading-snug">{renderInline(heading[2] ?? "")}</h3>);
+            blocks.push(<h3 key={`h-${blocks.length}`} className="font-semibold leading-snug">{renderInline(heading[2] ?? "", streaming)}</h3>);
             continue;
           }
           if (/^[-*_]{3,}$/.test(line)) { flushParagraph(); flushList(); blocks.push(<hr key={`hr-${blocks.length}`} className="border-border" />); continue; }
@@ -1742,9 +1742,10 @@ export function ChrisAiChat({
           </div>
         </div>
       )}
-      <style>{`@keyframes expertai-character-fade { from { opacity: 0; } to { opacity: 1; } }
- .expertai-character-reveal { animation: none; }
-.expertai-response-reveal { animation: expertai-character-fade 1.4s ease-out both; }
+      <style>{`@keyframes expertai-character-fade { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: translateY(0); } }
+ .expertai-character-reveal { display: inline; animation: expertai-character-fade 220ms ease-out both; }
+.expertai-response-reveal { animation: expertai-character-fade 420ms ease-out both; }
+@media (prefers-reduced-motion: reduce) { .expertai-character-reveal, .expertai-response-reveal { animation: none !important; } }
 .expert-chat-messages { overflow-anchor: auto; scrollbar-gutter: stable; }
 .expert-chat-messages pre { max-width: 100%; }
 .expert-chat-shell { background: #090e17; color: #e8eef8; }
