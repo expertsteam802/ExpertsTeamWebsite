@@ -2,19 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 
-// Version the cache so browsers never revive the pre-refresh logo after a failed settings request.
-const CACHED_SITE_LOGO_KEY = "expertsteam.site-logo-url.v2";
-
-function getCachedSiteLogoUrl(): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const value = window.localStorage.getItem(CACHED_SITE_LOGO_KEY);
-    return value && /^https?:\/\//i.test(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
-
 export type SiteSettings = {
   id: number;
   site_name: string;
@@ -47,21 +34,12 @@ export const siteSettingsQuery = {
   queryFn: async () => {
     const { data, error } = await supabase
       .from("site_settings")
-      .select("id,site_name,tagline,logo_url,owner_email,youtube_url,instagram_url,subscription_price,subscription_quota_bytes,ai_subscription_price,ai_subscription_credits,ai_free_credits,payout_account,site_branding_settings,error_dialog_enabled")
+      .select("id,site_name,tagline,owner_email,youtube_url,instagram_url,subscription_price,subscription_quota_bytes,ai_subscription_price,ai_subscription_credits,ai_free_credits,payout_account,site_branding_settings,error_dialog_enabled")
       .eq("id", 1)
       .maybeSingle();
     if (error) throw error;
     const settings = data as SiteSettings | null;
-    try {
-      if (settings?.logo_url && /^https?:\/\//i.test(settings.logo_url)) {
-        window.localStorage.setItem(CACHED_SITE_LOGO_KEY, settings.logo_url);
-      } else {
-        window.localStorage.removeItem(CACHED_SITE_LOGO_KEY);
-      }
-    } catch {
-      // The live setting still works when browser storage is unavailable.
-    }
-    return settings;
+    return settings ? { ...settings, logo_url: null } : null;
   },
 };
 
@@ -125,9 +103,9 @@ export function useSiteSettings() {
       }
     : {
         id: 1,
-        site_name: "ExpertsTeam",
-        tagline: "Learn. Code. Play. Create.",
-        logo_url: getCachedSiteLogoUrl(),
+        site_name: "ExpertsTeam Technologies",
+        tagline: "Software. Products. Technology.",
+        logo_url: null,
         logo_scale: 100,
         background_image_url: null,
         banner_image_url: null,
