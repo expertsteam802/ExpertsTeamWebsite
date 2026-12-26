@@ -19,6 +19,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { uploadWithProgress } from "@/lib/upload";
+import { AuthTurnstile, isTurnstileEnabled } from "@/components/auth-turnstile";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -59,6 +60,11 @@ function AuthPage() {
   const [busy, setBusy] = useState(false);
   const [forgotPasswordOpen, setForgotPasswordOpen] = useState(false);
   const [resetEmailSent, setResetEmailSent] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
+  const [resetCaptchaToken, setResetCaptchaToken] = useState("");
+  const [resetCaptchaKey, setResetCaptchaKey] = useState(0);
+  const turnstileEnabled = isTurnstileEnabled();
   const [authTab, setAuthTab] = useState<"signin" | "signup">("signin");
   const signupFlow = useRef(false);
   const [signupResult, setSignupResult] = useState<{
@@ -77,10 +83,15 @@ function AuthPage() {
       toast.error("Enter a valid email address first.");
       return;
     }
+    if (turnstileEnabled && !resetCaptchaToken) {
+      toast.error("Complete the Cloudflare security check first.");
+      return;
+    }
     setBusy(true);
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
         redirectTo: appUrl("/reset-password"),
+        ...(resetCaptchaToken ? { captchaToken: resetCaptchaToken } : {}),
       });
       if (error) throw error;
       setResetEmailSent(true);
@@ -88,28 +99,40 @@ function AuthPage() {
       toast.error(error instanceof Error ? error.message : "Could not send the password reset email.");
     } finally {
       setBusy(false);
+      setResetCaptchaToken("");
+      setResetCaptchaKey((value) => value + 1);
     }
   }
 
   async function resendConfirmation(): Promise<void> {
     if (!signupResult?.email) return;
+    if (turnstileEnabled && !captchaToken) {
+      toast.error("Complete the Cloudflare security check first.");
+      return;
+    }
     setBusy(true);
     try {
-      const { error } = await supabase.auth.resend({ type: "signup", email: signupResult.email, options: { emailRedirectTo: appUrl("/auth") } });
+      const { error } = await supabase.auth.resend({ type: "signup", email: signupResult.email, options: { emailRedirectTo: appUrl("/auth"), ...(captchaToken ? { captchaToken } : {}) } });
       if (error) throw error;
       toast.success("If confirmation is still required, a new email has been sent.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not resend the confirmation email.");
     } finally {
       setBusy(false);
+      setCaptchaToken("");
+      setCaptchaResetKey((value) => value + 1);
     }
   }
 
   async function signIn(): Promise<void> {
+    if (turnstileEnabled && !captchaToken) {
+      toast.error("Complete the Cloudflare security check first.");
+      return;
+    }
     setBusy(true);
 
     try {
-      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password, ...(captchaToken ? { options: { captchaToken } } : {}) });
       if (error) throw error;
       toast.success("Welcome to ExpertsTeam Technologies!");
       window.location.assign(getPostAuthPath());
@@ -117,6 +140,8 @@ function AuthPage() {
       toast.error(error instanceof Error ? error.message : "Could not sign in. Please try again.");
     } finally {
       setBusy(false);
+      setCaptchaToken("");
+      setCaptchaResetKey((value) => value + 1);
     }
   }
 
@@ -127,6 +152,10 @@ function AuthPage() {
     }
     if (username.trim().length < 3) {
       toast.error("Pick a username with at least 3 characters.");
+      return;
+    }
+    if (turnstileEnabled && !captchaToken) {
+      toast.error("Complete the Cloudflare security check first.");
       return;
     }
     setBusy(true);
@@ -142,6 +171,7 @@ function AuthPage() {
             returnTo.searchParams.set("next", getPostAuthPath());
             return returnTo.toString();
           })(),
+          ...(captchaToken ? { captchaToken } : {}),
           data: {
             username: username.trim(),
             display_name: username.trim(),
@@ -180,6 +210,8 @@ function AuthPage() {
       );
     } finally {
       setBusy(false);
+      setCaptchaToken("");
+      setCaptchaResetKey((value) => value + 1);
     }
   }
 
@@ -334,6 +366,7 @@ function AuthPage() {
               </Button>
             </TabsContent>
           </Tabs>
+          <AuthTurnstile onToken={setCaptchaToken} resetKey={captchaResetKey} />
         </Card>
       </div>
       <Dialog
@@ -390,6 +423,7 @@ function AuthPage() {
           </DialogHeader>
           {!resetEmailSent ? (
             <div className="space-y-3">
+              <AuthTurnstile onToken={setResetCaptchaToken} resetKey={resetCaptchaKey} />
               <div className="space-y-2">
                 <Label htmlFor="reset-email">Email address</Label>
                 <Input id="reset-email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
