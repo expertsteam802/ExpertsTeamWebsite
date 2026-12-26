@@ -48,7 +48,7 @@ function AboutPage() {
           <Card className="p-6">
             <h2 className="font-display text-xl font-semibold">Digital products</h2>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              Practical online tools and products that make it easier to create, work, learn and share.
+              Practical online tools and products that make it easier to build, work, collaborate and share.
             </p>
           </Card>
           <Card className="p-6">
