@@ -87,11 +87,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(false);
 
       if (event === "PASSWORD_RECOVERY") {
+        // Keep a same-tab marker so a refresh after the one-time link has been
+        // exchanged does not strand the user. The actual password update still
+        // requires the live Supabase session and is authorized by its access token.
+        try {
+          if (nextSession?.user.id) {
+            window.sessionStorage.setItem("expertsteam-password-recovery-user", nextSession.user.id);
+          }
+        } catch {
+          // Storage may be unavailable in hardened/private browser contexts.
+        }
         setPasswordRecovery(true);
       } else if (event === "INITIAL_SESSION") {
-        setPasswordRecovery((current) => current ?? false);
+        let recoveryMatchesSession = false;
+        try {
+          recoveryMatchesSession = Boolean(
+            nextSession?.user.id &&
+            window.sessionStorage.getItem("expertsteam-password-recovery-user") === nextSession.user.id,
+          );
+        } catch {
+          recoveryMatchesSession = false;
+        }
+        setPasswordRecovery((current) => current ?? recoveryMatchesSession);
       } else if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
         // A normal sign-in or sign-out must never inherit a recovery-only state.
+        try {
+          window.sessionStorage.removeItem("expertsteam-password-recovery-user");
+        } catch {
+          // Storage may be unavailable in hardened/private browser contexts.
+        }
         setPasswordRecovery(false);
       }
 
