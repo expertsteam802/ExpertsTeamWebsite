@@ -24,6 +24,7 @@ type AuthContextValue = {
   user: User | null;
   session: Session | null;
   loading: boolean;
+  passwordRecovery: boolean | null;
   profile: Profile | null;
   roles: string[];
   isAdmin: boolean;
@@ -73,6 +74,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // initializes. A cached session is available synchronously from localStorage.
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  // null means Supabase has not yet delivered INITIAL_SESSION or a recovery event.
+  // Only PASSWORD_RECOVERY may unlock the password-reset screen.
+  const [passwordRecovery, setPasswordRecovery] = useState<boolean | null>(null);
   const queryClient = useQueryClient();
 
   useLayoutEffect(() => {
@@ -81,6 +85,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // notifying listeners. Network requests inside it can stall initialization.
       setSession(nextSession);
       setLoading(false);
+
+      if (event === "PASSWORD_RECOVERY") {
+        setPasswordRecovery(true);
+      } else if (event === "INITIAL_SESSION") {
+        setPasswordRecovery((current) => current ?? false);
+      } else if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
+        // A normal sign-in or sign-out must never inherit a recovery-only state.
+        setPasswordRecovery(false);
+      }
 
       // Auth events are no longer written to the database. This avoids a
       // background write on every sign-in while preserving session handling.
@@ -140,6 +153,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user: session?.user ?? null,
       session,
       loading,
+      passwordRecovery,
       profile: profile ?? null,
       roles: roles ?? [],
       isAdmin: (roles ?? []).includes("admin") || (roles ?? []).includes("creator"),
@@ -151,7 +165,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await supabase.auth.signOut();
       },
     }),
-    [session, loading, profile, roles, queryClient],
+    [session, loading, passwordRecovery, profile, roles, queryClient],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
