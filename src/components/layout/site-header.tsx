@@ -32,7 +32,7 @@ import { MessageNotificationBadge } from "@/components/global-message-notificati
 const PRIMARY_LINKS = [
   { to: "/", key: "home", label: "Home", icon: Compass, exact: true },
   { to: "/explore", key: "explore", label: "Explore", icon: Compass },
-  { to: "/learn", key: "learn", label: "Learning", icon: GraduationCap },
+  { to: "/learn", key: "resources", label: "Resources", icon: GraduationCap },
   { to: "/community", key: "community", label: "Community", icon: Users },
   { to: "/devstudio", key: "intelligence", label: "DevStudio", icon: Sparkles },
 ] as const;
@@ -79,15 +79,14 @@ export function SiteHeader() {
   return (
     <header ref={headerRef} className="et-topbar relative z-50 shrink-0 border-b border-border bg-background backdrop-blur-2xl">
       <div className="mx-auto flex min-h-[68px] max-w-[1680px] items-center gap-3 px-3 sm:px-5 lg:px-7">
-        <Link to="/" aria-label="ExpertsTeam home" className="group flex shrink-0 items-center">
+        <Link to="/" aria-label="ExpertsTeam Technologies home" className="group flex shrink-0 items-center">
           <img
-            src={settings.logo_url || "/logo.svg?v=20261222-1"}
+            src="/logo.svg?v=20261226-1"
             loading="eager"
             fetchPriority="low"
             decoding="async"
             width={56}
             height={56}
-            onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = "/logo.svg"; }}
             alt="ExpertsTeam logo"
             className="et-site-logo h-12 w-12 rounded-full border-0 bg-transparent object-contain p-0 transition duration-200 group-hover:scale-[1.04] sm:h-14 sm:w-14"
             style={{
@@ -95,7 +94,7 @@ export function SiteHeader() {
               "--logo-size-desktop": `${56 * settings.logo_scale / 100}px`,
             } as CSSProperties}
           />
-          <span className="ml-2 hidden font-display text-base font-extrabold tracking-tight text-foreground sm:inline">Experts<span className="text-primary">Team</span></span>
+          <span className="ml-2 hidden font-display text-base font-extrabold tracking-tight text-foreground sm:inline">ExpertsTeam Technologies</span>
         </Link>
 
         <nav
@@ -115,7 +114,7 @@ export function SiteHeader() {
               >
                 <item.icon className="h-3.5 w-3.5" />
                 <span>
-                  {item.key === "learn" ? "Learning" : getNavLabel(item.key, item.label)}
+                  {getNavLabel(item.key, item.label)}
                 </span>
               </Link>
             );
@@ -226,7 +225,7 @@ export function SiteHeader() {
                 )}
               >
                 <item.icon className="h-4 w-4" />
-{item.key === "learn" ? "Learning" : getNavLabel(item.key, item.label)}
+{getNavLabel(item.key, item.label)}
               </Link>
             );
           })}
