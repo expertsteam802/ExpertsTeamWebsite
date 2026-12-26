@@ -193,7 +193,7 @@ function LearnPage() {
                     Tutorials and practical walkthroughs shared by the community.
                   </p>
                 </div>
-                <AddVideoDialog category="lesson" triggerLabel="Add learning video" />
+                <AddVideoDialog category="lesson" triggerLabel="Add technical video" />
               </div>
               <div className="mb-4 flex items-center gap-2 rounded-xl border border-border bg-card/70 px-3"><Search className="h-4 w-4 shrink-0 text-muted-foreground" /><Input value={resourceSearch} onChange={(event) => setResourceSearch(event.target.value)} placeholder="Search technical videos by title or creator…" className="border-0 bg-transparent shadow-none focus-visible:ring-0" /></div>
               {videosLoading ? (
