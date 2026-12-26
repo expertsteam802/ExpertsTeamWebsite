@@ -33,6 +33,10 @@ The website's browser Supabase client calls the Supabase Auth API directly at th
 
 Cloudflare Turnstile tokens expire after five minutes and are single-use. The implementation resets the widget after each attempt so a fresh token is obtained.
 
+**Live IP-rate-limit note:** the public RPC `record_public_project_event` reads `cf-connecting-ip`, `x-real-ip`, then the first `x-forwarded-for` value from PostgREST's `request.headers`, hashes that value for a 30-per-minute per-IP bucket, and also applies a 300-per-minute per-project bucket. Because this RPC is called directly on Supabase rather than through the ExpertsTeam Cloudflare zone, verify that the Supabase gateway overwrites these headers before relying on them as trusted client IPs. If client-provided values can pass through, the per-IP bucket may be spoofable; the project-wide bucket is only a secondary guard. Do not replace this with `inet_client_addr()` without testing because database connections may be pooled.
+
+**Positive control observed:** `ai_chat_shares.token` is generated from a random UUID with hyphens removed (32 hexadecimal characters, 128 bits), and `get_public_ai_chat_share` returns only non-revoked rows matching that exact token. Continue to keep share tokens unguessable and revocation enforced.
+
 ## Live Supabase Security Advisor findings
 
 Read-only check executed 2026-12-26 against the active ExpertsTeam Supabase project:
