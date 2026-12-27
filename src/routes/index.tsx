@@ -312,7 +312,7 @@ function Index() {
               </h2>
               <p className="mt-4 text-sm leading-7 text-muted-foreground sm:text-base">
                 Alongside custom software services, we develop products and community spaces that
-                help people create, learn and collaborate.
+                help people build, connect and collaborate.
               </p>
             </div>
           </div>
