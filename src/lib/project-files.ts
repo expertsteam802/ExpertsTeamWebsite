@@ -8,7 +8,7 @@ type LocalProjectSnapshot = {
   file_storage_ready_at: string | null;
 };
 
-async function readLocalProjectFiles(projectId: string): Promise<{ files: ProjectFiles; ready: boolean }> {
+async function readLocalProjectFiles(projectId: string): Promise<{ files: ProjectFiles; ready: boolean; userId: string }> {
   const { data: project, error: projectError } = await supabase
     .from("agent_projects")
     .select("user_id,files,file_storage_ready_at")
@@ -33,7 +33,7 @@ async function readLocalProjectFiles(projectId: string): Promise<{ files: Projec
       }
       if (!rows || rows.length < 500) break;
     }
-    return { files, ready: true };
+    return { files, ready: true, userId: snapshot.user_id };
   }
 
   const legacyFiles = snapshot.files && typeof snapshot.files === "object"
@@ -42,7 +42,7 @@ async function readLocalProjectFiles(projectId: string): Promise<{ files: Projec
   for (const [path, content] of Object.entries(legacyFiles)) {
     if (typeof content === "string" && !isInternalRuntimeProjectPath(path)) files[path] = content;
   }
-  return { files, ready: Object.keys(files).length > 0 };
+  return { files, ready: Object.keys(files).length > 0, userId: snapshot.user_id };
 }
 
 async function persistLocalProjectFiles(projectId: string, userId: string, files: ProjectFiles): Promise<void> {
@@ -102,7 +102,7 @@ export async function loadProjectFiles(projectId: string, _skipDrive = false): P
   try {
     const result = await loadProjectFilesFromGitHub({ data: { projectId } });
     if (result.handled && result.files) {
-      await persistLocalProjectFiles(projectId, (await supabase.from("agent_projects").select("user_id").eq("id", projectId).single()).data?.user_id ?? "", result.files);
+      await persistLocalProjectFiles(projectId, local.userId, result.files);
       return Object.fromEntries(Object.entries(result.files).filter(([path]) => !isInternalRuntimeProjectPath(path)));
     }
   } catch (error) {
