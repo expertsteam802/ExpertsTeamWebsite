@@ -25,11 +25,11 @@ jobs:
           cd "$RUNNER_TEMP/repo.git"
           git rev-list --all --count > "$RUNNER_TEMP/commit-count-before.txt"
           git for-each-ref --format='%(refname)' refs/heads refs/tags | sort > "$RUNNER_TEMP/refs-before.txt"
-          if ! git log --all --format='%an|%ae|%cn|%ce' | grep -Fq '159125892+gpt-engineer-app[bot]@users.noreply.github.com'; then
+          if ! git log --all --format='%an|%ae|%cn|%ce' | grep -F '159125892+gpt-engineer-app[bot]@users.noreply.github.com' > /dev/null; then
             echo "Expected Lovable bot identity was not found; refusing to rewrite history."
             exit 1
           fi
-          if ! git log --all --format='%B' | grep -Fq 'Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>'; then
+          if ! git log --all --format='%B' | grep -F 'Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>' > /dev/null; then
             echo "Expected Copilot co-author credit was not found; refusing to rewrite history."
             exit 1
           fi
@@ -92,7 +92,11 @@ jobs:
             echo "An unwanted bot identity remains in commit attribution."
             exit 1
           fi
-          if git log --all --format='%B' | grep -F 'Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>'; then
+          if git log --all --format='%an|%ae|%cn|%ce' | grep -F '223556219+Copilot@users.noreply.github.com' > /dev/null; then
+            echo "A Copilot author or committer identity remains."
+            exit 1
+          fi
+          if git log --all --format='%B' | grep -F 'Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>' > /dev/null; then
             echo "The Copilot co-author trailer remains."
             exit 1
           fi
