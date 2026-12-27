@@ -394,7 +394,7 @@ async function executePluginActionCore(
     if (connection.provider === "supabase" && !isSupabasePersonalAccessToken) {
       const grantedScopes = new Set([
         ...(Array.isArray(connection.scopes) ? connection.scopes.filter((scope: unknown): scope is string => typeof scope === "string") : []),
-        ...(typeof tokenPayload.scope === "string" ? tokenPayload.scope.split(/\\s+/).filter(Boolean) : []),
+        ...(typeof tokenPayload.scope === "string" ? tokenPayload.scope.split(/\s+/).filter(Boolean) : []),
       ]);
       const requiredScopesByAction: Record<string, string[]> = {
         "schemas.read": ["database:read"],
@@ -516,6 +516,7 @@ async function executePluginActionCore(
         tokenPayload.access_token = refreshedData.access_token;
         tokenPayload.refresh_token = refreshedData.refresh_token ?? tokenPayload.refresh_token;
         tokenPayload.expires_at = Date.now() + Number(refreshedData.expires_in ?? 3600) * 1000;
+        if (typeof refreshedData.scope === "string") tokenPayload.scope = refreshedData.scope;
         token = String(tokenPayload.access_token);
         const { error } = await supabaseAdmin.rpc("store_plugin_oauth_connection", {
           p_user_id: context.userId, p_provider: "supabase", p_display_name: connection.display_name,
