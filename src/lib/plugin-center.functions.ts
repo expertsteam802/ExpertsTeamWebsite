@@ -205,6 +205,64 @@ function hasMultipleSqlStatements(source: string): boolean {
   return false;
 }
 
+function parseSqlTableTarget(sql: string): { schema: string; table: string } | null {
+  const match = /^\\s*(?:create\\s+table\\s+(?:if\\s+not\\s+exists\\s+)?|alter\\s+table\\s+(?:only\\s+)?|drop\\s+table\\s+(?:if\\s+exists\\s+)?)(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*))(?:\\s*\\.\\s*(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*)))?/i.exec(sql);
+  if (!match) return null;
+  const first = match[1] ?? match[2];
+  const second = match[3] ?? match[4];
+  return second
+    ? { schema: first, table: second }
+    : { schema: "public", table: first };
+}
+
+function managementQueryRows(value: any): Record<string, unknown>[] | null {
+  if (Array.isArray(value)) return value as Record<string, unknown>[];
+  if (Array.isArray(value?.data)) return value.data as Record<string, unknown>[];
+  if (Array.isArray(value?.rows)) return value.rows as Record<string, unknown>[];
+  if (Array.isArray(value?.result)) return value.result as Record<string, unknown>[];
+  return null;
+}
+
+async function verifySupabaseTableState(
+  api: string,
+  token: string,
+  projectRef: string,
+  target: { schema: string; table: string },
+  expectedExists: boolean,
+) {
+  const quoteLiteral = (value: string) => "'" + value.replace(/'/g, "''") + "'";
+  const query = "select exists (select 1 from information_schema.tables where table_schema = " +
+    quoteLiteral(target.schema) + " and table_name = " + quoteLiteral(target.table) +
+    ") as table_exists";
+  const response = await checkedJson(
+    api + "/projects/" + encodeURIComponent(projectRef) + "/database/query/read-only",
+    token,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query }),
+    },
+  );
+  const rows = managementQueryRows(response);
+  if (!rows || rows.length !== 1 || typeof rows[0]?.table_exists !== "boolean") {
+    throw new Error("The SQL command was accepted, but DevStudio could not verify the table state from the database catalog. Please refresh the schema before continuing.");
+  }
+  const actualExists = rows[0].table_exists;
+  if (actualExists !== expectedExists) {
+    throw new Error(
+      "The SQL command returned successfully, but database readback did not confirm that " +
+      target.schema + "." + target.table + " " + (expectedExists ? "exists" : "was removed") +
+      ". DevStudio has not marked this database change as verified.",
+    );
+  }
+  return {
+    status: "verified" as const,
+    object: target.schema + "." + target.table,
+    exists: actualExists,
+    verifiedAt: new Date().toISOString(),
+  };
+}
+
 async function executePluginActionCore(
   data: z.infer<typeof pluginActionInput>,
   context: { supabase: any; userId: string },
@@ -454,6 +512,18 @@ async function executePluginActionCore(
         if (!readOnly && data.action === "tables.drop" && !/^drop\s+table\b/i.test(normalizedSql)) throw new Error("The Drop tables permission only accepts DROP TABLE statements.");
         const endpoint = readOnly ? "/projects/" + encodeURIComponent(ref) + "/database/query/read-only" : "/projects/" + encodeURIComponent(ref) + "/database/query";
         result = await checkedJson(api + endpoint, token, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: sql, ...(readOnly ? {} : { read_only: false }) }) });
+        if (!readOnly && ["tables.create", "tables.alter", "tables.drop"].includes(data.action)) {
+          const target = parseSqlTableTarget(normalizedSql);
+          if (!target) throw new Error("The SQL command completed, but DevStudio could not identify the affected table for verification.");
+          const verification = await verifySupabaseTableState(
+            api,
+            token,
+            ref,
+            target,
+            data.action !== "tables.drop",
+          );
+          result = { execution: result, verification };
+        }
         resource = ref;
       } else if (data.action === "projects.delete") {
         const ref = readString(payload, "projectRef", 64);
