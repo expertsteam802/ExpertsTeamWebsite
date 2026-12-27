@@ -386,7 +386,7 @@ export async function runAgent(
 
   const isDatabaseTask = /\b(?:supabase|database|db|sql|schema|tables?|rls|migration|auth|backend)\b/i.test(cleanPrompt);
   const schemaMutationRequested =
-    /\\b(?:create|add|alter|modify|rename|drop|remove|migrate|migration|set up|implement|enable|disable)\\b[\\s\\S]{0,80}\\b(?:table|column|schema|index|constraint|policy|rls|trigger|function)\\b|\\b(?:table|column|schema|index|constraint|policy|rls|trigger|function)\\b[\\s\\S]{0,80}\\b(?:create|add|alter|modify|rename|drop|remove|migrate|migration|set up|implement|enable|disable)\\b|\\b(?:write|run|execute)\\s+sql\\b|\\bnew\\s+(?:database\\s+)?tables?\\b/i.test(cleanPrompt);
+    /\b(?:create|add|alter|modify|rename|drop|remove|migrate|migration|set up|implement|enable|disable)\b[\s\S]{0,80}\b(?:table|column|schema|index|constraint|policy|rls|trigger|function)\b|\b(?:table|column|schema|index|constraint|policy|rls|trigger|function)\b[\s\S]{0,80}\b(?:create|add|alter|modify|rename|drop|remove|migrate|migration|set up|implement|enable|disable)\b|\b(?:write|run|execute)\s+sql\b|\bnew\s+(?:database\s+)?tables?\b/i.test(cleanPrompt);
   const hasAttachedSupabaseProject = pluginTools.some((tool) =>
     tool.provider === "supabase" && typeof tool.projectContext?.projectRef === "string",
   );
