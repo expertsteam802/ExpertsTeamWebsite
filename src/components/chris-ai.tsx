@@ -1763,8 +1763,8 @@ export function ChrisAiChat({
 @media (prefers-reduced-motion: reduce) { .expertai-character-reveal, .expertai-code-line-reveal { animation: none !important; } }
 .expert-chat-messages { overflow-anchor: auto; scrollbar-gutter: stable; }
 .expert-chat-messages pre { max-width: 100%; }
-.expert-chat-shell { background: #090e17; color: #e8eef8; }
-.expert-chat-panel { border: 0; border-radius: 0; background: #0b111b; box-shadow: none; }
+.expert-chat-shell { background: transparent; color: #e8eef8; }
+.expert-chat-panel { border: 0; border-radius: 0; background: rgba(11,17,27,.72); box-shadow: none; backdrop-filter: blur(10px); }
 .expert-chat-shell aside { width: 248px; background: #0b111b; border-color: #1c293a; }
 .expert-chat-shell aside > div:first-child { min-height: 64px; padding-inline: 18px; border-color: #1c293a; }
 .expert-chat-shell aside input { height: 38px; border-radius: 11px; border-color: #243247; background: #101a29; color: #e8eef8; }
