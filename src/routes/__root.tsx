@@ -147,8 +147,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           "ExpertsTeam Technologies builds custom software, websites, web applications and digital products that solve real business needs.",
       },
       { property: "og:image", content: appUrl("/social-preview.png") },
-      { property: "og:image:width", content: "512" },
-      { property: "og:image:height", content: "512" },
       { property: "og:image:alt", content: "ExpertsTeam Technologies — custom software and digital products" },
       { name: "twitter:image", content: appUrl("/social-preview.png") },
     ],
