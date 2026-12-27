@@ -3,15 +3,115 @@ import type { ProjectFiles } from "@/lib/sandbox";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 import { loadProjectFilesFromGitHub, saveProjectFilesToGitHub } from "@/lib/github-import.functions";
 
-export async function loadProjectFiles(projectId: string, _skipDrive = false): Promise<ProjectFiles> {
-  // GitHub is the only source of truth for project source files. Do not
-  // silently read stale copies from Drive or Supabase when a repository is
-  // missing or unavailable.
-  const result = await loadProjectFilesFromGitHub({ data: { projectId } });
-  if (!result.handled || !result.files) {
-    throw new Error("This project is not linked to its GitHub Project Store. Reconnect GitHub or restore the project's repository before opening or saving source files.");
+type LocalProjectSnapshot = {
+  files: Record<string, string> | null;
+  file_storage_ready_at: string | null;
+};
+
+async function readLocalProjectFiles(projectId: string): Promise<{ files: ProjectFiles; ready: boolean }> {
+  const { data: project, error: projectError } = await supabase
+    .from("agent_projects")
+    .select("files,file_storage_ready_at")
+    .eq("id", projectId)
+    .maybeSingle();
+  if (projectError) throw new Error("Could not read the saved project record: " + projectError.message);
+  if (!project) throw new Error("Project not found or access denied.");
+
+  const snapshot = project as unknown as LocalProjectSnapshot;
+  const files: ProjectFiles = {};
+  if (snapshot.file_storage_ready_at) {
+    for (let offset = 0; ; offset += 500) {
+      const { data: rows, error } = await supabase
+        .from("agent_project_files")
+        .select("file_path,content")
+        .eq("project_id", projectId)
+        .order("file_path", { ascending: true })
+        .range(offset, offset + 499);
+      if (error) throw new Error("Could not restore the saved project files: " + error.message);
+      for (const row of rows ?? []) {
+        if (!isInternalRuntimeProjectPath(row.file_path)) files[row.file_path] = row.content;
+      }
+      if (!rows || rows.length < 500) break;
+    }
+    return { files, ready: true };
   }
-  return Object.fromEntries(Object.entries(result.files).filter(([path]) => !isInternalRuntimeProjectPath(path)));
+
+  const legacyFiles = snapshot.files && typeof snapshot.files === "object"
+    ? snapshot.files
+    : {};
+  for (const [path, content] of Object.entries(legacyFiles)) {
+    if (typeof content === "string" && !isInternalRuntimeProjectPath(path)) files[path] = content;
+  }
+  return { files, ready: Object.keys(files).length > 0 };
+}
+
+async function persistLocalProjectFiles(projectId: string, files: ProjectFiles): Promise<void> {
+  const entries = Object.entries(files).filter(([path, content]) =>
+    !isInternalRuntimeProjectPath(path) && typeof content === "string",
+  );
+  if (entries.length > 2_000 || entries.reduce((total, [, content]) => total + new TextEncoder().encode(content).byteLength, 0) > 100_000_000) {
+    throw new Error("This project exceeds the 100 MB project storage limit.");
+  }
+
+  const { data: revision, error: revisionError } = await supabase.rpc("begin_agent_project_file_staging", {
+    p_project_id: projectId,
+  });
+  if (revisionError || revision === null) {
+    throw new Error("Could not reserve a safe project save: " + (revisionError?.message ?? "revision missing"));
+  }
+
+  const importId = crypto.randomUUID();
+  let batch: Array<{ import_id: string; project_id: string; file_path: string; content: string }> = [];
+  let batchBytes = 0;
+  const flush = async () => {
+    if (!batch.length) return;
+    const { error } = await supabase.from("agent_project_file_staging").insert(batch);
+    if (error) throw new Error("Could not save project files: " + error.message);
+    batch = [];
+    batchBytes = 0;
+  };
+
+  try {
+    for (const [filePath, content] of entries) {
+      const bytes = new TextEncoder().encode(content).byteLength;
+      if (batch.length && (batch.length >= 100 || batchBytes + bytes > 4_000_000)) await flush();
+      batch.push({ import_id: importId, project_id: projectId, file_path: filePath, content });
+      batchBytes += bytes;
+    }
+    await flush();
+    const { error: finalizeError } = await supabase.rpc("finalize_agent_project_file_staging", {
+      p_project_id: projectId,
+      p_import_id: importId,
+      p_revision: revision,
+    });
+    if (finalizeError) throw new Error("Could not finalize the project save: " + finalizeError.message);
+  } catch (error) {
+    await supabase.from("agent_project_file_staging").delete()
+      .eq("project_id", projectId)
+      .eq("import_id", importId);
+    throw error;
+  }
+}
+
+export async function loadProjectFiles(projectId: string, _skipDrive = false): Promise<ProjectFiles> {
+  // Supabase is the durable workspace copy. GitHub is a sync target, never a
+  // prerequisite for opening a project or recovering its saved source files.
+  const local = await readLocalProjectFiles(projectId);
+  if (local.ready) return local.files;
+
+  try {
+    const result = await loadProjectFilesFromGitHub({ data: { projectId } });
+    if (result.handled && result.files) {
+      await persistLocalProjectFiles(projectId, result.files);
+      return Object.fromEntries(Object.entries(result.files).filter(([path]) => !isInternalRuntimeProjectPath(path)));
+    }
+  } catch (error) {
+    // A disconnected GitHub account must not make a locally saved project
+    // inaccessible. Preserve the last durable local snapshot and let the user
+    // reconnect only when they want to sync with the remote repository.
+    console.warn("[DevStudio] GitHub restore unavailable; using the saved local project snapshot:", error);
+  }
+  return local.files;
 }
 
 export async function saveProjectFile(projectId: string, userId: string, filePath: string, content: string) {
@@ -26,29 +126,31 @@ export async function deleteProjectFile(projectId: string, filePath: string) {
   const current = await loadProjectFiles(projectId);
   if (!Object.prototype.hasOwnProperty.call(current, filePath)) return;
   delete current[filePath];
-  const { data: project } = await supabase.from("agent_projects").select("user_id").eq("id", projectId).maybeSingle();
-  if (!project?.user_id) throw new Error("Project owner could not be verified.");
+  const { data: project, error } = await supabase.from("agent_projects")
+    .select("user_id").eq("id", projectId).maybeSingle();
+  if (error || !project?.user_id) throw new Error("Project owner could not be verified.");
   await saveProjectFiles(projectId, project.user_id, current);
 }
 
-// Serialize full-tree replacements per project. The staging/finalize RPC is
-// atomic per call, but overlapping calls can otherwise finalize out of order
-// and let an older snapshot replace a newer edit.
+// Serialize complete snapshots per project so overlapping saves cannot finalize
+// out of order. Persist locally first; GitHub synchronization is best-effort.
 const projectSaveQueues = new Map<string, Promise<void>>();
 
-export function saveProjectFiles(projectId: string, userId: string, files: ProjectFiles, skipDrive = false) {
+export function saveProjectFiles(projectId: string, userId: string, files: ProjectFiles, _skipDrive = false) {
   const previous = projectSaveQueues.get(projectId) ?? Promise.resolve();
   const next = previous.catch(() => undefined).then(async () => {
-    let githubResult = await saveProjectFilesToGitHub({ data: { projectId, files } });
-    if (!githubResult.handled) {
-      // Every project must have its own private GitHub repository before its
-      // first source save. Never fall back to Supabase tables or Drive.
-      const { createPrivateGitHubRepositoryForProject } = await import("@/lib/github-import.functions");
-      await createPrivateGitHubRepositoryForProject({ data: { projectId } });
-      githubResult = await saveProjectFilesToGitHub({ data: { projectId, files } });
-    }
-    if (!githubResult.handled) {
-      throw new Error("GitHub did not accept this project save. No secondary source-file copy was written.");
+    const { data: project, error: projectError } = await supabase
+      .from("agent_projects").select("id,user_id").eq("id", projectId).eq("user_id", userId).maybeSingle();
+    if (projectError || !project) throw new Error("Project ownership could not be verified. Your files were not changed.");
+
+    // This commit to Supabase completes before any optional provider request.
+    await persistLocalProjectFiles(projectId, files);
+
+    try {
+      const githubResult = await saveProjectFilesToGitHub({ data: { projectId, files } });
+      if (githubResult.handled) return;
+    } catch (error) {
+      console.warn("[DevStudio] Local project save succeeded; GitHub sync is pending:", error);
     }
   });
   projectSaveQueues.set(projectId, next);
@@ -59,16 +161,12 @@ export function saveProjectFiles(projectId: string, userId: string, files: Proje
 
 /**
  * Restore binary project assets from Supabase Storage for local browser execution.
- * Text source files remain in agent_project_files; binary bytes are never routed
- * through the AI prompt or the JSON project snapshot.
+ * Binary bytes are independent of GitHub OAuth and remain available after disconnect.
  */
 export async function loadProjectBinaryAssets(projectId: string, userId: string, _skipDrive = false): Promise<Record<string, Uint8Array>> {
   if (!projectId || projectId === "undefined" || !userId || userId === "undefined") {
     throw new Error("Cannot load project assets: the project ID or signed-in user ID is missing. Your saved project files are unchanged.");
   }
-  // Binary assets can predate Creator's Supabase-only text-file path. Resolve
-  // mixed Drive/Supabase asset rows even when skipDrive is true; the server
-  // helper only downloads Drive objects when their storage paths require it.
   const driveResult = await (await import("@/lib/platform-storage.functions")).loadNormalUserProjectBinaryAssetsFromDrive({ data: { projectId } });
   if (driveResult.handled) {
     return Object.fromEntries(driveResult.assets.map((asset) => [asset.filePath, Uint8Array.from(atob(asset.base64), (char) => char.charCodeAt(0))]));
@@ -80,11 +178,12 @@ export async function loadProjectBinaryAssets(projectId: string, userId: string,
     .eq("user_id", userId);
   if (error) throw error;
   const restored: Record<string, Uint8Array> = {};
-  const downloads = await Promise.all((assets ?? []).filter((asset) => !isInternalRuntimeProjectPath(asset.file_path)).map(async (asset) => {
+  const downloads = await Promise.all((assets ?? []).map(async (asset) => {
+    if (isInternalRuntimeProjectPath(asset.file_path)) return null;
     const { data: blob, error: downloadError } = await supabase.storage.from("builder-project-assets").download(asset.storage_path);
     if (downloadError || !blob) throw new Error("Could not restore project asset " + asset.file_path + ": " + (downloadError?.message ?? "asset is missing"));
     return [asset.file_path, new Uint8Array(await blob.arrayBuffer())] as const;
   }));
-  for (const [path, bytes] of downloads) restored[path] = bytes;
+  for (const item of downloads) if (item) restored[item[0]] = item[1];
   return restored;
 }
