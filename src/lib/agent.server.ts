@@ -486,6 +486,7 @@ export async function runAgent(
       "- If the expected public variables are unavailable at runtime, continue implementing against the documented environment names and report a platform configuration issue; do not ask a non-technical user to manually search for keys.\n" +
       "- Review RLS for every exposed table. Enable RLS and create policies scoped to authenticated users/ownership or intended public access. Never use permissive USING (true) or WITH CHECK (true) for private data; never disable RLS to make an app work.\n" +
       "- Never drop tables, truncate data, delete projects, or perform broad destructive changes. Require explicit user approval for destructive or irreversible actions.\n" +
+      "- If Supabase reports missing database:read or database:write OAuth scope, do not retry the same action or fall back to separate table writes. Stop database changes, state the exact missing scope, and explain that the OAuth app owner must enable it in Supabase settings and the user must reconnect. Never claim the schema changed.\n" +
       "- If Supabase is not connected, not attached to this Studio project, or a required action is disabled, state exactly what is missing. Never silently use ExpertsTeam internal Supabase or fabricate success.\n" +
       "PLUGIN TOOLS (only these connections/actions are available; all calls are audited):\n" +
       (pluginTools.length ? pluginTools.map((tool) => JSON.stringify(tool)).join("\n") : "(No connected plugins have Agent permissions.)") + "\n" +
