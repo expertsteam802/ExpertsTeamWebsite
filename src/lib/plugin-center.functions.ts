@@ -264,21 +264,24 @@ async function verifySupabaseTableState(
   };
 }
 
-function extractCreatedTableTargets(sql: string): Array<{ schema: string; table: string }> {
-  const targets = new Map<string, { schema: string; table: string }>();
-  const pattern = /\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*))(?:\s*\.\s*(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*)))?/gi;
+function extractMigrationTableExpectations(sql: string): Array<{ schema: string; table: string; exists: boolean }> {
+  const targets = new Map<string, { schema: string; table: string; exists: boolean }>();
+  const pattern = /\b(create|alter|drop)\s+table\s+(?:only\s+)?(?:if\s+(?:not\s+)?exists\s+)?(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*))(?:\s*\.\s*(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*)))?/gi;
   for (const match of sql.matchAll(pattern)) {
-    const first = match[1] ?? match[2];
-    const second = match[3] ?? match[4];
+    const first = match[2] ?? match[3];
+    const second = match[4] ?? match[5];
     if (!first) continue;
     const target = second ? { schema: first, table: second } : { schema: "public", table: first };
-    targets.set(target.schema + "." + target.table, target);
+    targets.set(target.schema + "." + target.table, {
+      ...target,
+      exists: match[1]?.toLowerCase() !== "drop",
+    });
   }
   return [...targets.values()];
 }
 
 async function verifySupabaseMigrationTables(api: string, token: string, projectRef: string, sql: string) {
-  const targets = extractCreatedTableTargets(sql);
+  const targets = extractMigrationTableExpectations(sql);
   const query = "select table_schema, table_name from information_schema.tables where table_type = 'BASE TABLE' and table_schema not in ('pg_catalog','information_schema') order by table_schema, table_name limit 500";
   const response = await checkedJson(
     api + "/projects/" + encodeURIComponent(projectRef) + "/database/query/read-only",
@@ -298,18 +301,18 @@ async function verifySupabaseMigrationTables(api: string, token: string, project
       ? [row.table_schema + "." + row.table_name]
       : [],
   ));
-  const missing = targets.filter((target) => !existing.has(target.schema + "." + target.table));
-  if (missing.length) {
+  const mismatches = targets.filter((target) => existing.has(target.schema + "." + target.table) !== target.exists);
+  if (mismatches.length) {
     throw new Error(
-      "Supabase accepted the migration, but readback could not find the expected table(s): " +
-      missing.map((target) => target.schema + "." + target.table).join(", ") +
+      "Supabase accepted the migration, but readback did not confirm the expected table state: " +
+      mismatches.map((target) => target.schema + "." + target.table + (target.exists ? " should exist" : " should be absent")).join(", ") +
       ". DevStudio has not marked these table changes as verified.",
     );
   }
   return {
     status: "verified" as const,
     catalogReadback: true,
-    createdTables: targets.map((target) => target.schema + "." + target.table),
+    affectedTables: targets.map((target) => target.schema + "." + target.table),
     verifiedAt: new Date().toISOString(),
   };
 }
@@ -320,7 +323,7 @@ async function executePluginActionCore(
 ) {
     const db = context.supabase as any;
     const { data: connection, error: connectionError } = await db.from("user_plugin_connections")
-      .select("id,provider,display_name,provider_account_id,status").eq("id", data.connectionId).eq("user_id", context.userId).maybeSingle();
+      .select("id,provider,display_name,provider_account_id,status,scopes").eq("id", data.connectionId).eq("user_id", context.userId).maybeSingle();
     if (connectionError) throw new Error(connectionError.message);
     if (!connection || connection.status !== "connected") throw new Error("Plugin is disconnected or needs reauthorization.");
     const { assertPluginConnectionAllowed } = await import("@/lib/plugin-access-policy.server");
@@ -386,6 +389,35 @@ async function executePluginActionCore(
     const secretPayload = secret as unknown as { token_payload?: Record<string, unknown> } | null;
     if (secretError || !secretPayload?.token_payload) throw new Error("The plugin credential is unavailable. Reconnect the account.");
     const tokenPayload = secretPayload.token_payload;
+    const isSupabasePersonalAccessToken = connection.provider === "supabase" && (
+      tokenPayload.auth_method === "personal_access_token" ||
+      connection.provider_account_id?.startsWith("personal-access-token:") ||
+      (Array.isArray(connection.scopes) && connection.scopes.includes("personal_access_token"))
+    );
+    if (connection.provider === "supabase" && !isSupabasePersonalAccessToken) {
+      const grantedScopes = new Set([
+        ...(Array.isArray(connection.scopes) ? connection.scopes.filter((scope: unknown): scope is string => typeof scope === "string") : []),
+        ...(typeof tokenPayload.scope === "string" ? tokenPayload.scope.split(/\s+/).filter(Boolean) : []),
+      ]);
+      const requiredScopesByAction: Record<string, string[]> = {
+        "schemas.read": ["database:read"],
+        "security.audit": ["database:read"],
+        "sql.read": ["database:read"],
+        "sql.write": ["database:write"],
+        "tables.create": ["database:write"],
+        "tables.alter": ["database:write"],
+        "tables.drop": ["database:write"],
+        "migrations.apply": ["database:write", "database:read"],
+      };
+      const requiredScopes = requiredScopesByAction[data.action] ?? [];
+      const missingScopes = requiredScopes.filter((scope) => !grantedScopes.has(scope));
+      if (missingScopes.length) {
+        throw new Error(
+          "Your Supabase authorization is missing " + missingScopes.join(" and ") +
+          ". This database action was not sent. Enable these scopes in the ExpertsTeam OAuth app's Supabase Dashboard settings, then reconnect Supabase in ExpertsTeam to grant the updated access.",
+        );
+      }
+    }
     let token = typeof tokenPayload.access_token === "string" ? tokenPayload.access_token : "";
     let vercelTeamId = typeof tokenPayload.team_id === "string" ? tokenPayload.team_id : null;
     if (connection.provider === "vercel") {
@@ -487,11 +519,12 @@ async function executePluginActionCore(
         tokenPayload.access_token = refreshedData.access_token;
         tokenPayload.refresh_token = refreshedData.refresh_token ?? tokenPayload.refresh_token;
         tokenPayload.expires_at = Date.now() + Number(refreshedData.expires_in ?? 3600) * 1000;
+        if (typeof refreshedData.scope === "string") tokenPayload.scope = refreshedData.scope;
         token = String(tokenPayload.access_token);
         const { error } = await supabaseAdmin.rpc("store_plugin_oauth_connection", {
           p_user_id: context.userId, p_provider: "supabase", p_display_name: connection.display_name,
           p_provider_account_id: "management-account", p_provider_username: "Supabase Management",
-          p_scopes: ["projects.read", "database:read", "database:write"], p_token_payload: tokenPayload as Json,
+          p_scopes: typeof refreshedData.scope === "string" ? refreshedData.scope.split(/\\s+/).filter(Boolean) : (Array.isArray(connection.scopes) ? connection.scopes : []), p_token_payload: tokenPayload as Json,
         });
         if (error) throw new Error("Could not rotate the Supabase OAuth token.");
       }
