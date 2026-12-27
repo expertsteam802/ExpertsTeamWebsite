@@ -652,9 +652,12 @@ export async function runAgent(
             executedPluginAction = true;
             if (command.action === "migrations.apply") {
               const outputRecord = output && typeof output === "object" ? output as Record<string, unknown> : {};
-              const actionResult = outputRecord.result && typeof outputRecord.result === "object"
-                ? outputRecord.result as Record<string, unknown>
+              const outputEnvelope = outputRecord.data && typeof outputRecord.data === "object"
+                ? outputRecord.data as Record<string, unknown>
                 : outputRecord;
+              const actionResult = outputEnvelope.result && typeof outputEnvelope.result === "object"
+                ? outputEnvelope.result as Record<string, unknown>
+                : outputEnvelope;
               const verification = actionResult.verification && typeof actionResult.verification === "object"
                 ? actionResult.verification as Record<string, unknown>
                 : {};
