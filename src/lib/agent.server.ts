@@ -385,6 +385,12 @@ export async function runAgent(
   }
 
   const isDatabaseTask = /\b(?:supabase|database|db|sql|schema|tables?|rls|migration|auth|backend)\b/i.test(cleanPrompt);
+  const schemaMutationRequested =
+    /\\b(?:create|add|alter|modify|rename|drop|remove|migrate|migration|set up|implement|enable|disable)\\b[\\s\\S]{0,80}\\b(?:table|column|schema|index|constraint|policy|rls|trigger|function)\\b|\\b(?:table|column|schema|index|constraint|policy|rls|trigger|function)\\b[\\s\\S]{0,80}\\b(?:create|add|alter|modify|rename|drop|remove|migrate|migration|set up|implement|enable|disable)\\b|\\b(?:write|run|execute)\\s+sql\\b|\\bnew\\s+(?:database\\s+)?tables?\\b/i.test(cleanPrompt);
+  const hasAttachedSupabaseProject = pluginTools.some((tool) =>
+    tool.provider === "supabase" && typeof tool.projectContext?.projectRef === "string",
+  );
+  const requiresSupabaseSchemaMutation = schemaMutationRequested && hasAttachedSupabaseProject;
   const promptTerms = new Set(cleanPrompt.toLowerCase().match(/[a-z0-9_./-]{3,}/g) ?? []);
   const priorityFiles = [
     ".expertrules",
@@ -436,6 +442,8 @@ export async function runAgent(
   let lastFailure = "";
   let executedPluginAction = false;
   let executedDeployment = false;
+  let supabaseMigrationVerifiedThisRun = false;
+  let supabaseMigrationFailureMessage = "";
   const agentOutputBudget = modelTier === "architect" ? 7168 : 6144;
   let maxFilesPerRound = 4;
   const maxRounds = 10;
@@ -479,6 +487,7 @@ export async function runAgent(
       "- Tool metadata includes the linked projectRef and project name. Use that exact projectRef for every Supabase action; never ask for credentials or invent a project reference.\n" +
       "- For required schema changes, design the minimal migration and order it by dependencies: types/extensions and base tables first; dependent tables and foreign keys next; indexes next; enable RLS before creating policies; functions before triggers; seed/configuration rows last. Preserve existing data.\n" +
       "- Apply schema changes as ONE complete migration request: call the attached Supabase connection action migrations.apply exactly once with payload { projectRef, name, sql } containing the full ordered SQL migration (tables, constraints, indexes, RLS, policies, functions, triggers and required seeds). Do not split a migration into sql.write/table actions or multiple plugin_action calls. Keep each migration under 800 KB and use a unique lowercase snake_case name. Supabase records the migration and rolls back the migration if it fails. After success, do one targeted schema readback and fix any mismatch before claiming success. Use sql.write only for individual data updates/queries, not schema migrations.\n" +
+      "- For schema-change requests, inspect only the relevant existing schema and migration files, then apply the single complete migration. Do not spend repeated rounds listing the same schema. Never mark a schema-change request complete until migrations.apply returns a verified database catalog readback.\n" +
       "- For data writes, use the linked project and least-privilege write action. Read back affected records before claiming success.\n" +
       "- NEVER ask the user to find, copy, paste, or add Supabase URL/API keys to project environment when this Studio project is already attached to Supabase. The platform provisions the linked project URL and publishable key automatically; do not request credentials in chat.\n" +
       "- For Vite/React use import.meta.env.VITE_SUPABASE_URL and import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY (legacy VITE_SUPABASE_ANON_KEY is also provided). For Next.js use process.env.NEXT_PUBLIC_SUPABASE_URL and process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY. Use the framework-appropriate names; do not invent SUPABASE_* names for browser code.\n" +
@@ -632,17 +641,32 @@ export async function runAgent(
           }
           const tool = pluginTools.find((item) => item.connectionId === command.connectionId && item.actions.includes(command.action));
           if (!tool || !executePluginAction) {
-            commandResult.results.push("plugin_action blocked: this connection or action is not enabled in Plugin Center.");
+            const message = "plugin_action blocked: this connection or action is not enabled in Plugin Center.";
+            commandResult.results.push(message);
             if (isSupabaseWrite) supabaseWriteFailedThisRound = true;
+            if (command.action === "migrations.apply") supabaseMigrationFailureMessage = message;
             continue;
           }
           try {
             const output = await executePluginAction({ connectionId: command.connectionId, action: command.action, payload: command.payload });
             executedPluginAction = true;
+            if (command.action === "migrations.apply") {
+              const outputRecord = output && typeof output === "object" ? output as Record<string, unknown> : {};
+              const actionResult = outputRecord.result && typeof outputRecord.result === "object"
+                ? outputRecord.result as Record<string, unknown>
+                : outputRecord;
+              const verification = actionResult.verification && typeof actionResult.verification === "object"
+                ? actionResult.verification as Record<string, unknown>
+                : {};
+              if (verification.status === "verified") supabaseMigrationVerifiedThisRun = true;
+              else supabaseMigrationFailureMessage = "Supabase accepted the migration but no verified schema readback was returned.";
+            }
             commandResult.results.push("plugin_action " + tool.provider + "." + command.action + " succeeded: " + JSON.stringify(output).slice(0, 7000));
           } catch (error) {
-            commandResult.results.push("plugin_action " + tool.provider + "." + command.action + " failed: " + (error instanceof Error ? error.message : String(error)));
+            const message = error instanceof Error ? error.message : String(error);
+            commandResult.results.push("plugin_action " + tool.provider + "." + command.action + " failed: " + message);
             if (isSupabaseWrite) supabaseWriteFailedThisRound = true;
+            if (command.action === "migrations.apply") supabaseMigrationFailureMessage = message;
           }
         }
         handoffNotes.push("Tool execution results:\n" + commandResult.results.join("\n").slice(0, 10000));
@@ -650,6 +674,32 @@ export async function runAgent(
       if (parsed.message) {
         latestMessage = parsed.message;
         handoffNotes.push(parsed.message.slice(0, 1200));
+      }
+
+      if (requiresSupabaseSchemaMutation && !supabaseMigrationVerifiedThisRun) {
+        if (supabaseMigrationFailureMessage) {
+          return {
+            message:
+              "I could not verify the required Supabase schema migration, so I will not claim that the requested tables or columns were created. " +
+              supabaseMigrationFailureMessage,
+            files: repairMissingStylesheetImports(completedFiles),
+            providerUsed,
+          };
+        }
+        if (round >= 2) {
+          return {
+            message:
+              "I inspected the project but did not apply a verified Supabase migration. I stopped rather than claiming that database tables or columns exist. The code changes below are partial; the database schema is unchanged.",
+            files: repairMissingStylesheetImports(completedFiles),
+            providerUsed,
+          };
+        }
+        if (parsed.complete) {
+          lastFailure =
+            "You marked the request complete without applying a verified Supabase migration. Use the attached Supabase migrations.apply action now with the complete SQL migration; do not substitute file-only changes.";
+          handoffNotes.push(lastFailure);
+          continue;
+        }
       }
 
       if (parsed.complete && candidate?.finishReason !== "MAX_TOKENS" && !parsed.commands.some((command) => command.tool === "plugin_action")) {
