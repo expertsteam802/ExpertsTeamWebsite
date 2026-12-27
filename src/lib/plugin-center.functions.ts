@@ -206,7 +206,7 @@ function hasMultipleSqlStatements(source: string): boolean {
 }
 
 function parseSqlTableTarget(sql: string): { schema: string; table: string } | null {
-  const match = /^\\s*(?:create\\s+table\\s+(?:if\\s+not\\s+exists\\s+)?|alter\\s+table\\s+(?:only\\s+)?|drop\\s+table\\s+(?:if\\s+exists\\s+)?)(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*))(?:\\s*\\.\\s*(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*)))?/i.exec(sql);
+  const match = /^\s*(?:create\s+table\s+(?:if\s+not\s+exists\s+)?|alter\s+table\s+(?:only\s+)?|drop\s+table\s+(?:if\s+exists\s+)?)(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*))(?:\s*\.\s*(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*)))?/i.exec(sql);
   if (!match) return null;
   const first = match[1] ?? match[2];
   const second = match[3] ?? match[4];
