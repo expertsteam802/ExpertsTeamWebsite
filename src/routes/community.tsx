@@ -36,13 +36,13 @@ export const Route = createFileRoute("/community")({
   head: () => ({
     meta: [
       { name: "robots", content: "index, follow" },
-      { title: "ExpertsTeam Community — Coding Help, Questions & Ideas" },
+      { title: "ExpertsTeam Technologies Community — Software, Ideas & Collaboration" },
       {
         name: "description",
         content:
           "Join the ExpertsTeam community to discuss software, share project ideas, connect with developers and collaborate with creators.",
       },
-      { property: "og:title", content: "ExpertsTeam Community — Coding Help & Ideas" },
+      { property: "og:title", content: "ExpertsTeam Technologies Community — Software & Ideas" },
       {
         property: "og:description",
         content: "Ask questions, share ideas and collaborate with developers and creators in the ExpertsTeam community.",
