@@ -20,7 +20,7 @@ type AgentProject = { id:string; name:string; description:string; framework:stri
 
 function ExpertBackground() {
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#0B0F17]">
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#0B0F17]" style={{ backgroundImage: "linear-gradient(180deg, rgba(3,7,15,.48), rgba(3,7,15,.82)), var(--et-site-background-image, url('/experts-team-background.svg?v=20261205-1'))", backgroundSize: "cover", backgroundPosition: "center", backgroundRepeat: "no-repeat" }}>
       <div className="absolute -right-40 -top-48 h-[34rem] w-[34rem] rounded-full bg-[#2563EB]/[0.08] blur-3xl" />
       <div className="absolute -bottom-64 -left-40 h-[30rem] w-[30rem] rounded-full bg-[#1D4ED8]/[0.06] blur-3xl" />
     </div>
