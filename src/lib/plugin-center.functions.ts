@@ -210,6 +210,7 @@ function parseSqlTableTarget(sql: string): { schema: string; table: string } | n
   if (!match) return null;
   const first = match[1] ?? match[2];
   const second = match[3] ?? match[4];
+  if (!first) return null;
   return second
     ? { schema: first, table: second }
     : { schema: "public", table: first };
@@ -269,6 +270,7 @@ function extractCreatedTableTargets(sql: string): Array<{ schema: string; table:
   for (const match of sql.matchAll(pattern)) {
     const first = match[1] ?? match[2];
     const second = match[3] ?? match[4];
+    if (!first) continue;
     const target = second ? { schema: first, table: second } : { schema: "public", table: first };
     targets.set(target.schema + "." + target.table, target);
   }
