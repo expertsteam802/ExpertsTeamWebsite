@@ -24,7 +24,7 @@ async function readLocalProjectFiles(projectId: string): Promise<{ files: Projec
       const { data: rows, error } = await supabase
         .from("agent_project_files")
         .select("file_path,content")
-        .eq("project_id", projectId)
+        .eq("project_id", projectId)\n        .eq("user_id", snapshot.user_id)
         .order("file_path", { ascending: true })
         .range(offset, offset + 499);
       if (error) throw new Error("Could not restore the saved project files: " + error.message);
