@@ -1697,7 +1697,7 @@ export function ChrisAiChat({
 
   return (
     <div
-      className="expert-chat-shell relative flex h-full min-h-0 w-full overflow-hidden bg-background"
+      className="expert-chat-shell relative flex h-full min-h-0 w-full overflow-hidden bg-transparent"
       onDragOver={(event) => {
         event.preventDefault();
         setIsDraggingFiles(true);
