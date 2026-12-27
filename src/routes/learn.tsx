@@ -41,6 +41,8 @@ const SECTIONS = [
 function LearnPage() {
   const [section, setSection] = useState<(typeof SECTIONS)[number]["id"]>("library");
   const [resourceSearch, setResourceSearch] = useState("");
+  const [fileSort, setFileSort] = useState<"downloads" | "views" | "clicks" | "recent">("downloads");
+  const [videoSort, setVideoSort] = useState<"views" | "recent">("views");
 
   const { data: files = [], isLoading: filesLoading } = useQuery({
     queryKey: ["files", "learn-library"],
@@ -82,6 +84,16 @@ function LearnPage() {
     [video.title, video.description, video.profiles?.display_name, video.profiles?.username].some(
       (value) => String(value ?? "").toLowerCase().includes(normalizedSearch),
     ),
+  );
+
+  const sortedFiles = [...filteredFiles].sort((a, b) => {
+    if (fileSort === "recent") return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    return Number(b[fileSort] ?? 0) - Number(a[fileSort] ?? 0);
+  });
+  const sortedVideos = [...filteredVideos].sort((a, b) =>
+    videoSort === "recent"
+      ? new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      : Number(b.views ?? 0) - Number(a.views ?? 0),
   );
 
   const changeSection = (nextSection: (typeof SECTIONS)[number]["id"]) => {
@@ -151,9 +163,15 @@ function LearnPage() {
                     Browse and download useful developer resources.
                   </p>
                 </div>
-                <span className="rounded-full bg-secondary px-3 py-1 text-xs text-muted-foreground">
-                  {filteredFiles.length} resources
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-muted-foreground">{filteredFiles.length} resources</span>
+                  <select aria-label="Sort resources" value={fileSort} onChange={(event) => setFileSort(event.target.value as typeof fileSort)} className="h-9 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground">
+                    <option value="downloads">Most downloaded</option>
+                    <option value="views">Most viewed</option>
+                    <option value="clicks">Most clicked</option>
+                    <option value="recent">Newest</option>
+                  </select>
+                </div>
               </div>
 
               <div className="mb-4 flex items-center gap-2 rounded-xl border border-border bg-card/70 px-3">
@@ -171,7 +189,7 @@ function LearnPage() {
                   Loading books and files…
                 </Card>
               ) : (
-                <FileGrid files={filteredFiles} />
+                <FileGrid files={sortedFiles} trackAnalytics />
               )}
 
               <div className="mt-8 rounded-2xl border border-dashed border-border bg-card/60 p-5">
@@ -199,7 +217,13 @@ function LearnPage() {
                     Practical tutorials and walkthroughs shared by the community.
                   </p>
                 </div>
-                <AddVideoDialog category="lesson" triggerLabel="Add technical video" />
+                <div className="flex flex-wrap items-center gap-2">
+                  <select aria-label="Sort videos" value={videoSort} onChange={(event) => setVideoSort(event.target.value as typeof videoSort)} className="h-9 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground">
+                    <option value="views">Most viewed</option>
+                    <option value="recent">Newest</option>
+                  </select>
+                  <AddVideoDialog category="lesson" triggerLabel="Add technical video" />
+                </div>
               </div>
 
               <div className="mb-4 flex items-center gap-2 rounded-xl border border-border bg-card/70 px-3">
@@ -215,7 +239,7 @@ function LearnPage() {
               {videosLoading ? (
                 <Card className="p-8 text-sm text-muted-foreground">Loading videos…</Card>
               ) : (
-                <VideoGrid videos={filteredVideos} />
+                <VideoGrid videos={sortedVideos} />
               )}
             </div>
           )}

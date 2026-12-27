@@ -1871,6 +1871,7 @@ export type Database = {
           category: string
           created_at: string
           description: string | null
+          clicks: number
           downloads: number
           file_name: string
           id: string
@@ -1884,12 +1885,14 @@ export type Database = {
           title: string
           updated_at: string
           user_id: string
+          views: number
         }
         ComputedFields: never
         Insert: {
           category?: string
           created_at?: string
           description?: string | null
+          clicks?: number
           downloads?: number
           file_name: string
           id?: string
@@ -1903,11 +1906,13 @@ export type Database = {
           title: string
           updated_at?: string
           user_id: string
+          views?: number
         }
         Update: {
           category?: string
           created_at?: string
           description?: string | null
+          clicks?: number
           downloads?: number
           file_name?: string
           id?: string
@@ -1921,6 +1926,7 @@ export type Database = {
           title?: string
           updated_at?: string
           user_id?: string
+          views?: number
         }
         Relationships: [
           {
@@ -3419,6 +3425,7 @@ export type Database = {
         Args: { p_event_type: string; p_route_path?: string; p_slug: string }
         Returns: Json
       }
+      record_file_activity: { Args: { p_event_type: string; p_file_id: string }; Returns: undefined }
       record_video_view: { Args: { p_video_id: string }; Returns: undefined }
       redeem_invite: { Args: { _code: string }; Returns: Json }
       replace_agent_project_files: {

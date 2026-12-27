@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Download, ExternalLink, FileDown, Pencil, Trash2 } from "lucide-react";
+import { useEffect } from "react";
+import { Download, Eye, ExternalLink, FileDown, MousePointerClick, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -36,11 +37,24 @@ export type CommunityFile = {
   category: string;
   price: number;
   payout_account: string | null;
+  downloads: number;
+  views?: number;
+  clicks?: number;
   created_at: string;
   profiles?: { username: string; display_name: string | null } | null;
 };
 
-export function FileGrid({ files }: { files: CommunityFile[] }) {
+function formatMetric(value: number | null | undefined): string {
+  return new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(Number(value ?? 0));
+}
+
+function recordFileActivity(fileId: string, eventType: "view" | "click" | "download") {
+  void supabase.rpc("record_file_activity", { p_file_id: fileId, p_event_type: eventType }).then(({ error }) => {
+    if (error) console.warn("[Learn analytics] Could not record file activity:", error.message);
+  });
+}
+
+export function FileGrid({ files, trackAnalytics = false }: { files: CommunityFile[]; trackAnalytics?: boolean }) {
   const { user, isAdmin } = useAuth();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<CommunityFile | null>(null);
@@ -49,7 +63,28 @@ export function FileGrid({ files }: { files: CommunityFile[] }) {
   const [price, setPrice] = useState("0");
   const [editSourceUrl, setEditSourceUrl] = useState("");
   const [editThumbnailUrl, setEditThumbnailUrl] = useState("");
+
+  useEffect(() => {
+    if (!trackAnalytics || typeof IntersectionObserver === "undefined") return;
+    const cards = Array.from(document.querySelectorAll<HTMLElement>("[data-learn-file-id]"));
+    if (!cards.length) return;
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting || entry.intersectionRatio < 0.5) continue;
+        const card = entry.target as HTMLElement;
+        const fileId = card.dataset.learnFileId;
+        if (!fileId || card.dataset.learnViewTracked === "true") continue;
+        card.dataset.learnViewTracked = "true";
+        recordFileActivity(fileId, "view");
+        observer.unobserve(card);
+      }
+    }, { threshold: [0.5] });
+    cards.forEach((card) => observer.observe(card));
+    return () => observer.disconnect();
+  }, [files, trackAnalytics]);
+
   function handleDownloadClick(file: CommunityFile) {
+    if (trackAnalytics) recordFileActivity(file.id, "click");
     void requestDownload(file);
   }
 
@@ -131,6 +166,9 @@ export function FileGrid({ files }: { files: CommunityFile[] }) {
         file.source_url || (file.storage_path ? await signedUrlFor(file.storage_path) : null);
       if (!url) throw new Error("This resource has no download source.");
       downloadWindow.location.href = url;
+      if (trackAnalytics && !file.source_url && file.storage_path) {
+        recordFileActivity(file.id, "download");
+      }
     } catch (error) {
       downloadWindow.close();
       toast.error(error instanceof Error ? error.message : "Could not prepare that download");
@@ -154,6 +192,7 @@ export function FileGrid({ files }: { files: CommunityFile[] }) {
           return (
             <Card
               key={file.id}
+              data-learn-file-id={trackAnalytics ? file.id : undefined}
               className="animate-rise group flex flex-col gap-3 p-5 transition-transform duration-300 hover:-translate-y-1 hover:glow-panel"
             >
               {file.thumbnail_url && (
@@ -186,6 +225,12 @@ export function FileGrid({ files }: { files: CommunityFile[] }) {
               {file.description && (
                 <p className="line-clamp-3 text-sm text-muted-foreground">{file.description}</p>
               )}
+
+              <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground" aria-label="Resource popularity">
+                <span className="inline-flex items-center gap-1"><Eye className="h-3.5 w-3.5" /> {formatMetric(file.views)} views</span>
+                <span className="inline-flex items-center gap-1"><MousePointerClick className="h-3.5 w-3.5" /> {formatMetric(file.clicks)} clicks</span>
+                <span className="inline-flex items-center gap-1"><Download className="h-3.5 w-3.5" /> {formatMetric(file.downloads)} downloads</span>
+              </div>
 
               <p className="mt-auto text-xs text-muted-foreground">
                 {file.profiles?.display_name || file.profiles?.username || "member"} ·{" "}

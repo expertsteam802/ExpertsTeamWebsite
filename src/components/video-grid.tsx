@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Play, Trash2 } from "lucide-react";
+import { Eye, Pencil, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -32,6 +32,7 @@ export type VideoItem = {
   enable_code_workspace?: boolean;
   category: string;
   created_at: string;
+  views?: number;
   profiles?: { username: string; display_name: string | null } | null;
 };
 
@@ -147,6 +148,7 @@ export function VideoGrid({ videos }: { videos: VideoItem[] }) {
                   {video.profiles?.display_name || video.profiles?.username || "member"} ·{" "}
                   {formatDate(video.created_at)}
                 </p>
+                <p className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Eye className="h-3.5 w-3.5" /> {new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(Number(video.views ?? 0))} views</p>
                 <div className="flex flex-wrap items-center gap-2">
                   <ReportContentButton contentType="video" contentId={video.id} />
                   <Button size="sm" onClick={() => handleWatchClick(video)}>
