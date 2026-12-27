@@ -18,14 +18,14 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/contact")({
   head: () => ({
     meta: [
-      { title: "Contact ExpertsTeam" },
+      { title: "Contact ExpertsTeam Technologies" },
       {
         name: "description",
         content:
-          "Reach Chris Expert by email, YouTube or Instagram for collaborations, questions and project ideas.",
+          "Contact ExpertsTeam Technologies for software project enquiries, collaborations and support.",
       },
-      { property: "og:title", content: "Contact ExpertsTeam" },
-      { property: "og:description", content: "Get in touch with Chris Expert." },
+      { property: "og:title", content: "Contact ExpertsTeam Technologies" },
+      { property: "og:description", content: "Get in touch with ExpertsTeam Technologies." },
     ],
     links: [{ rel: "canonical", href: appUrl("/contact") }],
   }),
