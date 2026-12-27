@@ -17,13 +17,13 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/software")({
   head: () => ({
     meta: [
-      { title: "Request Custom Software Development | ExpertsTeam" },
+      { title: "Request Custom Software Development | ExpertsTeam Technologies" },
       {
         name: "description",
         content:
           "Request a custom website, business system, mobile app or software solution from ExpertsTeam. Share your requirements and get a project review.",
       },
-      { property: "og:title", content: "Get Your Software Built — ExpertsTeam" },
+      { property: "og:title", content: "Get Your Software Built — ExpertsTeam Technologies" },
       {
         property: "og:description",
         content: "Tell ExpertsTeam what your business needs. Request a custom software project and receive a clear delivery plan.",
