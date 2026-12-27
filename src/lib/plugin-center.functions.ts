@@ -411,7 +411,7 @@ async function executePluginActionCore(
       if (missingScopes.length) {
         throw new Error(
           "Your Supabase authorization is missing " + missingScopes.join(" and ") +
-          ". The migration was not sent. Enable these scopes in the ExpertsTeam OAuth app's Supabase Dashboard settings, then reconnect Supabase in ExpertsTeam to grant the updated access.",
+          ". This database action was not sent. Enable these scopes in the ExpertsTeam OAuth app's Supabase Dashboard settings, then reconnect Supabase in ExpertsTeam to grant the updated access.",
         );
       }
     }
