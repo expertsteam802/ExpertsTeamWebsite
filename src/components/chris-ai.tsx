@@ -1907,10 +1907,10 @@ export function ChrisAiChat({
               </Button>
             )}
             <span className="grid h-8 w-8 place-items-center rounded-full bg-primary/15">
-              <img src="/expertai-mark.svg" alt="" className="h-7 w-7" />
+              <img src="/logo.svg?v=20261226-1" alt="" className="h-7 w-7 object-contain" />
             </span>
             <div>
-              <p className="text-sm font-semibold">Expert Intelligence</p>
+              <p className="text-sm font-semibold">Expert Chat</p>
               {isVoiceMode && (
                 <p className="mt-0.5 flex items-center gap-1 text-[10px] font-medium text-primary" role="status" aria-live="polite">
                   {isListening ? "Listening to you…" : send.isPending ? "Thinking…" : isSpeaking ? "Speaking…" : "Voice chat active"}
