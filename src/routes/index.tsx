@@ -40,7 +40,7 @@ export const Route = createFileRoute("/")({
       },
       { property: "og:url", content: appUrl("/") },
       { property: "og:image", content: appUrl("/social-preview.png") },
-      { name: "og:image:alt", content: "ExpertsTeam Technologies — custom software and digital products" },
+      { property: "og:image:alt", content: "ExpertsTeam Technologies — custom software and digital products" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: "ExpertsTeam Technologies | Custom Software & Digital Products" },
       {
