@@ -24,7 +24,7 @@ export const Route = createFileRoute("/explore")({
         content:
           "Explore software products, developer resources, project tools, community spaces and DevStudio from ExpertsTeam Technologies.",
       },
-      { property: "og:title", content: "Explore ExpertsTeam" },
+      { property: "og:title", content: "Explore ExpertsTeam Technologies" },
       {
         property: "og:description",
         content: "Explore software products, developer resources, community spaces and project tools.",
