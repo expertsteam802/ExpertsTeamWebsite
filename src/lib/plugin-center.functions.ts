@@ -265,7 +265,7 @@ async function verifySupabaseTableState(
 
 function extractCreatedTableTargets(sql: string): Array<{ schema: string; table: string }> {
   const targets = new Map<string, { schema: string; table: string }>();
-  const pattern = /\\bcreate\\s+table\\s+(?:if\\s+not\\s+exists\\s+)?(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*))(?:\\s*\\.\\s*(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*)))?/gi;
+  const pattern = /\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*))(?:\s*\.\s*(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*)))?/gi;
   for (const match of sql.matchAll(pattern)) {
     const first = match[1] ?? match[2];
     const second = match[3] ?? match[4];
