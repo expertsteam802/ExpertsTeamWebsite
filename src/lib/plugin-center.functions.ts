@@ -264,21 +264,24 @@ async function verifySupabaseTableState(
   };
 }
 
-function extractCreatedTableTargets(sql: string): Array<{ schema: string; table: string }> {
-  const targets = new Map<string, { schema: string; table: string }>();
-  const pattern = /\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*))(?:\s*\.\s*(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*)))?/gi;
+function extractMigrationTableExpectations(sql: string): Array<{ schema: string; table: string; exists: boolean }> {
+  const targets = new Map<string, { schema: string; table: string; exists: boolean }>();
+  const pattern = /\\b(create|alter|drop)\\s+table\\s+(?:only\\s+)?(?:if\\s+(?:not\\s+)?exists\\s+)?(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*))(?:\\s*\\.\\s*(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*)))?/gi;
   for (const match of sql.matchAll(pattern)) {
-    const first = match[1] ?? match[2];
-    const second = match[3] ?? match[4];
+    const first = match[2] ?? match[3];
+    const second = match[4] ?? match[5];
     if (!first) continue;
     const target = second ? { schema: first, table: second } : { schema: "public", table: first };
-    targets.set(target.schema + "." + target.table, target);
+    targets.set(target.schema + "." + target.table, {
+      ...target,
+      exists: match[1]?.toLowerCase() !== "drop",
+    });
   }
   return [...targets.values()];
 }
 
 async function verifySupabaseMigrationTables(api: string, token: string, projectRef: string, sql: string) {
-  const targets = extractCreatedTableTargets(sql);
+  const targets = extractMigrationTableExpectations(sql);
   const query = "select table_schema, table_name from information_schema.tables where table_type = 'BASE TABLE' and table_schema not in ('pg_catalog','information_schema') order by table_schema, table_name limit 500";
   const response = await checkedJson(
     api + "/projects/" + encodeURIComponent(projectRef) + "/database/query/read-only",
@@ -298,18 +301,18 @@ async function verifySupabaseMigrationTables(api: string, token: string, project
       ? [row.table_schema + "." + row.table_name]
       : [],
   ));
-  const missing = targets.filter((target) => !existing.has(target.schema + "." + target.table));
-  if (missing.length) {
+  const mismatches = targets.filter((target) => existing.has(target.schema + "." + target.table) !== target.exists);
+  if (mismatches.length) {
     throw new Error(
-      "Supabase accepted the migration, but readback could not find the expected table(s): " +
-      missing.map((target) => target.schema + "." + target.table).join(", ") +
+      "Supabase accepted the migration, but readback did not confirm the expected table state: " +
+      mismatches.map((target) => target.schema + "." + target.table + (target.exists ? " should exist" : " should be absent")).join(", ") +
       ". DevStudio has not marked these table changes as verified.",
     );
   }
   return {
     status: "verified" as const,
     catalogReadback: true,
-    createdTables: targets.map((target) => target.schema + "." + target.table),
+    affectedTables: targets.map((target) => target.schema + "." + target.table),
     verifiedAt: new Date().toISOString(),
   };
 }
