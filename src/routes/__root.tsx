@@ -232,7 +232,7 @@ function RootShell({ children }: { children: ReactNode }) {
                 alternateName: ["ExpertsTeam", "Experts Team"],
                 description: "A software company delivering custom software, web applications, business systems and digital products.",
                 url: appUrl("/"),
-                logo: appUrl("/social-preview.png"),
+                logo: appUrl("/logo.svg?v=20261226-1"),
               }),
             }}
           />
