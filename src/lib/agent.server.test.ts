@@ -342,6 +342,41 @@ test("Supabase schema changes use exactly one complete migration action", async 
   assert.equal(executed[0]?.payload.name, "create_saved_items");
   assert.match(result.message, /Migration applied and verified/);
 });
+test("coding agent never completes a Supabase table request without a verified migration", async () => {
+  let modelCalls = 0;
+  globalThis.fetch = (async () => {
+    modelCalls += 1;
+    return Response.json({
+      choices: [{
+        finish_reason: "stop",
+        message: {
+          content: JSON.stringify({
+            message: "The application files are ready.",
+            files: { "README.md": "Prepared application files." },
+            complete: true,
+          }),
+        },
+      }],
+    });
+  }) as typeof fetch;
+
+  const result = await runAgent({
+    ...input,
+    prompt: "Create a new products table in Supabase with owner-only RLS.",
+    pluginTools: [{
+      connectionId: "123e4567-e89b-12d3-a456-426614174000",
+      provider: "supabase",
+      displayName: "Supabase",
+      actions: ["schemas.read", "migrations.apply"],
+      projectContext: { projectRef: "abcdefghijklmnopqrst", projectName: "Customer DB" },
+    }],
+  });
+
+  assert.equal(modelCalls, 3);
+  assert.match(result.message, /did not apply a verified Supabase migration/i);
+  assert.match(result.message, /database schema is unchanged/i);
+});
+
 test("coding agent stops immediately when ExpertAI's IP quota is exhausted", async () => {
   let calls = 0;
   globalThis.fetch = (async () => {
