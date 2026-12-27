@@ -266,7 +266,7 @@ async function verifySupabaseTableState(
 
 function extractMigrationTableExpectations(sql: string): Array<{ schema: string; table: string; exists: boolean }> {
   const targets = new Map<string, { schema: string; table: string; exists: boolean }>();
-  const pattern = /\\b(create|alter|drop)\\s+table\\s+(?:only\\s+)?(?:if\\s+(?:not\\s+)?exists\\s+)?(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*))(?:\\s*\\.\\s*(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*)))?/gi;
+  const pattern = /\b(create|alter|drop)\s+table\s+(?:only\s+)?(?:if\s+(?:not\s+)?exists\s+)?(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*))(?:\s*\.\s*(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*)))?/gi;
   for (const match of sql.matchAll(pattern)) {
     const first = match[2] ?? match[3];
     const second = match[4] ?? match[5];
