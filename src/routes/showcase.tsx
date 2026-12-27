@@ -36,9 +36,9 @@ type ShowcaseSubmission = {
 export const Route = createFileRoute("/showcase")({
   head: () => ({
     meta: [
-      { title: "Project Showcase — Apps built by the ExpertsTeam community" },
+      { title: "Project Showcase | ExpertsTeam Technologies" },
       { name: "description", content: "Discover apps, websites, games, tools and creative projects shared by the ExpertsTeam community." },
-      { property: "og:title", content: "ExpertsTeam Project Showcase" },
+      { property: "og:title", content: "ExpertsTeam Technologies Project Showcase" },
       { property: "og:description", content: "Discover and share projects from across the community." },
       { property: "og:url", content: appUrl("/showcase") },
       { property: "og:image", content: appUrl("/logo.svg?v=20261226-1") },
