@@ -263,6 +263,55 @@ async function verifySupabaseTableState(
   };
 }
 
+function extractCreatedTableTargets(sql: string): Array<{ schema: string; table: string }> {
+  const targets = new Map<string, { schema: string; table: string }>();
+  const pattern = /\\bcreate\\s+table\\s+(?:if\\s+not\\s+exists\\s+)?(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*))(?:\\s*\\.\\s*(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*)))?/gi;
+  for (const match of sql.matchAll(pattern)) {
+    const first = match[1] ?? match[2];
+    const second = match[3] ?? match[4];
+    const target = second ? { schema: first, table: second } : { schema: "public", table: first };
+    targets.set(target.schema + "." + target.table, target);
+  }
+  return [...targets.values()];
+}
+
+async function verifySupabaseMigrationTables(api: string, token: string, projectRef: string, sql: string) {
+  const targets = extractCreatedTableTargets(sql);
+  const query = "select table_schema, table_name from information_schema.tables where table_type = 'BASE TABLE' and table_schema not in ('pg_catalog','information_schema') order by table_schema, table_name limit 500";
+  const response = await checkedJson(
+    api + "/projects/" + encodeURIComponent(projectRef) + "/database/query/read-only",
+    token,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query }),
+    },
+  );
+  const rows = managementQueryRows(response);
+  if (!rows) {
+    throw new Error("Supabase accepted the migration, but DevStudio could not read the database catalog afterward. The migration is not marked as verified.");
+  }
+  const existing = new Set(rows.flatMap((row) =>
+    typeof row.table_schema === "string" && typeof row.table_name === "string"
+      ? [row.table_schema + "." + row.table_name]
+      : [],
+  ));
+  const missing = targets.filter((target) => !existing.has(target.schema + "." + target.table));
+  if (missing.length) {
+    throw new Error(
+      "Supabase accepted the migration, but readback could not find the expected table(s): " +
+      missing.map((target) => target.schema + "." + target.table).join(", ") +
+      ". DevStudio has not marked these table changes as verified.",
+    );
+  }
+  return {
+    status: "verified" as const,
+    catalogReadback: true,
+    createdTables: targets.map((target) => target.schema + "." + target.table),
+    verifiedAt: new Date().toISOString(),
+  };
+}
+
 async function executePluginActionCore(
   data: z.infer<typeof pluginActionInput>,
   context: { supabase: any; userId: string },
@@ -460,11 +509,13 @@ async function executePluginActionCore(
         if (/\b(?:drop|truncate)\b|\bdelete\s+from\b/i.test(sql) && !data.approved) {
           throw new Error("Destructive database migrations require explicit user approval.");
         }
-        result = await checkedJson(api + "/projects/" + encodeURIComponent(ref) + "/database/migrations", token, {
+        const execution = await checkedJson(api + "/projects/" + encodeURIComponent(ref) + "/database/migrations", token, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ name, query: sql }),
         }, false, 55_000);
+        const verification = await verifySupabaseMigrationTables(api, token, ref, sql);
+        result = { execution, verification };
         resource = ref + "/migrations/" + name;
       } else if (data.action === "security.audit") {
         const ref = readString(payload, "projectRef", 64);
