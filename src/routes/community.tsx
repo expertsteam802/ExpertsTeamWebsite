@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Compass,
+  Copy,
   Flame,
   Heart,
   ImagePlus,
@@ -25,6 +26,13 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/use-auth";
@@ -831,6 +839,7 @@ function PostCard({
   const queryClient = useQueryClient();
   const [comment, setComment] = useState("");
   const [showComments, setShowComments] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const author = post.profiles?.display_name || post.profiles?.username || "Community member";
   const { data: likes = [] } = useQuery({
     queryKey: ["community-likes", post.id],
@@ -1003,16 +1012,44 @@ function PostCard({
           </div>
         </div>
         {canDelete && (
-          <Button
-            size="icon"
-            variant="ghost"
-            aria-label="Delete post"
-            onClick={() => remove.mutate()}
-            disabled={remove.isPending}
-          >
-            <MoreHorizontal className="h-4 w-4" />
-            <Trash2 className="sr-only" />
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                aria-label="Post options"
+                disabled={remove.isPending}
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem
+                onSelect={async () => {
+                  try {
+                    await navigator.clipboard.writeText(
+                      window.location.origin + "/community#post-" + post.id,
+                    );
+                    toast.success("Post link copied");
+                  } catch {
+                    toast.error("Could not copy the post link");
+                  }
+                }}
+              >
+                <Copy className="mr-2 h-4 w-4" />
+                Copy post link
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                className="text-destructive focus:text-destructive"
+                onSelect={() => setDeleteConfirmOpen(true)}
+              >
+                <Trash2 className="mr-2 h-4 w-4" />
+                Delete post
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
       {post.media_url && (
@@ -1099,6 +1136,29 @@ function PostCard({
           </div>
         )}
       </div>
+      <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete this post?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            This will permanently remove your post and its attached media. This action cannot be undone.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setDeleteConfirmOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={remove.isPending}
+              onClick={() => remove.mutate(undefined, { onSuccess: () => setDeleteConfirmOpen(false) })}
+            >
+              {remove.isPending ? "Deleting…" : "Delete post"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
       <Dialog open={profileOpen} onOpenChange={setProfileOpen}>
         <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
