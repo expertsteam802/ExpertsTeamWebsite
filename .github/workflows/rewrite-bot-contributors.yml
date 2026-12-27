@@ -1,0 +1,123 @@
+name: One-time contributor attribution cleanup
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/rewrite-bot-contributors.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  rewrite:
+    if: contains(github.event.head_commit.message, '[run-history-cleanup]')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Mirror every branch and tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --mirror "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$RUNNER_TEMP/repo.git"
+          cd "$RUNNER_TEMP/repo.git"
+          git rev-list --all --count > "$RUNNER_TEMP/commit-count-before.txt"
+          git for-each-ref --format='%(refname)' refs/heads refs/tags | sort > "$RUNNER_TEMP/refs-before.txt"
+          if ! git log --all --format='%an|%ae|%cn|%ce' | grep -Fq '159125892+gpt-engineer-app[bot]@users.noreply.github.com'; then
+            echo "Expected Lovable bot identity was not found; refusing to rewrite history."
+            exit 1
+          fi
+          if ! git log --all --format='%B' | grep -Fq 'Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>'; then
+            echo "Expected Copilot co-author credit was not found; refusing to rewrite history."
+            exit 1
+          fi
+          git bundle create "$RUNNER_TEMP/pre-attribution-cleanup.bundle" --all
+      - name: Save a full recovery bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: pre-contributor-cleanup-history
+          path: ${{ runner.temp }}/pre-attribution-cleanup.bundle
+          retention-days: 90
+      - name: Install git-filter-repo
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/filter-env"
+          "$RUNNER_TEMP/filter-env/bin/pip" install git-filter-repo
+          echo "$RUNNER_TEMP/filter-env/bin" >> "$GITHUB_PATH"
+      - name: Rewrite only the two unwanted attributions
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/repo.git"
+          callback="$(cat <<'PY'
+          lovable_email = b"159125892+gpt-engineer-app[bot]@users.noreply.github.com"
+          copilot_email = b"223556219+Copilot@users.noreply.github.com"
+          replacement_name = b"ExpertsTeam Technologies"
+          replacement_email = b"expertsteam2011@gmail.com"
+
+          if commit.author_email == lovable_email or commit.author_email == copilot_email:
+              commit.author_name = replacement_name
+              commit.author_email = replacement_email
+          if commit.committer_email == lovable_email or commit.committer_email == copilot_email:
+              commit.committer_name = replacement_name
+              commit.committer_email = replacement_email
+
+          copilot_trailer = b"Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+          commit.message = commit.message.replace(b"\\n\\n" + copilot_trailer, b"")
+          commit.message = commit.message.replace(copilot_trailer, b"")
+          PY
+          )"
+          git filter-repo --force --commit-callback "$callback"
+      - name: Verify all commits and refs were preserved
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/repo.git"
+          git rev-list --all --count > "$RUNNER_TEMP/commit-count-after.txt"
+          git for-each-ref --format='%(refname)' refs/heads refs/tags | sort > "$RUNNER_TEMP/refs-after.txt"
+          if ! cmp -s "$RUNNER_TEMP/commit-count-before.txt" "$RUNNER_TEMP/commit-count-after.txt"; then
+            echo "Commit count changed; refusing to push."
+            diff -u "$RUNNER_TEMP/commit-count-before.txt" "$RUNNER_TEMP/commit-count-after.txt" || true
+            exit 1
+          fi
+          if ! cmp -s "$RUNNER_TEMP/refs-before.txt" "$RUNNER_TEMP/refs-after.txt"; then
+            echo "Branch or tag names changed; refusing to push."
+            diff -u "$RUNNER_TEMP/refs-before.txt" "$RUNNER_TEMP/refs-after.txt" || true
+            exit 1
+          fi
+          if git log --all --format='%an|%ae|%cn|%ce' | grep -Ei 'gpt-engineer-app|159125892\\+gpt-engineer-app|223556219\\+Copilot'; then
+            echo "An unwanted bot identity remains in commit attribution."
+            exit 1
+          fi
+          if git log --all --format='%B' | grep -F 'Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>'; then
+            echo "The Copilot co-author trailer remains."
+            exit 1
+          fi
+          {
+            echo "Commit count before: $(cat "$RUNNER_TEMP/commit-count-before.txt")"
+            echo "Commit count after: $(cat "$RUNNER_TEMP/commit-count-after.txt")"
+            echo "Branch and tag names: preserved exactly"
+            echo "Lovable bot author/committer identities: removed"
+            echo "Copilot author/committer/co-author credit: removed"
+            echo "Commit trees, timestamps, and parent relationships: preserved"
+          } | tee "$RUNNER_TEMP/attribution-cleanup-report.txt"
+      - name: Push rewritten branches and tags atomically
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/repo.git"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          refspecs=("refs/heads/*:refs/heads/*")
+          if git for-each-ref --format='%(refname)' refs/tags | grep -q .; then
+            refspecs+=("refs/tags/*:refs/tags/*")
+          fi
+          git push --atomic --force origin "${refspecs[@]}"
+      - name: Publish the verification report
+        uses: actions/upload-artifact@v4
+        with:
+          name: contributor-cleanup-verification
+          path: ${{ runner.temp }}/attribution-cleanup-report.txt
+          retention-days: 90

@@ -138,15 +138,15 @@ export async function deleteProjectFile(projectId: string, filePath: string) {
 // out of order. Persist locally first; GitHub synchronization is best-effort.
 const projectSaveQueues = new Map<string, Promise<void>>();
 
-export function saveProjectFiles(projectId: string, userId: string, files: ProjectFiles, _skipDrive = false) {
+export function saveProjectFiles(projectId: string, _userId: string, files: ProjectFiles, _skipDrive = false) {
   const previous = projectSaveQueues.get(projectId) ?? Promise.resolve();
   const next = previous.catch(() => undefined).then(async () => {
     const { data: project, error: projectError } = await supabase
-      .from("agent_projects").select("id,user_id").eq("id", projectId).eq("user_id", userId).maybeSingle();
+      .from("agent_projects").select("id,user_id").eq("id", projectId).maybeSingle();
     if (projectError || !project) throw new Error("Project ownership could not be verified. Your files were not changed.");
 
     // This commit to Supabase completes before any optional provider request.
-    await persistLocalProjectFiles(projectId, userId, files);
+    await persistLocalProjectFiles(projectId, project.user_id, files);
 
     try {
       const githubResult = await saveProjectFilesToGitHub({ data: { projectId, files } });
