@@ -11,7 +11,7 @@ type LocalProjectSnapshot = {
 async function readLocalProjectFiles(projectId: string): Promise<{ files: ProjectFiles; ready: boolean }> {
   const { data: project, error: projectError } = await supabase
     .from("agent_projects")
-    .select("files,file_storage_ready_at")
+    .select("user_id,files,file_storage_ready_at")
     .eq("id", projectId)
     .maybeSingle();
   if (projectError) throw new Error("Could not read the saved project record: " + projectError.message);
@@ -45,7 +45,7 @@ async function readLocalProjectFiles(projectId: string): Promise<{ files: Projec
   return { files, ready: Object.keys(files).length > 0 };
 }
 
-async function persistLocalProjectFiles(projectId: string, files: ProjectFiles): Promise<void> {
+async function persistLocalProjectFiles(projectId: string, userId: string, files: ProjectFiles): Promise<void> {
   const entries = Object.entries(files).filter(([path, content]) =>
     !isInternalRuntimeProjectPath(path) && typeof content === "string",
   );
@@ -61,7 +61,7 @@ async function persistLocalProjectFiles(projectId: string, files: ProjectFiles):
   }
 
   const importId = crypto.randomUUID();
-  let batch: Array<{ import_id: string; project_id: string; file_path: string; content: string }> = [];
+  let batch: Array<{ import_id: string; project_id: string; user_id: string; file_path: string; content: string }> = [];
   let batchBytes = 0;
   const flush = async () => {
     if (!batch.length) return;
@@ -75,7 +75,7 @@ async function persistLocalProjectFiles(projectId: string, files: ProjectFiles):
     for (const [filePath, content] of entries) {
       const bytes = new TextEncoder().encode(content).byteLength;
       if (batch.length && (batch.length >= 100 || batchBytes + bytes > 4_000_000)) await flush();
-      batch.push({ import_id: importId, project_id: projectId, file_path: filePath, content });
+      batch.push({ import_id: importId, project_id: projectId, user_id: userId, file_path: filePath, content });
       batchBytes += bytes;
     }
     await flush();
@@ -102,7 +102,7 @@ export async function loadProjectFiles(projectId: string, _skipDrive = false): P
   try {
     const result = await loadProjectFilesFromGitHub({ data: { projectId } });
     if (result.handled && result.files) {
-      await persistLocalProjectFiles(projectId, result.files);
+      await persistLocalProjectFiles(projectId, (await supabase.from("agent_projects").select("user_id").eq("id", projectId).single()).data?.user_id ?? "", result.files);
       return Object.fromEntries(Object.entries(result.files).filter(([path]) => !isInternalRuntimeProjectPath(path)));
     }
   } catch (error) {
@@ -144,7 +144,7 @@ export function saveProjectFiles(projectId: string, userId: string, files: Proje
     if (projectError || !project) throw new Error("Project ownership could not be verified. Your files were not changed.");
 
     // This commit to Supabase completes before any optional provider request.
-    await persistLocalProjectFiles(projectId, files);
+    await persistLocalProjectFiles(projectId, userId, files);
 
     try {
       const githubResult = await saveProjectFilesToGitHub({ data: { projectId, files } });
