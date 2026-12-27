@@ -13,16 +13,16 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/videos")({
   head: () => ({
     meta: [
-      { title: "Video archive — ExpertsTeam" },
+      { title: "Technical Videos | ExpertsTeam Technologies" },
       {
         name: "description",
         content:
-          "Watch videos from the ExpertsTeam creator community without leaving the site. Explore tutorials, demonstrations and project walkthroughs in one player.",
+          "Watch software demonstrations, technical walkthroughs and product updates from ExpertsTeam Technologies.",
       },
-      { property: "og:title", content: "Video archive — ExpertsTeam" },
+      { property: "og:title", content: "Technical Videos | ExpertsTeam Technologies" },
       {
         property: "og:description",
-        content: "ExpertsTeam video tutorials, demonstrations and creator stories, playable directly inside the platform.",
+        content: "Software demonstrations, technical walkthroughs and product updates from ExpertsTeam Technologies.",
       },
     ],
     links: [{ rel: "canonical", href: appUrl("/videos") }],

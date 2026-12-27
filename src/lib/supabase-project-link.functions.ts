@@ -243,11 +243,15 @@ export const attachOwnSupabaseProject = createServerFn({ method: "POST" })
     // overwriting any permission choices the user has already saved.
     const defaultSupabaseActions = [
       "organizations.read", "projects.read", "schemas.read", "security.audit", "sql.read",
+      "sql.write", "migrations.apply", "tables.create", "tables.alter",
+    ];
+    const legacyDefaultSupabaseActions = [
+      "organizations.read", "projects.read", "schemas.read", "security.audit", "sql.read",
       "sql.write", "tables.create", "tables.alter",
     ];
     const { data: existingPermissions, error: permissionLookupError } = await supabaseAdmin
       .from("user_plugin_permissions")
-      .select("id")
+      .select("id,actions,require_approval_for")
       .eq("user_id", context.userId)
       .eq("connection_id", connection.id)
       .eq("project_id", data.projectId)
@@ -268,6 +272,34 @@ export const attachOwnSupabaseProject = createServerFn({ method: "POST" })
         });
       if (permissionSaveError) {
         throw new Error("Supabase is linked, but DevStudio Agent permissions could not be initialized: " + permissionSaveError.message);
+      }
+    } else {
+      // Earlier releases seeded this exact default set without migrations.apply.
+      // Upgrade only that untouched legacy default; never override custom choices.
+      const savedActions = Array.isArray(existingPermissions.actions)
+        ? existingPermissions.actions.filter((action: unknown): action is string => typeof action === "string")
+        : [];
+      const savedApprovals = Array.isArray(existingPermissions.require_approval_for)
+        ? existingPermissions.require_approval_for
+        : [];
+      const isLegacyDefault =
+        savedActions.length === legacyDefaultSupabaseActions.length &&
+        legacyDefaultSupabaseActions.every((action) => savedActions.includes(action)) &&
+        savedApprovals.length === 0;
+      if (isLegacyDefault) {
+        const { data: upgradedPermissions, error: permissionUpgradeError } = await supabaseAdmin
+          .from("user_plugin_permissions")
+          .update({
+            actions: defaultSupabaseActions,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", existingPermissions.id)
+          .eq("user_id", context.userId)
+          .select("actions")
+          .maybeSingle();
+        if (permissionUpgradeError || !upgradedPermissions?.actions?.includes("migrations.apply")) {
+          throw new Error("Supabase is linked, but the Agent's migration permission could not be safely enabled. Reopen the connection settings and retry.");
+        }
       }
     }
 

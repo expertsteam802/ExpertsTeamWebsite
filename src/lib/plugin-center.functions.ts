@@ -205,6 +205,115 @@ function hasMultipleSqlStatements(source: string): boolean {
   return false;
 }
 
+function parseSqlTableTarget(sql: string): { schema: string; table: string } | null {
+  const match = /^\s*(?:create\s+table\s+(?:if\s+not\s+exists\s+)?|alter\s+table\s+(?:only\s+)?|drop\s+table\s+(?:if\s+exists\s+)?)(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*))(?:\s*\.\s*(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*)))?/i.exec(sql);
+  if (!match) return null;
+  const first = match[1] ?? match[2];
+  const second = match[3] ?? match[4];
+  if (!first) return null;
+  return second
+    ? { schema: first, table: second }
+    : { schema: "public", table: first };
+}
+
+function managementQueryRows(value: any): Record<string, unknown>[] | null {
+  if (Array.isArray(value)) return value as Record<string, unknown>[];
+  if (Array.isArray(value?.data)) return value.data as Record<string, unknown>[];
+  if (Array.isArray(value?.rows)) return value.rows as Record<string, unknown>[];
+  if (Array.isArray(value?.result)) return value.result as Record<string, unknown>[];
+  return null;
+}
+
+async function verifySupabaseTableState(
+  api: string,
+  token: string,
+  projectRef: string,
+  target: { schema: string; table: string },
+  expectedExists: boolean,
+) {
+  const quoteLiteral = (value: string) => "'" + value.replace(/'/g, "''") + "'";
+  const query = "select exists (select 1 from information_schema.tables where table_schema = " +
+    quoteLiteral(target.schema) + " and table_name = " + quoteLiteral(target.table) +
+    ") as table_exists";
+  const response = await checkedJson(
+    api + "/projects/" + encodeURIComponent(projectRef) + "/database/query/read-only",
+    token,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query }),
+    },
+  );
+  const rows = managementQueryRows(response);
+  if (!rows || rows.length !== 1 || typeof rows[0]?.table_exists !== "boolean") {
+    throw new Error("The SQL command was accepted, but DevStudio could not verify the table state from the database catalog. Please refresh the schema before continuing.");
+  }
+  const actualExists = rows[0].table_exists;
+  if (actualExists !== expectedExists) {
+    throw new Error(
+      "The SQL command returned successfully, but database readback did not confirm that " +
+      target.schema + "." + target.table + " " + (expectedExists ? "exists" : "was removed") +
+      ". DevStudio has not marked this database change as verified.",
+    );
+  }
+  return {
+    status: "verified" as const,
+    object: target.schema + "." + target.table,
+    exists: actualExists,
+    verifiedAt: new Date().toISOString(),
+  };
+}
+
+function extractCreatedTableTargets(sql: string): Array<{ schema: string; table: string }> {
+  const targets = new Map<string, { schema: string; table: string }>();
+  const pattern = /\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*))(?:\s*\.\s*(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*)))?/gi;
+  for (const match of sql.matchAll(pattern)) {
+    const first = match[1] ?? match[2];
+    const second = match[3] ?? match[4];
+    if (!first) continue;
+    const target = second ? { schema: first, table: second } : { schema: "public", table: first };
+    targets.set(target.schema + "." + target.table, target);
+  }
+  return [...targets.values()];
+}
+
+async function verifySupabaseMigrationTables(api: string, token: string, projectRef: string, sql: string) {
+  const targets = extractCreatedTableTargets(sql);
+  const query = "select table_schema, table_name from information_schema.tables where table_type = 'BASE TABLE' and table_schema not in ('pg_catalog','information_schema') order by table_schema, table_name limit 500";
+  const response = await checkedJson(
+    api + "/projects/" + encodeURIComponent(projectRef) + "/database/query/read-only",
+    token,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query }),
+    },
+  );
+  const rows = managementQueryRows(response);
+  if (!rows) {
+    throw new Error("Supabase accepted the migration, but DevStudio could not read the database catalog afterward. The migration is not marked as verified.");
+  }
+  const existing = new Set(rows.flatMap((row) =>
+    typeof row.table_schema === "string" && typeof row.table_name === "string"
+      ? [row.table_schema + "." + row.table_name]
+      : [],
+  ));
+  const missing = targets.filter((target) => !existing.has(target.schema + "." + target.table));
+  if (missing.length) {
+    throw new Error(
+      "Supabase accepted the migration, but readback could not find the expected table(s): " +
+      missing.map((target) => target.schema + "." + target.table).join(", ") +
+      ". DevStudio has not marked these table changes as verified.",
+    );
+  }
+  return {
+    status: "verified" as const,
+    catalogReadback: true,
+    createdTables: targets.map((target) => target.schema + "." + target.table),
+    verifiedAt: new Date().toISOString(),
+  };
+}
+
 async function executePluginActionCore(
   data: z.infer<typeof pluginActionInput>,
   context: { supabase: any; userId: string },
@@ -402,11 +511,13 @@ async function executePluginActionCore(
         if (/\b(?:drop|truncate)\b|\bdelete\s+from\b/i.test(sql) && !data.approved) {
           throw new Error("Destructive database migrations require explicit user approval.");
         }
-        result = await checkedJson(api + "/projects/" + encodeURIComponent(ref) + "/database/migrations", token, {
+        const execution = await checkedJson(api + "/projects/" + encodeURIComponent(ref) + "/database/migrations", token, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ name, query: sql }),
         }, false, 55_000);
+        const verification = await verifySupabaseMigrationTables(api, token, ref, sql);
+        result = { execution, verification };
         resource = ref + "/migrations/" + name;
       } else if (data.action === "security.audit") {
         const ref = readString(payload, "projectRef", 64);
@@ -454,6 +565,18 @@ async function executePluginActionCore(
         if (!readOnly && data.action === "tables.drop" && !/^drop\s+table\b/i.test(normalizedSql)) throw new Error("The Drop tables permission only accepts DROP TABLE statements.");
         const endpoint = readOnly ? "/projects/" + encodeURIComponent(ref) + "/database/query/read-only" : "/projects/" + encodeURIComponent(ref) + "/database/query";
         result = await checkedJson(api + endpoint, token, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: sql, ...(readOnly ? {} : { read_only: false }) }) });
+        if (!readOnly && ["tables.create", "tables.alter", "tables.drop"].includes(data.action)) {
+          const target = parseSqlTableTarget(normalizedSql);
+          if (!target) throw new Error("The SQL command completed, but DevStudio could not identify the affected table for verification.");
+          const verification = await verifySupabaseTableState(
+            api,
+            token,
+            ref,
+            target,
+            data.action !== "tables.drop",
+          );
+          result = { execution: result, verification };
+        }
         resource = ref;
       } else if (data.action === "projects.delete") {
         const ref = readString(payload, "projectRef", 64);
