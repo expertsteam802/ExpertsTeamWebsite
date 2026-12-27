@@ -330,7 +330,7 @@ test("Supabase schema changes use exactly one complete migration action", async 
     }],
     executePluginAction: async ({ action, payload }) => {
       executed.push({ action, payload });
-      return { ok: true, result: { migration: "applied" } };
+      return { ok: true, result: { migration: "applied", verification: { status: "verified" } } };
     },
   });
 
