@@ -1508,7 +1508,7 @@ function AdminPage() {
                     <>
                       <div className="space-y-3 rounded-xl border border-border/70 p-4">
                         <div className="flex items-center gap-4">
-                          <img src="/logo.svg?v=20261226-1" alt="ExpertsTeam Technologies official emblem" className="h-16 w-16 rounded-full object-contain" />
+                          <img src="/logo.svg?v=20261228-1" alt="ExpertsTeam Technologies official emblem" className="h-16 w-16 rounded-full object-contain" />
                           <div>
                             <p className="text-sm font-semibold">Official company logo</p>
                             <p className="text-xs text-muted-foreground">The ExpertsTeam Technologies silver-and-blue emblem is used consistently across the website. It cannot be replaced by an uploaded legacy logo.</p>
@@ -1524,7 +1524,7 @@ function AdminPage() {
                             <span>50% · Compact</span><span>100% · Default</span><span>150% · Large</span>
                           </div>
                           <div className="flex min-h-24 items-center gap-4 rounded-lg bg-muted/40 p-3">
-                            <img src="/logo.svg?v=20261226-1" alt="Official logo preview" className="shrink-0 rounded-full object-contain" style={{ width: `${72 * Number(form.logo_scale) / 100}px`, height: `${72 * Number(form.logo_scale) / 100}px` }} />
+                            <img src="/logo.svg?v=20261228-1" alt="Official logo preview" className="shrink-0 rounded-full object-contain" style={{ width: `${72 * Number(form.logo_scale) / 100}px`, height: `${72 * Number(form.logo_scale) / 100}px` }} />
                             <div className="min-w-0">
                               <p className="text-sm font-semibold">ExpertsTeam Technologies</p>
                               <p className="text-xs text-muted-foreground">Live header-size preview</p>
