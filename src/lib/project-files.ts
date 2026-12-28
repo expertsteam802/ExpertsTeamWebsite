@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { ProjectFiles } from "@/lib/sandbox";
-import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
+import { isInternalRuntimeProjectPath, isSensitiveProjectPath } from "@/lib/agent-project-paths";
 import { loadProjectFilesFromGitHub, saveProjectFilesToGitHub } from "@/lib/github-import.functions";
 
 type LocalProjectSnapshot = {
@@ -200,10 +200,10 @@ export async function downloadProjectArchive(projectId: string, userId: string, 
   const entries = new Map<string, Uint8Array>();
   const encoder = new TextEncoder();
   for (const [path, content] of Object.entries(textFiles)) {
-    if (!isInternalRuntimeProjectPath(path)) entries.set(path.replace(/\\\\/g, "/"), encoder.encode(content));
+    if (!isInternalRuntimeProjectPath(path) && !isSensitiveProjectPath(path)) entries.set(path.replace(/\\/g, "/"), encoder.encode(content));
   }
   for (const [path, bytes] of Object.entries(binaryFiles)) {
-    if (!isInternalRuntimeProjectPath(path)) entries.set(path.replace(/\\\\/g, "/"), bytes);
+    if (!isInternalRuntimeProjectPath(path) && !isSensitiveProjectPath(path)) entries.set(path.replace(/\\/g, "/"), bytes);
   }
   if (!entries.size) throw new Error("This project has no saved files to download.");
 
