@@ -1585,12 +1585,18 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
       return;
     }
     if (nextTab === "preview") {
-      const isNodeProject = ["node", "node.js", "nodejs"].includes(String(projectQuery.data?.project.framework ?? "").toLowerCase());
-      if (!previewUrl && !previewHtml && !runtimeReady && (!isNodeProject || projectQuery.data?.project.published)) {
-        await openPreview();
-        return;
-      }
+      // Switch the visible panel before awaiting startup. If another action has
+      // already started Preview, openPreview() waits for that attempt; leaving
+      // the tab switch until after the await caused intermittent Code→Preview
+      // clicks to remain on Code when the in-flight startup returned early.
       setTab("preview");
+      const isNodeProject = ["node", "node.js", "nodejs"].includes(String(projectQuery.data?.project.framework ?? "").toLowerCase());
+      const hasUsablePreview = isNodeProject
+        ? Boolean(previewUrl)
+        : Boolean(previewUrl || previewHtml || runtimeActiveRef.current);
+      if (!hasUsablePreview && (!isNodeProject || projectQuery.data?.project.published)) {
+        await openPreview();
+      }
       return;
     }
     if (nextTab === "chat") {
