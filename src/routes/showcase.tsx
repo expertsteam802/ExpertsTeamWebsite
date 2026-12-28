@@ -41,7 +41,7 @@ export const Route = createFileRoute("/showcase")({
       { property: "og:title", content: "ExpertsTeam Technologies Project Showcase" },
       { property: "og:description", content: "Discover and share projects from across the community." },
       { property: "og:url", content: appUrl("/showcase") },
-      { property: "og:image", content: appUrl("/logo.svg?v=20261226-1") },
+      { property: "og:image", content: appUrl("/logo.svg?v=20261228-1") },
     ],
     links: [{ rel: "canonical", href: appUrl("/showcase") }],
   }),
