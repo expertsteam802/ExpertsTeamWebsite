@@ -35,10 +35,10 @@ Each launch creates a unique project- and user-scoped disposable sandbox using t
 2. Deploy the application branch so the new server functions and terminal provider selector are available.
 3. Verify the GitHub OAuth client configuration and InstaBox OAuth application are still active.
 4. For Daytona, configure `DAYTONA_API_KEY` as a server-only Vercel environment variable with sandbox read/write/delete permissions, then redeploy. The connection status checks this shared key against Daytona's current-key endpoint. Personal/member Daytona keys are rejected and ignored.
-5. For Upstash, use the database's HTTPS REST URL and a standard REST token. The form sends a Redis `PING` and requires a `PONG` response before saving.
+5. For Upstash Box, create a key under Box → Settings → Box API Keys. DevStudio verifies it by creating and deleting a temporary Box; Redis REST URLs and tokens are not accepted.
 6. For GitHub Codespaces, link a repository to the DevStudio project, then authorize the `codespace` OAuth scope (or grant the GitHub App Codespaces repository read/write permission). Launch creates a separate `devstudio/codespaces-*` branch with a Dev Container file that installs the official Kilo Code VS Code extension (`kilocode.Kilo-Code`) and the actual CLI; the default branch is not modified. Open the Codespace in GitHub's VS Code web workspace and use the official Kilo Code panel. The CLI is also available in its terminal.
 
-## Upstash Box terminal runtime (not Redis)
+## Upstash Box API connection
 
 Upstash Box is a separate product from Upstash Redis. It provides isolated Linux boxes with a shell, filesystem, Git, live command sessions and optional built-in coding agents. Do not use a Redis database REST URL or Redis REST token to launch a terminal.
 
