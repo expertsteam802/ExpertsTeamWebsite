@@ -1915,7 +1915,7 @@ export function ChrisAiChat({
               </Button>
             )}
             <span className="grid h-8 w-8 place-items-center rounded-full bg-primary/15">
-              <img src="/logo.svg?v=20261226-1" alt="" className="h-7 w-7 object-contain" />
+              <img src="/logo.svg?v=20261228-1" alt="" className="h-7 w-7 object-contain" />
             </span>
             <div>
               <p className="text-sm font-semibold">Expert Chat</p>
