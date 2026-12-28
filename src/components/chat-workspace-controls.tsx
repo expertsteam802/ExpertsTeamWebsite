@@ -211,12 +211,12 @@ export function ChatWorkspaceControls({
 
   return (
     <>
-      <div className="flex min-h-12 flex-wrap items-center gap-2 border-b border-[#1c293a] bg-[#0c1420] px-4 py-2">
+      <div className="flex min-h-11 flex-wrap items-center gap-1.5 border-b border-[#1c293a] bg-[#0c1420] px-2 py-1.5 sm:gap-2 sm:px-4 sm:py-2">
         <Select value={projectId || "none"} onValueChange={(value) => {
           const next = value === "none" ? "" : value;
           setProjectId(next); updateContext(next); void saveAssignment(next, folderId);
         }}>
-          <SelectTrigger className="h-8 w-[150px] border-[#26364b] bg-[#111b2a] text-xs"><SelectValue placeholder="No project" /></SelectTrigger>
+          <SelectTrigger className="h-8 w-[calc((100vw-88px)/2)] min-w-[108px] max-w-[150px] border-[#26364b] bg-[#111b2a] text-[11px] sm:w-[150px] sm:text-xs"><SelectValue placeholder="No project" /></SelectTrigger>
           <SelectContent><SelectItem value="none">No project</SelectItem>{projects.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectContent>
         </Select>
         <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title="Create project" onClick={() => void createProject()} disabled={!user}><Plus className="h-4 w-4" /></Button>
@@ -225,13 +225,13 @@ export function ChatWorkspaceControls({
           const next = value === "none" ? "" : value;
           setFolderId(next); void saveAssignment(projectId, next);
         }}>
-          <SelectTrigger className="h-8 w-[145px] border-[#26364b] bg-[#111b2a] text-xs"><SelectValue placeholder="No folder" /></SelectTrigger>
+          <SelectTrigger className="h-8 w-[calc((100vw-88px)/2)] min-w-[108px] max-w-[145px] border-[#26364b] bg-[#111b2a] text-[11px] sm:w-[145px] sm:text-xs"><SelectValue placeholder="No folder" /></SelectTrigger>
           <SelectContent><SelectItem value="none">No folder</SelectItem>{folders.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectContent>
         </Select>
         <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title="Create folder" onClick={() => void createFolder()} disabled={!user}><FolderPlus className="h-4 w-4" /></Button>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-0 flex w-full items-center justify-between gap-1 sm:ml-auto sm:w-auto sm:justify-end sm:gap-2">
           <Select value={responseMode} onValueChange={onResponseModeChange}>
-            <SelectTrigger className="h-8 w-[138px] border-[#26364b] bg-[#111b2a] text-xs"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="h-8 w-[138px] max-w-[calc(100%-88px)] border-[#26364b] bg-[#111b2a] text-[11px] sm:text-xs"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="auto">Auto · Free</SelectItem>
               <SelectItem value="fast">Fast</SelectItem>
@@ -239,7 +239,7 @@ export function ChatWorkspaceControls({
               <SelectItem value="deep">Deep analysis</SelectItem>
             </SelectContent>
           </Select>
-          {user && <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs" onClick={() => void shareConversation()} disabled={!messages.length}><Share2 className="h-3.5 w-3.5" /><span className="hidden sm:inline">Share</span></Button>}
+          {user && <Button type="button" variant="ghost" size="sm" className="h-8 gap-1 px-2 text-[11px] sm:gap-1.5 sm:text-xs" onClick={() => void shareConversation()} disabled={!messages.length}><Share2 className="h-3.5 w-3.5" /><span className="hidden sm:inline">Share</span></Button>}
           {user && <DropdownMenu>
             <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label="Profile and chat settings"><Settings2 className="h-4 w-4" /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64">
