@@ -79,7 +79,7 @@ export function AgentProjectDashboard() {
     return matchesSearch&&matchesFilter;
   }),[projects.data,search,filter]);
 
-  const startProject = async (initialPrompt:string, blank=false, draftName?:string) => {
+  const startProject = async (initialPrompt:string, blank=false, draftName?:string, draftFramework: "auto"|AgentFramework = framework, draftModelTier: "fast"|"architect" = modelTier) => {
     if(!user){
       try { sessionStorage.setItem("devstudio.pending-project", JSON.stringify({ name: draftName ?? projectName, description: initialPrompt, blank, framework, modelTier })); } catch {}
       setAuthPromptOpen(true);
@@ -93,7 +93,7 @@ export function AgentProjectDashboard() {
     // Blank Project must start exactly empty: no scaffold, manifest, index.html,
     // placeholder source files, or background starter-file save.
     // Keep the selected framework only as workspace metadata when one was chosen.
-    const chosen = framework==="auto" ? (blank ? "html" : detectAgentFramework(initialPrompt)) : framework;
+    const chosen = draftFramework==="auto" ? (blank ? "html" : detectAgentFramework(initialPrompt)) : draftFramework;
     const name = blank ? "Untitled Project" : (draftName ?? projectName).trim().replace(/\s+/g," ");
     const starter = blank ? {} : createFrameworkStarterFiles(chosen,name);
     try {
@@ -116,7 +116,7 @@ export function AgentProjectDashboard() {
 
       if(!blank){
         try {
-          const result = await runCodingAgent({data:{prompt:initialPrompt,mode:"build",modelTier,framework:chosen,files:starter,history:[],}});
+          const result = await runCodingAgent({data:{prompt:initialPrompt,mode:"build",modelTier:draftModelTier,framework:chosen,files:starter,history:[],}});
           const generated = (result as {files?:Record<string,string|null>}).files ?? {};
           const merged = {...starter};
           for(const [path,value] of Object.entries(generated)){if(typeof value==="string") merged[path]=value; else if(value===null) delete merged[path];}
@@ -164,7 +164,7 @@ export function AgentProjectDashboard() {
     setDescription(draft.description ?? "");
     params.delete("resume");
     window.history.replaceState({}, "", window.location.pathname + (params.size ? "?" + params.toString() : ""));
-    void startProject(draft.description ?? "", Boolean(draft.blank), draft.name);
+    void startProject(draft.description ?? "", Boolean(draft.blank), draft.name, draft.framework ?? "auto", draft.modelTier ?? "fast");
   }, [user]);
 
   const openGitHubImport = async () => {
