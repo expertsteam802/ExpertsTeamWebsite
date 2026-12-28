@@ -73,7 +73,7 @@ function DevStudioConnectionGuides() {
             <li>In DevStudio → Agent → Runtime · Upstash Box, paste the key and select Connect Box API.</li>
           </ol>
           <CodeLine value="UPSTASH_BOX_API_KEY=box_xxxxxxxxxxxxxxxxx" />
-          <p className="text-xs text-slate-400">The key is checked by creating and deleting a temporary Box. If creation fails, DevStudio now shows the API's HTTP status and error code instead of incorrectly labeling every failure as an invalid key; quota or permission errors can also prevent a test Box.</p>
+          <p className="text-xs text-slate-400">DevStudio validates the key with a read-only Box list request. It does not create a temporary Box or consume Box quota just to test your connection.</p>
           <a className="inline-flex items-center gap-1 text-xs font-medium text-blue-300 underline" href="https://upstash.com/docs/box/overall/quickstart" target="_blank" rel="noreferrer">Upstash Box quickstart <ExternalLink className="h-3 w-3" /></a>
         </GuideCard>
         <GuideCard id="instabox" icon={TerminalSquare} title="InstaBox · managed runtime" description="Connect your InstaBox account to launch the CLI workspace.">
