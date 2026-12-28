@@ -2086,3 +2086,118 @@ export const scanProjectDependencyAdvisories = createServerFn({ method: "POST" }
       checkedAt: new Date().toISOString(),
     };
   });
+
+
+/**
+ * Deliver a complete, independent copy of a project to an existing account
+ * identified by its exact email address. The sender keeps their original.
+ */
+export const copyAgentProjectByEmail = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({
+    projectId: z.string().uuid(),
+    recipientEmail: z.string().trim().email().max(320),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    const ownerId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    if (ownerId !== context.userId) throw new Error("Only the project owner can send a project copy.");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const email = data.recipientEmail.trim().toLowerCase();
+    let recipient: { id: string; email?: string } | null = null;
+    for (let page = 1; page <= 100 && !recipient; page++) {
+      const { data: users, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 1000 });
+      if (error) throw new Error("Could not find the recipient account: " + error.message);
+      const match = users.users.find((candidate) => (candidate.email ?? "").toLowerCase() === email);
+      if (match) recipient = { id: match.id, email: match.email ?? undefined };
+      if (users.users.length < 1000) break;
+    }
+    if (!recipient) throw new Error("No ExpertsTeam account was found for that email address. Ask the recipient to create an account first.");
+    if (recipient.id === context.userId) throw new Error("Choose a different email address; this is your own account.");
+
+    const { data: source, error: sourceError } = await supabaseAdmin.from("agent_projects")
+      .select("name,description,framework,messages,files")
+      .eq("id", data.projectId).eq("user_id", context.userId).single();
+    if (sourceError || !source) throw new Error("The source project could not be loaded.");
+
+    const { data: sourceFiles, error: filesError } = await supabaseAdmin.from("agent_project_files")
+      .select("file_path,content").eq("project_id", data.projectId).eq("user_id", context.userId);
+    if (filesError) throw new Error("Could not read the saved project files: " + filesError.message);
+    const textFiles = (sourceFiles ?? []).filter((file) =>
+      !isInternalRuntimeProjectPath(file.file_path) && !isSensitiveProjectPath(file.file_path),
+    );
+    const legacyFiles = source.files && typeof source.files === "object" && !Array.isArray(source.files)
+      ? Object.fromEntries(Object.entries(source.files as Record<string, unknown>).filter(([path, value]) =>
+          typeof value === "string" && !isInternalRuntimeProjectPath(path) && !isSensitiveProjectPath(path),
+        ))
+      : {};
+    const { data: sourceAssets, error: assetsError } = await supabaseAdmin.from("agent_project_assets")
+      .select("file_path,storage_path,mime_type,size_bytes,sha256")
+      .eq("project_id", data.projectId).eq("user_id", context.userId);
+    if (assetsError) throw new Error("Could not inspect project assets: " + assetsError.message);
+
+    const { data: created, error: createError } = await supabaseAdmin.from("agent_projects").insert({
+      user_id: recipient.id,
+      name: (source.name || "Shared project").slice(0, 100),
+      description: source.description || "",
+      framework: source.framework || "vite",
+      files: textFiles.length ? {} : legacyFiles,
+      messages: Array.isArray(source.messages) ? source.messages : [],
+      published: false,
+      slug: null,
+      workspace_settings: {},
+    }).select("id").single();
+    if (createError || !created) throw new Error("Could not create the recipient's project copy: " + (createError?.message ?? "project not created"));
+
+    const copiedStoragePaths: string[] = [];
+    try {
+      if (textFiles.length) {
+        for (let offset = 0; offset < textFiles.length; offset += 100) {
+          const batch = textFiles.slice(offset, offset + 100).map((file) => ({
+            project_id: created.id,
+            user_id: recipient!.id,
+            file_path: file.file_path,
+            content: file.content,
+          }));
+          const { error } = await supabaseAdmin.from("agent_project_files").insert(batch);
+          if (error) throw new Error("Could not copy source files: " + error.message);
+        }
+        const { error } = await supabaseAdmin.from("agent_projects")
+          .update({ file_storage_ready_at: new Date().toISOString() })
+          .eq("id", created.id).eq("user_id", recipient.id);
+        if (error) throw new Error("Could not finalize the recipient's project files: " + error.message);
+      }
+
+      const copiedAssets: Array<{
+        project_id: string; user_id: string; file_path: string; storage_path: string;
+        mime_type: string; size_bytes: number; sha256: string;
+      }> = [];
+      for (const asset of (sourceAssets ?? []).filter((item) =>
+        !isInternalRuntimeProjectPath(item.file_path) && !isSensitiveProjectPath(item.file_path),
+      )) {
+        const { data: blob, error: downloadError } = await supabaseAdmin.storage
+          .from("builder-project-assets").download(asset.storage_path);
+        if (downloadError || !blob) throw new Error("Could not read asset " + asset.file_path + ": " + (downloadError?.message ?? "asset unavailable"));
+        const storagePath = recipient.id + "/" + created.id + "/" + randomUUID() + "/" + asset.file_path;
+        const { error: uploadError } = await supabaseAdmin.storage.from("builder-project-assets")
+          .upload(storagePath, blob, { contentType: asset.mime_type || "application/octet-stream", upsert: false });
+        if (uploadError) throw new Error("Could not copy asset " + asset.file_path + ": " + uploadError.message);
+        copiedStoragePaths.push(storagePath);
+        copiedAssets.push({
+          project_id: created.id, user_id: recipient.id, file_path: asset.file_path,
+          storage_path: storagePath, mime_type: asset.mime_type || "application/octet-stream",
+          size_bytes: asset.size_bytes, sha256: asset.sha256,
+        });
+      }
+      if (copiedAssets.length) {
+        const { error } = await supabaseAdmin.from("agent_project_assets").insert(copiedAssets);
+        if (error) throw new Error("Could not attach copied project assets: " + error.message);
+      }
+    } catch (error) {
+      if (copiedStoragePaths.length) await supabaseAdmin.storage.from("builder-project-assets").remove(copiedStoragePaths);
+      await supabaseAdmin.from("agent_projects").delete().eq("id", created.id).eq("user_id", recipient.id);
+      throw error;
+    }
+
+    return { projectId: created.id, recipientEmail: recipient.email ?? email };
+  });
