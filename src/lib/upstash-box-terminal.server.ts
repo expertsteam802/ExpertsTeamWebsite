@@ -23,7 +23,6 @@ const BRIDGE_DIR = path.join(WORKDIR, ".experts-terminal-bridge");
 const BRIDGE_PORT = 4175;
 const TOKEN_FILE = path.join(WORKDIR, ".experts-terminal-token");
 const META_FILE = path.join(WORKDIR, ".experts-agent-files.json");
-const SESSION_IDLE_MS = 10 * 60 * 1000;
 type CliName = "kilo" | "opencode" | "aider";
 
 function quote(value: string) {
@@ -82,7 +81,6 @@ async function getOrCreateProjectBox(apiKey: string, userId: string, projectId: 
       size: "small",
       keepAlive: false,
     });
-    await resumeBox(created);
     return { box: created, created: true, identity };
   } catch (createError) {
     // A concurrent launch can win the deterministic-name race. Reconnect only
@@ -97,14 +95,18 @@ async function getOrCreateProjectBox(apiKey: string, userId: string, projectId: 
 }
 
 async function resumeBox(box: any) {
+  let status: any = null;
+  try { status = await box.getStatus(); } catch { /* fall back to the provider's idempotent resume response */ }
+  const state = String(status?.status ?? status?.state ?? box?.status ?? "").toLowerCase();
+  if (state && !["paused", "stopped", "sleeping"].includes(state)) return;
   try { await box.resume(); }
   catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (!/already.*(running|resumed)|not paused|cannot resume.*running/i.test(message)) throw error;
+    if (!/already.*(running|resumed)|not paused|cannot resume.*running|already active/i.test(message)) throw error;
   }
 }
 
-async function command(box: any, script: string, timeoutMs = 120_000): Promise<string> {
+async function command(box: any, script: string, _timeoutMs = 120_000): Promise<string> {
   const result = await box.exec.command(script);
   const exitCode = Number(result?.exitCode ?? result?.exit_code ?? (result?.status === "failed" ? 1 : 0));
   const output = String(result?.result ?? result?.stdout ?? "") +
@@ -243,7 +245,7 @@ async function provisionCliConfig(box: any, workdir: string) {
   await command(box, "mkdir -p " + quote(path.join(workdir, ".config/opencode/themes")));
 }
 
-async function ensureBridge(box: any, userId: string, projectId: string, cli: CliName, username: string) {
+async function ensureBridge(box: any, _userId: string, projectId: string, cli: CliName, username: string) {
   const token = (await readText(box, TOKEN_FILE))?.trim() || randomBytes(32).toString("hex");
   await command(box, "mkdir -p " + quote(BRIDGE_DIR) + " " + quote(path.join(WORKDIR, ".local/bin")));
   await box.files.write({ path: path.join(BRIDGE_DIR, "package.json"), content: JSON.stringify({
@@ -331,7 +333,6 @@ export async function startUpstashBoxProjectTerminal(
   const apiKey = await apiKeyFor(userId);
   const { box, created } = await getOrCreateProjectBox(apiKey, userId, projectId);
   try {
-    await resumeBox(box);
     await command(box, "mkdir -p " + quote(WORKDIR));
     await syncInitialFiles(box, sourceFiles, binaryAssets);
     await provisionCliConfig(box, WORKDIR);
@@ -399,7 +400,7 @@ export async function stopUpstashBoxTerminalSession(userId: string, projectId: s
   return { stopped: true, paused: true, persistent: true };
 }
 
-export async function deleteUpstashBoxProjectTerminal(userId: string, projectId: string, boxId?: string) {
+export async function deleteUpstashBoxProjectTerminal(userId: string, projectId: string) {
   const apiKey = await apiKeyFor(userId);
   const identity = projectIdentity(userId, projectId);
   const listed = await (Box as any).list({ apiKey, label: identity.label });
@@ -439,7 +440,7 @@ export async function readUpstashBoxTerminalFiles(userId: string, projectId: str
   await resumeBox(box);
   const listing = await command(box,
     "find " + quote(WORKDIR) + " -type f -not -path " + quote(BRIDGE_DIR + "/*") +
-    " -not -name '.experts-terminal-token' -not -name '.experts-agent-files.json' -not -name '.experts-terminal-*' -not -name 'bridge.env' -print",
+    " -not -path '*/node_modules/*' -not -path '*/.git/*' -not -path '*/.next/*' -not -path '*/dist/*' -not -path '*/build/*' -not -name '.experts-terminal-token' -not -name '.experts-agent-files.json' -not -name '.experts-terminal-*' -not -name 'bridge.env' -print",
     60_000);
   const files: Record<string, string> = {};
   const binaryAssets: AgentProjectBinaryAsset[] = [];
