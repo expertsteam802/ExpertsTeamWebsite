@@ -397,7 +397,8 @@ export async function stopUpstashBoxTerminalSession(userId: string, projectId: s
 }
 
 export async function deleteUpstashBoxProjectTerminal(userId: string, projectId: string, boxId?: string) {
-  const { apiKey, identity } = await getOwnedBox(userId, projectId, boxId);
+  const apiKey = await apiKeyFor(userId);
+  const identity = projectIdentity(userId, projectId);
   const listed = await (Box as any).list({ apiKey, label: identity.label });
   const boxes = asBoxes(listed).filter((item) => String(item?.name ?? "") === identity.name ||
     (Array.isArray(item?.labels) && item.labels.includes(identity.label)));
