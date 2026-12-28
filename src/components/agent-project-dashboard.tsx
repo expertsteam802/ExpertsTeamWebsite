@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Code2, FolderCode, Plus, Search, Copy, ExternalLink, Sparkles, Zap, Github, MoreHorizontal, X, GitBranch, Lock, Globe, RefreshCw, Pencil, Trash2, Rocket, Eye, EyeOff } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
@@ -45,6 +45,8 @@ export function AgentProjectDashboard() {
   const [projectName,setProjectName] = useState("");
   const [description,setDescription] = useState("");
   const [connectionsOpen,setConnectionsOpen] = useState(false);
+  const [authPromptOpen,setAuthPromptOpen] = useState(false);
+  const resumeDraftHandledRef = useRef(false);
   useEffect(() => { const params = new URLSearchParams(window.location.search); if (params.has("connections") || params.has("plugin_connected") || params.has("plugin_error") || params.has("cloud_connected")) setConnectionsOpen(true); if (params.has("cloud_connected")) { toast.success("Supabase project connected to DevStudio."); params.delete("cloud_connected"); window.history.replaceState({}, "", window.location.pathname + (params.size ? "?" + params.toString() : "")); } }, []);
   const [framework,setFramework] = useState<"auto"|AgentFramework>("auto");
   const [modelTier,setModelTier] = useState<"fast"|"architect">("fast");
@@ -77,18 +79,22 @@ export function AgentProjectDashboard() {
     return matchesSearch&&matchesFilter;
   }),[projects.data,search,filter]);
 
-  const startProject = async (initialPrompt:string, blank=false) => {
-    if(!user){toast.error("Sign in to create a project.");return;}
+  const startProject = async (initialPrompt:string, blank=false, draftName?:string) => {
+    if(!user){
+      try { sessionStorage.setItem("devstudio.pending-project", JSON.stringify({ name: draftName ?? projectName, description: initialPrompt, blank, framework, modelTier })); } catch {}
+      setAuthPromptOpen(true);
+      return;
+    }
     if(busy)return;
-    if(!blank && !projectName.trim()){toast.error("Please enter a project name to get started.");return;}
+    if(!blank && !(draftName ?? projectName).trim()){toast.error("Please enter a project name to get started.");return;}
     if(!blank && !initialPrompt.trim()){toast.error("Please describe what you would like to build.");return;}
-    if(!blank && projectName.trim().length>100){toast.error("Project names must be 100 characters or fewer.");return;}
+    if(!blank && (draftName ?? projectName).trim().length>100){toast.error("Project names must be 100 characters or fewer.");return;}
     setBusy(true);
     // Blank Project must start exactly empty: no scaffold, manifest, index.html,
     // placeholder source files, or background starter-file save.
     // Keep the selected framework only as workspace metadata when one was chosen.
     const chosen = framework==="auto" ? (blank ? "html" : detectAgentFramework(initialPrompt)) : framework;
-    const name = blank ? "Untitled Project" : projectName.trim().replace(/\s+/g," ");
+    const name = blank ? "Untitled Project" : (draftName ?? projectName).trim().replace(/\s+/g," ");
     const starter = blank ? {} : createFrameworkStarterFiles(chosen,name);
     try {
       const {data,error}=await supabase.from("agent_projects").insert({
@@ -142,6 +148,24 @@ export function AgentProjectDashboard() {
       toast.error(error instanceof Error?error.message:"Could not create your project.");
     } finally {setBusy(false);}
   };
+
+  useEffect(() => {
+    if (!user || resumeDraftHandledRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("resume") !== "1") return;
+    resumeDraftHandledRef.current = true;
+    let draft: { name?: string; description?: string; blank?: boolean; framework?: "auto"|AgentFramework; modelTier?: "fast"|"architect" } | null = null;
+    try { draft = JSON.parse(sessionStorage.getItem("devstudio.pending-project") || "null"); } catch {}
+    if (!draft) { toast.error("Your saved project draft could not be restored. Please enter it again."); return; }
+    try { sessionStorage.removeItem("devstudio.pending-project"); } catch {}
+    if (draft.framework) setFramework(draft.framework);
+    if (draft.modelTier) setModelTier(draft.modelTier);
+    setProjectName(draft.name ?? "");
+    setDescription(draft.description ?? "");
+    params.delete("resume");
+    window.history.replaceState({}, "", window.location.pathname + (params.size ? "?" + params.toString() : ""));
+    void startProject(draft.description ?? "", Boolean(draft.blank), draft.name);
+  }, [user]);
 
   const openGitHubImport = async () => {
     // Public repository imports must work even when the user has not connected GitHub.
@@ -420,12 +444,10 @@ export function AgentProjectDashboard() {
     }
   };
 
-  if(!user) return <main className="relative isolate min-h-screen overflow-hidden bg-[#0B0F17] px-5 text-slate-100"><ExpertBackground/><div className="relative z-10 flex min-h-screen items-center justify-center"><div className="max-w-sm text-center"><Code2 className="mx-auto mb-4 h-10 w-10 text-blue-400"/><h1 className="text-xl font-semibold">Sign in to DevStudio</h1><p className="mt-2 text-sm text-slate-400">Your projects are saved in your private workspace.</p><Link to="/auth"><Button className="mt-5">Sign in</Button></Link></div></div></main>;
-
   return <main className="relative isolate min-h-screen overflow-hidden bg-[#04070f] text-slate-100"><ExpertBackground/>
     <header className="sticky top-0 z-20 flex h-[52px] items-center justify-between border-b border-[#1e293b]/80 bg-[#070b14]/75 backdrop-blur-xl px-4 sm:px-7">
       <div className="flex items-center gap-3"><div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#3B82F6]/10 text-[#93C5FD]"><Code2 size={18}/></div><span className="text-sm font-semibold tracking-wide">DevStudio</span><span className="hidden text-xs text-slate-500 sm:inline">·</span><Link to="/" className="hidden text-xs text-slate-400 hover:text-white sm:inline">← Back to ExpertsTeam</Link></div>
-      <div className="flex items-center gap-2"><Link to="/devstudio/pricing" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#1E293B] bg-[#111827] px-3 text-xs font-medium text-slate-300 transition hover:border-[#3B82F6]/50 hover:text-white"><Zap size={13}/> Plans</Link><button type="button" onClick={()=>setConnectionsOpen(value=>!value)} className="inline-flex h-8 items-center gap-2 rounded-lg border border-[#1E293B] bg-[#111827] px-3 text-xs font-medium text-slate-300 transition hover:border-[#3B82F6]/50 hover:text-white"><Code2 size={13}/> Connections</button><Link to="/earn" className="rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1.5 text-xs font-semibold text-amber-200">⚡ Credits</Link><div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-700 text-xs font-bold">{(user.email??"U").slice(0,1).toUpperCase()}</div></div>
+      <div className="flex items-center gap-2">{!user && <><Link to="/auth?next=%2Fdevstudio&mode=signin" className="rounded-lg px-3 py-2 text-xs text-slate-300 hover:bg-white/5">Sign in</Link><Link to="/auth?next=%2Fdevstudio&mode=signup" className="rounded-lg bg-[#2563EB] px-3 py-2 text-xs font-semibold text-white hover:bg-[#3B82F6]">Create account</Link></>}<Link to="/devstudio/pricing" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#1E293B] bg-[#111827] px-3 text-xs font-medium text-slate-300 transition hover:border-[#3B82F6]/50 hover:text-white"><Zap size={13}/> Plans</Link><button type="button" onClick={()=>setConnectionsOpen(value=>!value)} className="inline-flex h-8 items-center gap-2 rounded-lg border border-[#1E293B] bg-[#111827] px-3 text-xs font-medium text-slate-300 transition hover:border-[#3B82F6]/50 hover:text-white"><Code2 size={13}/> Connections</button><Link to="/earn" className="rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1.5 text-xs font-semibold text-amber-200">⚡ Credits</Link>{user && <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-700 text-xs font-bold">{(user.email??"U").slice(0,1).toUpperCase()}</div>}</div>
     </header>\n    {githubOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-labelledby="github-import-title">
       <div className="flex max-h-[min(760px,92vh)] w-full max-w-[680px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0b1220] shadow-2xl shadow-black/50">
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
@@ -497,11 +519,12 @@ export function AgentProjectDashboard() {
             <Button onClick={()=>void startProject("",true)} disabled={busy} className="h-9 gap-1.5 bg-white/10 text-xs text-white hover:bg-white/15"><Plus size={14}/> Blank Project</Button>
           </div>
         </div>
-        {projects.isLoading?<div className="py-16 text-center text-sm text-slate-500">Loading projects…</div>:projects.isError?<div className="py-16 text-center text-sm text-rose-300">Could not load projects. Refresh and try again.</div>:visibleProjects.length?<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{visibleProjects.map(project=><article key={project.id} className={`group relative overflow-visible rounded-xl border border-white/10 bg-[#111827] transition hover:border-[#3B82F6]/35 ${menuId===project.id?"z-30":""}`}>
+        {!user?<div className="py-12 text-center text-sm text-slate-400">Sign in to view and manage your saved projects.</div>:projects.isLoading?<div className="py-16 text-center text-sm text-slate-500">Loading projects…</div>:projects.isError?<div className="py-16 text-center text-sm text-rose-300">Could not load projects. Refresh and try again.</div>:visibleProjects.length?<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{visibleProjects.map(project=><article key={project.id} className={`group relative overflow-visible rounded-xl border border-white/10 bg-[#111827] transition hover:border-[#3B82F6]/35 ${menuId===project.id?"z-30":""}`}>
           <div className="relative z-10 h-36 rounded-t-xl bg-gradient-to-br from-slate-800 via-[#111827] to-blue-950/40">{project.thumbnail_url?<img src={project.thumbnail_url} alt="" loading="lazy" decoding="async" fetchPriority="low" className="h-full w-full object-cover"/>:<div className="flex h-full items-center justify-center"><div className="rounded-2xl border border-white/10 bg-black/20 p-5 text-[#93C5FD]"><FolderCode size={34}/></div></div>}<span className="absolute left-3 top-3 rounded-md border border-white/10 bg-black/50 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-200">{project.framework||"Project"}</span><button type="button" onClick={()=>setMenuId(menuId===project.id?null:project.id)} className="absolute right-3 top-3 rounded-md bg-black/50 p-2 text-white hover:bg-black/70" aria-label="Project menu"><MoreHorizontal size={16}/></button>{menuId===project.id&&<div className="absolute right-3 top-12 z-30 min-w-44 rounded-lg border border-white/10 bg-[#0b0f17] p-1 shadow-xl"><Link to="/studio/$projectId" params={{projectId:project.id}} className="block rounded px-3 py-2 text-xs hover:bg-white/5">Open</Link><button type="button" onClick={()=>void copyProjectLink(project.id)} className="block w-full rounded px-3 py-2 text-left text-xs hover:bg-white/5">Copy link</button><button type="button" onClick={()=>void renameProject(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs hover:bg-white/5"><Pencil size={12}/> Rename</button><button type="button" disabled={busy} onClick={()=>void duplicateProject(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs hover:bg-white/5 disabled:opacity-50"><Copy size={12}/> Duplicate</button><button type="button" onClick={()=>void toggleShowcase(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs hover:bg-white/5">{project.published?<><EyeOff size={12}/> Remove from Showcase</>:<><Rocket size={12}/> Add to Showcase</>}</button><div className="my-1 border-t border-white/10"/><button type="button" disabled={busy} onClick={()=>void deleteProject(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs text-rose-300 hover:bg-rose-500/10 disabled:opacity-50"><Trash2 size={12}/> Delete project</button></div>}</div>
           <div className="p-4"><h3 className="truncate text-sm font-semibold">{project.name}</h3><p className="mt-1 min-h-8 line-clamp-2 text-xs text-slate-500">{project.description||"No description yet"}</p><div className="mt-4 flex items-center justify-between border-t border-white/5 pt-3"><button type="button" onClick={()=>void copyProjectLink(project.id)} className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-white"><Copy size={13}/> {project.published && project.slug ? "Copy public app link" : "Copy workspace link"}</button><Link to="/studio/$projectId" params={{projectId:project.id}} className="flex items-center gap-1 text-xs font-semibold text-[#93C5FD] hover:text-white">Open <ExternalLink size={13}/></Link></div></div>
         </article>)}</div>:<div className="rounded-2xl border border-dashed border-white/10 px-5 py-16 text-center"><FolderCode className="mx-auto mb-3 h-9 w-9 text-slate-600"/><h3 className="font-medium">No projects found</h3><p className="mt-2 text-sm text-slate-500">Enter a project name and description above, or create a blank project.</p></div>}
       </section>
     </section>
+      {authPromptOpen && !user && <div className="fixed inset-0 z-[160] grid place-items-center bg-black/75 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="devstudio-auth-title"><div className="w-full max-w-sm rounded-2xl border border-[#26364D] bg-[#0D1422] p-6 shadow-2xl"><div className="mb-3 grid h-10 w-10 place-items-center rounded-xl border border-[#3B82F6]/30 bg-[#3B82F6]/10 text-[#93C5FD]"><Lock size={19}/></div><h2 id="devstudio-auth-title" className="text-lg font-semibold text-white">Save your project and continue</h2><p className="mt-2 text-sm leading-6 text-[#94A3B8]">Your project name and description are saved in this browser. Sign in or create a free account and DevStudio will create your workspace automatically.</p><div className="mt-5 grid gap-2"><Button onClick={()=>window.location.assign("/auth?next="+encodeURIComponent("/devstudio?resume=1")+"&mode=signup")} className="bg-[#2563EB] text-white hover:bg-[#3B82F6]">Create account</Button><Button variant="outline" onClick={()=>window.location.assign("/auth?next="+encodeURIComponent("/devstudio?resume=1")+"&mode=signin")}>Sign in</Button><Button variant="ghost" onClick={()=>setAuthPromptOpen(false)}>Keep editing as guest</Button></div></div></div>}
   </main>;
 }
