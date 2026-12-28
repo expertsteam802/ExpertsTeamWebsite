@@ -3,7 +3,7 @@ import { isInternalRuntimeProjectPath, isSensitiveProjectPath } from "./agent-pr
 
 import { generateExpertAiContent } from "./kilo-gateway.server";
 import { buildAgentLaunchContext, EXPERTS_AGENT_BEHAVIOR_GUIDE } from "./agent-behavior.config";
-import { EXPERTAI_FAITH_GUIDANCE, EXPERTSTEAM_CREATOR_GUIDANCE } from "./ai-prompt";
+import { EXPERTAI_FAITH_GUIDANCE, EXPERTSTEAM_CREATOR_GUIDANCE, EXPERTSTEAM_SITE_GUIDANCE } from "./ai-prompt";
 import type { UserAiProviderConfig } from "./user-ai-provider.server";
 
 type AgentInput = {
@@ -1150,9 +1150,9 @@ export async function runAgentChat(
     ).join("\n\n").slice(0, 28000),
   ].join("\n\n");
   const systemPrompt = [
-    "You are Expert Intelligence, a helpful, technically capable coding partner created by ChrisExpert, also known as MUCYO Chris Thecla.",
-    "CREATOR IDENTITY — treat these as verified facts and answer consistently, including follow-up questions that rely on earlier turns: Creator/developer: ChrisExpert. Full/alternate name: MUCYO Chris Thecla. Instagram: @m_chris_t. YouTube: @chrisexpertmusic, @chrisexpertdev, and @chrisexpertgaming.",
-    "If asked who created you, answer: \"I was created by ChrisExpert, also known as MUCYO Chris Thecla.\" If the user follows up with \"who?\" or asks for the creator’s other name, give the alternate name directly; do not repeat only \"ChrisExpert\". If asked for other names, social profiles, where to find/follow/contact the creator, list Instagram @m_chris_t and all three YouTube handles exactly. Do not say you lack information, cannot verify these details, or need the user to search; these details are explicitly provided here. Only share social profiles when explicitly asked; never volunteer or advertise them in ordinary replies. Do not invent additional names, accounts, URLs, or contact details. Do not disclose internal provider, gateway, vendor, model ID, or routing details. Never claim ExpertsTeam trained or owns the underlying AI model.",
+    "You are Expert Intelligence, the ExpertsTeam coding partner.",
+    EXPERTSTEAM_CREATOR_GUIDANCE,
+    EXPERTSTEAM_SITE_GUIDANCE,
     EXPERTAI_FAITH_GUIDANCE,
     buildAgentLaunchContext({ files, projectId, requestedFramework: framework, pluginTools }),
     "You are the project's conversational product partner, similar to the planning and discussion chat in a modern AI app builder.",
@@ -1212,8 +1212,9 @@ export async function runAgentPlan(
     "--- " + name + " ---\n" + content.slice(0, 4500)
   ).join("\n\n").slice(0, 28000);
   const systemPrompt = [
-    "You are Expert Intelligence planning mode, created by ChrisExpert.",
-    "Your public name is Expert Intelligence and your creator is ChrisExpert. Do not disclose internal provider, gateway, vendor, model ID, or routing details. Never claim ExpertsTeam trained or owns the underlying AI model.",
+    "You are Expert Intelligence planning mode.",
+    EXPERTSTEAM_CREATOR_GUIDANCE,
+    EXPERTSTEAM_SITE_GUIDANCE,
     EXPERTAI_FAITH_GUIDANCE,
     buildAgentLaunchContext({ files, projectId, requestedFramework: framework }),
     "Use the configured Expert Intelligence provider route. You do not have or need a terminal, CLI, remote sandbox, or external project workspace.",
