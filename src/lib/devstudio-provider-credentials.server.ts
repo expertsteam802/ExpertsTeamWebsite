@@ -11,11 +11,9 @@ export async function getUserDevStudioProviderCredential(
   userId: string,
   provider: "daytona" | "upstash",
 ): Promise<DevStudioProviderCredential | null> {
-  // Prefer the server-managed Daytona key so the same managed API is available to every signed-in user.
-  // The key remains server-only; per-user keys are used only when no shared key is configured.
-  if (provider === "daytona" && process.env.DAYTONA_API_KEY?.trim()) {
-    return { apiKey: process.env.DAYTONA_API_KEY.trim() };
-  }
+  // Prefer a user's verified saved key when one exists; otherwise use the shared
+  // server key. This prevents a stale Vercel secret from shadowing a valid key
+  // the user already connected, while keeping the shared runtime available to everyone.
   const { data, error } = await (supabaseAdmin as any).rpc("get_user_devstudio_provider_credential", {
     p_user_id: userId,
     p_provider: provider,
