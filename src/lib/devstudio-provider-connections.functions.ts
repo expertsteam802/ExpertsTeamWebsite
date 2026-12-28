@@ -18,7 +18,8 @@ export const getDevStudioProviderConnections = createServerFn({ method: "GET" })
     const rows = Array.isArray(data) ? data : [];
     return {
       daytona: rows.some((row) => row.provider === "daytona")
-        ? rows.find((row) => row.provider === "daytona") : null,
+        ? { ...rows.find((row) => row.provider === "daytona"), managed: false }
+        : process.env.DAYTONA_API_KEY?.trim() ? { provider: "daytona", display_name: "ExpertsTeam shared Daytona", endpoint_host: "app.daytona.io", managed: true } : null,
       upstash: rows.some((row) => row.provider === "upstash")
         ? rows.find((row) => row.provider === "upstash") : null,
     };
