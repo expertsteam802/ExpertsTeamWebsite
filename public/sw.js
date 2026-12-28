@@ -1,5 +1,5 @@
-const CACHE_NAME = "expertsteam-shell-v4";
-const PRECACHE_URLS = ["/offline.html", "/logo.svg?v=20261226-1", "/manifest.webmanifest"];
+const CACHE_NAME = "expertsteam-shell-v5";
+const PRECACHE_URLS = ["/offline.html", "/logo.svg?v=20261228-1", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -36,8 +36,8 @@ self.addEventListener("push", (event) => {
   const title = payload.title || (isCall ? "Incoming ExpertsTeam call" : "New ExpertsTeam message");
   const options = {
     body: payload.body || "You have a new notification.",
-    icon: "/logo.svg?v=20261226-1",
-    badge: "/logo.svg?v=20261226-1",
+    icon: "/logo.svg?v=20261228-1",
+    badge: "/logo.svg?v=20261228-1",
     tag: payload.tag || "expertsteam-notification",
     renotify: isCall,
     requireInteraction: isCall,
