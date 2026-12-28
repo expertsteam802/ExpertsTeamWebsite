@@ -2327,7 +2327,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           }
           setSaveStatus("saved");
         }} onPublish={() => void publishProject()} publishing={publishing} publishedUrl={publishedUrl} onFocusChat={() => { setMobilePane("chat"); chatTerminalHost.current?.scrollIntoView({ block: "nearest" }); }} modal={workspaceModal} onModalChange={setWorkspaceModal}/>
-        <aside ref={chatTerminalPanel} style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[44vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0B0F17] max-lg:!w-full lg:min-w-[340px] lg:flex`}>
+        <aside ref={chatTerminalPanel} style={{ width: chatPanelWidth }} className={`${mobilePane === "chat" ? "flex" : "hidden"} min-w-0 max-w-[44vw] shrink-0 flex-col border-r border-[#1E293B] bg-[#0B0F17] max-lg:!w-full max-lg:!max-w-full lg:min-w-[340px] lg:flex`}>
           <>
           <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
             <span className="text-[13px] font-semibold tracking-tight text-[#F1F5F9]"><TerminalSquare size={14} className="mr-2 inline text-[#60A5FA]"/> CLI Workspace</span>
