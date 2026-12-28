@@ -30,7 +30,7 @@ export const Route = createFileRoute("/explore")({
         content: "Explore software products, developer resources, community spaces and project tools.",
       },
       { property: "og:url", content: appUrl("/explore") },
-      { property: "og:image", content: appUrl("/logo.svg?v=20261226-1") },
+      { property: "og:image", content: appUrl("/logo.svg?v=20261228-1") },
     ],
     links: [{ rel: "canonical", href: appUrl("/explore") }],
   }),
