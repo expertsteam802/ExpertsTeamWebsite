@@ -105,8 +105,8 @@ async function resumeBox(box: any) {
 }
 
 async function command(box: any, script: string, timeoutMs = 120_000): Promise<string> {
-  const result = await box.exec.command(script, { timeout: timeoutMs });
-  const exitCode = Number(result?.exitCode ?? result?.exit_code ?? 0);
+  const result = await box.exec.command(script);
+  const exitCode = Number(result?.exitCode ?? result?.exit_code ?? (result?.status === "failed" ? 1 : 0));
   const output = String(result?.result ?? result?.stdout ?? "") +
     (result?.stderr ? "\n" + String(result.stderr) : "");
   if (exitCode !== 0) throw new Error(output.slice(-6000) || "Upstash Box command failed with exit code " + exitCode + ".");
@@ -164,7 +164,10 @@ async function installCli(box: any, cli: CliName) {
   const found = await command(box, "export PATH=" + quote(binPath) + "; command -v opencode >/dev/null 2>&1 && command -v expert-agent >/dev/null 2>&1 && echo ready || true");
   if (!found.trim()) {
     const archive = await fetchExpertAgentBinary("opencode");
-    await writeBinary(box, ".experts-agent-opencode-linux-x64.tar.gz", archive);
+    const archivePath = path.join(WORKDIR, ".experts-agent-opencode-linux-x64.tar.gz");
+    const archiveBase64Path = archivePath + ".base64";
+    await box.files.write({ path: archiveBase64Path, content: archive.toString("base64") });
+    await command(box, "base64 -d " + quote(archiveBase64Path) + " > " + quote(archivePath) + " && rm -f -- " + quote(archiveBase64Path));
     const installDir = path.join(WORKDIR, ".local/share/expert-agent/opencode");
     await command(box, "mkdir -p " + quote(installDir) + " \"$HOME/.local/bin\" && tar -xzf " +
       quote(path.join(WORKDIR, ".experts-agent-opencode-linux-x64.tar.gz")) + " -C " + quote(installDir) +
