@@ -203,9 +203,8 @@ async function syncInitialFiles(box: any, sourceFiles: Record<string, string>, b
   const assets = binaryAssets.filter((asset) => safeRelativePath(asset.filePath));
   for (const [filePath, content] of Object.entries(safeFiles)) {
     const nextHash = nextHashes[filePath];
-    if (previous[filePath] === nextHash && await readText(box, path.join(WORKDIR, filePath)) !== null) continue;
-    // On a reconnect, don't overwrite an agent edit when the saved-project hash
-    // has not changed since the last upload. A changed editor hash is intentional.
+    // On a reconnect, don't overwrite an Agent edit when the saved-project
+    // hash has not changed since the last editor upload.
     if (previous[filePath] === nextHash) continue;
     await writeText(box, filePath, content);
   }
