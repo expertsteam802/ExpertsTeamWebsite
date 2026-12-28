@@ -30,19 +30,25 @@ export const getDevStudioProviderConnections = createServerFn({ method: "GET" })
       daytonaError = "Shared Daytona is not configured in the server environment.";
     }
 
-    // Only retrieve this signed-in member's Redis credentials. Personal Daytona
-    // credentials are intentionally ignored by the platform-managed runtime.
-    const { data, error } = await (supabaseAdmin as any).from("user_devstudio_provider_credentials")
+    // Load only this member's Upstash Box credential. Old Redis REST records
+    // are deliberately not presented as a connected Box runtime.
+    const { data: upstashRow, error } = await (supabaseAdmin as any).from("user_devstudio_provider_credentials")
       .select("provider,display_name,endpoint_host,updated_at")
       .eq("user_id", context.userId)
       .eq("provider", "upstash")
       .maybeSingle();
     if (error) throw new Error("Could not load DevStudio connections.");
-    return {
-      daytona,
-      daytonaError,
-      upstash: data ?? null,
-    };
+    const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
+    let upstash: typeof upstashRow = null;
+    if (upstashRow) {
+      try {
+        const credential = await getUserDevStudioProviderCredential(context.userId, "upstash");
+        if (credential?.boxApiKey) upstash = upstashRow;
+      } catch {
+        // Legacy Redis-only credentials are not a valid Box connection.
+      }
+    }
+    return { daytona, daytonaError, upstash };
   });
 export const saveDevStudioProviderConnection = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
