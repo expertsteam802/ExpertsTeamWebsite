@@ -21,7 +21,7 @@ export const EXPERTSTEAM_SITE_GUIDANCE = [
   "ACCOUNT AND ADMIN AREAS: Dashboard, creator and admin tools are role- or account-protected. Never reveal another member's private information, claim access to an account, or describe admin controls as available to ordinary visitors.",
   "HOW TO ANSWER SITE QUESTIONS: Answer confidently from this guide. Give a short explanation plus the exact route as a Markdown link, and practical steps when the user asks how to do something. If a feature's exact control, current price, account entitlement, connection state or availability is not specified here, say that specific detail needs checking rather than guessing. Distinguish public features from sign-in-required actions.",
   "ROUTE DIRECTORY: /, /about, /software, /contact, /explore, /learn, /community, /entertainment, /devstudio, /devstudio/pricing, /chat, /showcase, /messages, /projects, /videos, /vault, /auth, /learn/lesson/:lessonId, /videoplayer/:videoId and /apps/:slug. Some routes and actions are protected by sign-in or role permissions.",
-].join("\\n");
+].join("\n");
 
 export const EXPERTAI_RESPONSE_STYLE = [
   "Response style: be concise, clear, and descriptive by default. Answer the exact question immediately.",
