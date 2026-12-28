@@ -70,6 +70,7 @@ async function getOrCreateProjectBox(apiKey: string, userId: string, projectId: 
   const existing = await findProjectBox(apiKey, userId, projectId);
   if (existing) {
     await resumeBox(existing);
+    await existing.cd(WORKDIR);
     return { box: existing, created: false, identity };
   }
   try {
@@ -81,6 +82,7 @@ async function getOrCreateProjectBox(apiKey: string, userId: string, projectId: 
       size: "small",
       keepAlive: false,
     });
+    await created.cd(WORKDIR);
     return { box: created, created: true, identity };
   } catch (createError) {
     // A concurrent launch can win the deterministic-name race. Reconnect only
@@ -326,6 +328,7 @@ async function getOwnedBox(userId: string, projectId: string, boxId?: string) {
     box = await findProjectBox(apiKey, userId, projectId);
   }
   if (!box) throw new Error("The saved Upstash Box for this project could not be found. Launch Agent to create it.");
+  await box.cd(WORKDIR);
   return { box, apiKey, identity };
 }
 
