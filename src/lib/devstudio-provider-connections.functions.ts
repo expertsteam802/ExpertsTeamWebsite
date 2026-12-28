@@ -16,12 +16,27 @@ export const getDevStudioProviderConnections = createServerFn({ method: "GET" })
       .eq("user_id", context.userId);
     if (error) throw new Error("Could not load DevStudio connections.");
     const rows = Array.isArray(data) ? data : [];
+    const personalDaytona = rows.find((row) => row.provider === "daytona");
+    let sharedDaytona: { provider: string; display_name: string; endpoint_host: string; managed: boolean } | null = null;
+    let daytonaError: string | null = null;
+    const sharedKey = process.env.DAYTONA_API_KEY?.trim();
+    if (!personalDaytona && sharedKey) {
+      const response = await fetch("https://app.daytona.io/api/api-keys/current", {
+        headers: { Authorization: "Bearer " + sharedKey, Accept: "application/json" },
+        redirect: "error",
+        signal: AbortSignal.timeout(10000),
+      }).catch(() => null);
+      if (response?.ok) {
+        sharedDaytona = { provider: "daytona", display_name: "ExpertsTeam shared Daytona", endpoint_host: "app.daytona.io", managed: true };
+      } else {
+        daytonaError = response?.status === 401 || response?.status === 403
+          ? "The shared Daytona API key was rejected. Update DAYTONA_API_KEY in Vercel and redeploy."
+          : "The shared Daytona API could not be reached. Check the Vercel environment and try again.";
+      }
+    }
     return {
-      daytona: rows.some((row) => row.provider === "daytona")
-        ? { ...rows.find((row) => row.provider === "daytona"), managed: false }
-        : process.env.DAYTONA_API_KEY?.trim()
-          ? { provider: "daytona", display_name: "ExpertsTeam shared Daytona", endpoint_host: "app.daytona.io", managed: true }
-          : null,
+      daytona: personalDaytona ? { ...personalDaytona, managed: false } : sharedDaytona,
+      daytonaError,
       upstash: rows.some((row) => row.provider === "upstash")
         ? rows.find((row) => row.provider === "upstash") : null,
     };
