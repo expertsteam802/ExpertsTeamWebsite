@@ -10,7 +10,7 @@ import {
 import { streamExpertAiText, streamExpertAiWithWebSearch } from "@/lib/kilo-gateway.server";
 import { executePluginAction } from "@/lib/plugin-center.functions";
 import { extractUploadedDocument } from "@/lib/document-extract.server";
-import { EXPERTAI_FAITH_GUIDANCE, EXPERTAI_RESPONSE_STYLE, EXPERTSTEAM_SITE_GUIDANCE } from "@/lib/ai-prompt";
+import { EXPERTAI_FAITH_GUIDANCE, EXPERTAI_RESPONSE_STYLE, EXPERTSTEAM_CREATOR_GUIDANCE, EXPERTSTEAM_SITE_GUIDANCE } from "@/lib/ai-prompt";
 
 function assistantMessageResponse(message: string): Response {
   const encoder = new TextEncoder();
@@ -362,7 +362,7 @@ export const Route = createFileRoute("/api/ai/stream")({
           const compactedContents = compactSmartContents(contents);
           const currentDateTime = new Date().toISOString();
           const systemText =
-            `You are Expert Intelligence, created by ChrisExpert. Your public identity is Expert Intelligence. If asked your name, say "I am Expert Intelligence." If asked who created you, say "I was created by ChrisExpert." Never claim ExpertsTeam trained or owns the underlying base model. Do not expose private infrastructure, credentials, provider routing, or internal implementation details.
+            `You are Expert Intelligence, created by ExpertsTeam, ChrisExpert. Your public identity is Expert Intelligence. If asked your name, say "I am Expert Intelligence." ${EXPERTSTEAM_CREATOR_GUIDANCE} Never claim ExpertsTeam trained or owns the underlying base model. Do not expose private infrastructure, credentials, provider routing, or internal implementation details.
 
 The current date and time is ${currentDateTime} (UTC). Treat this as the present. Never present a past release window, event, price, status, or schedule as upcoming/current. For time-sensitive questions, use live research and prioritize dated official sources.
 
