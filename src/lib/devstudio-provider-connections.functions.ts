@@ -71,21 +71,16 @@ export const saveDevStudioProviderConnection = createServerFn({ method: "POST" }
   ]).parse(input))
   .handler(async ({ data, context }) => {
     if (data.provider === "daytona") throw new Error("Daytona is managed by ExpertsTeam. Configure DAYTONA_API_KEY in Vercel; personal Daytona keys are not accepted.");
-    // Verify a Box API key by provisioning and immediately deleting a
-    // disposable Node box. This uses the Box API, never the Redis REST API.
+    // Validate credentials with a read-only list request. Creating a disposable
+    // box incorrectly made connection checks depend on free quota and write access.
     const { Box } = await import("@upstash/box");
-    let verificationBox: Awaited<ReturnType<typeof Box.create>> | null = null;
     try {
-      verificationBox = await Box.create({
-        apiKey: data.apiKey,
-        runtime: "node",
-        name: "expertsteam-key-check-" + crypto.randomUUID().slice(0, 12),
-      });
+      await Box.list({ apiKey: data.apiKey });
     } catch (error) {
       const detail = error && typeof error === "object"
-        ? error as { status?: unknown; statusCode?: unknown; code?: unknown; message?: unknown }
+        ? error as { statusCode?: unknown; code?: unknown; message?: unknown }
         : {};
-      const status = Number(detail.statusCode ?? detail.status);
+      const status = Number(detail.statusCode);
       const code = typeof detail.code === "string" ? detail.code : "";
       const message = typeof detail.message === "string"
         ? detail.message.replaceAll(data.apiKey, "[redacted]").slice(0, 500)
@@ -96,12 +91,7 @@ export const saveDevStudioProviderConnection = createServerFn({ method: "POST" }
         message,
       ].filter(Boolean).join(" · ");
       console.error("[DevStudio] Upstash Box key check failed:", { status: Number.isInteger(status) ? status : undefined, code: code || undefined, message });
-      throw new Error("Upstash Box could not create the temporary verification box" + (diagnostic ? " (" + diagnostic + ")" : "") + ". This does not prove the key is invalid; check the reported API error, Box permissions and quota.");
-    }
-    try {
-      await verificationBox.delete();
-    } catch {
-      console.warn("[DevStudio] Could not immediately delete the temporary Upstash Box key-verification box:", verificationBox.id);
+      throw new Error("Upstash Box API key check failed" + (diagnostic ? " (" + diagnostic + ")" : "") + ". The check is read-only and does not create a Box; verify the Box API key and account access.");
     }
     const displayName = "Upstash Box";
     const endpointHost = "box.upstash.com";
