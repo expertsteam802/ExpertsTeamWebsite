@@ -80,6 +80,7 @@
     "@xterm/addon-fit": "^0.11.0",
     "@webcontainer/api": "^1.6.4",
     "@daytona/sdk": "0.242.0",
+    "@upstash/box": "^0.8.3",
     "yaml": "2.9.1"
   },
   "devDependencies": {
