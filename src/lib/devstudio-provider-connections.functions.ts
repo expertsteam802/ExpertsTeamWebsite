@@ -52,6 +52,7 @@ export const saveDevStudioProviderConnection = createServerFn({ method: "POST" }
     z.object({ provider: z.literal("upstash"), restUrl: z.string().trim().min(10).max(500), restToken: z.string().trim().min(8).max(4096) }),
   ]).parse(input))
   .handler(async ({ data, context }) => {
+    if (data.provider === "daytona") throw new Error("Daytona is managed by ExpertsTeam. Configure DAYTONA_API_KEY in Vercel; personal Daytona keys are not accepted.");
     let displayName = "";
     let endpointHost = "";
     let credentials: Record<string, string>;
@@ -99,6 +100,7 @@ export const disconnectDevStudioProvider = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ provider: providerSchema }).parse(input))
   .handler(async ({ data, context }) => {
+    if (data.provider === "daytona") return { disconnected: false, managed: true };
     const { data: removed, error } = await (supabaseAdmin as any).rpc("delete_user_devstudio_provider_credential", {
       p_user_id: context.userId,
       p_provider: data.provider,
