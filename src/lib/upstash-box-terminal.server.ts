@@ -114,7 +114,7 @@ async function command(box: any, script: string, timeoutMs = 120_000): Promise<s
 }
 
 async function writeText(box: any, relativePath: string, content: string) {
-  if (!safeRelativePath(relativePath) && !relativePath.startsWith(".experts-") && !relativePath.startsWith(".config/") && !relativePath.startsWith(".local/")) {
+  if (!safeRelativePath(relativePath) && !relativePath.startsWith(".experts-") && !relativePath.startsWith(".config/") && !relativePath.startsWith(".local/") && !relativePath.startsWith(".kilo/")) {
     throw new Error("Refusing to write an unsafe project path.");
   }
   const destination = path.join(WORKDIR, relativePath);
@@ -200,7 +200,7 @@ async function syncInitialFiles(box: any, sourceFiles: Record<string, string>, b
     await writeBinary(box, asset.filePath, asset.buffer);
     nextHashes[asset.filePath] = asset.sha256;
   }
-  await box.files.write({ path: META_FILE, content: JSON.stringify({ ...previous, ...nextHashes }, null, 2) });
+  await box.files.write({ path: path.join(WORKDIR, META_FILE), content: JSON.stringify({ ...previous, ...nextHashes }, null, 2) });
   await writeText(box, ".experts-terminal-session.md",
     "# DevStudio terminal session continuity\n\n- Read AGENTS.md and inspect the current project before editing.\n- Resume the existing project workspace; do not replace it with a starter template.\n- Preserve the real framework entry point and existing application architecture.\n- Confirm project-file sync before claiming changes are saved.\n");
   await writeText(box, "AGENTS.md", buildExpertsCliInstructions(safeFiles));
