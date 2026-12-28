@@ -3,7 +3,7 @@ import { isInternalRuntimeProjectPath, isSensitiveProjectPath } from "./agent-pr
 
 import { generateExpertAiContent } from "./kilo-gateway.server";
 import { buildAgentLaunchContext, EXPERTS_AGENT_BEHAVIOR_GUIDE } from "./agent-behavior.config";
-import { EXPERTAI_FAITH_GUIDANCE } from "./ai-prompt";
+import { EXPERTAI_FAITH_GUIDANCE, EXPERTSTEAM_CREATOR_GUIDANCE } from "./ai-prompt";
 import type { UserAiProviderConfig } from "./user-ai-provider.server";
 
 type AgentInput = {
