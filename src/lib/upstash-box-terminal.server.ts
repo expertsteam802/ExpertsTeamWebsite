@@ -288,6 +288,8 @@ async function ensureBridge(box: any, _userId: string, projectId: string, cli: C
   await command(box, "chmod 700 " + quote(TOKEN_FILE) + " " + quote(path.join(BRIDGE_DIR, "bridge.env")) +
     " " + quote(path.join(BRIDGE_DIR, "action.cjs")) + " " + quote(path.join(BRIDGE_DIR, "prompt.rc")) +
     " && chmod 755 " + quote(path.join(WORKDIR, ".local/bin/devstudio")));
+  const ptyTools = await command(box, "command -v script >/dev/null 2>&1 && command -v stty >/dev/null 2>&1 && echo ready || true");
+  if (!ptyTools.trim()) await command(box, "apt-get update -qq && apt-get install -y -qq util-linux", 300_000);
   await command(box, "cd " + quote(BRIDGE_DIR) + " && (node -e 'require(\"ws\")' >/dev/null 2>&1 || npm install --omit=optional --prefer-offline --no-audit --no-fund)", 240_000);
   const health = "node -e " + quote("fetch('http://127.0.0.1:" + BRIDGE_PORT + "/health').then(async r=>{if(!r.ok||(await r.text()).trim()!=='ok')process.exit(1)}).catch(()=>process.exit(1))");
   try { await command(box, health, 10_000); }
