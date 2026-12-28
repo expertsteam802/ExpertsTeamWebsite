@@ -6,7 +6,7 @@ export const Route = createFileRoute("/devstudio/connections")({
   head: () => ({
     meta: [
       { title: "DevStudio Connection Guides | ExpertsTeam" },
-      { name: "description", content: "Step-by-step setup for Daytona, Upstash Redis, InstaBox, GitHub and deployment connections in ExpertsTeam DevStudio." },
+      { name: "description", content: "Step-by-step setup for Daytona, Upstash Box, InstaBox, GitHub and deployment connections in ExpertsTeam DevStudio." },
     ],
   }),
   component: DevStudioConnectionGuides,
@@ -69,11 +69,11 @@ function DevStudioConnectionGuides() {
         <GuideCard id="upstash" icon={TerminalSquare} title="Upstash Box · cloud terminal" description="Connect your Box API key for isolated cloud terminals.">
           <ol className="list-decimal space-y-2 pl-5">
             <li>Open <a className="text-blue-300 underline" href="https://console.upstash.com/box" target="_blank" rel="noreferrer">Upstash Box Console</a> and go to Box → Settings → Box API Keys.</li>
-            <li>Create a Box API key and copy it. Do not use a Redis database REST URL or token.</li>
+            <li>Create a <strong>full-access</strong> Box API key and copy it. A read-only key can pass the list check but cannot launch or manage a runtime. Do not use a Redis database REST URL or token.</li>
             <li>In DevStudio → Agent → Runtime · Upstash Box, paste the key and select Connect Box API.</li>
           </ol>
-          <CodeLine value="UPSTASH_BOX_API_KEY=box_xxxxxxxxxxxxxxxxx" />
-          <p className="text-xs text-slate-400">DevStudio validates the key with a read-only Box list request. It does not create a temporary Box or consume Box quota just to test your connection.</p>
+          <p className="text-xs text-slate-400">No Vercel environment variable is required. DevStudio stores the key encrypted in your account and loads it only on the server.</p>
+          <p className="text-xs text-slate-400">DevStudio validates the key with a read-only Box list request. It does not create a temporary Box or consume Box quota just to test your connection. A full-access key is still required for box creation, file writes, pause/resume and deletion.</p>
           <a className="inline-flex items-center gap-1 text-xs font-medium text-blue-300 underline" href="https://upstash.com/docs/box/overall/quickstart" target="_blank" rel="noreferrer">Upstash Box quickstart <ExternalLink className="h-3 w-3" /></a>
         </GuideCard>
         <GuideCard id="instabox" icon={TerminalSquare} title="InstaBox · managed runtime" description="Connect your InstaBox account to launch the CLI workspace.">
