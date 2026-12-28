@@ -16,7 +16,12 @@ export async function getUserDevStudioProviderCredential(
     p_provider: provider,
   });
   if (error) throw new Error("Could not securely load your " + provider + " connection.");
-  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    // A server-managed Daytona key can be shared across signed-in DevStudio users.
+    // It never leaves the server; every user still receives an isolated, disposable sandbox.
+    if (provider === "daytona" && process.env.DAYTONA_API_KEY?.trim()) return { apiKey: process.env.DAYTONA_API_KEY.trim() };
+    return null;
+  }
   const value = data as Record<string, unknown>;
   if (provider === "daytona" && typeof value.apiKey === "string") return { apiKey: value.apiKey };
   if (provider === "upstash" && typeof value.restUrl === "string" && typeof value.restToken === "string") {
