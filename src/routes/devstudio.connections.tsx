@@ -66,18 +66,15 @@ function DevStudioConnectionGuides() {
           <div className="flex flex-wrap gap-3"><a className="inline-flex items-center gap-1 text-xs font-medium text-blue-300 underline" href="https://www.daytona.io/docs/en/authentication/" target="_blank" rel="noreferrer">Authentication docs <ExternalLink className="h-3 w-3" /></a><a className="inline-flex items-center gap-1 text-xs font-medium text-blue-300 underline" href="https://www.daytona.io/docs/en/api-keys/" target="_blank" rel="noreferrer">API key permissions <ExternalLink className="h-3 w-3" /></a></div>
           <div className="rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-5 text-amber-100"><strong>Invalid credentials?</strong> Check that the Vercel value is the active API key from the same Daytona organization, not a revoked key or CLI login token. Update the Vercel variable and redeploy. If you have a verified personal key saved in DevStudio, that key is tried before the shared server key.</div>
         </GuideCard>
-        <GuideCard id="upstash" icon={Database} title="Upstash Redis · project database" description="Adds Redis REST credentials to your project environment.">
+        <GuideCard id="upstash" icon={TerminalSquare} title="Upstash Box · cloud terminal" description="Connect your Box API key for isolated cloud terminals.">
           <ol className="list-decimal space-y-2 pl-5">
-            <li>Open <a className="text-blue-300 underline" href="https://console.upstash.com/redis" target="_blank" rel="noreferrer">Upstash Redis Console</a> and create a Redis database.</li>
-            <li>Open the database → Connect → REST. Copy the HTTPS REST URL and the Standard token.</li>
-            <li>In DevStudio → Agent → Database · Upstash Redis, paste both values and select Connect.</li>
-            <li>Select Add to project to store them as encrypted project environment variables. Your CLI runtime remains a separate choice above.</li>
+            <li>Open <a className="text-blue-300 underline" href="https://console.upstash.com/box" target="_blank" rel="noreferrer">Upstash Box Console</a> and go to Box → Settings → Box API Keys.</li>
+            <li>Create a Box API key and copy it. Do not use a Redis database REST URL or token.</li>
+            <li>In DevStudio → Agent → Runtime · Upstash Box, paste the key and select Connect Box API.</li>
           </ol>
-          <CodeLine value="npm install @upstash/redis" />
-          <CodeLine value="UPSTASH_REDIS_REST_URL=https://your-db.upstash.io" />
-          <CodeLine value="UPSTASH_REDIS_REST_TOKEN=your_standard_token" />
-          <p className="text-xs text-slate-400">Use the Standard token for server-side writes. Never expose it in client-side JavaScript. Upstash connection does not launch a terminal; choose InstaBox or Daytona in the Runtime section.</p>
-          <a className="inline-flex items-center gap-1 text-xs font-medium text-blue-300 underline" href="https://upstash.com/docs/redis/features/restapi" target="_blank" rel="noreferrer">Upstash REST API docs <ExternalLink className="h-3 w-3" /></a>
+          <CodeLine value="UPSTASH_BOX_API_KEY=box_xxxxxxxxxxxxxxxxx" />
+          <p className="text-xs text-slate-400">The key is stored encrypted on the server and verified with a temporary Box that is deleted after the check.</p>
+          <a className="inline-flex items-center gap-1 text-xs font-medium text-blue-300 underline" href="https://upstash.com/docs/box/overall/quickstart" target="_blank" rel="noreferrer">Upstash Box quickstart <ExternalLink className="h-3 w-3" /></a>
         </GuideCard>
         <GuideCard id="instabox" icon={TerminalSquare} title="InstaBox · managed runtime" description="Connect your InstaBox account to launch the CLI workspace.">
           <ol className="list-decimal space-y-2 pl-5">
