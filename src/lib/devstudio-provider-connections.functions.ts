@@ -3,7 +3,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { parseUpstashRestUrl } from "@/lib/devstudio-provider-connections.utils";
 
 const providerSchema = z.enum(["daytona", "upstash"]);
 
@@ -49,26 +48,31 @@ export const saveDevStudioProviderConnection = createServerFn({ method: "POST" }
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.discriminatedUnion("provider", [
     z.object({ provider: z.literal("daytona"), apiKey: z.string().trim().min(12).max(4096) }),
-    z.object({ provider: z.literal("upstash"), restUrl: z.string().trim().min(10).max(500), restToken: z.string().trim().min(8).max(4096) }),
+    z.object({ provider: z.literal("upstash"), apiKey: z.string().trim().min(16).max(4096) }),
   ]).parse(input))
   .handler(async ({ data, context }) => {
     if (data.provider === "daytona") throw new Error("Daytona is managed by ExpertsTeam. Configure DAYTONA_API_KEY in Vercel; personal Daytona keys are not accepted.");
-    const restUrl = parseUpstashRestUrl(data.restUrl);
-    const response = await fetch(restUrl + "/ping", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + data.restToken, Accept: "application/json" },
-      redirect: "error",
-      signal: AbortSignal.timeout(12000),
-    }).catch(() => null);
-    if (!response?.ok) throw new Error(response?.status === 401 ? "Upstash rejected this REST token." : "Could not reach your Upstash Redis database. Check the REST URL and token.");
-    const result = await response.json().catch(() => ({})) as { result?: unknown };
-    if (typeof result.result !== "string" || result.result.toUpperCase() !== "PONG") {
-      throw new Error("Upstash responded, but its Redis PING check did not return PONG.");
+    // Verify a Box API key by provisioning and immediately deleting a
+    // disposable Node box. This uses the Box API, never the Redis REST API.
+    const { Box } = await import("@upstash/box");
+    let verificationBox: Awaited<ReturnType<typeof Box.create>> | null = null;
+    try {
+      verificationBox = await Box.create({
+        apiKey: data.apiKey,
+        runtime: "node",
+        name: "expertsteam-key-check-" + crypto.randomUUID().slice(0, 12),
+      });
+    } catch {
+      throw new Error("Upstash Box rejected this API key or could not create a test box. Check Box → Settings → Box API Keys and your Box quota.");
     }
-    const parsed = new URL(restUrl);
-    const displayName = parsed.hostname.split(".")[0] || "Upstash Redis";
-    const endpointHost = parsed.hostname;
-    const credentials = { restUrl, restToken: data.restToken };
+    try {
+      await verificationBox.delete();
+    } catch {
+      console.warn("[DevStudio] Could not immediately delete the temporary Upstash Box key-verification box:", verificationBox.id);
+    }
+    const displayName = "Upstash Box";
+    const endpointHost = "box.upstash.com";
+    const credentials = { apiKey: data.apiKey };
     const { error } = await (supabaseAdmin as any).rpc("save_user_devstudio_provider_credential", {
       p_user_id: context.userId,
       p_provider: "upstash",
@@ -76,8 +80,8 @@ export const saveDevStudioProviderConnection = createServerFn({ method: "POST" }
       p_endpoint_host: endpointHost,
       p_credentials: credentials,
     });
-    if (error) throw new Error("Connection verified but could not be saved securely: " + error.message);
-    return { provider: "upstash", displayName, endpointHost, verified: true };
+    if (error) throw new Error("Upstash Box key was verified but could not be saved securely: " + error.message);
+    return { provider: "upstash", displayName, endpointHost, verified: true, runtime: "box" };
   });
 export const disconnectDevStudioProvider = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
