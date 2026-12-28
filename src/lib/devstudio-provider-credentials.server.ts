@@ -29,5 +29,5 @@ export async function getUserDevStudioProviderCredential(
   if (provider === "upstash" && typeof value.apiKey === "string") {
     return { boxApiKey: value.apiKey };
   }
-  throw new Error("Your saved " + provider + " connection is incomplete. Reconnect it.");
+  return null;
 }
