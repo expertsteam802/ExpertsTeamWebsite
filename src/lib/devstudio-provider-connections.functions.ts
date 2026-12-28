@@ -53,49 +53,32 @@ export const saveDevStudioProviderConnection = createServerFn({ method: "POST" }
   ]).parse(input))
   .handler(async ({ data, context }) => {
     if (data.provider === "daytona") throw new Error("Daytona is managed by ExpertsTeam. Configure DAYTONA_API_KEY in Vercel; personal Daytona keys are not accepted.");
-    let displayName = "";
-    let endpointHost = "";
-    let credentials: Record<string, string>;
-    if (data.provider === "daytona") {
-      const response = await fetch("https://app.daytona.io/api/api-keys/current", {
-        headers: { Authorization: "Bearer " + data.apiKey, Accept: "application/json" },
-        redirect: "error",
-        signal: AbortSignal.timeout(12000),
-      }).catch(() => null);
-      if (!response?.ok) throw new Error(response?.status === 401 ? "Daytona rejected this API key. Check it in your Daytona dashboard." : "Could not verify this Daytona API key. Try again.");
-      const details = await response.json().catch(() => ({})) as Record<string, unknown>;
-      displayName = typeof details.name === "string" ? details.name : "Daytona API key";
-      endpointHost = "app.daytona.io";
-      credentials = { apiKey: data.apiKey };
-    } else {
-      const restUrl = parseUpstashRestUrl(data.restUrl);
-      const response = await fetch(restUrl + "/ping", {
-        method: "POST",
-        headers: { Authorization: "Bearer " + data.restToken, Accept: "application/json" },
-        redirect: "error",
-        signal: AbortSignal.timeout(12000),
-      }).catch(() => null);
-      if (!response?.ok) throw new Error(response?.status === 401 ? "Upstash rejected this REST token." : "Could not reach your Upstash Redis database. Check the REST URL and token.");
-      const result = await response.json().catch(() => ({})) as { result?: unknown };
-      if (typeof result.result !== "string" || result.result.toUpperCase() !== "PONG") {
-        throw new Error("Upstash responded, but its Redis PING check did not return PONG.");
-      }
-      const parsed = new URL(restUrl);
-      displayName = parsed.hostname.split(".")[0] || "Upstash Redis";
-      endpointHost = parsed.hostname;
-      credentials = { restUrl, restToken: data.restToken };
+    const restUrl = parseUpstashRestUrl(data.restUrl);
+    const response = await fetch(restUrl + "/ping", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + data.restToken, Accept: "application/json" },
+      redirect: "error",
+      signal: AbortSignal.timeout(12000),
+    }).catch(() => null);
+    if (!response?.ok) throw new Error(response?.status === 401 ? "Upstash rejected this REST token." : "Could not reach your Upstash Redis database. Check the REST URL and token.");
+    const result = await response.json().catch(() => ({})) as { result?: unknown };
+    if (typeof result.result !== "string" || result.result.toUpperCase() !== "PONG") {
+      throw new Error("Upstash responded, but its Redis PING check did not return PONG.");
     }
+    const parsed = new URL(restUrl);
+    const displayName = parsed.hostname.split(".")[0] || "Upstash Redis";
+    const endpointHost = parsed.hostname;
+    const credentials = { restUrl, restToken: data.restToken };
     const { error } = await (supabaseAdmin as any).rpc("save_user_devstudio_provider_credential", {
       p_user_id: context.userId,
-      p_provider: data.provider,
+      p_provider: "upstash",
       p_display_name: displayName,
       p_endpoint_host: endpointHost,
       p_credentials: credentials,
     });
     if (error) throw new Error("Connection verified but could not be saved securely: " + error.message);
-    return { provider: data.provider, displayName, endpointHost, verified: true };
+    return { provider: "upstash", displayName, endpointHost, verified: true };
   });
-
 export const disconnectDevStudioProvider = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ provider: providerSchema }).parse(input))
