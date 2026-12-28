@@ -39,7 +39,7 @@ export const Route = createFileRoute("/")({
           "Custom software, websites, web applications and business systems designed around real-world needs.",
       },
       { property: "og:url", content: appUrl("/") },
-      { property: "og:image", content: appUrl("/social-preview.png") },
+      { property: "og:image", content: appUrl("/logo.svg?v=20261228-1") },
       { property: "og:image:alt", content: "ExpertsTeam Technologies — custom software and digital products" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: "ExpertsTeam Technologies | Custom Software & Digital Products" },
@@ -48,7 +48,7 @@ export const Route = createFileRoute("/")({
         content:
           "Custom software, websites, web applications and business systems designed around real-world needs.",
       },
-      { name: "twitter:image", content: appUrl("/social-preview.png") },
+      { name: "twitter:image", content: appUrl("/logo.svg?v=20261228-1") },
     ],
     links: [{ rel: "canonical", href: appUrl("/") }],
   }),
