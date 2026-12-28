@@ -23,7 +23,9 @@ export const DAYTONA_FREE_TERMINAL_MIN_MEMORY_BYTES = 1024 * 1024 * 1024;
 
 type CliName = "kilo" | "opencode" | "aider";
 type CommandResponse = { result?: string; artifacts?: { stdout?: string }; exitCode?: number };
+type DaytonaSnapshot = { id?: string; name?: string; sandboxId?: string; sourceSandboxId?: string };
 type DaytonaSandbox = {
+  id?: string;
   name?: string;
   state?: string;
   cpu?: number;
@@ -54,6 +56,10 @@ type DaytonaApi = {
   get: (name: string) => Promise<DaytonaSandbox>;
   list: () => AsyncIterable<DaytonaSandbox>;
   create: (options: Record<string, unknown>) => Promise<DaytonaSandbox>;
+  snapshot?: {
+    list: (query: { page: number; limit: number; sourceSandboxId: string }) => Promise<{ items?: DaytonaSnapshot[]; totalPages?: number }>;
+    delete: (snapshot: DaytonaSnapshot) => Promise<void>;
+  };
 };
 
 /* eslint-disable no-control-regex */
@@ -1878,14 +1884,39 @@ export async function writeDaytonaProjectFiles(
   return { syncedFiles: Object.keys(nextManifest).length, changedFiles: changedPaths.length, removedFiles: removed.length };
 }
 
+async function deleteDaytonaSandboxAndSnapshots(sandbox: DaytonaSandbox, apiKeyOverride?: string) {
+  const sandboxId = sandbox.id;
+  if (sandboxId) {
+    const api = client(accountFromSandboxName(String(sandbox.name ?? "")), false, apiKeyOverride).api;
+    if (api.snapshot) {
+      let page = 1;
+      let snapshotsDeleted = 0;
+      for (;;) {
+        const result = await api.snapshot.list({ page, limit: 100, sourceSandboxId: sandboxId });
+        const snapshots = result.items ?? [];
+        for (const snapshot of snapshots) {
+          await api.snapshot.delete(snapshot);
+          snapshotsDeleted += 1;
+        }
+        if (!result.totalPages || page >= result.totalPages) break;
+        page += 1;
+      }
+      await sandbox.delete(60, true);
+      return { deleted: true, snapshotsDeleted };
+    }
+  }
+  await sandbox.delete(60, true);
+  return { deleted: true, snapshotsDeleted: 0 };
+}
+
 export async function stopDaytonaProjectTerminal(name: string, apiKeyOverride?: string) {
   const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name, apiKeyOverride);
   if (!sandbox) return { stopped: true, deleted: true, existed: false };
-  // Delete directly: ephemeral sandboxes are disposable and delete() works
-  // from the running state. Calling stop() first can already destroy an
-  // ephemeral sandbox, making a subsequent delete race with a 404.
+  // Remove any VM snapshots tied to this temporary sandbox before deleting it.
+  // The app does not create snapshots, but this also cleans up any attached
+  // captures created during a session.
   try {
-    await sandbox.delete(60, true);
+    await deleteDaytonaSandboxAndSnapshots(sandbox, apiKeyOverride);
   } catch (error) {
     if (!isDaytonaNotFound(error)) throw error;
   }
@@ -1896,7 +1927,7 @@ export async function deleteDaytonaProjectTerminal(name: string, apiKeyOverride?
   const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name, apiKeyOverride);
   if (!sandbox) return { deleted: true, existed: false };
   try {
-    await sandbox.delete(60, true);
+    await deleteDaytonaSandboxAndSnapshots(sandbox, apiKeyOverride);
   } catch (error) {
     if (!isDaytonaNotFound(error)) throw error;
   }
