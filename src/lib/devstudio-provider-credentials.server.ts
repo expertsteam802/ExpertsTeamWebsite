@@ -8,7 +8,7 @@ export type DevStudioProviderCredential = {
 };
 
 export async function getUserDevStudioProviderCredential(
-  userId: string,
+  _userId: string,
   provider: "daytona" | "upstash",
 ): Promise<DevStudioProviderCredential | null> {
   // Daytona is platform-managed. Never read a member's stored Daytona key:
