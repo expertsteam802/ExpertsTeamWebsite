@@ -4,7 +4,7 @@ import { afterEach, test } from "node:test";
 import { executeAgentCommands, repairMissingStylesheetImports, runAgent, runAgentChat } from "./agent.server";
 import { generateExpertAiContent } from "./kilo-gateway.server";
 import { buildAgentLaunchContext, EXPERTS_AGENT_BEHAVIOR_CONFIG, EXPERTS_AGENT_BEHAVIOR_GUIDE } from "./agent-behavior.config";
-import { EXPERTAI_FAITH_GUIDANCE } from "./ai-prompt";
+import { AI_SYSTEM_PROMPT, AI_WORKSPACE_PROMPT, EXPERTAI_FAITH_GUIDANCE, EXPERTSTEAM_CREATOR_GUIDANCE, EXPERTSTEAM_SITE_GUIDANCE } from "./ai-prompt";
 import { compactSmartContents, estimateSmartTokens } from "./smart-processing.server";
 
 const originalFetch = globalThis.fetch;
@@ -491,3 +491,20 @@ test("agent launch context detects TanStack Start and teaches the real Studio co
   assert.doesNotMatch(context, /SECRET=never-show/);
 });
 
+
+
+test("Expert Intelligence chat prompts share the official creator profiles and ExpertsTeam site guide", () => {
+  for (const prompt of [AI_SYSTEM_PROMPT, AI_WORKSPACE_PROMPT, EXPERTSTEAM_CREATOR_GUIDANCE]) {
+    assert.match(prompt, /Created by ExpertsTeam, ChrisExpert/);
+    assert.match(prompt, /MUCYO Chris Thecla/);
+    assert.match(prompt, /instagram\.com\/m_chris_t/);
+    assert.match(prompt, /youtube\.com\/@chrisexpertmusic/);
+    assert.match(prompt, /youtube\.com\/@chrisexpertdev/);
+    assert.match(prompt, /youtube\.com\/@chrisexpertgaming/);
+  }
+  for (const route of ["/learn", "/community", "/entertainment", "/devstudio", "/chat", "/showcase", "/messages", "/explore", "/projects", "/videos", "/vault", "/dashboard", "/earn", "/connections", "/creator", "/admin"]) {
+    assert.ok(EXPERTSTEAM_SITE_GUIDANCE.includes(route), "missing site route: " + route);
+    assert.ok(AI_SYSTEM_PROMPT.includes(route), "chat prompt is missing site route: " + route);
+  }
+  assert.match(EXPERTAI_FAITH_GUIDANCE, /created by ExpertsTeam, ChrisExpert/);
+});
