@@ -21,7 +21,7 @@ export type WorkspaceModal = "db" | "github" | "deploy" | null;
 type Drawer = "checkpoints" | "secrets" | "community" | null;
 type Files = Record<string, string>;
 
-export function WorkspaceControls({ projectId, userId, files, onRestore, onFocusChat, onSave, onReload, onPublish, modal, onModalChange }: {
+export function WorkspaceControls({ projectId, userId, files, onRestore, onFocusChat, onSave, onReload, modal, onModalChange }: {
   projectId: string; userId: string; files: Files; onRestore: (files: Files) => void | Promise<void>;
   onFocusChat: () => void; onSave: () => Promise<void>; onReload: () => Promise<void>; onPublish: () => void; publishing: boolean; publishedUrl: string; modal: WorkspaceModal; onModalChange: (modal: WorkspaceModal) => void;
 }) {
@@ -478,7 +478,7 @@ export function WorkspaceControls({ projectId, userId, files, onRestore, onFocus
                     </article>) : <p className="rounded-lg border border-dashed border-[#334155] p-3 text-[11px] text-[#94A3B8]">No Vercel deployments found for this project yet.</p>}
                   </div>
                 </>}
-              </section>}</div><div className="rounded-xl border border-[#1E293B] bg-[#070B14] p-4" id="deploy-section-vercel">
+              </section>}</div><div className="rounded-xl border border-[#1E293B] bg-[#070B14] p-4" hidden={activeDeployTab !== "vercel"} id="deploy-section-vercel">
             <div className="flex items-center justify-between gap-3"><h3 className="text-sm font-semibold text-[#E2E8F0]">Vercel · Website access</h3><span className="rounded-full bg-[#1E293B] px-2 py-1 text-[10px] text-[#94A3B8]">Managed in Vercel</span></div>
             <p className="mt-1 text-[11px] leading-5 text-[#94A3B8]">Vercel does not allow integrations to change Vercel Authentication settings. Deployment access is read-only here; change protection directly in your Vercel project settings.</p>
             {vercelAccess.isLoading ? <p className="mt-3 text-xs text-[#94A3B8]">Reading current deployment access…</p> : vercelAccess.data?.connected ? <div className="mt-3 rounded-lg border border-[#1E293B] bg-[#0D1322] p-3"><p className="text-[10px] font-medium text-[#94A3B8]">Current deployment visibility</p><p className="mt-1 text-xs font-semibold text-[#E2E8F0]">{vercelAccess.data.mode==="private"?"Private · all deployments protected":vercelAccess.data.mode==="public-production"?"Public production · previews protected":"Public · production and previews"}</p></div> : <p className="mt-3 text-[11px] text-[#94A3B8]">{vercelAccess.isError ? (vercelAccess.error instanceof Error ? vercelAccess.error.message : "Could not read Vercel access settings.") : "Deploy this project to Vercel to view its current access settings."}</p>}
