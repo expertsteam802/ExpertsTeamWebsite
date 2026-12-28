@@ -614,7 +614,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setAgentLaunchStage("Stopped");
     setTerminalStartupSeconds(0);
     setAgentSandboxName(null);
-    toast.success("Temporary runtime disconnected and deleted.");
+    toast.success(selectedAgentProvider === "daytona" ? "Daytona sandbox disconnected and deleted. No snapshot is retained." : "Runtime disconnected.");
   };
 
   const lastTerminalEditorFilesRef = useRef<{ sandboxName: string; files: Record<string, string> } | null>(null);
@@ -2329,7 +2329,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
             <span className="text-[13px] font-semibold tracking-tight text-[#F1F5F9]"><TerminalSquare size={14} className="mr-2 inline text-[#60A5FA]"/> CLI Workspace</span>
             <div className="flex items-center gap-2">
-              {agentLaunchRequested && <button type="button" onClick={() => void stopAgentRuntime()} className="rounded-md border border-rose-500/30 px-2 py-1 text-[10px] font-semibold text-rose-300 transition hover:bg-rose-500/10">Disconnect & delete</button>}
+              {agentLaunchRequested && <button type="button" onClick={() => void stopAgentRuntime()} className="rounded-md border border-rose-500/30 px-2 py-1 text-[10px] font-semibold text-rose-300 transition hover:bg-rose-500/10">{selectedAgentProvider === "daytona" ? "Disconnect & delete" : "Disconnect"}</button>}
               <span className={`rounded-full border px-2 py-1 text-[9px] ${terminalConnected ? "border-[#10B981]/25 bg-[#10B981]/10 text-[#6EE7B7]" : terminalError ? "border-rose-500/25 bg-rose-500/10 text-rose-300" : "border-[#1E293B] bg-[#0B0F17] text-[#94A3B8]"}`}>{terminalConnected ? "Connected" : terminalError ? "Unavailable" : agentLaunchRequested ? "Starting" : "Not launched"}</span>
             </div>
           </div>
