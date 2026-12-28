@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, ExternalLink, KeyRound, Database, TerminalSquare, Github, ShieldCheck, Copy } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 export const Route = createFileRoute("/devstudio/connections")({
   head: () => ({
@@ -25,7 +25,7 @@ function CodeLine({ value }: { value: string }) {
   );
 }
 
-function GuideCard({ id, icon: Icon, title, description, children }: { id: string; icon: typeof TerminalSquare; title: string; description: string; children: React.ReactNode }) {
+function GuideCard({ id, icon: Icon, title, description, children }: { id: string; icon: typeof TerminalSquare; title: string; description: string; children: ReactNode }) {
   return (
     <section id={id} className="scroll-mt-24 rounded-2xl border border-slate-800 bg-[#101722] p-5 sm:p-7">
       <div className="flex items-start gap-3">
@@ -58,7 +58,7 @@ function DevStudioConnectionGuides() {
         <GuideCard id="daytona" icon={TerminalSquare} title="Daytona · shared coding runtime" description="Runs the CLI Agent in an isolated, temporary cloud sandbox.">
           <ol className="list-decimal space-y-2 pl-5">
             <li>Open the <a className="text-blue-300 underline" href="https://app.daytona.io/dashboard/keys" target="_blank" rel="noreferrer">Daytona API keys dashboard</a> and create an API key in the organization that owns your sandboxes.</li>
-            <li>Grant the key permission to create and delete sandboxes. Keep it private; do not paste it into chat or project source files.</li>
+            <li>Grant the key permissions to create/delete sandboxes and delete snapshots. Keep it private; do not paste it into chat or project source files.</li>
             <li>In Vercel, open the ExpertsTeam project → Settings → Environment Variables. Add the key below for Production and Preview, then redeploy.</li>
           </ol>
           <CodeLine value="DAYTONA_API_KEY=your_daytona_api_key" />
