@@ -38,6 +38,34 @@ Each launch creates a unique project- and user-scoped disposable sandbox. The sa
 5. For Upstash, use the database's HTTPS REST URL and a standard REST token. The form sends a Redis `PING` and requires a `PONG` response before saving.
 6. For GitHub Codespaces, link a repository to the DevStudio project, then authorize the `codespace` OAuth scope (or grant the GitHub App Codespaces repository read/write permission). Launch creates a separate `devstudio/codespaces-*` branch with a Dev Container file that installs the official Kilo Code VS Code extension (`kilocode.Kilo-Code`) and the actual CLI; the default branch is not modified. Open the Codespace in GitHub's VS Code web workspace and use the official Kilo Code panel. The CLI is also available in its terminal.
 
+## Upstash Box terminal runtime (not Redis)
+
+Upstash Box is a separate product from Upstash Redis. It provides isolated Linux boxes with a shell, filesystem, Git, live command sessions and optional built-in coding agents. Do not use a Redis database REST URL or Redis REST token to launch a terminal.
+
+### Create the Box API key
+
+1. Open the [Upstash Console](https://console.upstash.com/).
+2. Open **Box**.
+3. Go to **Settings → Box API Keys**.
+4. Create a full-access Box API key. A read-only key cannot create/delete boxes or start writable terminal sessions.
+5. Add the key to the server environment as `UPSTASH_BOX_API_KEY`. Keep it server-side; never expose it in browser code, project source, or chat.
+6. Install the official TypeScript SDK in the server application with `npm install @upstash/box`.
+
+Official setup references:
+- [Upstash Box quickstart](https://upstash.com/docs/box/overall/quickstart)
+- [TypeScript and Python SDKs](https://upstash.com/docs/box/overall/sdks)
+- [Shell and live sessions](https://upstash.com/docs/box/overall/shell)
+- [Live session lifecycle](https://upstash.com/docs/box/overall/live-sessions)
+- [Box security and API key permissions](https://upstash.com/docs/box/overall/security)
+
+### Redis remains separate
+
+Redis uses its database REST URL and REST token. Those credentials are for application data/cache access only. They must never be treated as Box credentials or passed to the terminal launcher.
+
+### Runtime implementation status
+
+The current DevStudio terminal adapters are InstaBox and Daytona. The existing Upstash connection form still represents Redis, and its **Add to project** action only attaches Redis environment variables. It does not create a Box or start a terminal. Upstash Box must be implemented as its own server-side runtime adapter before it can appear as a working Launch option. Do not label a Redis connection as an Upstash Box connection.
+
 ## Verification boundary
 
 Unit tests cover the Upstash URL allowlist and reject non-HTTPS, non-Upstash, credential-bearing, path, port, query and fragment variants. A successful connection form test proves the submitted provider credentials are valid at connection time; it does not prove a later sandbox launch, project deployment, or GitHub repository operation. Those require browser end-to-end checks with the user's actual connected accounts.
