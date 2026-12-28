@@ -1092,11 +1092,11 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   // explicitly opens Preview or clicks Run preview. This avoids background
   // WebContainer startup competing with chat, Advanced Terminal, or Expert Agent.
 
-  // Keep the active InstaBox filesystem in sync with editor changes without
-  // overwriting unrelated files changed by the coding agent.
+  // Keep the active cloud runtime filesystem in sync with editor changes
+  // without overwriting unrelated files changed by the coding agent.
   useEffect(() => {
     const sandboxName = agentSandboxName;
-    if (!sandboxName?.startsWith("instabox:") || !terminalConnected || !filesReady) {
+    if (!(sandboxName?.startsWith("instabox:") || sandboxName?.startsWith("upstash:")) || !terminalConnected || !filesReady) {
       if (!terminalConnected) lastTerminalEditorFilesRef.current = null;
       return;
     }
