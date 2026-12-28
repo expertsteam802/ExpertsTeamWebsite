@@ -146,14 +146,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         content:
           "ExpertsTeam Technologies builds custom software, websites, web applications and digital products that solve real business needs.",
       },
-      { property: "og:image", content: appUrl("/social-preview.png") },
+      { property: "og:image", content: appUrl("/logo.svg?v=20261228-1") },
       { property: "og:image:alt", content: "ExpertsTeam Technologies — custom software and digital products" },
-      { name: "twitter:image", content: appUrl("/social-preview.png") },
+      { name: "twitter:image", content: appUrl("/logo.svg?v=20261228-1") },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
       { rel: "manifest", href: "/manifest.webmanifest" },
-      { rel: "icon", type: "image/svg+xml", sizes: "any", href: "/logo.svg?v=20261226-1" },
+      { rel: "icon", type: "image/svg+xml", sizes: "any", href: "/logo.svg?v=20261228-1" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
@@ -230,7 +230,7 @@ function RootShell({ children }: { children: ReactNode }) {
                 alternateName: ["ExpertsTeam", "Experts Team"],
                 description: "A software company delivering custom software, web applications, business systems and digital products.",
                 url: appUrl("/"),
-                logo: appUrl("/logo.svg?v=20261226-1"),
+                logo: appUrl("/logo.svg?v=20261228-1"),
               }),
             }}
           />
