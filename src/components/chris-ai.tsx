@@ -1776,7 +1776,7 @@ export function ChrisAiChat({
 .expert-chat-shell aside { width: 248px; background: #0b111b; border-color: #1c293a; }
 .expert-chat-shell aside > div:first-child { min-height: 64px; padding-inline: 18px; border-color: #1c293a; }
 .expert-chat-shell aside input { height: 38px; border-radius: 11px; border-color: #243247; background: #101a29; color: #e8eef8; }
-.expert-chat-header { min-height: 68px; padding: 12px 22px; border-color: #1c293a; background: rgba(11,17,27,.92); }
+.expert-chat-header { min-height: 56px; padding: 8px 14px; border-color: #1c293a; background: rgba(11,17,27,.96); }
 .expert-chat-header p { color: #f1f5fb; }
 .expert-chat-messages { padding: 30px clamp(16px, 5vw, 76px); scroll-padding-bottom: 32px; }
 .expert-chat-messages > * { width: 100%; max-width: 1160px; margin-inline: auto; }
@@ -1784,13 +1784,13 @@ export function ChrisAiChat({
 .expert-chat-message { padding: 14px 17px; border-radius: 18px; line-height: 1.75; box-shadow: 0 8px 28px rgba(0,0,0,.12); }
 .expert-chat-message[data-role="user"] { border: 1px solid rgba(83,145,230,.22); background: #172b46; color: #eff6ff; border-bottom-right-radius: 6px; }
 .expert-chat-message[data-role="ai"] { border: 1px solid #202d40; background: #111a27; color: #dce6f3; border-bottom-left-radius: 6px; }
-.expert-chat-composer { padding: 18px clamp(12px, 4vw, 48px) 22px; border-color: #1c293a; background: linear-gradient(180deg, rgba(11,17,27,.82), #0b111b 35%); }
+.expert-chat-composer { padding: 12px clamp(12px, 4vw, 48px) 14px; border-color: #1c293a; background: linear-gradient(180deg, rgba(11,17,27,.96), #0b111b 35%); }
 .expert-chat-composer > div { max-width: 1160px; margin-inline: auto; }
  .expert-chat-composer textarea { min-height: 52px; max-height: 180px; color: #f3f7fc; font-size: 14px; line-height: 1.6; }
 .expert-chat-composer textarea:focus { border-color: transparent; box-shadow: none; }
 .expert-chat-composer button { transition: transform .16s ease, background .16s ease, border-color .16s ease; }
 .expert-chat-composer button:active { transform: scale(.96); }
-@media (max-width: 767px) { .expert-chat-shell aside { display:flex; } .expert-chat-header { min-height:58px; padding-inline:12px; } .expert-chat-messages { padding:18px 12px; } .expert-chat-message-wrap { max-width:100%; } .expert-chat-composer { padding:12px 10px max(14px, env(safe-area-inset-bottom)); } .expert-chat-composer > div { gap:7px; } }`}</style>
+@media (max-width: 767px) { .expert-chat-shell aside { display:flex; } .expert-chat-header { min-height:52px; padding:6px 8px; gap:6px; } .expert-chat-header > div:first-child { gap:5px; } .expert-chat-header > div:last-child { gap:3px; } .expert-chat-header .expert-chat-brand-mark { width:28px; height:28px; } .expert-chat-messages { padding:14px 9px 18px; scroll-padding-bottom:18px; } .expert-chat-message-wrap { max-width:100%; } .expert-chat-message { padding:11px 12px; border-radius:15px; line-height:1.65; } .expert-chat-composer { padding:8px 8px max(9px, env(safe-area-inset-bottom)); } .expert-chat-composer > div { gap:5px; } .expert-chat-composer textarea { min-height:48px; padding:9px 11px; font-size:14px; line-height:1.45; } .expert-chat-composer .composer-tools { flex-wrap:nowrap; gap:2px; padding:5px 6px; } .expert-chat-composer .composer-tools button { height:34px; min-width:32px; } .expert-chat-composer .composer-tools .think-label { display:none; } .expert-chat-composer .composer-tools .send-label { display:inline; } }`}</style>
       {user && !compact && sidebarOpen && <button type="button" aria-label="Close chat sidebar" className="absolute inset-0 z-30 bg-black/45 md:hidden" onClick={() => setSidebarOpen(false)} />}
       {user && !compact && sidebarOpen && (
         <aside className="absolute inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col border-r border-border/70 bg-card shadow-2xl transition-[width] duration-200 md:relative md:inset-auto md:z-auto md:w-[248px] md:shadow-none">
@@ -1914,11 +1914,11 @@ export function ChrisAiChat({
                 <PanelLeft className="h-4 w-4" />
               </Button>
             )}
-            <span className="grid h-8 w-8 place-items-center rounded-full bg-primary/15">
+            <span className="expert-chat-brand-mark grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary/15">
               <img src="/logo.svg?v=20261228-1" alt="" className="h-7 w-7 object-contain" />
             </span>
             <div>
-              <p className="text-sm font-semibold">Expert Chat</p>
+              <p className="whitespace-nowrap text-[13px] font-semibold tracking-tight sm:text-sm">Expert Intelligence</p>
               {isVoiceMode && (
                 <p className="mt-0.5 flex items-center gap-1 text-[10px] font-medium text-primary" role="status" aria-live="polite">
                   {isListening ? "Listening to you…" : send.isPending ? "Thinking…" : isSpeaking ? "Speaking…" : "Voice chat active"}
@@ -1931,8 +1931,8 @@ export function ChrisAiChat({
           </div>
 
           <div className="flex items-center gap-2">
-            <Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => window.location.assign("/")}>Home</Button>
-            <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 px-2 text-xs" onClick={() => window.location.assign("/devstudio")}><Code2 className="h-3.5 w-3.5"/> DevStudio</Button>
+            <Button type="button" variant="ghost" size="sm" className="hidden h-8 px-2 text-xs sm:inline-flex" onClick={() => window.location.assign("/")}>Home</Button>
+            <Button type="button" variant="outline" size="sm" className="h-8 gap-1 px-2 text-[11px] sm:gap-1.5 sm:text-xs" onClick={() => window.location.assign("/devstudio")}><Code2 className="h-3.5 w-3.5"/><span className="hidden xs:inline sm:inline">DevStudio</span></Button>
             <Button
               type="button"
               variant="ghost"
@@ -2277,7 +2277,7 @@ export function ChrisAiChat({
               }}
               className="min-h-[52px] max-h-[180px] w-full resize-none overflow-y-hidden border-0 bg-transparent px-4 py-3 text-sm leading-6 shadow-none focus-visible:ring-0"
             />
-            <div className="flex flex-wrap items-center gap-1.5 border-t border-[#26364b]/80 px-2.5 py-2">
+            <div className="composer-tools flex flex-wrap items-center gap-1.5 border-t border-[#26364b]/80 px-2.5 py-2">
               <Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground" onClick={() => fileInputRef.current?.click()} aria-label="Attach files" title="Attach files">
                 <Paperclip className="h-4 w-4" />
               </Button>
@@ -2292,7 +2292,7 @@ export function ChrisAiChat({
                 title="Use deeper analysis"
                 className={thinkingMode ? "h-8 shrink-0 gap-1.5 bg-primary px-2.5 text-xs text-primary-foreground" : "h-8 shrink-0 gap-1.5 px-2.5 text-xs text-muted-foreground"}
               >
-                <Brain className="h-4 w-4" /><span>Think</span>
+                <Brain className="h-4 w-4" /><span className="think-label">Think</span>
               </Button>
               <Button type="button" variant={isVoiceMode ? "destructive" : "ghost"} size="icon" className="h-8 w-8 shrink-0 text-muted-foreground" onClick={toggleVoiceMode} aria-label={isVoiceMode ? "Stop voice conversation" : "Start voice conversation"} title={isVoiceMode ? "Stop voice conversation" : "Voice conversation"}>
                 {isVoiceMode ? <MicOff className="h-4 w-4" /> : <Headphones className="h-4 w-4" />}
@@ -2329,7 +2329,7 @@ export function ChrisAiChat({
                 </Button>
               ) : (
                 <Button onClick={submit} disabled={chatIsFull || guestCreditsExhausted} size="sm" className="h-8 shrink-0 gap-1.5 px-3" aria-label="Send message">
-                  <Send className="h-3.5 w-3.5" /><span className="text-xs">Send</span>
+                  <Send className="h-3.5 w-3.5" /><span className="send-label text-xs">Send</span>
                 </Button>
               )}
             </div>
