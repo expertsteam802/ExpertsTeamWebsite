@@ -81,7 +81,7 @@ function AuthPage() {
   const [resetCaptchaToken, setResetCaptchaToken] = useState("");
   const [resetCaptchaKey, setResetCaptchaKey] = useState(0);
   const turnstileEnabled = isTurnstileEnabled();
-  const [authTab, setAuthTab] = useState<"signin" | "signup">("signin");
+  const [authTab, setAuthTab] = useState<"signin" | "signup">(() => new URLSearchParams(window.location.search).get("mode") === "signup" ? "signup" : "signin");
   const signupFlow = useRef(false);
   const [signupResult, setSignupResult] = useState<{
     email: string;
