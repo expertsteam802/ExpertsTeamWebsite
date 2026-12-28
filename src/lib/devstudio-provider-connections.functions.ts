@@ -14,17 +14,30 @@ export const getDevStudioProviderConnections = createServerFn({ method: "GET" })
     let daytona: { provider: string; display_name: string; endpoint_host: string; managed: boolean } | null = null;
     let daytonaError: string | null = null;
     if (sharedKey) {
-      const response = await fetch("https://app.daytona.io/api/api-keys/current", {
+      // The current terminal adapter uses Daytona's v0 API. A modern dtn_ key
+      // can authenticate against v2 while being intentionally disabled on v0.
+      const v0Response = await fetch("https://app.daytona.io/api/api-keys/current", {
         headers: { Authorization: "Bearer " + sharedKey, Accept: "application/json" },
         redirect: "error",
         signal: AbortSignal.timeout(10000),
       }).catch(() => null);
-      if (response?.ok) {
+      if (v0Response?.ok) {
         daytona = { provider: "daytona", display_name: "ExpertsTeam shared Daytona", endpoint_host: "app.daytona.io", managed: true };
+      } else if (v0Response?.status === 401 || v0Response?.status === 403) {
+        const v2Response = await fetch("https://api.daytona.com/api-keys/current", {
+          headers: { Authorization: "Bearer " + sharedKey, Accept: "application/json" },
+          redirect: "error",
+          signal: AbortSignal.timeout(10000),
+        }).catch(() => null);
+        if (v2Response?.ok) {
+          daytonaError = "This Daytona API key is valid for Daytona v2, but DevStudio's current terminal adapter uses Daytona v0. Create a key with “Also allow this key on Daytona v0” enabled, then update DAYTONA_API_KEY in Vercel and redeploy.";
+        } else if (v2Response?.status === 401 || v2Response?.status === 403) {
+          daytonaError = "Daytona rejected the configured key on both v0 and v2. Check that Vercel's DAYTONA_API_KEY value is the active API key (not a CLI login token), then redeploy.";
+        } else {
+          daytonaError = "Daytona v0 rejected the key, and the v2 API could not confirm it (HTTP " + (v2Response?.status ?? "network error") + "). Check Daytona API availability and Vercel environment settings.";
+        }
       } else {
-        daytonaError = response?.status === 401 || response?.status === 403
-          ? "The shared Daytona API key was rejected. Update DAYTONA_API_KEY in Vercel and redeploy."
-          : "The shared Daytona API could not be reached. Check the Vercel environment and try again.";
+        daytonaError = "The Daytona v0 API could not be reached (HTTP " + (v0Response?.status ?? "network error") + "). Check the Vercel environment and try again.";
       }
     } else {
       daytonaError = "Shared Daytona is not configured in the server environment.";
@@ -68,8 +81,22 @@ export const saveDevStudioProviderConnection = createServerFn({ method: "POST" }
         runtime: "node",
         name: "expertsteam-key-check-" + crypto.randomUUID().slice(0, 12),
       });
-    } catch {
-      throw new Error("Upstash Box rejected this API key or could not create a test box. Check Box → Settings → Box API Keys and your Box quota.");
+    } catch (error) {
+      const detail = error && typeof error === "object"
+        ? error as { status?: unknown; statusCode?: unknown; code?: unknown; message?: unknown }
+        : {};
+      const status = Number(detail.statusCode ?? detail.status);
+      const code = typeof detail.code === "string" ? detail.code : "";
+      const message = typeof detail.message === "string"
+        ? detail.message.replaceAll(data.apiKey, "[redacted]").slice(0, 500)
+        : error instanceof Error ? error.message.replaceAll(data.apiKey, "[redacted]").slice(0, 500) : "Unknown SDK error";
+      const diagnostic = [
+        Number.isInteger(status) && status > 0 ? "HTTP " + status : "",
+        code,
+        message,
+      ].filter(Boolean).join(" · ");
+      console.error("[DevStudio] Upstash Box key check failed:", { status: Number.isInteger(status) ? status : undefined, code: code || undefined, message });
+      throw new Error("Upstash Box could not create the temporary verification box" + (diagnostic ? " (" + diagnostic + ")" : "") + ". This does not prove the key is invalid; check the reported API error, Box permissions and quota.");
     }
     try {
       await verificationBox.delete();
