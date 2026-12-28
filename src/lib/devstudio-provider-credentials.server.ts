@@ -11,25 +11,22 @@ export async function getUserDevStudioProviderCredential(
   userId: string,
   provider: "daytona" | "upstash",
 ): Promise<DevStudioProviderCredential | null> {
-  // Prefer a user's verified saved key when one exists; otherwise use the shared
-  // server key. This prevents a stale Vercel secret from shadowing a valid key
-  // the user already connected, while keeping the shared runtime available to everyone.
+  // Daytona is platform-managed. Never read a member's stored Daytona key:
+  // every member uses the server-only Vercel secret, with per-user/project
+  // sandbox names and ownership checks enforced by the terminal actions.
+  if (provider === "daytona") {
+    const apiKey = process.env.DAYTONA_API_KEY?.trim();
+    if (!apiKey) throw new Error("The shared Daytona runtime is not configured. Add DAYTONA_API_KEY to the Vercel server environment and redeploy.");
+    return { apiKey };
+  }
+
   const { data, error } = await (supabaseAdmin as any).rpc("get_user_devstudio_provider_credential", {
     p_user_id: userId,
     p_provider: provider,
   });
   if (error) throw new Error("Could not securely load your " + provider + " connection.");
-  if (!data || typeof data !== "object" || Array.isArray(data)) {
-    // A server-managed Daytona key can be shared across signed-in DevStudio users.
-    // It never leaves the server; every user still receives an isolated, disposable sandbox.
-    if (provider === "daytona" && process.env.DAYTONA_API_KEY?.trim()) return { apiKey: process.env.DAYTONA_API_KEY.trim() };
-    return null;
-  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
   const value = data as Record<string, unknown>;
-  if (provider === "daytona") {
-    if (typeof value.apiKey === "string") return { apiKey: value.apiKey };
-    if (process.env.DAYTONA_API_KEY?.trim()) return { apiKey: process.env.DAYTONA_API_KEY.trim() };
-  }
   if (provider === "upstash" && typeof value.restUrl === "string" && typeof value.restToken === "string") {
     return { restUrl: value.restUrl, restToken: value.restToken };
   }
