@@ -202,37 +202,37 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
         document.body
       )}
 
-      <div className="flex min-h-0 flex-1 gap-3">
-        <nav aria-label="Connection categories" className="flex w-[116px] shrink-0 flex-col gap-1 border-r border-border/70 pr-2">
-          {([{id:"workspace",label:"Workspace",hint:"Terminal"},{id:"deploy",label:"Deploy",hint:"Hosting"},{id:"code",label:"GitHub",hint:"Source"},{id:"backend",label:"Supabase",hint:"Database"},{id:"access",label:"Access",hint:"Keys"}] as const).map((item) => <button key={item.id} type="button" onClick={() => setActiveTab(item.id)} className={`rounded-lg px-2.5 py-2 text-left transition ${activeTab === item.id ? "bg-primary/15 text-primary ring-1 ring-primary/25" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"}`}><span className="block text-xs font-semibold">{item.label}</span><span className="block text-[9px] opacity-70">{item.hint}</span></button>)}
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
+        <nav aria-label="Connection categories" className="flex w-full shrink-0 flex-row gap-1 overflow-x-auto border-b border-border/70 pb-2">
+          {([{id:"workspace",label:"Workspace",hint:"Terminal"},{id:"deploy",label:"Deploy",hint:"Hosting"},{id:"code",label:"GitHub",hint:"Source"},{id:"backend",label:"Supabase",hint:"Database"},{id:"access",label:"Access",hint:"Keys"}] as const).map((item) => <button key={item.id} type="button" onClick={() => setActiveTab(item.id)} className={`shrink-0 rounded-lg px-3 py-2 text-left transition ${activeTab === item.id ? "bg-primary/15 text-primary ring-1 ring-primary/25" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"}`}><span className="block text-xs font-semibold">{item.label}</span><span className="hidden text-[9px] opacity-70 sm:block">{item.hint}</span></button>)}
         </nav>
         <div className="min-w-0 flex-1">
           <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-semibold">{({workspace:"Workspace",deploy:"Deploy platforms",code:"Source control",backend:"Database",access:"Credentials & access"} as const)[activeTab]}</h3><span className="text-[10px] text-muted-foreground">Select a service</span></div>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <Card className={`gap-3 border-primary/40 p-4 ${activeTab === "workspace" ? "" : "hidden"}`}>
           <div className="flex items-center gap-3"><Terminal className="h-6 w-6 text-primary" /><div><h3 className="font-semibold">InstaBox</h3><p className="text-xs text-muted-foreground">DevStudio terminal workspace</p></div></div>
           <p className="text-xs text-muted-foreground">Runs your Agent and project terminal.</p>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">Workspace OAuth · machine access</span><Button size="sm" variant="default" disabled={instaboxOAuth.isPending} onClick={() => instaboxOAuth.mutate()}>{instaboxOAuth.isPending ? "Redirecting…" : connections.some((connection) => connection.provider === "instabox" && connection.status === "connected") ? "Reconnect InstaBox" : "Connect InstaBox"}</Button></div>
         </Card>
         <Card className={`gap-3 p-4 ${activeTab === "deploy" ? "" : "hidden"}`}>
-          <div className="flex items-center gap-3"><Triangle className="h-6 w-6" /><div><h3 className="font-semibold">Vercel</h3><p className="text-xs text-muted-foreground">Your projects and production deployments</p></div></div>
-          <p className="text-xs text-muted-foreground">Deploy to your Vercel account.</p>
-          <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">OAuth integration</span><Button size="sm" variant="outline" disabled={vercelOAuth.isPending} onClick={() => vercelOAuth.mutate()}>{vercelOAuth.isPending ? "Redirecting…" : "Connect Vercel"}</Button></div>
+          <div className="flex items-center gap-3"><Triangle className="h-6 w-6" /><div><h3 className="font-semibold">Vercel</h3></div></div>
+          <p className="text-xs text-muted-foreground">Deploy to Vercel.</p>
+          <div className="border-t border-border pt-3"><Button className="w-full" size="sm" variant="outline" disabled={vercelOAuth.isPending} onClick={() => vercelOAuth.mutate()}>{vercelOAuth.isPending ? "Redirecting…" : "Connect Vercel"}</Button></div>
         </Card>
         <Card className={`gap-3 p-4 ${activeTab === "deploy" ? "" : "hidden"}`}>
-          <div className="flex items-center gap-3"><Globe className="h-6 w-6 text-emerald-500" /><div><h3 className="font-semibold">Netlify</h3><p className="text-xs text-muted-foreground">Your sites and static deployments</p></div></div>
-          <p className="text-xs text-muted-foreground">Publish static sites with Netlify.</p>
-          <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">Netlify OAuth</span><Button size="sm" variant="outline" disabled={netlifyOAuth.isPending} onClick={() => netlifyOAuth.mutate()}>{netlifyOAuth.isPending ? "Redirecting…" : "Connect Netlify"}</Button></div>
+          <div className="flex items-center gap-3"><Globe className="h-6 w-6 text-emerald-500" /><div><h3 className="font-semibold">Netlify</h3></div></div>
+          <p className="text-xs text-muted-foreground">Deploy to Netlify.</p>
+          <div className="border-t border-border pt-3"><Button className="w-full" size="sm" variant="outline" disabled={netlifyOAuth.isPending} onClick={() => netlifyOAuth.mutate()}>{netlifyOAuth.isPending ? "Redirecting…" : "Connect Netlify"}</Button></div>
         </Card>
         <Card className={`gap-3 p-4 ${activeTab === "code" ? "" : "hidden"}`}>
-          <div className="flex items-center gap-3"><Github className="h-6 w-6" /><div><h3 className="font-semibold">Git & GitHub</h3><p className="text-xs text-muted-foreground">Git identity, repositories, branches, commits and pull requests</p></div></div>
-          <p className="text-xs text-muted-foreground">Sync repositories, branches and commits.</p>
-          <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">OAuth authorization</span><Button size="sm" variant="outline" disabled={githubOAuth.isPending} onClick={() => githubOAuth.mutate()}>{githubOAuth.isPending ? "Redirecting…" : "Connect GitHub"}</Button></div>
+          <div className="flex items-center gap-3"><Github className="h-6 w-6" /><div><h3 className="font-semibold">Git & GitHub</h3></div></div>
+          <p className="text-xs text-muted-foreground">Sync GitHub repositories.</p>
+          <div className="border-t border-border pt-3"><Button className="w-full" size="sm" variant="outline" disabled={githubOAuth.isPending} onClick={() => githubOAuth.mutate()}>{githubOAuth.isPending ? "Redirecting…" : "Connect GitHub"}</Button></div>
         </Card>
         <Card className={`gap-3 p-4 ${activeTab === "backend" ? "" : "hidden"}`}>
-          <div className="flex items-center gap-3"><ShieldCheck className="h-6 w-6 text-emerald-500" /><div><h3 className="font-semibold">Supabase Management</h3><p className="text-xs text-muted-foreground">Organizations, projects, database and Edge Functions</p></div></div>
-          <p className="text-xs text-muted-foreground">Manage projects, databases and Edge Functions.</p>
-          <div className="flex items-center justify-between gap-2 border-t border-border pt-3"><span className="text-xs text-muted-foreground">OAuth authorization</span><Button size="sm" variant="outline" disabled={supabaseOAuth.isPending} onClick={() => supabaseOAuth.mutate()}>{supabaseOAuth.isPending ? "Redirecting…" : "Connect Supabase"}</Button></div>
+          <div className="flex items-center gap-3"><ShieldCheck className="h-6 w-6 text-emerald-500" /><div><h3 className="font-semibold">Supabase Management</h3></div></div>
+          <p className="text-xs text-muted-foreground">Manage Supabase projects.</p>
+          <div className="border-t border-border pt-3"><Button className="w-full" size="sm" variant="outline" disabled={supabaseOAuth.isPending} onClick={() => supabaseOAuth.mutate()}>{supabaseOAuth.isPending ? "Redirecting…" : "Connect Supabase"}</Button></div>
         </Card>
       </div>
         </div>
