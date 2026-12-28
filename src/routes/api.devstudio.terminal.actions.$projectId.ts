@@ -6,6 +6,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { executePluginActionForTerminal } from "@/lib/plugin-center.functions";
 import { deployProjectToVercelForTerminal } from "@/lib/vercel-deploy.functions";
 import { readInstaBoxTerminalFiles } from "@/lib/instabox-terminal.server";
+import { authenticateUpstashBoxTerminalSession, readUpstashBoxTerminalFiles, touchUpstashBoxTerminalSession } from "@/lib/upstash-box-terminal.server";
 import { readGitHubCodespaceProjectFiles } from "@/lib/github-codespaces.functions";
 import { deriveCodespaceActionToken } from "@/lib/github-codespaces-secrets.server";
 
@@ -84,9 +85,15 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
             codespace.codespace_access_token_ciphertext &&
             sameSecret(deriveCodespaceActionToken(projectId.data, codespace.codespace_name, codespace.user_id), token),
           );
+          const upstashSession = !instaBoxSession && !isCodespacesSession
+            ? await authenticateUpstashBoxTerminalSession(projectId.data, token)
+            : null;
+          const isUpstashSession = Boolean(upstashSession);
           const session = instaBoxSession ?? (isCodespacesSession
             ? { user_id: codespace.user_id, project_id: projectId.data, machine_id: codespace.codespace_name }
-            : null);
+            : upstashSession
+              ? { user_id: upstashSession.userId, project_id: projectId.data, machine_id: upstashSession.boxId }
+              : null);
           if (!session) return Response.json({ ok: false, error: "Terminal session expired or unauthorized." }, { status: 401 });
 
           const now = new Date();
@@ -95,6 +102,8 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
               .update({ updated_at: now.toISOString() })
               .eq("user_id", session.user_id).eq("project_id", projectId.data);
             if (activityError) throw new Error("Could not refresh the Codespaces terminal session.");
+          } else if (isUpstashSession) {
+            await touchUpstashBoxTerminalSession(session.user_id, projectId.data, session.machine_id);
           } else {
             const { error: activityError } = await db.from("instabox_terminal_sessions").update({
               last_activity_at: now.toISOString(),
@@ -151,7 +160,9 @@ export const Route = createFileRoute("/api/devstudio/terminal/actions/$projectId
           } else if (parsed.data.action === "vercel.deploy") {
             const workspaceSnapshot = isCodespacesSession
               ? await readGitHubCodespaceProjectFiles(session.user_id, projectId.data)
-              : await readInstaBoxTerminalFiles(session.user_id, projectId.data, session.machine_id);
+              : isUpstashSession
+                ? await readUpstashBoxTerminalFiles(session.user_id, projectId.data, session.machine_id)
+                : await readInstaBoxTerminalFiles(session.user_id, projectId.data, session.machine_id);
             result = await deployProjectToVercelForTerminal(session.user_id, projectId.data, workspaceSnapshot);
           } else {
             const { data: link, error: linkError } = await db.from("project_supabase_links")
