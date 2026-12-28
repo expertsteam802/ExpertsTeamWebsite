@@ -323,7 +323,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const [showConnectionsCenter, setShowConnectionsCenter] = useState(false);
   const [showPlansModal, setShowPlansModal] = useState(false);
   const [upstashBoxApiKey, setUpstashBoxApiKey] = useState("");
-  const [selectedAgentProvider, setSelectedAgentProvider] = useState<"instabox" | "daytona" | "codespaces">("instabox");
+  const [selectedAgentProvider, setSelectedAgentProvider] = useState<"instabox" | "daytona" | "upstash" | "codespaces">("instabox");
   const [savingConnection, setSavingConnection] = useState<"upstash" | null>(null);
   const [codespaceBusy, setCodespaceBusy] = useState<"sync" | "create" | "stop" | "delete" | null>(null);
   const [confirmDeleteCodespace, setConfirmDeleteCodespace] = useState(false);
@@ -484,7 +484,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not delete Codespace."); }
     finally { setCodespaceBusy(null); }
   };
-  const launchAgentWithProvider = (provider: "instabox" | "daytona" | "codespaces") => {
+  const launchAgentWithProvider = (provider: "instabox" | "daytona" | "upstash" | "codespaces") => {
     setSelectedAgentProvider(provider);
     setTerminalError(false);
     setTerminalStartupSeconds(0);
@@ -601,7 +601,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setAgentLaunchStage("Stopped");
     setTerminalStartupSeconds(0);
     setAgentSandboxName(null);
-    toast.success(selectedAgentProvider === "daytona" ? "Daytona sandbox disconnected and deleted. No snapshot is retained." : "Runtime disconnected.");
+    toast.success(selectedAgentProvider === "daytona" ? "Daytona sandbox disconnected and deleted. No snapshot is retained." : selectedAgentProvider === "upstash" ? "Upstash Box paused. Your project workspace is preserved." : "Runtime disconnected.");
   };
 
   const lastTerminalEditorFilesRef = useRef<{ sandboxName: string; files: Record<string, string> } | null>(null);
@@ -2125,7 +2125,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         return;
       }
       session = startedSession;
-      setSelectedAgentProvider(startedSession.provider === "daytona" ? "daytona" : startedSession.provider === "codespaces" ? "codespaces" : "instabox");
+      setSelectedAgentProvider(startedSession.provider === "daytona" ? "daytona" : startedSession.provider === "upstash" ? "upstash" : startedSession.provider === "codespaces" ? "codespaces" : "instabox");
       setAgentLaunchProgress(82);
       setAgentLaunchStage("4/5 · CONNECT");
       setAgentSandboxName(startedSession.sandboxName);
@@ -2352,7 +2352,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
               <section className="rounded-xl border border-[#26364D] bg-[#0F1724] p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-semibold text-[#E2E8F0]">Runtime · Upstash Box</p><p className="mt-1 text-[10px] text-[#94A3B8]">Cloud terminal API · isolated boxes.</p></div><a href="/devstudio/connections" className="text-[10px] font-medium text-[#93C5FD] underline underline-offset-2">Setup guide</a></div>
                   <div className="mt-2 flex items-center justify-between gap-2"><span className={upstashConnected ? "rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] text-emerald-300" : "rounded-full bg-white/5 px-2 py-0.5 text-[9px] text-[#94A3B8]"}>{upstashConnected ? "API connected" : "Not connected"}</span><a href="https://console.upstash.com/box" target="_blank" rel="noreferrer" className="text-[10px] font-medium text-[#93C5FD] underline underline-offset-2">Open Box Console</a></div>
-                  {upstashConnected ? <div className="mt-3 flex items-center justify-between gap-2"><span className="text-[10px] text-[#94A3B8]">Box API key verified</span><button type="button" onClick={() => void disconnectProviderConnection("upstash")} className="rounded-lg border border-white/10 px-2 py-2 text-[10px] text-[#94A3B8]">Disconnect</button></div> : <div className="mt-3 space-y-2"><input type="password" autoComplete="new-password" value={upstashBoxApiKey} onChange={(event) => setUpstashBoxApiKey(event.target.value)} placeholder="Paste Upstash Box API key" aria-label="Upstash Box API key" className="h-9 w-full rounded-md border border-[#334155] bg-[#0B0F17] px-2 text-[10px] text-white outline-none focus:border-[#3B82F6]"/><button type="button" disabled={!upstashBoxApiKey.trim() || savingConnection === "upstash"} onClick={() => void saveUpstashConnection()} className="w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1] disabled:opacity-50">{savingConnection === "upstash" ? "Verifying Box API…" : "Connect Box API"}</button></div>}
+                  {upstashConnected ? <div className="mt-3 flex gap-2"><button type="button" disabled={!filesReady} onClick={() => launchAgentWithProvider("upstash")} className="flex-1 rounded-lg bg-[#3B82F6] px-3 py-2 text-[11px] font-semibold text-white disabled:opacity-50">{filesReady ? "Launch Agent" : "Loading project…"}</button><button type="button" onClick={() => void disconnectProviderConnection("upstash")} className="rounded-lg border border-white/10 px-2 py-2 text-[10px] text-[#94A3B8]">Disconnect</button></div> : <div className="mt-3 space-y-2"><input type="password" autoComplete="new-password" value={upstashBoxApiKey} onChange={(event) => setUpstashBoxApiKey(event.target.value)} placeholder="Paste Upstash Box API key" aria-label="Upstash Box API key" className="h-9 w-full rounded-md border border-[#334155] bg-[#0B0F17] px-2 text-[10px] text-white outline-none focus:border-[#3B82F6]"/><button type="button" disabled={!upstashBoxApiKey.trim() || savingConnection === "upstash"} onClick={() => void saveUpstashConnection()} className="w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1] disabled:opacity-50">{savingConnection === "upstash" ? "Verifying Box API…" : "Connect Box API"}</button></div>}
               </section>
                 <div className="hidden">
                   <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-[#E2E8F0]">GitHub Codespaces</p><span className={githubConnection ? "rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] text-emerald-300" : "rounded-full bg-white/5 px-2 py-0.5 text-[9px] text-[#94A3B8]"}>{githubConnection ? "GitHub connected" : "Connect GitHub"}</span></div>
