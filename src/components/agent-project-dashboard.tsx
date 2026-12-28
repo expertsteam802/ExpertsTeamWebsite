@@ -81,7 +81,7 @@ export function AgentProjectDashboard() {
 
   const startProject = async (initialPrompt:string, blank=false, draftName?:string, draftFramework: "auto"|AgentFramework = framework, draftModelTier: "fast"|"architect" = modelTier) => {
     if(!user){
-      try { localStorage.setItem("devstudio.pending-project", JSON.stringify({ name: draftName ?? projectName, description: initialPrompt, blank, framework, modelTier })); } catch {}
+      try { localStorage.setItem("devstudio.pending-project", JSON.stringify({ name: draftName ?? projectName, description: initialPrompt, blank, framework, modelTier })); } catch { /* Continue to the sign-in prompt if browser storage is unavailable. */ }
       setAuthPromptOpen(true);
       return;
     }
@@ -155,9 +155,9 @@ export function AgentProjectDashboard() {
     if (params.get("resume") !== "1") return;
     resumeDraftHandledRef.current = true;
     let draft: { name?: string; description?: string; blank?: boolean; framework?: "auto"|AgentFramework; modelTier?: "fast"|"architect" } | null = null;
-    try { draft = JSON.parse(localStorage.getItem("devstudio.pending-project") || "null"); } catch {}
+    try { draft = JSON.parse(localStorage.getItem("devstudio.pending-project") || "null"); } catch { /* The missing or invalid draft is handled by the check below. */ }
     if (!draft) { toast.error("Your saved project draft could not be restored. Please enter it again."); return; }
-    try { localStorage.removeItem("devstudio.pending-project"); } catch {}
+    try { localStorage.removeItem("devstudio.pending-project"); } catch { /* The restored draft is already in memory; continue creating the workspace. */ }
     if (draft.framework) setFramework(draft.framework);
     if (draft.modelTier) setModelTier(draft.modelTier);
     setProjectName(draft.name ?? "");
