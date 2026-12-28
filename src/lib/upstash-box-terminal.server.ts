@@ -433,14 +433,20 @@ export async function writeUpstashBoxTerminalFiles(
   const { box } = await getOwnedBox(userId, projectId, boxId);
   await resumeBox(box);
   const textEntries = Object.entries(files).filter(([filePath]) => safeRelativePath(filePath));
+  const safeAssets = binaryAssets.filter((item) => safeRelativePath(item.filePath));
   for (const [filePath, content] of textEntries) await writeText(box, filePath, content);
-  for (const asset of binaryAssets.filter((item) => safeRelativePath(item.filePath))) {
-    await writeBinary(box, asset.filePath, asset.buffer);
-  }
+  for (const asset of safeAssets) await writeBinary(box, asset.filePath, asset.buffer);
   const safeDeletes = deletePaths.filter(safeRelativePath);
   if (safeDeletes.length) {
     await command(box, "rm -f -- " + safeDeletes.map((filePath) => quote(path.join(WORKDIR, filePath))).join(" "));
   }
+  const manifestText = await readText(box, path.join(WORKDIR, META_FILE));
+  let manifest: Record<string, string> = {};
+  try { manifest = manifestText ? JSON.parse(manifestText) as Record<string, string> : {}; } catch { manifest = {}; }
+  for (const [filePath, content] of textEntries) manifest[filePath] = createHash("sha256").update(content).digest("hex");
+  for (const asset of safeAssets) manifest[asset.filePath] = createHash("sha256").update(asset.buffer).digest("hex");
+  for (const filePath of safeDeletes) delete manifest[filePath];
+  await box.files.write({ path: path.join(WORKDIR, META_FILE), content: JSON.stringify(manifest, null, 2) });
   await touchUpstashBoxTerminalSession(userId, projectId, boxId);
   return { ok: true };
 }
