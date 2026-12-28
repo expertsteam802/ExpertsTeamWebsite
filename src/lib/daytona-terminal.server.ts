@@ -1961,7 +1961,7 @@ export async function deleteDaytonaProjectTerminals(
   for (const sandbox of matches) {
     const name = String(sandbox.name ?? "");
     try {
-      await deleteDaytonaSandboxAndSnapshots(sandbox, apiKeyOverride);
+      await deleteDaytonaSandboxAndSnapshots(sandbox, accountId, apiKeyOverride);
       deleted.push(name);
     } catch (error) {
       if (isDaytonaNotFound(error)) deleted.push(name);
