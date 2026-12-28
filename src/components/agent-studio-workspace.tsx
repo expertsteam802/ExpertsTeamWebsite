@@ -2282,18 +2282,18 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
         <button type="button" onClick={() => setMobilePane("chat")} className={`flex-1 rounded-md px-3 py-2 text-[11px] font-medium ${mobilePane === "chat" ? "bg-[#1E293B] text-[#93C5FD]" : "text-[#94A3B8]"}`}>CLI Workspace</button>
         <button type="button" onClick={() => setMobilePane("workbench")} className={`flex-1 rounded-md px-3 py-2 text-[11px] font-medium ${mobilePane === "workbench" ? "bg-[#1E293B] text-[#93C5FD]" : "text-[#94A3B8]"}`}>Preview · Code · Terminal</button>
       </div>
-      <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#1E293B] bg-[#111827] px-3 py-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-3">
+      <div className="flex h-10 shrink-0 flex-nowrap items-center justify-between gap-1.5 overflow-x-auto border-b border-[#1E293B] bg-[#111827] px-2 py-0">
+        <div className="flex min-w-0 shrink items-center gap-2">
           <strong className="max-w-[220px] truncate text-[12px] font-semibold text-[#F1F5F9]" title={projectQuery.data.project.name}>{projectQuery.data.project.name}</strong>
           <span className={`rounded-lg border px-2 py-1 text-[10px] font-medium ${!filesReady ? "border-[#26364D] bg-[#0B0F17] text-[#94A3B8]" : saveStatus === "error" ? "border-rose-500/30 bg-rose-500/10 text-rose-300" : saveStatus === "saving" ? "border-[#26364D] bg-[#0B0F17] text-[#CBD5E1]" : "border-[#10B981]/30 bg-[#10B981]/10 text-[#6EE7B7]"}`}>{!filesReady ? "Loading files…" : saveStatus === "error" ? "Save failed" : saveStatus === "saving" ? "Saving…" : "✓ All changes saved"}</span>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => setShowPlansModal(true)} aria-label={`View plans · ${profile?.ai_credits ?? 0} credits available`} className="inline-flex h-8 items-center rounded-lg border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-2.5 text-[11px] font-semibold text-[#F59E0B] transition hover:bg-[#F59E0B]/15">⚡ {profile?.ai_credits ?? 0} Credits</button>
-          <button type="button" onClick={()=>setShowConnectionsCenter(true)} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#26364D] bg-[#0B0F17] px-2.5 text-[11px] font-medium text-[#CBD5E1] transition hover:border-[#3B82F6]/50 hover:text-white"><PlugZap size={15}/> Connections</button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button type="button" onClick={() => setShowPlansModal(true)} aria-label={`View plans · ${profile?.ai_credits ?? 0} credits available`} className="inline-flex h-7 shrink-0 items-center rounded-md border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-2 text-[10px] font-semibold text-[#F59E0B] transition hover:bg-[#F59E0B]/15">⚡ {profile?.ai_credits ?? 0} Credits</button>
+          <button type="button" onClick={()=>setShowConnectionsCenter(true)} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-[#26364D] bg-[#0B0F17] px-2 text-[10px] font-medium text-[#CBD5E1] transition hover:border-[#3B82F6]/50 hover:text-white"><PlugZap size={15}/> Connections</button>
           <button type="button" onClick={()=>setWorkspaceModal("db")} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#26364D] bg-[#0B0F17] px-2.5 text-[11px] font-medium text-[#CBD5E1] transition hover:border-[#3B82F6]/50 hover:text-white"><Database size={15}/> DB &amp; Auth</button>
           <button type="button" onClick={()=>setWorkspaceModal("github")} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#26364D] bg-[#0B0F17] px-2.5 text-[11px] font-medium text-[#CBD5E1] transition hover:border-[#3B82F6]/50 hover:text-white"><Github size={15}/> GitHub</button>
-          <button type="button" onClick={()=>setWorkspaceModal("deploy")} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 text-[11px] font-semibold text-white shadow-lg shadow-blue-950/25 transition hover:bg-[#3B82F6]"><Upload size={15}/> Deploy</button>
-          <Button type="button" onClick={() => void openPreview()} disabled={busy || previewBooting} className="h-8 gap-1.5 rounded-lg bg-[#10B981] px-3 text-[11px] font-semibold text-[#052E24] hover:bg-[#34D399]"><Play size={15}/> Run preview</Button>
+          <button type="button" onClick={()=>setWorkspaceModal("deploy")} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-[#2563EB] px-2.5 text-[10px] font-semibold text-white shadow-lg shadow-blue-950/25 transition hover:bg-[#3B82F6]"><Upload size={15}/> Deploy</button>
+          <Button type="button" onClick={() => void openPreview()} disabled={busy || previewBooting} className="h-7 shrink-0 gap-1 rounded-md bg-[#10B981] px-2.5 text-[10px] font-semibold text-[#052E24] hover:bg-[#34D399]"><Play size={15}/> Run preview</Button>
         </div>
       </div>
       <div className="flex min-h-0 flex-1">
