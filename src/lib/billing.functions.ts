@@ -123,7 +123,7 @@ export const createFlutterwaveStudioCheckout = createServerFn({ method: "POST" }
         customizations: {
           title: "ExpertsTeam Technologies · DevStudio",
           description: order.plan_code === "starter" ? "Starter · 30 days · 25,000 AI credits" : "Pro · 30 days · 100,000 AI credits",
-          logo: baseUrl.origin + "/logo.svg?v=20261226-1",
+          logo: baseUrl.origin + "/logo.svg?v=20261228-1",
         },
       }),
       signal: AbortSignal.timeout(15_000),
