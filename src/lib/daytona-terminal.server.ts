@@ -1884,29 +1884,27 @@ export async function writeDaytonaProjectFiles(
   return { syncedFiles: Object.keys(nextManifest).length, changedFiles: changedPaths.length, removedFiles: removed.length };
 }
 
-async function deleteDaytonaSandboxAndSnapshots(sandbox: DaytonaSandbox, apiKeyOverride?: string) {
-  const sandboxId = sandbox.id;
-  if (sandboxId) {
-    const api = client(accountFromSandboxName(String(sandbox.name ?? "")), false, apiKeyOverride).api;
-    if (api.snapshot) {
-      let page = 1;
-      let snapshotsDeleted = 0;
-      for (;;) {
-        const result = await api.snapshot.list({ page, limit: 100, sourceSandboxId: sandboxId });
-        const snapshots = result.items ?? [];
-        for (const snapshot of snapshots) {
-          await api.snapshot.delete(snapshot);
-          snapshotsDeleted += 1;
-        }
-        if (!result.totalPages || page >= result.totalPages) break;
-        page += 1;
-      }
-      await sandbox.delete(60, true);
-      return { deleted: true, snapshotsDeleted };
+async function deleteDaytonaSandboxAndSnapshots(
+  sandbox: DaytonaSandbox,
+  accountId: DaytonaAccountId,
+  apiKeyOverride?: string,
+) {
+  if (!sandbox.id) throw new Error("Daytona did not return a sandbox ID, so associated snapshots cannot be checked safely.");
+  const api = client(accountId, false, apiKeyOverride).api;
+  if (!api.snapshot) throw new Error("This Daytona SDK does not expose snapshot cleanup; the sandbox was left intact.");
+  let page = 1;
+  let snapshotsDeleted = 0;
+  for (;;) {
+    const result = await api.snapshot.list({ page, limit: 100, sourceSandboxId: sandbox.id });
+    for (const snapshot of result.items ?? []) {
+      await api.snapshot.delete(snapshot);
+      snapshotsDeleted += 1;
     }
+    if (!result.totalPages || page >= result.totalPages) break;
+    page += 1;
   }
   await sandbox.delete(60, true);
-  return { deleted: true, snapshotsDeleted: 0 };
+  return { deleted: true, snapshotsDeleted };
 }
 
 export async function stopDaytonaProjectTerminal(name: string, apiKeyOverride?: string) {
@@ -1916,7 +1914,7 @@ export async function stopDaytonaProjectTerminal(name: string, apiKeyOverride?: 
   // The app does not create snapshots, but this also cleans up any attached
   // captures created during a session.
   try {
-    await deleteDaytonaSandboxAndSnapshots(sandbox, apiKeyOverride);
+    await deleteDaytonaSandboxAndSnapshots(sandbox, accountFromSandboxName(name), apiKeyOverride);
   } catch (error) {
     if (!isDaytonaNotFound(error)) throw error;
   }
@@ -1927,7 +1925,7 @@ export async function deleteDaytonaProjectTerminal(name: string, apiKeyOverride?
   const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name, apiKeyOverride);
   if (!sandbox) return { deleted: true, existed: false };
   try {
-    await deleteDaytonaSandboxAndSnapshots(sandbox, apiKeyOverride);
+    await deleteDaytonaSandboxAndSnapshots(sandbox, accountId, apiKeyOverride);
   } catch (error) {
     if (!isDaytonaNotFound(error)) throw error;
   }
