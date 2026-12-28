@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { posix as path } from "node:path";
 import { Box } from "@upstash/box";
 import { APP_URL } from "@/lib/app-url";
@@ -255,7 +255,6 @@ async function ensureBridge(box: any, _userId: string, projectId: string, cli: C
   await box.files.write({ path: path.join(BRIDGE_DIR, "action.cjs"), content: terminalActionClientSource() });
   await box.files.write({ path: path.join(BRIDGE_DIR, "prompt.rc"), content: cliPrompt(
     username, cli, path.join(WORKDIR, ".experts-terminal-cli-state"),
-    { projectId, accessToken: token, apiBaseUrl: APP_URL, sessionId: randomUUID() },
   ).replaceAll("/data/home", WORKDIR) });
   await box.files.write({ path: path.join(WORKDIR, ".local/bin/devstudio"), content:
     "#!/usr/bin/env bash\nexec node " + quote(path.join(BRIDGE_DIR, "action.cjs")) + " \"$@\"\n" });
