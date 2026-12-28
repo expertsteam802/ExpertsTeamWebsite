@@ -106,6 +106,14 @@ async function resumeBox(box: any) {
   }
 }
 
+async function pauseBox(box: any) {
+  let status: any = null;
+  try { status = await box.getStatus(); } catch { /* pause is still safe to attempt */ }
+  const state = String(status?.status ?? status?.state ?? box?.status ?? "").toLowerCase();
+  if (state === "paused") return;
+  await box.pause();
+}
+
 async function command(box: any, script: string, _timeoutMs = 120_000): Promise<string> {
   const result = await box.exec.command(script);
   const exitCode = Number(result?.exitCode ?? result?.exit_code ?? (result?.status === "failed" ? 1 : 0));
@@ -395,7 +403,7 @@ export async function refreshUpstashBoxTerminalSession(userId: string, projectId
 
 export async function stopUpstashBoxTerminalSession(userId: string, projectId: string, boxId: string) {
   const { box } = await getOwnedBox(userId, projectId, boxId);
-  await box.pause();
+  await pauseBox(box);
   return { stopped: true, paused: true, persistent: true };
 }
 
