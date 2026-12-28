@@ -81,7 +81,7 @@ export function AgentProjectDashboard() {
 
   const startProject = async (initialPrompt:string, blank=false, draftName?:string, draftFramework: "auto"|AgentFramework = framework, draftModelTier: "fast"|"architect" = modelTier) => {
     if(!user){
-      try { sessionStorage.setItem("devstudio.pending-project", JSON.stringify({ name: draftName ?? projectName, description: initialPrompt, blank, framework, modelTier })); } catch {}
+      try { localStorage.setItem("devstudio.pending-project", JSON.stringify({ name: draftName ?? projectName, description: initialPrompt, blank, framework, modelTier })); } catch {}
       setAuthPromptOpen(true);
       return;
     }
@@ -155,9 +155,9 @@ export function AgentProjectDashboard() {
     if (params.get("resume") !== "1") return;
     resumeDraftHandledRef.current = true;
     let draft: { name?: string; description?: string; blank?: boolean; framework?: "auto"|AgentFramework; modelTier?: "fast"|"architect" } | null = null;
-    try { draft = JSON.parse(sessionStorage.getItem("devstudio.pending-project") || "null"); } catch {}
+    try { draft = JSON.parse(localStorage.getItem("devstudio.pending-project") || "null"); } catch {}
     if (!draft) { toast.error("Your saved project draft could not be restored. Please enter it again."); return; }
-    try { sessionStorage.removeItem("devstudio.pending-project"); } catch {}
+    try { localStorage.removeItem("devstudio.pending-project"); } catch {}
     if (draft.framework) setFramework(draft.framework);
     if (draft.modelTier) setModelTier(draft.modelTier);
     setProjectName(draft.name ?? "");
@@ -525,6 +525,6 @@ export function AgentProjectDashboard() {
         </article>)}</div>:<div className="rounded-2xl border border-dashed border-white/10 px-5 py-16 text-center"><FolderCode className="mx-auto mb-3 h-9 w-9 text-slate-600"/><h3 className="font-medium">No projects found</h3><p className="mt-2 text-sm text-slate-500">Enter a project name and description above, or create a blank project.</p></div>}
       </section>
     </section>
-      {authPromptOpen && !user && <div className="fixed inset-0 z-[160] grid place-items-center bg-black/75 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="devstudio-auth-title"><div className="w-full max-w-sm rounded-2xl border border-[#26364D] bg-[#0D1422] p-6 shadow-2xl"><div className="mb-3 grid h-10 w-10 place-items-center rounded-xl border border-[#3B82F6]/30 bg-[#3B82F6]/10 text-[#93C5FD]"><Lock size={19}/></div><h2 id="devstudio-auth-title" className="text-lg font-semibold text-white">Save your project and continue</h2><p className="mt-2 text-sm leading-6 text-[#94A3B8]">Your project name and description are saved in this browser. Sign in or create a free account and DevStudio will create your workspace automatically.</p><div className="mt-5 grid gap-2"><Button onClick={()=>window.location.assign("/auth?next="+encodeURIComponent("/devstudio?resume=1")+"&mode=signup")} className="bg-[#2563EB] text-white hover:bg-[#3B82F6]">Create account</Button><Button variant="outline" onClick={()=>window.location.assign("/auth?next="+encodeURIComponent("/devstudio?resume=1")+"&mode=signin")}>Sign in</Button><Button variant="ghost" onClick={()=>setAuthPromptOpen(false)}>Keep editing as guest</Button></div></div></div>}
+      {authPromptOpen && !user && <div className="fixed inset-0 z-[160] grid place-items-center bg-black/75 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="devstudio-auth-title"><div className="w-full max-w-sm rounded-2xl border border-[#26364D] bg-[#0D1422] p-6 shadow-2xl"><div className="mb-3 grid h-10 w-10 place-items-center rounded-xl border border-[#3B82F6]/30 bg-[#3B82F6]/10 text-[#93C5FD]"><Lock size={19}/></div><h2 id="devstudio-auth-title" className="text-lg font-semibold text-white">Save your project and continue</h2><p className="mt-2 text-sm leading-6 text-[#94A3B8]">Your project name and description are saved securely in this browser until you continue. Sign in or create a free account and DevStudio will create your workspace automatically.</p><div className="mt-5 grid gap-2"><Button onClick={()=>window.location.assign("/auth?next="+encodeURIComponent("/devstudio?resume=1")+"&mode=signup")} className="bg-[#2563EB] text-white hover:bg-[#3B82F6]">Create account</Button><Button variant="outline" onClick={()=>window.location.assign("/auth?next="+encodeURIComponent("/devstudio?resume=1")+"&mode=signin")}>Sign in</Button><Button variant="ghost" onClick={()=>setAuthPromptOpen(false)}>Keep editing as guest</Button></div></div></div>}
   </main>;
 }
