@@ -111,6 +111,7 @@ export function AgentCodeEditor({ projectId }: { projectId: string }) {
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewBusy, setPreviewBusy] = useState(false);
   const [previewVisible, setPreviewVisible] = useState(false);
+  const autoPreviewProjectRef = useRef<string | null>(null);
   const [collapsedFolders, setCollapsedFolders] = useState<string[]>([]);
 
   const paths = useMemo(
@@ -234,6 +235,14 @@ export function AgentCodeEditor({ projectId }: { projectId: string }) {
       setPreviewBusy(false);
     }
   };
+  useEffect(() => {
+    if (!user || !projectQuery.data || !cloudFiles || autoPreviewProjectRef.current === projectId) return;
+    autoPreviewProjectRef.current = projectId;
+    // Automatically boot the embedded preview once the project files are hydrated.
+    // startBrowserPreview reuses an existing runtime when navigating back to this project.
+    void startPreview();
+  }, [projectId, user?.id, projectQuery.data, cloudFiles]);
+
   const stopPreview = async () => { setPreviewBusy(true); try { stopBrowserPreview(); setPreviewUrl(""); setPreviewVisible(false); toast.success("Browser preview stopped."); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not stop preview."); } finally { setPreviewBusy(false); } };
 
   if (authLoading) {
