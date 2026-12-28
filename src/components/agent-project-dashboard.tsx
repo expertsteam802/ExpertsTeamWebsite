@@ -1,16 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Code2, FolderCode, Plus, Search, Copy, ExternalLink, Sparkles, Zap, Github, MoreHorizontal, X, GitBranch, Lock, Globe, RefreshCw, Pencil, Trash2, Rocket, Eye, EyeOff } from "lucide-react";
+import { Code2, FolderCode, Plus, Search, Copy, Download, Send, ExternalLink, Sparkles, Zap, Github, MoreHorizontal, X, GitBranch, Lock, Globe, RefreshCw, Pencil, Trash2, Rocket, Eye, EyeOff } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { deleteAgentProjectTerminals, deployNodeProjectToDaytona, runCodingAgent, stopNodeProjectDeployment } from "@/lib/agent.functions";
+import { copyAgentProjectByEmail, deleteAgentProjectTerminals, deployNodeProjectToDaytona, runCodingAgent, stopNodeProjectDeployment } from "@/lib/agent.functions";
 import { createFrameworkStarterFiles, detectAgentFramework, FRAMEWORK_OPTIONS, type AgentFramework } from "@/lib/framework-scaffolds";
-import { saveProjectFiles } from "@/lib/project-files";
+import { downloadProjectArchive, saveProjectFiles } from "@/lib/project-files";
 import { isInternalRuntimeProjectPath } from "@/lib/agent-project-paths";
 import { getConnectedGitHubAccount, listConnectedGitHubRepositories, importConnectedGitHubRepository, createPrivateGitHubRepositoryForProject } from "@/lib/github-import.functions";
 import { removeProjectCustomDomain } from "@/lib/deployment.functions";
@@ -38,7 +38,7 @@ export function AgentProjectDashboard() {
   const { user } = useAuth();
   const removeDomain = useServerFn(removeProjectCustomDomain);
   const stopNodeDeployment = useServerFn(stopNodeProjectDeployment);
-  const deleteProjectTerminals = useServerFn(deleteAgentProjectTerminals);
+  const deleteProjectTerminals = useServerFn(deleteAgentProjectTerminals);\n  const copyProjectToEmail = useServerFn(copyAgentProjectByEmail);
   const deployNodeProject = useServerFn(deployNodeProjectToDaytona);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -320,6 +320,42 @@ export function AgentProjectDashboard() {
     }
   };
 
+  const downloadProject = async (project: AgentProject) => {
+    if (!user || busy) return;
+    setBusy(true);
+    try {
+      await downloadProjectArchive(project.id, user.id, project.name);
+      setMenuId(null);
+      toast.success("Project ZIP download started.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not download this project.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const transferProjectByEmail = async (project: AgentProject) => {
+    if (!user || busy) return;
+    const recipientEmail = window.prompt("Enter the recipient's registered ExpertsTeam email address:");
+    if (recipientEmail === null) return;
+    const normalizedEmail = recipientEmail.trim().toLowerCase();
+    if (!normalizedEmail || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) {
+      toast.error("Enter a valid email address.");
+      return;
+    }
+    if (!window.confirm("Send a complete copy of “" + project.name + "” to " + normalizedEmail + "? Your original project will stay in your account.")) return;
+    setBusy(true);
+    try {
+      const result = await copyProjectToEmail({ data: { projectId: project.id, recipientEmail: normalizedEmail } });
+      setMenuId(null);
+      toast.success("Project copy delivered to " + result.recipientEmail + "'s DevStudio account.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not transfer this project.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const toggleShowcase = async (project: AgentProject) => {
     if (!user) return;
     if (!project.published && (!project.slug || !project.deployment_url)) {
@@ -520,7 +556,7 @@ export function AgentProjectDashboard() {
           </div>
         </div>
         {!user?<div className="py-12 text-center text-sm text-slate-400">Sign in to view and manage your saved projects.</div>:projects.isLoading?<div className="py-16 text-center text-sm text-slate-500">Loading projects…</div>:projects.isError?<div className="py-16 text-center text-sm text-rose-300">Could not load projects. Refresh and try again.</div>:visibleProjects.length?<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{visibleProjects.map(project=><article key={project.id} className={`group relative overflow-visible rounded-xl border border-white/10 bg-[#111827] transition hover:border-[#3B82F6]/35 ${menuId===project.id?"z-30":""}`}>
-          <div className="relative z-10 h-36 rounded-t-xl bg-gradient-to-br from-slate-800 via-[#111827] to-blue-950/40">{project.thumbnail_url?<img src={project.thumbnail_url} alt="" loading="lazy" decoding="async" fetchPriority="low" className="h-full w-full object-cover"/>:<div className="flex h-full items-center justify-center"><div className="rounded-2xl border border-white/10 bg-black/20 p-5 text-[#93C5FD]"><FolderCode size={34}/></div></div>}<span className="absolute left-3 top-3 rounded-md border border-white/10 bg-black/50 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-200">{project.framework||"Project"}</span><button type="button" onClick={()=>setMenuId(menuId===project.id?null:project.id)} className="absolute right-3 top-3 rounded-md bg-black/50 p-2 text-white hover:bg-black/70" aria-label="Project menu"><MoreHorizontal size={16}/></button>{menuId===project.id&&<div className="absolute right-3 top-12 z-30 min-w-44 rounded-lg border border-white/10 bg-[#0b0f17] p-1 shadow-xl"><Link to="/studio/$projectId" params={{projectId:project.id}} className="block rounded px-3 py-2 text-xs hover:bg-white/5">Open</Link><button type="button" onClick={()=>void copyProjectLink(project.id)} className="block w-full rounded px-3 py-2 text-left text-xs hover:bg-white/5">Copy link</button><button type="button" onClick={()=>void renameProject(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs hover:bg-white/5"><Pencil size={12}/> Rename</button><button type="button" disabled={busy} onClick={()=>void duplicateProject(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs hover:bg-white/5 disabled:opacity-50"><Copy size={12}/> Duplicate</button><button type="button" onClick={()=>void toggleShowcase(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs hover:bg-white/5">{project.published?<><EyeOff size={12}/> Remove from Showcase</>:<><Rocket size={12}/> Add to Showcase</>}</button><div className="my-1 border-t border-white/10"/><button type="button" disabled={busy} onClick={()=>void deleteProject(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs text-rose-300 hover:bg-rose-500/10 disabled:opacity-50"><Trash2 size={12}/> Delete project</button></div>}</div>
+          <div className="relative z-10 h-36 rounded-t-xl bg-gradient-to-br from-slate-800 via-[#111827] to-blue-950/40">{project.thumbnail_url?<img src={project.thumbnail_url} alt="" loading="lazy" decoding="async" fetchPriority="low" className="h-full w-full object-cover"/>:<div className="flex h-full items-center justify-center"><div className="rounded-2xl border border-white/10 bg-black/20 p-5 text-[#93C5FD]"><FolderCode size={34}/></div></div>}<span className="absolute left-3 top-3 rounded-md border border-white/10 bg-black/50 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-200">{project.framework||"Project"}</span><button type="button" onClick={()=>setMenuId(menuId===project.id?null:project.id)} className="absolute right-3 top-3 rounded-md bg-black/50 p-2 text-white hover:bg-black/70" aria-label="Project menu"><MoreHorizontal size={16}/></button>{menuId===project.id&&<div className="absolute right-3 top-12 z-30 min-w-44 rounded-lg border border-white/10 bg-[#0b0f17] p-1 shadow-xl"><Link to="/studio/$projectId" params={{projectId:project.id}} className="block rounded px-3 py-2 text-xs hover:bg-white/5">Open</Link><button type="button" onClick={()=>void copyProjectLink(project.id)} className="block w-full rounded px-3 py-2 text-left text-xs hover:bg-white/5">Copy link</button><button type="button" disabled={busy} onClick={()=>void downloadProject(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs hover:bg-white/5 disabled:opacity-50"><Download size={12}/> Download ZIP</button><button type="button" disabled={busy} onClick={()=>void transferProjectByEmail(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs hover:bg-white/5 disabled:opacity-50"><Send size={12}/> Send copy by email</button><button type="button" onClick={()=>void renameProject(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs hover:bg-white/5"><Pencil size={12}/> Rename</button><button type="button" disabled={busy} onClick={()=>void duplicateProject(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs hover:bg-white/5 disabled:opacity-50"><Copy size={12}/> Duplicate</button><button type="button" onClick={()=>void toggleShowcase(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs hover:bg-white/5">{project.published?<><EyeOff size={12}/> Remove from Showcase</>:<><Rocket size={12}/> Add to Showcase</>}</button><div className="my-1 border-t border-white/10"/><button type="button" disabled={busy} onClick={()=>void deleteProject(project)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs text-rose-300 hover:bg-rose-500/10 disabled:opacity-50"><Trash2 size={12}/> Delete project</button></div>}</div>
           <div className="p-4"><h3 className="truncate text-sm font-semibold">{project.name}</h3><p className="mt-1 min-h-8 line-clamp-2 text-xs text-slate-500">{project.description||"No description yet"}</p><div className="mt-4 flex items-center justify-between border-t border-white/5 pt-3"><button type="button" onClick={()=>void copyProjectLink(project.id)} className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-white"><Copy size={13}/> {project.published && project.slug ? "Copy public app link" : "Copy workspace link"}</button><Link to="/studio/$projectId" params={{projectId:project.id}} className="flex items-center gap-1 text-xs font-semibold text-[#93C5FD] hover:text-white">Open <ExternalLink size={13}/></Link></div></div>
         </article>)}</div>:<div className="rounded-2xl border border-dashed border-white/10 px-5 py-16 text-center"><FolderCode className="mx-auto mb-3 h-9 w-9 text-slate-600"/><h3 className="font-medium">No projects found</h3><p className="mt-2 text-sm text-slate-500">Enter a project name and description above, or create a blank project.</p></div>}
       </section>
