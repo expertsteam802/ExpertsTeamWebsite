@@ -23,7 +23,10 @@ export async function getUserDevStudioProviderCredential(
     return null;
   }
   const value = data as Record<string, unknown>;
-  if (provider === "daytona" && typeof value.apiKey === "string") return { apiKey: value.apiKey };
+  if (provider === "daytona") {
+    if (typeof value.apiKey === "string") return { apiKey: value.apiKey };
+    if (process.env.DAYTONA_API_KEY?.trim()) return { apiKey: process.env.DAYTONA_API_KEY.trim() };
+  }
   if (provider === "upstash" && typeof value.restUrl === "string" && typeof value.restToken === "string") {
     return { restUrl: value.restUrl, restToken: value.restToken };
   }
