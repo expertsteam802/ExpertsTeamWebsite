@@ -322,11 +322,10 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const deleteCodespace = useServerFn(deleteGitHubCodespace);
   const syncProjectToGitHub = useServerFn(syncAgentProjectGitHub);
   const [showConnectionsCenter, setShowConnectionsCenter] = useState(false);
-  const [daytonaApiKey, setDaytonaApiKey] = useState("");
   const [upstashRestUrl, setUpstashRestUrl] = useState("");
   const [upstashRestToken, setUpstashRestToken] = useState("");
   const [selectedAgentProvider, setSelectedAgentProvider] = useState<"instabox" | "daytona" | "codespaces">("instabox");
-  const [savingConnection, setSavingConnection] = useState<"daytona" | "upstash" | null>(null);
+  const [savingConnection, setSavingConnection] = useState<"upstash" | null>(null);
   const [codespaceBusy, setCodespaceBusy] = useState<"sync" | "create" | "stop" | "delete" | null>(null);
   const [confirmDeleteCodespace, setConfirmDeleteCodespace] = useState(false);
   const instaboxConnectionQuery = useQuery({
@@ -357,17 +356,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   useEffect(() => { const params = new URLSearchParams(window.location.search); if (params.has("plugin_connected") || params.has("plugin_error")) setShowConnectionsCenter(true); }, []);
   const connectInstaBox = async () => { try { const result = await beginInstaBoxOAuth({ data: { projectId } }); window.location.assign(result.url); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not start InstaBox connection."); } };
   const connectGitHub = async () => { try { const result = await beginGitHubOAuth({ data: { projectId } }); window.location.assign(result.url); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not start GitHub connection."); } };
-  const saveDaytonaConnection = async () => {
-    if (!daytonaApiKey.trim() || savingConnection) return;
-    setSavingConnection("daytona");
-    try {
-      await saveProviderConnection({ data: { provider: "daytona", apiKey: daytonaApiKey.trim() } });
-      setDaytonaApiKey("");
-      await queryClient.invalidateQueries({ queryKey: ["devstudio-provider-connections", user?.id] });
-      toast.success("Daytona API key verified and encrypted.");
-    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not connect Daytona."); }
-    finally { setSavingConnection(null); }
-  };
   const saveUpstashConnection = async () => {
     if (!upstashRestUrl.trim() || !upstashRestToken.trim() || savingConnection) return;
     setSavingConnection("upstash");
@@ -609,6 +597,26 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     return () => window.clearInterval(timer);
   }, [agentLaunchRequested, terminalConnected, terminalError]);
   const [agentSandboxName, setAgentSandboxName] = useState<string | null>(null);
+  const stopAgentRuntime = async () => {
+    const sandboxName = agentSandboxName;
+    if (sandboxName) {
+      try {
+        await stopAgentTerminalServer({ data: { projectId, sandboxName } });
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Could not delete the temporary runtime.");
+        return;
+      }
+    }
+    setAgentLaunchRequested(false);
+    setTerminalConnected(false);
+    setTerminalError(false);
+    setAgentLaunchProgress(0);
+    setAgentLaunchStage("Stopped");
+    setTerminalStartupSeconds(0);
+    setAgentSandboxName(null);
+    toast.success("Temporary runtime disconnected and deleted.");
+  };
+
   const lastTerminalEditorFilesRef = useRef<{ sandboxName: string; files: Record<string, string> } | null>(null);
   const hydratedRef = useRef("");
   const persistedFilesRef = useRef<ProjectFiles | null>(null);
@@ -2321,7 +2329,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1E293B] px-3">
             <span className="text-[13px] font-semibold tracking-tight text-[#F1F5F9]"><TerminalSquare size={14} className="mr-2 inline text-[#60A5FA]"/> CLI Workspace</span>
             <div className="flex items-center gap-2">
-              {agentLaunchRequested && <button type="button" onClick={() => { setAgentLaunchRequested(false); setTerminalConnected(false); setTerminalError(false); setAgentLaunchProgress(0); setAgentLaunchStage("Stopped"); setTerminalStartupSeconds(0); setAgentSandboxName(null); }} className="rounded-md border border-rose-500/30 px-2 py-1 text-[10px] font-semibold text-rose-300 transition hover:bg-rose-500/10">Stop Agent</button>}
+              {agentLaunchRequested && <button type="button" onClick={() => void stopAgentRuntime()} className="rounded-md border border-rose-500/30 px-2 py-1 text-[10px] font-semibold text-rose-300 transition hover:bg-rose-500/10">Disconnect & delete</button>}
               <span className={`rounded-full border px-2 py-1 text-[9px] ${terminalConnected ? "border-[#10B981]/25 bg-[#10B981]/10 text-[#6EE7B7]" : terminalError ? "border-rose-500/25 bg-rose-500/10 text-rose-300" : "border-[#1E293B] bg-[#0B0F17] text-[#94A3B8]"}`}>{terminalConnected ? "Connected" : terminalError ? "Unavailable" : agentLaunchRequested ? "Starting" : "Not launched"}</span>
             </div>
           </div>
@@ -2343,7 +2351,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
                 </div>
                 <div className="rounded-xl border border-[#26364D] bg-[#111827] p-3">
                   <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-[#E2E8F0]">Daytona · shared temporary runtime</p><span className={daytonaConnected ? "rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] text-emerald-300" : "rounded-full bg-white/5 px-2 py-0.5 text-[9px] text-[#94A3B8]"}>{daytonaConnected ? (providerConnectionsQuery.data?.daytona?.managed ? "Shared and ready" : "Connected") : "Temporarily unavailable"}</span></div>
-                  <p className="mt-1 min-h-[36px] text-[10px] leading-4 text-[#94A3B8]">Uses the ExpertsTeam-managed Daytona API on the server. Every user gets an isolated temporary sandbox; the API key is never exposed to the browser.</p>
+                  <p className="mt-1 min-h-[36px] text-[10px] leading-4 text-[#94A3B8]">Uses the ExpertsTeam-managed Daytona API on the server. Every user gets an isolated temporary sandbox; the API key is never exposed to the browser. Disconnect & delete removes the sandbox. No snapshots are retained by this ephemeral workflow.</p>
                   {daytonaConnected ? <div className="mt-3 flex gap-2"><button type="button" disabled={!filesReady} onClick={() => launchAgentWithProvider("daytona")} className="w-full rounded-lg bg-[#3B82F6] px-2 py-2 text-[10px] font-semibold text-white disabled:opacity-50">{filesReady ? "Launch temporary Daytona sandbox" : "Loading project…"}</button></div> : <p className="mt-3 rounded-lg border border-amber-400/20 bg-amber-400/5 px-3 py-2 text-[10px] leading-4 text-amber-200">Shared Daytona is not configured on the server yet. Ask the site administrator to configure the server API key.</p>}
                 </div>
                 <div className="rounded-xl border border-[#26364D] bg-[#111827] p-3">
