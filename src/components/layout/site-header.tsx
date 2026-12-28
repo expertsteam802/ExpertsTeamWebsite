@@ -81,7 +81,7 @@ export function SiteHeader() {
       <div className="mx-auto flex min-h-[68px] max-w-[1680px] items-center gap-3 px-3 sm:px-5 lg:px-7">
         <Link to="/" aria-label="ExpertsTeam Technologies home" className="group flex shrink-0 items-center">
           <img
-            src="/logo.svg?v=20261226-1"
+            src="/logo.svg?v=20261228-1"
             loading="eager"
             fetchPriority="low"
             decoding="async"
