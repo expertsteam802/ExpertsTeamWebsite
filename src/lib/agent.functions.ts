@@ -1859,6 +1859,7 @@ export const deleteAgentProjectTerminals = createServerFn({ method: "POST" })
         instaboxResults.push({ machineId: session.machine_id, stopped: false, error: String(error) });
       }
     }
+    const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
     let upstashDeletedCount = 0;
     let upstashDeleteError: string | null = null;
     try {
@@ -1871,7 +1872,6 @@ export const deleteAgentProjectTerminals = createServerFn({ method: "POST" })
       upstashDeleteError = error instanceof Error ? error.message : String(error);
     }
     const { deleteDaytonaProjectTerminals } = await import("./daytona-terminal.server");
-    const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
     const userDaytona = await getUserDevStudioProviderCredential(context.userId, "daytona");
     const accounts = ([
       ["daytona1", process.env.DAYTONA_API_KEY, undefined],
