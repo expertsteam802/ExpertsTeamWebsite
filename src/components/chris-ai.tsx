@@ -3,6 +3,7 @@ import {
   Archive,
   Bot,
   Copy,
+  Code2,
   Download,
   Headphones,
   PanelLeft,
@@ -1931,6 +1932,7 @@ export function ChrisAiChat({
 
           <div className="flex items-center gap-2">
             <Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => window.location.assign("/")}>Home</Button>
+            <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 px-2 text-xs" onClick={() => window.location.assign("/devstudio")}><Code2 className="h-3.5 w-3.5"/> DevStudio</Button>
             <Button
               type="button"
               variant="ghost"
