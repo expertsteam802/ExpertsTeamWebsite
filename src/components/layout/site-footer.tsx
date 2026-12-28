@@ -45,7 +45,7 @@ export function SiteFooter() {
         <div className="grid grid-cols-2 gap-x-6 gap-y-9 sm:grid-cols-3 lg:grid-cols-[minmax(220px,1.5fr)_repeat(4,minmax(0,1fr))] lg:gap-8">
           <div className="col-span-2 flex min-w-0 items-start gap-3 sm:col-span-1">
             <img
-              src="/logo.svg?v=20261226-1"
+              src="/logo.svg?v=20261228-1"
               alt="ExpertsTeam Technologies emblem"
               loading="lazy"
               width={40}
