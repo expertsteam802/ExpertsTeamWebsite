@@ -223,35 +223,35 @@
   "rewrites": [
     {
       "source": "/favicon.svg",
-      "destination": "/logo.svg?v=20261226-1"
+      "destination": "/logo.svg?v=20261228-1"
     },
     {
       "source": "/favicon.png",
-      "destination": "/logo.svg?v=20261226-1"
+      "destination": "/logo.svg?v=20261228-1"
     },
     {
       "source": "/favicon-48x48.png",
-      "destination": "/logo.svg?v=20261226-1"
+      "destination": "/logo.svg?v=20261228-1"
     },
     {
       "source": "/apple-touch-icon.png",
-      "destination": "/logo.svg?v=20261226-1"
+      "destination": "/logo.svg?v=20261228-1"
     },
     {
       "source": "/favicon.ico",
-      "destination": "/logo.svg?v=20261226-1"
+      "destination": "/logo.svg?v=20261228-1"
     },
     {
       "source": "/logo.png",
-      "destination": "/logo.svg?v=20261226-1"
+      "destination": "/logo.svg?v=20261228-1"
     },
     {
       "source": "/experts-team-brand.svg",
-      "destination": "/logo.svg?v=20261226-1"
+      "destination": "/logo.svg?v=20261228-1"
     },
     {
       "source": "/agent-mark.svg",
-      "destination": "/logo.svg?v=20261226-1"
+      "destination": "/logo.svg?v=20261228-1"
     }
   ],
   "schedules": {
