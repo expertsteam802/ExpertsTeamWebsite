@@ -529,9 +529,16 @@ export function ChrisAiChat({
   /** Compact floating assistant hides the saved-conversations sidebar. */
   compact?: boolean;
 } = {}) {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const queryClient = useQueryClient();
+  const [welcomePromptOpen, setWelcomePromptOpen] = useState(false);
+  const welcomePromptCheckedRef = useRef(false);
   const [input, setInput] = useState("");
+  useEffect(() => {
+    if (authLoading || welcomePromptCheckedRef.current) return;
+    welcomePromptCheckedRef.current = true;
+    if (!user) setWelcomePromptOpen(true);
+  }, [authLoading, user]);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const composerTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
@@ -1923,6 +1930,7 @@ export function ChrisAiChat({
           </div>
 
           <div className="flex items-center gap-2">
+            <Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => window.location.assign("/")}>Home</Button>
             <Button
               type="button"
               variant="ghost"
@@ -1970,6 +1978,19 @@ export function ChrisAiChat({
           </div>
         </div>
 
+        <Dialog open={welcomePromptOpen && !user} onOpenChange={setWelcomePromptOpen}>
+          <DialogContent className="max-w-sm border-[#26364b] bg-[#101a29] text-slate-100">
+            <DialogHeader>
+              <DialogTitle>Welcome to Expert Intelligence</DialogTitle>
+              <DialogDescription>Sign in or create an account to keep your chats. You can also continue as a guest.</DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-2">
+              <Button onClick={() => window.location.assign("/auth?next=%2Fchat&mode=signup")}>Create account</Button>
+              <Button variant="outline" onClick={() => window.location.assign("/auth?next=%2Fchat&mode=signin")}>Sign in</Button>
+              <Button variant="ghost" onClick={() => setWelcomePromptOpen(false)}>Continue as a guest</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
         <ChatWorkspaceControls user={user ? { id: user.id, email: user.email ?? "" } : null} threadId={threadId} messages={messages} onContextChange={setChatContext} responseMode={responseMode} onResponseModeChange={setResponseMode} />
         <div ref={messagesContainerRef} onScroll={(event) => { const element = event.currentTarget; shouldFollowChatRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 120; }} className="expert-chat-messages min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
           {chatNotice && (
