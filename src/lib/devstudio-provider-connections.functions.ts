@@ -17,9 +17,9 @@ export const getDevStudioProviderConnections = createServerFn({ method: "GET" })
     if (error) throw new Error("Could not load DevStudio connections.");
     const rows = Array.isArray(data) ? data : [];
     return {
-      daytona: rows.some((row) => row.provider === "daytona")
-        ? { ...rows.find((row) => row.provider === "daytona"), managed: false }
-        : process.env.DAYTONA_API_KEY?.trim() ? { provider: "daytona", display_name: "ExpertsTeam shared Daytona", endpoint_host: "app.daytona.io", managed: true } : null,
+      daytona: process.env.DAYTONA_API_KEY?.trim()
+        ? { provider: "daytona", display_name: "ExpertsTeam shared Daytona", endpoint_host: "app.daytona.io", managed: true }
+        : rows.some((row) => row.provider === "daytona") ? { ...rows.find((row) => row.provider === "daytona"), managed: false } : null,
       upstash: rows.some((row) => row.provider === "upstash")
         ? rows.find((row) => row.provider === "upstash") : null,
     };
