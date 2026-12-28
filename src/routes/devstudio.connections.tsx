@@ -58,13 +58,13 @@ function DevStudioConnectionGuides() {
         <GuideCard id="daytona" icon={TerminalSquare} title="Daytona · shared coding runtime" description="Runs the CLI Agent in an isolated, temporary cloud sandbox.">
           <ol className="list-decimal space-y-2 pl-5">
             <li>Open the <a className="text-blue-300 underline" href="https://app.daytona.io/dashboard/keys" target="_blank" rel="noreferrer">Daytona API keys dashboard</a> and create an API key in the organization that owns your sandboxes.</li>
-            <li>Grant the key permissions to create/delete sandboxes and delete snapshots. Keep it private; do not paste it into chat or project source files.</li>
+            <li>Grant the key permissions to create and delete sandboxes. If you create a current Daytona v2 key, enable <strong>Also allow this key on Daytona v0</strong> because DevStudio's existing terminal adapter uses the v0 API. Keep it private; do not paste it into chat or project source files.</li>
             <li>In Vercel, open the ExpertsTeam project → Settings → Environment Variables. Add the key below for Production and Preview, then redeploy.</li>
           </ol>
           <CodeLine value="DAYTONA_API_KEY=your_daytona_api_key" />
           <p className="text-xs text-slate-400">Optional: set DAYTONA_TARGET only when Daytona support has confirmed your organization's region. Do not guess a region.</p>
           <div className="flex flex-wrap gap-3"><a className="inline-flex items-center gap-1 text-xs font-medium text-blue-300 underline" href="https://www.daytona.io/docs/en/authentication/" target="_blank" rel="noreferrer">Authentication docs <ExternalLink className="h-3 w-3" /></a><a className="inline-flex items-center gap-1 text-xs font-medium text-blue-300 underline" href="https://www.daytona.io/docs/en/api-keys/" target="_blank" rel="noreferrer">API key permissions <ExternalLink className="h-3 w-3" /></a></div>
-          <div className="rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-5 text-amber-100"><strong>Invalid credentials?</strong> Check that the Vercel value is the active API key from the same Daytona organization, not a revoked key or CLI login token. Update the Vercel variable and redeploy. If you have a verified personal key saved in DevStudio, that key is tried before the shared server key.</div>
+          <div className="rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-5 text-amber-100"><strong>Key works elsewhere but DevStudio rejects it?</strong> A v2-only key can authenticate successfully while the legacy v0 runtime rejects it. Recreate the key with <strong>Also allow this key on Daytona v0</strong> enabled, then replace DAYTONA_API_KEY in Vercel and redeploy. DevStudio now checks v2 separately so it can identify this compatibility case.</div>
         </GuideCard>
         <GuideCard id="upstash" icon={TerminalSquare} title="Upstash Box · cloud terminal" description="Connect your Box API key for isolated cloud terminals.">
           <ol className="list-decimal space-y-2 pl-5">
@@ -73,7 +73,7 @@ function DevStudioConnectionGuides() {
             <li>In DevStudio → Agent → Runtime · Upstash Box, paste the key and select Connect Box API.</li>
           </ol>
           <CodeLine value="UPSTASH_BOX_API_KEY=box_xxxxxxxxxxxxxxxxx" />
-          <p className="text-xs text-slate-400">The key is stored encrypted on the server and verified with a temporary Box that is deleted after the check.</p>
+          <p className="text-xs text-slate-400">The key is checked by creating and deleting a temporary Box. If creation fails, DevStudio now shows the API's HTTP status and error code instead of incorrectly labeling every failure as an invalid key; quota or permission errors can also prevent a test Box.</p>
           <a className="inline-flex items-center gap-1 text-xs font-medium text-blue-300 underline" href="https://upstash.com/docs/box/overall/quickstart" target="_blank" rel="noreferrer">Upstash Box quickstart <ExternalLink className="h-3 w-3" /></a>
         </GuideCard>
         <GuideCard id="instabox" icon={TerminalSquare} title="InstaBox · managed runtime" description="Connect your InstaBox account to launch the CLI workspace.">
