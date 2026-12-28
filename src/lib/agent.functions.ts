@@ -1450,7 +1450,7 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     if (data.provider === "daytona") {
       const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
       const credential = await getUserDevStudioProviderCredential(context.userId, "daytona");
-      if (!credential?.apiKey) throw new Error("Connect your own Daytona API key before launching this runtime.");
+      if (!credential?.apiKey) throw new Error("The shared Daytona runtime is not configured. Ask the site administrator to set DAYTONA_API_KEY in Vercel.");
       const { startDaytonaProjectTerminal, daytonaTerminalSandboxName } = await import("./daytona-terminal.server");
       const terminalName = daytonaTerminalSandboxName(context.userId, data.projectId, "daytona1", randomUUID());
       const configuredIdle = Number(terminal.idleTimeoutMinutes ?? 30);
@@ -1483,7 +1483,7 @@ export const touchAgentTerminal = createServerFn({ method: "POST" })
     if (!data.sandboxName.startsWith("instabox:")) {
       const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
       const credential = await getUserDevStudioProviderCredential(context.userId, "daytona");
-      if (!credential?.apiKey) throw new Error("Your Daytona connection is missing. Reconnect it before continuing this terminal.");
+      if (!credential?.apiKey) throw new Error("The shared Daytona runtime is not configured. Ask the site administrator to set DAYTONA_API_KEY in Vercel.");
       const { assertDaytonaTerminalSandboxName, touchDaytonaProjectTerminal } = await import("./daytona-terminal.server");
       return touchDaytonaProjectTerminal(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId), credential.apiKey);
     }
