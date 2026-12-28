@@ -11,37 +11,40 @@ export const getDevStudioProviderConnections = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({}).parse(input))
   .handler(async ({ context }) => {
-    const { data, error } = await (supabaseAdmin as any).from("user_devstudio_provider_credentials")
-      .select("provider,display_name,endpoint_host,updated_at")
-      .eq("user_id", context.userId);
-    if (error) throw new Error("Could not load DevStudio connections.");
-    const rows = Array.isArray(data) ? data : [];
-    const personalDaytona = rows.find((row) => row.provider === "daytona");
-    let sharedDaytona: { provider: string; display_name: string; endpoint_host: string; managed: boolean } | null = null;
-    let daytonaError: string | null = null;
     const sharedKey = process.env.DAYTONA_API_KEY?.trim();
-    if (!personalDaytona && sharedKey) {
+    let daytona: { provider: string; display_name: string; endpoint_host: string; managed: boolean } | null = null;
+    let daytonaError: string | null = null;
+    if (sharedKey) {
       const response = await fetch("https://app.daytona.io/api/api-keys/current", {
         headers: { Authorization: "Bearer " + sharedKey, Accept: "application/json" },
         redirect: "error",
         signal: AbortSignal.timeout(10000),
       }).catch(() => null);
       if (response?.ok) {
-        sharedDaytona = { provider: "daytona", display_name: "ExpertsTeam shared Daytona", endpoint_host: "app.daytona.io", managed: true };
+        daytona = { provider: "daytona", display_name: "ExpertsTeam shared Daytona", endpoint_host: "app.daytona.io", managed: true };
       } else {
         daytonaError = response?.status === 401 || response?.status === 403
           ? "The shared Daytona API key was rejected. Update DAYTONA_API_KEY in Vercel and redeploy."
           : "The shared Daytona API could not be reached. Check the Vercel environment and try again.";
       }
+    } else {
+      daytonaError = "Shared Daytona is not configured in the server environment.";
     }
+
+    // Only retrieve this signed-in member's Redis credentials. Personal Daytona
+    // credentials are intentionally ignored by the platform-managed runtime.
+    const { data, error } = await (supabaseAdmin as any).from("user_devstudio_provider_credentials")
+      .select("provider,display_name,endpoint_host,updated_at")
+      .eq("user_id", context.userId)
+      .eq("provider", "upstash")
+      .maybeSingle();
+    if (error) throw new Error("Could not load DevStudio connections.");
     return {
-      daytona: personalDaytona ? { ...personalDaytona, managed: false } : sharedDaytona,
+      daytona,
       daytonaError,
-      upstash: rows.some((row) => row.provider === "upstash")
-        ? rows.find((row) => row.provider === "upstash") : null,
+      upstash: data ?? null,
     };
   });
-
 export const saveDevStudioProviderConnection = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.discriminatedUnion("provider", [
