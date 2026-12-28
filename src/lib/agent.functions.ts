@@ -1398,7 +1398,7 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
     projectId: z.string().uuid(),
     username: z.string().trim().min(1).max(39).regex(/^[a-zA-Z0-9_-]+$/).optional(),
     cli: z.enum(["kilo", "opencode", "aider"]).optional(),
-    provider: z.enum(["instabox", "daytona", "codespaces"]).default("instabox"),
+    provider: z.enum(["instabox", "daytona", "upstash", "codespaces"]).default("instabox"),
   }).parse(input))
   .handler(async ({ data, context }) => {
     const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
@@ -1461,6 +1461,14 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
       );
     }
 
+    if (data.provider === "upstash") {
+      const { startUpstashBoxProjectTerminal } = await import("./upstash-box-terminal.server");
+      return startUpstashBoxProjectTerminal(
+        context.userId, data.projectId, files, data.username ?? "ExpertsTeam",
+        cli as "kilo" | "opencode" | "aider", binaryAssets,
+      );
+    }
+
     // Expert Agent runs in the user's connected InstaBox workspace. The separate Terminal tab uses the browser WebContainer.
     const instabox = await import("./instabox-terminal.server");
     return instabox.startInstaBoxProjectTerminal(
@@ -1479,6 +1487,11 @@ export const touchAgentTerminal = createServerFn({ method: "POST" })
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     if (data.sandboxName.startsWith("codespaces:")) {
       return (await import("./github-codespaces.functions")).touchGitHubCodespaceTerminal(context.userId, data.projectId);
+    }
+    if (data.sandboxName.startsWith("upstash:")) {
+      return (await import("./upstash-box-terminal.server")).touchUpstashBoxTerminalSession(
+        context.userId, data.projectId, data.sandboxName.slice("upstash:".length),
+      );
     }
     if (!data.sandboxName.startsWith("instabox:")) {
       const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
@@ -1508,6 +1521,12 @@ export const pushAgentTerminalFiles = createServerFn({ method: "POST" })
       const result = await (await import("./github-codespaces.functions")).writeGitHubCodespaceProjectFiles(context.userId, data.projectId, data.files, data.deletePaths);
       return { synced: Object.keys(data.files).length, ...result };
     }
+    if (data.sandboxName.startsWith("upstash:")) {
+      const result = await (await import("./upstash-box-terminal.server")).writeUpstashBoxTerminalFiles(
+        context.userId, data.projectId, data.sandboxName.slice("upstash:".length), data.files, [], data.deletePaths,
+      );
+      return { synced: Object.keys(data.files).length, ...result };
+    }
     if (!data.sandboxName.startsWith("instabox:")) {
       const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
       const credential = await getUserDevStudioProviderCredential(context.userId, "daytona");
@@ -1532,9 +1551,11 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
       const ownerUserId = await assertProjectOwnership(context.supabase, data.projectId, context.userId);
       const snapshot = data.sandboxName.startsWith("codespaces:")
         ? await (await import("./github-codespaces.functions")).readGitHubCodespaceProjectFiles(context.userId, data.projectId)
-        : data.sandboxName.startsWith("instabox:")
-          ? await (await import("./instabox-terminal.server")).readInstaBoxTerminalFiles(context.userId, data.projectId, data.sandboxName.slice("instabox:".length))
-          : await (async () => {
+        : data.sandboxName.startsWith("upstash:")
+          ? await (await import("./upstash-box-terminal.server")).readUpstashBoxTerminalFiles(context.userId, data.projectId, data.sandboxName.slice("upstash:".length))
+          : data.sandboxName.startsWith("instabox:")
+            ? await (await import("./instabox-terminal.server")).readInstaBoxTerminalFiles(context.userId, data.projectId, data.sandboxName.slice("instabox:".length))
+            : await (async () => {
             const { assertDaytonaTerminalSandboxName, readDaytonaProjectFiles } = await import("./daytona-terminal.server");
             stage = "reading files from your Daytona workspace";
             const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
@@ -1623,7 +1644,7 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
       return { files: snapshot.files, binaryAssetCount: safeBinaryAssets.length };
     } catch (error) {
       const reason = getAgentErrorMessage(error);
-      const providerLabel = data.sandboxName.startsWith("codespaces:") ? "GitHub Codespaces" : data.sandboxName.startsWith("instabox:") ? "InstaBox" : "Daytona";
+      const providerLabel = data.sandboxName.startsWith("codespaces:") ? "GitHub Codespaces" : data.sandboxName.startsWith("upstash:") ? "Upstash Box" : data.sandboxName.startsWith("instabox:") ? "InstaBox" : "Daytona";
       console.error("[Agent Studio] " + providerLabel + " file sync failed during " + stage + ":", error);
       throw new Error(providerLabel + " file sync failed while " + stage + ". " + reason);
     }
@@ -1799,6 +1820,11 @@ export const stopAgentTerminal = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertProjectOwnership(context.supabase, data.projectId, context.userId);
     if (data.sandboxName.startsWith("codespaces:")) return { stopped: false, persistent: true };
+    if (data.sandboxName.startsWith("upstash:")) {
+      return (await import("./upstash-box-terminal.server")).stopUpstashBoxTerminalSession(
+        context.userId, data.projectId, data.sandboxName.slice("upstash:".length),
+      );
+    }
     if (data.sandboxName.startsWith("instabox:")) {
       return (await import("./instabox-terminal.server")).stopInstaBoxTerminalSession(context.userId, data.projectId, data.sandboxName.slice("instabox:".length));
     }
@@ -1832,6 +1858,17 @@ export const deleteAgentProjectTerminals = createServerFn({ method: "POST" })
       } catch (error) {
         instaboxResults.push({ machineId: session.machine_id, stopped: false, error: String(error) });
       }
+    }
+    let upstashDeletedCount = 0;
+    let upstashDeleteError: string | null = null;
+    try {
+      const credential = await getUserDevStudioProviderCredential(context.userId, "upstash");
+      if (credential?.boxApiKey) {
+        const cleanup = await (await import("./upstash-box-terminal.server")).deleteUpstashBoxProjectTerminal(context.userId, data.projectId);
+        upstashDeletedCount = cleanup.deleted;
+      }
+    } catch (error) {
+      upstashDeleteError = error instanceof Error ? error.message : String(error);
     }
     const { deleteDaytonaProjectTerminals } = await import("./daytona-terminal.server");
     const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
@@ -1868,6 +1905,8 @@ export const deleteAgentProjectTerminals = createServerFn({ method: "POST" })
       skippedAccounts: (["daytona1", "daytona2"] as const).filter((accountId) => !accounts.some(([configured]) => configured === accountId)),
       instaboxDeletedCount: instaboxResults.filter((item) => item.stopped).length,
       instaboxFailures: instaboxResults.filter((item) => !item.stopped),
+      upstashDeletedCount,
+      upstashDeleteError,
       codespaceDeleted,
       codespaceError,
     };
@@ -1883,6 +1922,11 @@ export const refreshAgentTerminal = createServerFn({ method: "POST" })
     }
     if (data.sandboxName.startsWith("instabox:")) {
       return (await import("./instabox-terminal.server")).refreshInstaBoxTerminalSession(context.userId, data.projectId, data.sandboxName.slice("instabox:".length));
+    }
+    if (data.sandboxName.startsWith("upstash:")) {
+      return (await import("./upstash-box-terminal.server")).refreshUpstashBoxTerminalSession(
+        context.userId, data.projectId, data.sandboxName.slice("upstash:".length),
+      );
     }
     const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
     const credential = await getUserDevStudioProviderCredential(context.userId, "daytona");
