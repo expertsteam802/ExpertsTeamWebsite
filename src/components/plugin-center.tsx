@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { confirmDialog } from "@/components/studio/studio-dialogs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Activity, Check, Github, LockKeyhole, Plug, ShieldCheck, Triangle, Globe, Terminal } from "lucide-react";
@@ -248,7 +249,7 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
           return <div key={connection.id} className="rounded-xl border border-border p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">{connection.provider_avatar_url ? <img src={connection.provider_avatar_url} alt="" referrerPolicy="no-referrer" className="h-10 w-10 rounded-full border border-border object-cover" /> : <div className="rounded-lg bg-primary/10 p-2"><Activity className="h-4 w-4 text-primary" /></div>}<div><p className="text-sm font-semibold">{connection.display_name}</p><p className="text-xs text-muted-foreground">{connection.provider === "google_drive" ? "Google Drive" : connection.provider}{connection.provider_username ? " · " + connection.provider_username : ""} · {connection.status === "connected" ? "Active" : connection.status === "needs_reauth" ? "Reconnect required" : connection.status}</p></div></div>
-              <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => setExpanded(expanded === connection.id ? null : connection.id)}>{expanded === connection.id ? "Close permissions" : "Manage permissions"}</Button><Button size="sm" variant="destructive" disabled={revokeMutation.isPending} onClick={() => { if (window.confirm("Disconnect this account from ExpertsTeam? Its saved credential and project links using this connection will be removed. This does not uninstall ExpertsTeam from the provider's dashboard.")) revokeMutation.mutate(connection.id); }}>Disconnect</Button></div>
+              <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => setExpanded(expanded === connection.id ? null : connection.id)}>{expanded === connection.id ? "Close permissions" : "Manage permissions"}</Button><Button size="sm" variant="destructive" disabled={revokeMutation.isPending} onClick={async () => { if (await confirmDialog({ title: "Disconnect this account from ExpertsTeam?", description: "Its saved credential and the project links that use it are removed. This does not uninstall ExpertsTeam from the provider's dashboard.", action: "Disconnect", danger: true })) revokeMutation.mutate(connection.id); }}>Disconnect</Button></div>
             </div>
             {expanded === connection.id && <PermissionEditor connection={connection} actions={actions} savedActions={saved} saving={saveMutation.isPending} onSave={(next) => saveMutation.mutate({ connectionId: connection.id, actions: next })} />}
           </div>;

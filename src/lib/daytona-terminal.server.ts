@@ -609,6 +609,12 @@ export function terminalBridgeSource(workdir: string, bridgeDir: string) {
     "let activeShell = null;",
     "let activeClient = null;",
     "let activeTtyFile = null;",
+    // Bounded copy of recent output so a reloaded page shows the session it reattaches to.
+    "let replay = []; let replayBytes = 0; const replayModes = new Map();",
+    // Terminal modes (alternate screen, mouse, bracketed paste) set by output that was already trimmed.
+    'const trackModes = (chunk) => { const matcher = new RegExp(String.fromCharCode(27) + "\\\\[\\\\?([0-9;]+)([hl])", "g"); let match; const text = chunk.toString("latin1"); while ((match = matcher.exec(text))) for (const mode of match[1].split(";")) { if (match[2] === "h") replayModes.set(mode, true); else replayModes.delete(mode); } };',
+    'const remember = (data) => { const chunk = Buffer.from(data); replay.push(chunk); replayBytes += chunk.length; while (replay.length > 1 && replayBytes > 262144) { const old = replay.shift(); replayBytes -= old.length; trackModes(old); } };',
+    'const sendReplay = (client) => { if (!replayBytes || client.readyState !== 1) return; const escape = String.fromCharCode(27); const prefix = escape + "c" + [...replayModes.keys()].map((mode) => escape + "[?" + mode + "h").join(""); const history = Buffer.concat([Buffer.from(prefix), ...replay]); pendingOutputBytes += history.length; client.send(history, { binary: true, compress: false }); client.expertsRedraw = true; };',
     "let pendingOutputBytes = 0;",
     "let outputPaused = false;",
     "let resizeTimer = null;",
@@ -617,7 +623,7 @@ export function terminalBridgeSource(workdir: string, bridgeDir: string) {
     // PTY output is binary terminal data. Force WebSocket binary frames so
     // ANSI/OSC/UTF-8 bytes are never stringified or normalized in transit.
     // Keep a generous bounded output buffer: pausing a busy TUI at 256 KB can stall PTY echo while xterm is parsing a large redraw.
-    'const sendLiveOutput = (data) => { if (!activeClient || activeClient.readyState !== 1) return; const payload = Buffer.from(data); activeClient.send(payload, { binary: true, compress: false }); pendingOutputBytes += payload.length; if (!outputPaused && pendingOutputBytes >= 4194304 && activeShell) { activeShell.stdout.pause(); activeShell.stderr.pause(); outputPaused = true; } };',
+    'const sendLiveOutput = (data) => { remember(data); if (!activeClient || activeClient.readyState !== 1) return; const payload = Buffer.from(data); activeClient.send(payload, { binary: true, compress: false }); pendingOutputBytes += payload.length; if (!outputPaused && pendingOutputBytes >= 4194304 && activeShell) { activeShell.stdout.pause(); activeShell.stderr.pause(); outputPaused = true; } };',
     'const applyTerminalSize = (cols, rows, attempt = 0) => { pendingResize = { cols, rows }; if (resizeTimer) clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { resizeTimer = null; const size = pendingResize; pendingResize = null; if (!size) return; const revision = ++resizeRevision; let ttyPath = ""; try { ttyPath = activeTtyFile && fs.existsSync(activeTtyFile) ? fs.readFileSync(activeTtyFile, "utf8").trim() : ""; } catch {} if (!ttyPath) { if (attempt < 40) setTimeout(() => applyTerminalSize(size.cols, size.rows, attempt + 1), 50); return; } if (!/^\\/dev\\/pts\\/\\d+$/.test(ttyPath)) return; const resize = spawn("stty", ["-F", ttyPath, "rows", String(size.rows), "cols", String(size.cols)], { stdio: "ignore" }); resize.on("close", (code) => { if (revision !== resizeRevision) return; if (code !== 0) { if (attempt < 2) setTimeout(() => applyTerminalSize(size.cols, size.rows, attempt + 1), 50); return; } if (activeClient && activeClient.readyState === 1) activeClient.send(String.fromCharCode(0) + JSON.stringify({ type: "resize-ack", cols: size.cols, rows: size.rows, revision })); }); resize.on("error", () => { if (revision === resizeRevision && attempt < 2) setTimeout(() => applyTerminalSize(size.cols, size.rows, attempt + 1), 50); }); }, 30); };',
     'const server = http.createServer((request, response) => {',
     '  if (request.url === "/health") { response.writeHead(200, { "content-type": "text/plain", "cache-control": "no-store" }); response.end("ok"); return; }',
@@ -659,6 +665,7 @@ export function terminalBridgeSource(workdir: string, bridgeDir: string) {
     "      } catch {}",
     "    }",
     "  } else {",
+    "    replay = []; replayBytes = 0; replayModes.clear();",
     "    try { fs.unlinkSync(" + JSON.stringify(cliStateFile) + "); } catch {}",
     "    const ttyPath = " + JSON.stringify(ttyFile) + ' + "-" + Date.now();',
     "    activeTtyFile = ttyPath;",
@@ -674,7 +681,7 @@ export function terminalBridgeSource(workdir: string, bridgeDir: string) {
     '  client.on("message", (buffer) => {',
     "    if (client !== activeClient || !activeShell) return;",
     "    const value = buffer.toString().replace(new RegExp(String.fromCharCode(27) + \"\\\\[57414(?:;[0-9:]+)?u\", \"g\"), String.fromCharCode(13)).replace(new RegExp(String.fromCharCode(27) + \"\\\\[13(?:;[0-9:]+)?u\", \"g\"), String.fromCharCode(13)).replace(new RegExp(String.fromCharCode(13) + String.fromCharCode(10), \"g\"), String.fromCharCode(13)).replace(new RegExp(String.fromCharCode(10), \"g\"), String.fromCharCode(13));",
-    '    if (value.charCodeAt(0) === 0) { try { const control = JSON.parse(value.slice(1)); if (control.type === "ping") client.send(String.fromCharCode(0) + JSON.stringify({ type: "pong", nonce: control.nonce ?? null })); else if (control.type === "ack") { pendingOutputBytes = Math.max(0, pendingOutputBytes - Math.max(0, Number(control.bytes) || 0)); if (outputPaused && pendingOutputBytes < 1048576 && activeShell) { activeShell.stdout.resume(); activeShell.stderr.resume(); outputPaused = false; } } else if (control.type === "resize") { const cols = Math.max(2, Math.min(300, Number(control.cols) || 120)); const rows = Math.max(2, Math.min(100, Number(control.rows) || 40)); applyTerminalSize(cols, rows); } } catch {} return; }',
+    '    if (value.charCodeAt(0) === 0) { try { const control = JSON.parse(value.slice(1)); if (control.type === "ping") client.send(String.fromCharCode(0) + JSON.stringify({ type: "pong", nonce: control.nonce ?? null })); else if (control.type === "replay") sendReplay(client); else if (control.type === "ack") { pendingOutputBytes = Math.max(0, pendingOutputBytes - Math.max(0, Number(control.bytes) || 0)); if (outputPaused && pendingOutputBytes < 1048576 && activeShell) { activeShell.stdout.resume(); activeShell.stderr.resume(); outputPaused = false; } } else if (control.type === "resize") { const cols = Math.max(2, Math.min(300, Number(control.cols) || 120)); const rows = Math.max(2, Math.min(100, Number(control.rows) || 40)); /* full-screen tools repaint only when the size changes */ if (client.expertsRedraw) { client.expertsRedraw = false; applyTerminalSize(cols, Math.max(2, rows - 1)); setTimeout(() => applyTerminalSize(cols, rows), 250); } else applyTerminalSize(cols, rows); } } catch {} return; }',
     "    if (activeShell.stdin.writable) activeShell.stdin.write(value);",
     "  });",
     '  let heartbeatAlive = true;',
@@ -1739,7 +1746,7 @@ export async function startDaytonaProjectTerminal(
     // Upgrade once to the persistent-session bridge, then preserve the live process on page revisits.
     const bridgeVersionFile = path.join(workdir, ".experts-terminal-bridge-version");
     const bridgeVersion = await readText(sandbox, bridgeVersionFile);
-    if (bridgeVersion?.trim() !== "persistent-cli-session-v11") {
+    if (bridgeVersion?.trim() !== "persistent-cli-session-v12") {
       await command(sandbox, "pkill -f '[n]ode server.cjs' 2>/dev/null || true", bridgeDir, undefined, 10);
     }
     const healthScript = "node -e " + shellQuote('fetch("http://127.0.0.1:4175/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))');
@@ -1759,7 +1766,7 @@ export async function startDaytonaProjectTerminal(
       try { await command(sandbox, healthScript, bridgeDir, undefined, 10); healthy = true; break; }
       catch { healthy = false; await new Promise((resolve) => setTimeout(resolve, 400)); }
     }
-    if (healthy) await sandbox.fs.uploadFile(Buffer.from("persistent-cli-session-v10", "utf8"), bridgeVersionFile);
+    if (healthy) await sandbox.fs.uploadFile(Buffer.from("persistent-cli-session-v12", "utf8"), bridgeVersionFile);
     if (!healthy) {
       const logs = await command(sandbox, "tail -n 80 server.log 2>/dev/null || true", bridgeDir, undefined, 10).catch(() => "");
       throw new Error("The terminal bridge did not start. " + logs.slice(-2500));
@@ -1812,13 +1819,11 @@ export async function patchDaytonaProjectFiles(
   try { previousManifest = previousText ? JSON.parse(previousText) as Record<string, string> : {}; } catch { previousManifest = {}; }
   const nextManifest = { ...previousManifest };
   for (const filePath of deletePaths) delete nextManifest[filePath];
-  const changedText = textEntries.filter(([filePath, content]) => {
-    const hash = createHash("sha256").update(content).digest("hex");
-    const changed = nextManifest[filePath] !== hash;
-    nextManifest[filePath] = hash;
-    return changed;
-  });
-  const removedPaths = deletePaths.filter((filePath) => Object.prototype.hasOwnProperty.call(previousManifest, filePath));
+  // The caller sends only real editor changes. The manifest describes the last
+  // upload, not what the agent did since, so it must not be used to skip any.
+  const changedText = textEntries;
+  for (const [filePath, content] of textEntries) nextManifest[filePath] = createHash("sha256").update(content).digest("hex");
+  const removedPaths = deletePaths;
   if (removedPaths.length) {
     await command(sandbox, "rm -rf -- " + removedPaths.map((filePath) => shellQuote(path.join(workdir, filePath))).join(" "), workdir, undefined, 60);
   }
@@ -1925,7 +1930,7 @@ export async function deleteDaytonaProjectTerminal(name: string, apiKeyOverride?
   const sandbox = await getExistingSandboxForAccount(accountFromSandboxName(name), name, apiKeyOverride);
   if (!sandbox) return { deleted: true, existed: false };
   try {
-    await deleteDaytonaSandboxAndSnapshots(sandbox, accountId, apiKeyOverride);
+    await deleteDaytonaSandboxAndSnapshots(sandbox, accountFromSandboxName(name), apiKeyOverride);
   } catch (error) {
     if (!isDaytonaNotFound(error)) throw error;
   }

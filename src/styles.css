@@ -1729,6 +1729,11 @@ html.platform-flat-ui .et-messages-workspace .et-message-bubble-incoming {
 }
 
 
+/* The workspace fills the window and scrolls inside its own panels. */
+html:has(.devstudio-workspace) {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
 /* DevStudio's workbench and CodeMirror fallback share the Monaco/xterm theme. */
 .devstudio-workspace {
   font-family: "Inter", ui-sans-serif, system-ui, sans-serif;

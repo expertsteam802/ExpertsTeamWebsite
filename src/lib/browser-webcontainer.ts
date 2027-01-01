@@ -833,7 +833,7 @@ async function startBrowserPreviewOnce(
         runtimeState.previewPortUnsubscribe = null;
         onPreviewUrl?.(null);
         onPreviewPorts?.([]);
-        if (code === 0) onOutput?.("\\r\\nPreview server stopped. Start Preview again to relaunch it.\\r\\n");
+        if (code === 0) onOutput?.("\r\nPreview server stopped. Start Preview again to relaunch it.\r\n");
       }
     }
     if (!serverReady) readyController.fail(new Error("The development server exited with code " + code + " before opening a preview. Check its output above."));
@@ -863,11 +863,11 @@ export async function startBrowserPreview(
     if (runtimeState.previewResult && runtimeState.devProcess) {
       onPreviewUrl?.(runtimeState.previewResult.url);
       onPreviewPorts?.(runtimeState.previewResult.ports);
-      onOutput?.("Project runtime is already running; reusing the existing installation and dev server.\\r\\n");
+      onOutput?.("Project runtime is already running; reusing the existing installation and dev server.\r\n");
       return runtimeState.previewResult;
     }
     if (runtimeState.previewStartPromise) {
-      onOutput?.("Project runtime is still starting in the background; waiting for the existing installation.\\r\\n");
+      onOutput?.("Project runtime is still starting in the background; waiting for the existing installation.\r\n");
       const result = await runtimeState.previewStartPromise;
       onPreviewUrl?.(result.url); onPreviewPorts?.(result.ports);
       return result;
@@ -1007,7 +1007,7 @@ export async function openIndependentBrowserTerminal(
           if (!value) continue;
           if (!activeShell.interactive) {
             activeShell.handshakeBuffer = (activeShell.handshakeBuffer + value).slice(-128);
-            if (/\\x1b\\]654;interactive\\x07/.test(activeShell.handshakeBuffer)) {
+            if (/\x1b\]654;interactive\x07/.test(activeShell.handshakeBuffer)) {
               activeShell.interactive = true;
               activeShell.resolveInteractive();
               activeShell.handshakeBuffer = "";

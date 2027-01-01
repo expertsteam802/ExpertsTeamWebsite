@@ -51,13 +51,13 @@ export function BoltFileTree({ paths, selectedPath, onSelect }: BoltFileTreeProp
     const isCollapsed = collapsed.has(node.path);
     if (node.isFile) {
       return (
-        <button key={node.path} type="button" onClick={() => onSelect(node.path)}
+        <button key={node.path} type="button" title={node.path} onClick={() => onSelect(node.path)}
           aria-current={isSelected ? "page" : undefined}
-          className={`group flex w-full min-w-0 items-center gap-2 rounded-md border border-transparent py-1.5 pr-2 text-left text-[11px] transition ${isSelected ? "border-sky-400/20 bg-sky-400/10 text-sky-100" : "text-[#a1a1aa] hover:bg-white/[0.055] hover:text-white"}`}
+          className={`group flex w-full min-w-0 items-center gap-2 rounded-md border border-transparent py-1.5 pr-2 text-left text-xs outline-none transition focus-visible:ring-2 focus-visible:ring-[#3B82F6]/70 ${isSelected ? "border-[#3B82F6]/25 bg-[#3B82F6]/15 text-white" : "text-[#94A3B8] hover:bg-white/[0.055] hover:text-white"}`}
           style={{ paddingLeft: 8 + depth * 14 }}>
           <FileCode2 size={13} className="shrink-0 opacity-80"/>
           <span className="min-w-0 flex-1 truncate">{node.name}</span>
-          {isSelected && <Circle size={5} className="shrink-0 fill-sky-300 text-sky-300"/>}
+          {isSelected && <Circle size={5} className="shrink-0 fill-[#60A5FA] text-[#60A5FA]"/>}
         </button>
       );
     }
@@ -69,10 +69,10 @@ export function BoltFileTree({ paths, selectedPath, onSelect }: BoltFileTreeProp
             if (next.has(node.path)) next.delete(node.path); else next.add(node.path);
             return next;
           })}
-          className="group flex w-full min-w-0 items-center gap-1.5 rounded-md py-1.5 pr-2 text-left text-[11px] text-[#b4b4bc] transition hover:bg-white/[0.055] hover:text-white"
+          className="group flex w-full min-w-0 items-center gap-1.5 rounded-md py-1.5 pr-2 text-left text-xs text-[#CBD5E1] outline-none transition focus-visible:ring-2 focus-visible:ring-[#3B82F6]/70 hover:bg-white/[0.055] hover:text-white"
           style={{ paddingLeft: 6 + depth * 14 }}>
           <ChevronRight size={12} className={`shrink-0 transition-transform ${isCollapsed ? "" : "rotate-90"}`}/>
-          {isCollapsed ? <Folder size={13} className="shrink-0 text-[#8b98aa]"/> : <FolderOpen size={13} className="shrink-0 text-sky-300"/>}
+          {isCollapsed ? <Folder size={13} className="shrink-0 text-[#8b98aa]"/> : <FolderOpen size={13} className="shrink-0 text-[#60A5FA]"/>}
           <span className="min-w-0 flex-1 truncate">{node.name}</span>
         </button>
         {!isCollapsed && <div>{renderNodes(node.children, depth + 1)}</div>}
@@ -80,6 +80,6 @@ export function BoltFileTree({ paths, selectedPath, onSelect }: BoltFileTreeProp
     );
   });
 
-  if (!tree.length) return <p className="px-2 py-3 text-[10px] text-[#66666e]">No files yet</p>;
+  if (!tree.length) return <p className="px-2 py-3 text-[11px] text-[#94A3B8]">No files yet</p>;
   return <div className="space-y-0.5">{renderNodes(tree)}</div>;
 }

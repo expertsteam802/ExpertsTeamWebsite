@@ -1415,14 +1415,15 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
       .eq("project_id", data.projectId)
       .eq("user_id", ownerUserId);
     if (assetQueryError) throw new Error("Could not load the project's saved binary assets: " + assetQueryError.message);
+    const restorableAssets = (savedAssets ?? []).filter((item) => !isInternalRuntimeProjectPath(item.file_path) && !isSensitiveProjectPath(item.file_path));
     const binaryAssets: { filePath: string; buffer: Buffer; mimeType: string; sha256: string }[] = [];
-    for (const asset of (savedAssets ?? []).filter((item) => !isInternalRuntimeProjectPath(item.file_path) && !isSensitiveProjectPath(item.file_path))) {
-      binaryAssets.push({
+    for (let index = 0; index < restorableAssets.length; index += 6) {
+      binaryAssets.push(...await Promise.all(restorableAssets.slice(index, index + 6).map(async (asset) => ({
         filePath: asset.file_path,
         buffer: await downloadStoredProjectAsset(context.supabase, asset),
         mimeType: asset.mime_type,
         sha256: asset.sha256,
-      });
+      }))));
     }
     await assertBuilderResourcePolicy(
       context.supabase,
@@ -1589,6 +1590,7 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
       }> = [];
       const uploadedStoragePaths: string[] = [];
       const uploadedDrivePaths: string[] = [];
+      let changedAssetCount = 0;
       const { uploadPlatformDriveFile, deletePlatformDriveFile } = await import("./platform-storage.server");
       try {
         for (const asset of safeBinaryAssets) {
@@ -1618,6 +1620,7 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
         stage = "removing deleted binary asset records";
         const retained = new Set(safeBinaryAssets.map((asset) => asset.filePath));
         const stale = (previousAssets ?? []).filter((asset) => !retained.has(asset.file_path));
+        changedAssetCount = nextAssetRows.length + stale.length;
         if (stale.length) {
           const { error: deleteError } = await context.supabase.from("agent_project_assets")
             .delete().eq("project_id", data.projectId).eq("user_id", ownerUserId)
@@ -1641,7 +1644,7 @@ export const syncAgentTerminalFiles = createServerFn({ method: "POST" })
         for (const objectPath of uploadedDrivePaths) { try { await deletePlatformDriveFile(objectPath); } catch { /* preserve original failure */ } }
         throw error;
       }
-      return { files: snapshot.files, binaryAssetCount: safeBinaryAssets.length };
+      return { files: snapshot.files, binaryAssetCount: safeBinaryAssets.length, binaryAssetsChanged: changedAssetCount > 0 };
     } catch (error) {
       const reason = getAgentErrorMessage(error);
       const providerLabel = data.sandboxName.startsWith("codespaces:") ? "GitHub Codespaces" : data.sandboxName.startsWith("upstash:") ? "Upstash Box" : data.sandboxName.startsWith("instabox:") ? "InstaBox" : "Daytona";
@@ -2109,7 +2112,7 @@ export const copyAgentProjectByEmail = createServerFn({ method: "POST" })
       const { data: users, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 1000 });
       if (error) throw new Error("Could not find the recipient account: " + error.message);
       const match = users.users.find((candidate) => (candidate.email ?? "").toLowerCase() === email);
-      if (match) recipient = { id: match.id, email: match.email ?? undefined };
+      if (match) recipient = { id: match.id, ...(match.email ? { email: match.email } : {}) };
       if (users.users.length < 1000) break;
     }
     if (!recipient) throw new Error("No ExpertsTeam account was found for that email address. Ask the recipient to create an account first.");
@@ -2129,7 +2132,7 @@ export const copyAgentProjectByEmail = createServerFn({ method: "POST" })
     const legacyFiles = source.files && typeof source.files === "object" && !Array.isArray(source.files)
       ? Object.fromEntries(Object.entries(source.files as Record<string, unknown>).filter(([path, value]) =>
           typeof value === "string" && !isInternalRuntimeProjectPath(path) && !isSensitiveProjectPath(path),
-        ))
+        )) as Record<string, string>
       : {};
     const { data: sourceAssets, error: assetsError } = await supabaseAdmin.from("agent_project_assets")
       .select("file_path,storage_path,mime_type,size_bytes,sha256")

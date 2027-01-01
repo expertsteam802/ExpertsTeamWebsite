@@ -347,7 +347,10 @@ function RootContent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
       <GlobalMessageNotifications />
-      <Toaster richColors position="top-center" />
+      {/* In the workspace, messages must not cover the toolbar and tabs. */}
+      {currentPathname.startsWith("/studio/")
+        ? <Toaster richColors theme="dark" position="bottom-right" />
+        : <Toaster richColors theme={currentPathname === "/devstudio" ? "dark" : "light"} position="top-center" />}
       {currentPathname !== "/ai" && <SiteTextEditor />}
 
       {!isPublishedApp && currentPathname !== "/chat" && currentPathname !== "/messages" && currentPathname !== "/devstudio" && !currentPathname.startsWith("/studio/") && (

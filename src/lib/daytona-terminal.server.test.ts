@@ -290,3 +290,21 @@ test("project cleanup matches only this user's project sandboxes, including sess
   assert.equal(isDaytonaProjectTerminalSandboxName("user-1", "project-2", "daytona1", base), false);
   assert.equal(isDaytonaProjectTerminalSandboxName("user-1", "project-1", "daytona2", base), false);
 });
+
+test("PTY bridge keeps a bounded replay so a reloaded page can show the running session", () => {
+  const source = terminalBridgeSource("/workspace", "/workspace/.experts-terminal-bridge");
+  const start = source.indexOf("let replay = []");
+  const end = source.indexOf("let pendingOutputBytes");
+  const sent: Buffer[] = [];
+  const api = new Function("let pendingOutputBytes = 0;" + source.slice(start, end) + "return { remember, sendReplay };")() as {
+    remember: (data: Buffer) => void;
+    sendReplay: (client: unknown) => void;
+  };
+  api.remember(Buffer.from("\u001b[?1049h\u001b[?1000;1006h"));
+  for (let index = 0; index < 5; index += 1) api.remember(Buffer.alloc(100_000, 65 + index));
+  api.sendReplay({ readyState: 1, send: (data: Buffer) => sent.push(data) });
+  const text = sent[0]!.toString("latin1");
+  assert.ok(text.startsWith("\u001bc\u001b[?1049h\u001b[?1000h\u001b[?1006h"));
+  assert.ok(text.endsWith("E"));
+  assert.ok(text.length < 300_000);
+});

@@ -2,6 +2,8 @@ import { supabase } from "@/integrations/supabase/client";
 import type { ProjectFiles } from "@/lib/sandbox";
 import { isInternalRuntimeProjectPath, isSensitiveProjectPath } from "@/lib/agent-project-paths";
 import { loadProjectFilesFromGitHub, saveProjectFilesToGitHub } from "@/lib/github-import.functions";
+import { createCoalescingQueue } from "@/lib/coalescing-queue";
+import { diffProjectFiles } from "@/lib/project-file-merge";
 
 type LocalProjectSnapshot = {
   user_id: string;
@@ -47,12 +49,64 @@ async function readLocalProjectFiles(projectId: string): Promise<{ files: Projec
   return { files, ready: Object.keys(files).length > 0, userId: snapshot.user_id };
 }
 
+/**
+ * Files the database refuses by constraint (any .env* name, .git, node_modules
+ * and malformed paths). One such file used to make every save of the whole
+ * project fail, so they are left out of the cloud copy instead.
+ */
+const CLOUD_UNSUPPORTED_PATH = /^\/|(?:^|\/)\.\.?(?:\/|$)|(?:^|\/)\.env(?:$|\.)|(?:^|\/)node_modules(?:\/|$)|(?:^|\/)\.git(?:\/|$)|\\/;
+
+export function isCloudStorableProjectPath(path: string) {
+  return path.length >= 1 && path.length <= 1024 && !CLOUD_UNSUPPORTED_PATH.test(path) && !isInternalRuntimeProjectPath(path);
+}
+
+function storableFiles(files: ProjectFiles): ProjectFiles {
+  return Object.fromEntries(Object.entries(files).filter(([path, content]) =>
+    typeof content === "string" && isCloudStorableProjectPath(path)));
+}
+
+// The last snapshot this tab knows to be in Supabase, used to send only what changed.
+const committedSnapshots = new Map<string, ProjectFiles>();
+const MAX_INCREMENTAL_FILES = 60;
+const MAX_INCREMENTAL_BYTES = 3_000_000;
+
+/** Write only the changed files. Returns false when a complete staged save is needed instead. */
+async function persistChangedProjectFiles(projectId: string, userId: string, next: ProjectFiles): Promise<boolean> {
+  const previous = committedSnapshots.get(projectId);
+  if (!previous) return false;
+  const { changed, deleted } = diffProjectFiles(previous, next);
+  const changedEntries = Object.entries(changed);
+  if (!changedEntries.length && !deleted.length) return true;
+  if (changedEntries.length > MAX_INCREMENTAL_FILES || deleted.length > MAX_INCREMENTAL_FILES) return false;
+  const encoder = new TextEncoder();
+  if (changedEntries.reduce((total, [, content]) => total + encoder.encode(content).byteLength, 0) > MAX_INCREMENTAL_BYTES) return false;
+
+  // Reserve a revision first so an older complete save from another tab cannot
+  // finalize over these rows afterwards.
+  const { error: revisionError } = await supabase.rpc("begin_agent_project_file_staging", { p_project_id: projectId });
+  if (revisionError) throw new Error("Could not reserve a safe project save: " + revisionError.message);
+  const now = new Date().toISOString();
+  if (changedEntries.length) {
+    const { error } = await supabase.from("agent_project_files").upsert(
+      changedEntries.map(([filePath, content]) => ({ project_id: projectId, user_id: userId, file_path: filePath, content, updated_at: now })),
+      { onConflict: "project_id,file_path" },
+    );
+    if (error) throw new Error("Could not save project files: " + error.message);
+  }
+  if (deleted.length) {
+    const { error } = await supabase.from("agent_project_files").delete()
+      .eq("project_id", projectId).eq("user_id", userId).in("file_path", deleted);
+    if (error) throw new Error("Could not remove deleted project files: " + error.message);
+  }
+  const { error: projectError } = await supabase.from("agent_projects").update({ updated_at: now }).eq("id", projectId);
+  if (projectError) console.warn("[DevStudio] Files were saved, but the project date could not be updated:", projectError.message);
+  return true;
+}
+
 async function persistLocalProjectFiles(projectId: string, userId: string, files: ProjectFiles): Promise<void> {
-  const entries = Object.entries(files).filter(([path, content]) =>
-    !isInternalRuntimeProjectPath(path) && typeof content === "string",
-  );
+  const entries = Object.entries(storableFiles(files));
   if (entries.length > 2_000 || entries.reduce((total, [, content]) => total + new TextEncoder().encode(content).byteLength, 0) > 100_000_000) {
-    throw new Error("This project exceeds the 100 MB project storage limit.");
+    throw new Error("This project exceeds the 2,000 file or 100 MB project storage limit.");
   }
 
   const { data: revision, error: revisionError } = await supabase.rpc("begin_agent_project_file_staging", {
@@ -81,12 +135,16 @@ async function persistLocalProjectFiles(projectId: string, userId: string, files
       batchBytes += bytes;
     }
     await flush();
-    const { error: finalizeError } = await supabase.rpc("finalize_agent_project_file_staging", {
+    const { data: savedCount, error: finalizeError } = await supabase.rpc("finalize_agent_project_file_staging", {
       p_project_id: projectId,
       p_import_id: importId,
       p_revision: revision,
     });
     if (finalizeError) throw new Error("Could not finalize the project save: " + finalizeError.message);
+    // The database answers -1 when a newer save won the race. Nothing was written.
+    if (typeof savedCount === "number" && savedCount < 0) {
+      throw new Error("Another tab or the agent saved this project at the same moment. Your changes will be saved again.");
+    }
   } catch (error) {
     await supabase.from("agent_project_file_staging").delete()
       .eq("project_id", projectId)
@@ -98,8 +156,14 @@ async function persistLocalProjectFiles(projectId: string, userId: string, files
 export async function loadProjectFiles(projectId: string, _skipDrive = false): Promise<ProjectFiles> {
   // Supabase is the durable workspace copy. GitHub is a sync target, never a
   // prerequisite for opening a project or recovering its saved source files.
+  // A save that is still on its way must land first, otherwise reopening a
+  // project right after leaving it would show (and later re-save) older files.
+  await projectSaveQueue.idle(projectId);
   const local = await readLocalProjectFiles(projectId);
-  if (local.ready) return local.files;
+  if (local.ready) {
+    committedSnapshots.set(projectId, storableFiles(local.files));
+    return { ...local.files };
+  }
 
   try {
     const result = await loadProjectFilesFromGitHub({ data: { projectId } });
@@ -134,31 +198,85 @@ export async function deleteProjectFile(projectId: string, filePath: string) {
   await saveProjectFiles(projectId, project.user_id, current);
 }
 
-// Serialize complete snapshots per project so overlapping saves cannot finalize
-// out of order. Persist locally first; GitHub synchronization is best-effort.
-const projectSaveQueues = new Map<string, Promise<void>>();
+// Projects whose next save must replace the whole stored snapshot.
+const fullSaveRequested = new Set<string>();
 
-export function saveProjectFiles(projectId: string, _userId: string, files: ProjectFiles, _skipDrive = false) {
-  const previous = projectSaveQueues.get(projectId) ?? Promise.resolve();
-  const next = previous.catch(() => undefined).then(async () => {
+// GitHub is a mirror. It is updated in the background so that saving in the
+// editor costs one small Supabase write and not a complete repository push.
+const githubSyncQueue = createCoalescingQueue<ProjectFiles>(async (projectId, files) => {
+  try {
+    await saveProjectFilesToGitHub({ data: { projectId, files } });
+  } catch (error) {
+    console.warn("[DevStudio] Local project save succeeded; GitHub sync is pending:", error);
+  }
+});
+const githubSyncTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; files: ProjectFiles }>();
+const GITHUB_SYNC_DELAY_MS = 4_000;
+
+function scheduleGitHubSync(projectId: string, files: ProjectFiles) {
+  const waiting = githubSyncTimers.get(projectId);
+  if (waiting) {
+    // Keep the original deadline so continuous typing cannot postpone the mirror forever.
+    waiting.files = files;
+    return;
+  }
+  const entry = {
+    files,
+    timer: setTimeout(() => {
+      githubSyncTimers.delete(projectId);
+      void githubSyncQueue.push(projectId, entry.files);
+    }, GITHUB_SYNC_DELAY_MS),
+  };
+  githubSyncTimers.set(projectId, entry);
+}
+
+/** Wait until the GitHub mirror has the newest saved files, for example before a deploy that reads the repository. */
+export async function flushProjectGitHubSync(projectId: string): Promise<void> {
+  await projectSaveQueue.idle(projectId);
+  const waiting = githubSyncTimers.get(projectId);
+  if (waiting) {
+    clearTimeout(waiting.timer);
+    githubSyncTimers.delete(projectId);
+    void githubSyncQueue.push(projectId, waiting.files);
+  }
+  await githubSyncQueue.idle(projectId);
+}
+
+// One save at a time per project. While one is running only the newest waiting
+// snapshot is kept, so saves can never finalize out of order or pile up.
+const projectOwners = new Map<string, string>();
+const projectSaveQueue = createCoalescingQueue<ProjectFiles>(async (projectId, files) => {
+  let ownerId = projectOwners.get(projectId);
+  if (!ownerId) {
     const { data: project, error: projectError } = await supabase
       .from("agent_projects").select("id,user_id").eq("id", projectId).maybeSingle();
     if (projectError || !project) throw new Error("Project ownership could not be verified. Your files were not changed.");
-
-    // This commit to Supabase completes before any optional provider request.
-    await persistLocalProjectFiles(projectId, project.user_id, files);
-
-    try {
-      const githubResult = await saveProjectFilesToGitHub({ data: { projectId, files } });
-      if (githubResult.handled) return;
-    } catch (error) {
-      console.warn("[DevStudio] Local project save succeeded; GitHub sync is pending:", error);
+    ownerId = project.user_id;
+    projectOwners.set(projectId, ownerId);
+  }
+  const next = storableFiles(files);
+  const full = fullSaveRequested.delete(projectId);
+  try {
+    if (full || !(await persistChangedProjectFiles(projectId, ownerId, next))) {
+      await persistLocalProjectFiles(projectId, ownerId, next);
     }
-  });
-  projectSaveQueues.set(projectId, next);
-  return next.finally(() => {
-    if (projectSaveQueues.get(projectId) === next) projectSaveQueues.delete(projectId);
-  });
+    committedSnapshots.set(projectId, next);
+  } catch (error) {
+    // The stored state is unknown now, so the next attempt writes everything.
+    committedSnapshots.delete(projectId);
+    throw error;
+  }
+  scheduleGitHubSync(projectId, files);
+});
+
+/**
+ * Save the project to Supabase. Resolves once the files are durable there; the
+ * GitHub mirror follows in the background. Pass `full` to replace the stored
+ * snapshot completely (checkpoint restore, generated projects).
+ */
+export function saveProjectFiles(projectId: string, _userId: string, files: ProjectFiles, options: { full?: boolean } = {}) {
+  if (options.full) fullSaveRequested.add(projectId);
+  return projectSaveQueue.push(projectId, { ...files });
 }
 
 /**
@@ -215,7 +333,7 @@ export async function downloadProjectArchive(projectId: string, userId: string, 
   }
   const crc32 = (bytes: Uint8Array) => {
     let crc = 0xffffffff;
-    for (const byte of bytes) crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+    for (const byte of bytes) crc = (crcTable[(crc ^ byte) & 0xff] ?? 0) ^ (crc >>> 8);
     return (crc ^ 0xffffffff) >>> 0;
   };
   const u16 = (view: DataView, offset: number, value: number) => view.setUint16(offset, value, true);
@@ -253,7 +371,7 @@ export async function downloadProjectArchive(projectId: string, userId: string, 
   u16(ev, 8, entries.size); u16(ev, 10, entries.size);
   u32(ev, 12, centralSize); u32(ev, 16, localOffset); u16(ev, 20, 0);
   const safeName = (projectName || "devstudio-project").trim().replace(/[^a-z0-9._-]+/gi, "-").replace(/^-+|-+$/g, "") || "devstudio-project";
-  const blob = new Blob([...localParts, ...centralParts, end], { type: "application/zip" });
+  const blob = new Blob([...localParts, ...centralParts, end] as BlobPart[], { type: "application/zip" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;

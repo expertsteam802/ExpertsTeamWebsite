@@ -13,34 +13,66 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as AiRouteImport } from './routes/ai'
-import { Route as AiProjectIdRouteImport } from './routes/ai.$projectId'
-import { Route as ChatRouteImport } from './routes/chat'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as ChatRouteImport } from './routes/chat'
 import { Route as CommunityRouteImport } from './routes/community'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as CookiesRouteImport } from './routes/cookies'
+import { Route as DevstudioRouteImport } from './routes/devstudio'
 import { Route as EntertainmentRouteImport } from './routes/entertainment'
 import { Route as ExploreRouteImport } from './routes/explore'
 import { Route as LearnRouteImport } from './routes/learn'
-import { Route as LearnVideoVideoIdRouteImport } from './routes/learn.video.$videoId'
-import { Route as VideoplayerVideoIdRouteImport } from './routes/videoplayer.$videoId'
-import { Route as SoftwareRouteImport } from './routes/software'
 import { Route as MessagesRouteImport } from './routes/messages'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ProjectsRouteImport } from './routes/projects'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as ShowcaseRouteImport } from './routes/showcase'
+import { Route as SoftwareRouteImport } from './routes/software'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as VaultRouteImport } from './routes/vault'
 import { Route as VideosRouteImport } from './routes/videos'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
-import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedConnectionsRouteImport } from './routes/_authenticated/connections'
 import { Route as AuthenticatedCreatorRouteImport } from './routes/_authenticated/creator'
+import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
+import { Route as AuthenticatedEarnRouteImport } from './routes/_authenticated/earn'
+import { Route as AgentProjectNameRouteImport } from './routes/agent.$projectName'
+import { Route as AiProjectIdRouteImport } from './routes/ai.$projectId'
 import { Route as AppsSlugRouteImport } from './routes/apps.$slug'
-import { Route as ApiAiStreamRouteImport } from './routes/api.ai.stream'
-import { Route as ApiStripeCreditsWebhookRouteImport } from './routes/api.stripe.credits.webhook'
+import { Route as DevstudioProjectIdRouteImport } from './routes/devstudio.$projectId'
+import { Route as DevstudioConnectionsRouteImport } from './routes/devstudio.connections'
+import { Route as DevstudioPricingRouteImport } from './routes/devstudio.pricing'
 import { Route as StagingSlugRouteImport } from './routes/staging.$slug'
+import { Route as StudioProjectIdRouteImport } from './routes/studio.$projectId'
+import { Route as VideoplayerVideoIdRouteImport } from './routes/videoplayer.$videoId'
+import { Route as ApiAiChatRouteImport } from './routes/api.ai.chat'
+import { Route as ApiAiStreamRouteImport } from './routes/api.ai.stream'
+import { Route as ApiCronInstaboxCleanupRouteImport } from './routes/api.cron.instabox-cleanup'
+import { Route as ApiDevstudioKiloRouteImport } from './routes/api.devstudio.kilo'
+import { Route as ApiPlatformMediaIdRouteImport } from './routes/api.platform-media.$id'
+import { Route as ApiPlatformMediaChunkRouteImport } from './routes/api.platform-media.chunk'
+import { Route as ApiPlatformMediaRegisterPublishedRouteImport } from './routes/api.platform-media.register-published'
+import { Route as ApiPlatformMediaStartRouteImport } from './routes/api.platform-media.start'
+import { Route as ApiPlatformMediaUploadRouteImport } from './routes/api.platform-media.upload'
+import { Route as ChatShareTokenRouteImport } from './routes/chat.share.$token'
+import { Route as LearnLessonLessonIdRouteImport } from './routes/learn.lesson.$lessonId'
+import { Route as LearnVideoVideoIdRouteImport } from './routes/learn.video.$videoId'
+import { Route as ApiAgentTerminalDisconnectRouteImport } from './routes/api.agent.terminal.disconnect'
+import { Route as ApiDevstudioCodespacesBootstrapRouteImport } from './routes/api.devstudio.codespaces.bootstrap'
+import { Route as ApiDevstudioKiloBootstrapRouteImport } from './routes/api.devstudio.kilo.bootstrap'
+import { Route as ApiFlutterwaveStudioWebhookRouteImport } from './routes/api.flutterwave.studio.webhook'
+import { Route as ApiPluginsGithubCallbackRouteImport } from './routes/api.plugins.github.callback'
+import { Route as ApiPluginsGithubWebhookRouteImport } from './routes/api.plugins.github.webhook'
+import { Route as ApiPluginsGoogle_driveCallbackRouteImport } from './routes/api.plugins.google_drive.callback'
+import { Route as ApiPluginsInstaboxCallbackRouteImport } from './routes/api.plugins.instabox.callback'
+import { Route as ApiPluginsNetlifyCallbackRouteImport } from './routes/api.plugins.netlify.callback'
+import { Route as ApiPluginsSupabaseCallbackRouteImport } from './routes/api.plugins.supabase.callback'
+import { Route as ApiPluginsVercelCallbackRouteImport } from './routes/api.plugins.vercel.callback'
+import { Route as ApiStripeCreditsWebhookRouteImport } from './routes/api.stripe.credits.webhook'
+import { Route as ApiDevstudioTerminalActionsProjectIdRouteImport } from './routes/api.devstudio.terminal.actions.$projectId'
+import { Route as ApiDevstudioProjectsProjectIdUsageEventsRouteImport } from './routes/api.devstudio.projects.$projectId.usage.events'
+import { Route as ApiPublishedAppUserIdProjectIdReleaseIdSplatRouteImport } from './routes/api.published-app.$userId.$projectId.$releaseId.$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -61,19 +93,14 @@ const AiRoute = AiRouteImport.update({
   path: '/ai',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AiProjectIdRoute = AiProjectIdRouteImport.update({
-  id: '/ai/$projectId',
-  path: '/ai/$projectId',
+const AuthRoute = AuthRouteImport.update({
+  id: '/auth',
+  path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ChatRoute = ChatRouteImport.update({
   id: '/chat',
   path: '/chat',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AuthRoute = AuthRouteImport.update({
-  id: '/auth',
-  path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CommunityRoute = CommunityRouteImport.update({
@@ -91,6 +118,11 @@ const CookiesRoute = CookiesRouteImport.update({
   path: '/cookies',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DevstudioRoute = DevstudioRouteImport.update({
+  id: '/devstudio',
+  path: '/devstudio',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const EntertainmentRoute = EntertainmentRouteImport.update({
   id: '/entertainment',
   path: '/entertainment',
@@ -104,21 +136,6 @@ const ExploreRoute = ExploreRouteImport.update({
 const LearnRoute = LearnRouteImport.update({
   id: '/learn',
   path: '/learn',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LearnVideoVideoIdRoute = LearnVideoVideoIdRouteImport.update({
-  id: '/learn/video/$videoId',
-  path: '/learn/video/$videoId',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const VideoplayerVideoIdRoute = VideoplayerVideoIdRouteImport.update({
-  id: '/videoplayer/$videoId',
-  path: '/videoplayer/$videoId',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SoftwareRoute = SoftwareRouteImport.update({
-  id: '/software',
-  path: '/software',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MessagesRoute = MessagesRouteImport.update({
@@ -141,9 +158,19 @@ const ProjectsRoute = ProjectsRouteImport.update({
   path: '/projects',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ShowcaseRoute = ShowcaseRouteImport.update({
   id: '/showcase',
   path: '/showcase',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SoftwareRoute = SoftwareRouteImport.update({
+  id: '/software',
+  path: '/software',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TermsRoute = TermsRouteImport.update({
@@ -166,24 +193,75 @@ const AuthenticatedAdminRoute = AuthenticatedAdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
-  id: '/dashboard',
-  path: '/dashboard',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
-const AuthenticatedConnectionsRoute = AuthenticatedConnectionsRouteImport.update({
-  id: '/connections',
-  path: '/connections',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
+const AuthenticatedConnectionsRoute =
+  AuthenticatedConnectionsRouteImport.update({
+    id: '/connections',
+    path: '/connections',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedCreatorRoute = AuthenticatedCreatorRouteImport.update({
   id: '/creator',
   path: '/creator',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedEarnRoute = AuthenticatedEarnRouteImport.update({
+  id: '/earn',
+  path: '/earn',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AgentProjectNameRoute = AgentProjectNameRouteImport.update({
+  id: '/agent/$projectName',
+  path: '/agent/$projectName',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AiProjectIdRoute = AiProjectIdRouteImport.update({
+  id: '/$projectId',
+  path: '/$projectId',
+  getParentRoute: () => AiRoute,
+} as any)
 const AppsSlugRoute = AppsSlugRouteImport.update({
   id: '/apps/$slug',
   path: '/apps/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DevstudioProjectIdRoute = DevstudioProjectIdRouteImport.update({
+  id: '/$projectId',
+  path: '/$projectId',
+  getParentRoute: () => DevstudioRoute,
+} as any)
+const DevstudioConnectionsRoute = DevstudioConnectionsRouteImport.update({
+  id: '/connections',
+  path: '/connections',
+  getParentRoute: () => DevstudioRoute,
+} as any)
+const DevstudioPricingRoute = DevstudioPricingRouteImport.update({
+  id: '/pricing',
+  path: '/pricing',
+  getParentRoute: () => DevstudioRoute,
+} as any)
+const StagingSlugRoute = StagingSlugRouteImport.update({
+  id: '/staging/$slug',
+  path: '/staging/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StudioProjectIdRoute = StudioProjectIdRouteImport.update({
+  id: '/studio/$projectId',
+  path: '/studio/$projectId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VideoplayerVideoIdRoute = VideoplayerVideoIdRouteImport.update({
+  id: '/videoplayer/$videoId',
+  path: '/videoplayer/$videoId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAiChatRoute = ApiAiChatRouteImport.update({
+  id: '/api/ai/chat',
+  path: '/api/ai/chat',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAiStreamRoute = ApiAiStreamRouteImport.update({
@@ -191,115 +269,342 @@ const ApiAiStreamRoute = ApiAiStreamRouteImport.update({
   path: '/api/ai/stream',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCronInstaboxCleanupRoute = ApiCronInstaboxCleanupRouteImport.update({
+  id: '/api/cron/instabox-cleanup',
+  path: '/api/cron/instabox-cleanup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDevstudioKiloRoute = ApiDevstudioKiloRouteImport.update({
+  id: '/api/devstudio/kilo',
+  path: '/api/devstudio/kilo',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPlatformMediaIdRoute = ApiPlatformMediaIdRouteImport.update({
+  id: '/api/platform-media/$id',
+  path: '/api/platform-media/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPlatformMediaChunkRoute = ApiPlatformMediaChunkRouteImport.update({
+  id: '/api/platform-media/chunk',
+  path: '/api/platform-media/chunk',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPlatformMediaRegisterPublishedRoute =
+  ApiPlatformMediaRegisterPublishedRouteImport.update({
+    id: '/api/platform-media/register-published',
+    path: '/api/platform-media/register-published',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPlatformMediaStartRoute = ApiPlatformMediaStartRouteImport.update({
+  id: '/api/platform-media/start',
+  path: '/api/platform-media/start',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPlatformMediaUploadRoute = ApiPlatformMediaUploadRouteImport.update({
+  id: '/api/platform-media/upload',
+  path: '/api/platform-media/upload',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChatShareTokenRoute = ChatShareTokenRouteImport.update({
+  id: '/share/$token',
+  path: '/share/$token',
+  getParentRoute: () => ChatRoute,
+} as any)
+const LearnLessonLessonIdRoute = LearnLessonLessonIdRouteImport.update({
+  id: '/lesson/$lessonId',
+  path: '/lesson/$lessonId',
+  getParentRoute: () => LearnRoute,
+} as any)
+const LearnVideoVideoIdRoute = LearnVideoVideoIdRouteImport.update({
+  id: '/video/$videoId',
+  path: '/video/$videoId',
+  getParentRoute: () => LearnRoute,
+} as any)
+const ApiAgentTerminalDisconnectRoute =
+  ApiAgentTerminalDisconnectRouteImport.update({
+    id: '/api/agent/terminal/disconnect',
+    path: '/api/agent/terminal/disconnect',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiDevstudioCodespacesBootstrapRoute =
+  ApiDevstudioCodespacesBootstrapRouteImport.update({
+    id: '/api/devstudio/codespaces/bootstrap',
+    path: '/api/devstudio/codespaces/bootstrap',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiDevstudioKiloBootstrapRoute =
+  ApiDevstudioKiloBootstrapRouteImport.update({
+    id: '/bootstrap',
+    path: '/bootstrap',
+    getParentRoute: () => ApiDevstudioKiloRoute,
+  } as any)
+const ApiFlutterwaveStudioWebhookRoute =
+  ApiFlutterwaveStudioWebhookRouteImport.update({
+    id: '/api/flutterwave/studio/webhook',
+    path: '/api/flutterwave/studio/webhook',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPluginsGithubCallbackRoute =
+  ApiPluginsGithubCallbackRouteImport.update({
+    id: '/api/plugins/github/callback',
+    path: '/api/plugins/github/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPluginsGithubWebhookRoute = ApiPluginsGithubWebhookRouteImport.update({
+  id: '/api/plugins/github/webhook',
+  path: '/api/plugins/github/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPluginsGoogle_driveCallbackRoute =
+  ApiPluginsGoogle_driveCallbackRouteImport.update({
+    id: '/api/plugins/google_drive/callback',
+    path: '/api/plugins/google_drive/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPluginsInstaboxCallbackRoute =
+  ApiPluginsInstaboxCallbackRouteImport.update({
+    id: '/api/plugins/instabox/callback',
+    path: '/api/plugins/instabox/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPluginsNetlifyCallbackRoute =
+  ApiPluginsNetlifyCallbackRouteImport.update({
+    id: '/api/plugins/netlify/callback',
+    path: '/api/plugins/netlify/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPluginsSupabaseCallbackRoute =
+  ApiPluginsSupabaseCallbackRouteImport.update({
+    id: '/api/plugins/supabase/callback',
+    path: '/api/plugins/supabase/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPluginsVercelCallbackRoute =
+  ApiPluginsVercelCallbackRouteImport.update({
+    id: '/api/plugins/vercel/callback',
+    path: '/api/plugins/vercel/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiStripeCreditsWebhookRoute = ApiStripeCreditsWebhookRouteImport.update({
   id: '/api/stripe/credits/webhook',
   path: '/api/stripe/credits/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
-const StagingSlugRoute = StagingSlugRouteImport.update({
-  id: '/staging/$slug',
-  path: '/staging/$slug',
-  getParentRoute: () => rootRouteImport,
-} as any)
+const ApiDevstudioTerminalActionsProjectIdRoute =
+  ApiDevstudioTerminalActionsProjectIdRouteImport.update({
+    id: '/api/devstudio/terminal/actions/$projectId',
+    path: '/api/devstudio/terminal/actions/$projectId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiDevstudioProjectsProjectIdUsageEventsRoute =
+  ApiDevstudioProjectsProjectIdUsageEventsRouteImport.update({
+    id: '/api/devstudio/projects/$projectId/usage/events',
+    path: '/api/devstudio/projects/$projectId/usage/events',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublishedAppUserIdProjectIdReleaseIdSplatRoute =
+  ApiPublishedAppUserIdProjectIdReleaseIdSplatRouteImport.update({
+    id: '/api/published-app/$userId/$projectId/$releaseId/$',
+    path: '/api/published-app/$userId/$projectId/$releaseId/$',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
-  '/ai': typeof AiRoute
-  '/ai/$projectId': typeof AiProjectIdRoute
-  '/ai/$projectId': typeof AiProjectIdRoute
-  '/ai/$projectId': typeof AiProjectIdRoute
-  '/chat': typeof ChatRoute
+  '/ai': typeof AiRouteWithChildren
   '/auth': typeof AuthRoute
+  '/chat': typeof ChatRouteWithChildren
   '/community': typeof CommunityRoute
   '/contact': typeof ContactRoute
   '/cookies': typeof CookiesRoute
+  '/devstudio': typeof DevstudioRouteWithChildren
   '/entertainment': typeof EntertainmentRoute
   '/explore': typeof ExploreRoute
-  '/learn': typeof LearnRoute
-  '/learn/video/$videoId': typeof LearnVideoVideoIdRoute
-  '/videoplayer/$videoId': typeof VideoplayerVideoIdRoute
-  '/software': typeof SoftwareRoute
-  '/creator': typeof AuthenticatedCreatorRoute
+  '/learn': typeof LearnRouteWithChildren
   '/messages': typeof MessagesRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/projects': typeof ProjectsRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/showcase': typeof ShowcaseRoute
+  '/software': typeof SoftwareRoute
   '/terms': typeof TermsRoute
   '/vault': typeof VaultRoute
   '/videos': typeof VideosRoute
   '/admin': typeof AuthenticatedAdminRoute
-  '/dashboard': typeof AuthenticatedDashboardRoute
   '/connections': typeof AuthenticatedConnectionsRoute
+  '/creator': typeof AuthenticatedCreatorRoute
+  '/dashboard': typeof AuthenticatedDashboardRoute
+  '/earn': typeof AuthenticatedEarnRoute
+  '/agent/$projectName': typeof AgentProjectNameRoute
+  '/ai/$projectId': typeof AiProjectIdRoute
   '/apps/$slug': typeof AppsSlugRoute
-  '/api/ai/stream': typeof ApiAiStreamRoute
-  '/api/stripe/credits/webhook': typeof ApiStripeCreditsWebhookRoute
+  '/devstudio/$projectId': typeof DevstudioProjectIdRoute
+  '/devstudio/connections': typeof DevstudioConnectionsRoute
+  '/devstudio/pricing': typeof DevstudioPricingRoute
   '/staging/$slug': typeof StagingSlugRoute
+  '/studio/$projectId': typeof StudioProjectIdRoute
+  '/videoplayer/$videoId': typeof VideoplayerVideoIdRoute
+  '/api/ai/chat': typeof ApiAiChatRoute
+  '/api/ai/stream': typeof ApiAiStreamRoute
+  '/api/cron/instabox-cleanup': typeof ApiCronInstaboxCleanupRoute
+  '/api/devstudio/kilo': typeof ApiDevstudioKiloRouteWithChildren
+  '/api/platform-media/$id': typeof ApiPlatformMediaIdRoute
+  '/api/platform-media/chunk': typeof ApiPlatformMediaChunkRoute
+  '/api/platform-media/register-published': typeof ApiPlatformMediaRegisterPublishedRoute
+  '/api/platform-media/start': typeof ApiPlatformMediaStartRoute
+  '/api/platform-media/upload': typeof ApiPlatformMediaUploadRoute
+  '/chat/share/$token': typeof ChatShareTokenRoute
+  '/learn/lesson/$lessonId': typeof LearnLessonLessonIdRoute
+  '/learn/video/$videoId': typeof LearnVideoVideoIdRoute
+  '/api/agent/terminal/disconnect': typeof ApiAgentTerminalDisconnectRoute
+  '/api/devstudio/codespaces/bootstrap': typeof ApiDevstudioCodespacesBootstrapRoute
+  '/api/devstudio/kilo/bootstrap': typeof ApiDevstudioKiloBootstrapRoute
+  '/api/flutterwave/studio/webhook': typeof ApiFlutterwaveStudioWebhookRoute
+  '/api/plugins/github/callback': typeof ApiPluginsGithubCallbackRoute
+  '/api/plugins/github/webhook': typeof ApiPluginsGithubWebhookRoute
+  '/api/plugins/google_drive/callback': typeof ApiPluginsGoogle_driveCallbackRoute
+  '/api/plugins/instabox/callback': typeof ApiPluginsInstaboxCallbackRoute
+  '/api/plugins/netlify/callback': typeof ApiPluginsNetlifyCallbackRoute
+  '/api/plugins/supabase/callback': typeof ApiPluginsSupabaseCallbackRoute
+  '/api/plugins/vercel/callback': typeof ApiPluginsVercelCallbackRoute
+  '/api/stripe/credits/webhook': typeof ApiStripeCreditsWebhookRoute
+  '/api/devstudio/terminal/actions/$projectId': typeof ApiDevstudioTerminalActionsProjectIdRoute
+  '/api/devstudio/projects/$projectId/usage/events': typeof ApiDevstudioProjectsProjectIdUsageEventsRoute
+  '/api/published-app/$userId/$projectId/$releaseId/$': typeof ApiPublishedAppUserIdProjectIdReleaseIdSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
-  '/ai': typeof AiRoute
-  '/chat': typeof ChatRoute
+  '/ai': typeof AiRouteWithChildren
   '/auth': typeof AuthRoute
+  '/chat': typeof ChatRouteWithChildren
   '/community': typeof CommunityRoute
   '/contact': typeof ContactRoute
   '/cookies': typeof CookiesRoute
+  '/devstudio': typeof DevstudioRouteWithChildren
   '/entertainment': typeof EntertainmentRoute
   '/explore': typeof ExploreRoute
-  '/learn': typeof LearnRoute
-  '/learn/video/$videoId': typeof LearnVideoVideoIdRoute
-  '/videoplayer/$videoId': typeof VideoplayerVideoIdRoute
-  '/software': typeof SoftwareRoute
-  '/creator': typeof AuthenticatedCreatorRoute
+  '/learn': typeof LearnRouteWithChildren
   '/messages': typeof MessagesRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/projects': typeof ProjectsRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/showcase': typeof ShowcaseRoute
+  '/software': typeof SoftwareRoute
   '/terms': typeof TermsRoute
   '/vault': typeof VaultRoute
   '/videos': typeof VideosRoute
   '/admin': typeof AuthenticatedAdminRoute
-  '/dashboard': typeof AuthenticatedDashboardRoute
   '/connections': typeof AuthenticatedConnectionsRoute
+  '/creator': typeof AuthenticatedCreatorRoute
+  '/dashboard': typeof AuthenticatedDashboardRoute
+  '/earn': typeof AuthenticatedEarnRoute
+  '/agent/$projectName': typeof AgentProjectNameRoute
+  '/ai/$projectId': typeof AiProjectIdRoute
   '/apps/$slug': typeof AppsSlugRoute
+  '/devstudio/$projectId': typeof DevstudioProjectIdRoute
+  '/devstudio/connections': typeof DevstudioConnectionsRoute
+  '/devstudio/pricing': typeof DevstudioPricingRoute
+  '/staging/$slug': typeof StagingSlugRoute
+  '/studio/$projectId': typeof StudioProjectIdRoute
+  '/videoplayer/$videoId': typeof VideoplayerVideoIdRoute
+  '/api/ai/chat': typeof ApiAiChatRoute
   '/api/ai/stream': typeof ApiAiStreamRoute
+  '/api/cron/instabox-cleanup': typeof ApiCronInstaboxCleanupRoute
+  '/api/devstudio/kilo': typeof ApiDevstudioKiloRouteWithChildren
+  '/api/platform-media/$id': typeof ApiPlatformMediaIdRoute
+  '/api/platform-media/chunk': typeof ApiPlatformMediaChunkRoute
+  '/api/platform-media/register-published': typeof ApiPlatformMediaRegisterPublishedRoute
+  '/api/platform-media/start': typeof ApiPlatformMediaStartRoute
+  '/api/platform-media/upload': typeof ApiPlatformMediaUploadRoute
+  '/chat/share/$token': typeof ChatShareTokenRoute
+  '/learn/lesson/$lessonId': typeof LearnLessonLessonIdRoute
+  '/learn/video/$videoId': typeof LearnVideoVideoIdRoute
+  '/api/agent/terminal/disconnect': typeof ApiAgentTerminalDisconnectRoute
+  '/api/devstudio/codespaces/bootstrap': typeof ApiDevstudioCodespacesBootstrapRoute
+  '/api/devstudio/kilo/bootstrap': typeof ApiDevstudioKiloBootstrapRoute
+  '/api/flutterwave/studio/webhook': typeof ApiFlutterwaveStudioWebhookRoute
+  '/api/plugins/github/callback': typeof ApiPluginsGithubCallbackRoute
+  '/api/plugins/github/webhook': typeof ApiPluginsGithubWebhookRoute
+  '/api/plugins/google_drive/callback': typeof ApiPluginsGoogle_driveCallbackRoute
+  '/api/plugins/instabox/callback': typeof ApiPluginsInstaboxCallbackRoute
+  '/api/plugins/netlify/callback': typeof ApiPluginsNetlifyCallbackRoute
+  '/api/plugins/supabase/callback': typeof ApiPluginsSupabaseCallbackRoute
+  '/api/plugins/vercel/callback': typeof ApiPluginsVercelCallbackRoute
+  '/api/stripe/credits/webhook': typeof ApiStripeCreditsWebhookRoute
+  '/api/devstudio/terminal/actions/$projectId': typeof ApiDevstudioTerminalActionsProjectIdRoute
+  '/api/devstudio/projects/$projectId/usage/events': typeof ApiDevstudioProjectsProjectIdUsageEventsRoute
+  '/api/published-app/$userId/$projectId/$releaseId/$': typeof ApiPublishedAppUserIdProjectIdReleaseIdSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
-  '/chat': typeof ChatRoute
   '/about': typeof AboutRoute
-  '/ai': typeof AiRoute
+  '/ai': typeof AiRouteWithChildren
   '/auth': typeof AuthRoute
+  '/chat': typeof ChatRouteWithChildren
   '/community': typeof CommunityRoute
   '/contact': typeof ContactRoute
   '/cookies': typeof CookiesRoute
+  '/devstudio': typeof DevstudioRouteWithChildren
   '/entertainment': typeof EntertainmentRoute
   '/explore': typeof ExploreRoute
-  '/learn': typeof LearnRoute
-  '/learn/video/$videoId': typeof LearnVideoVideoIdRoute
-  '/videoplayer/$videoId': typeof VideoplayerVideoIdRoute
-  '/software': typeof SoftwareRoute
+  '/learn': typeof LearnRouteWithChildren
   '/messages': typeof MessagesRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/projects': typeof ProjectsRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/showcase': typeof ShowcaseRoute
+  '/software': typeof SoftwareRoute
   '/terms': typeof TermsRoute
   '/vault': typeof VaultRoute
   '/videos': typeof VideosRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
-  '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/connections': typeof AuthenticatedConnectionsRoute
   '/_authenticated/creator': typeof AuthenticatedCreatorRoute
+  '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
+  '/_authenticated/earn': typeof AuthenticatedEarnRoute
+  '/agent/$projectName': typeof AgentProjectNameRoute
+  '/ai/$projectId': typeof AiProjectIdRoute
   '/apps/$slug': typeof AppsSlugRoute
-  '/api/ai/stream': typeof ApiAiStreamRoute
-  '/api/stripe/credits/webhook': typeof ApiStripeCreditsWebhookRoute
+  '/devstudio/$projectId': typeof DevstudioProjectIdRoute
+  '/devstudio/connections': typeof DevstudioConnectionsRoute
+  '/devstudio/pricing': typeof DevstudioPricingRoute
   '/staging/$slug': typeof StagingSlugRoute
+  '/studio/$projectId': typeof StudioProjectIdRoute
+  '/videoplayer/$videoId': typeof VideoplayerVideoIdRoute
+  '/api/ai/chat': typeof ApiAiChatRoute
+  '/api/ai/stream': typeof ApiAiStreamRoute
+  '/api/cron/instabox-cleanup': typeof ApiCronInstaboxCleanupRoute
+  '/api/devstudio/kilo': typeof ApiDevstudioKiloRouteWithChildren
+  '/api/platform-media/$id': typeof ApiPlatformMediaIdRoute
+  '/api/platform-media/chunk': typeof ApiPlatformMediaChunkRoute
+  '/api/platform-media/register-published': typeof ApiPlatformMediaRegisterPublishedRoute
+  '/api/platform-media/start': typeof ApiPlatformMediaStartRoute
+  '/api/platform-media/upload': typeof ApiPlatformMediaUploadRoute
+  '/chat/share/$token': typeof ChatShareTokenRoute
+  '/learn/lesson/$lessonId': typeof LearnLessonLessonIdRoute
+  '/learn/video/$videoId': typeof LearnVideoVideoIdRoute
+  '/api/agent/terminal/disconnect': typeof ApiAgentTerminalDisconnectRoute
+  '/api/devstudio/codespaces/bootstrap': typeof ApiDevstudioCodespacesBootstrapRoute
+  '/api/devstudio/kilo/bootstrap': typeof ApiDevstudioKiloBootstrapRoute
+  '/api/flutterwave/studio/webhook': typeof ApiFlutterwaveStudioWebhookRoute
+  '/api/plugins/github/callback': typeof ApiPluginsGithubCallbackRoute
+  '/api/plugins/github/webhook': typeof ApiPluginsGithubWebhookRoute
+  '/api/plugins/google_drive/callback': typeof ApiPluginsGoogle_driveCallbackRoute
+  '/api/plugins/instabox/callback': typeof ApiPluginsInstaboxCallbackRoute
+  '/api/plugins/netlify/callback': typeof ApiPluginsNetlifyCallbackRoute
+  '/api/plugins/supabase/callback': typeof ApiPluginsSupabaseCallbackRoute
+  '/api/plugins/vercel/callback': typeof ApiPluginsVercelCallbackRoute
+  '/api/stripe/credits/webhook': typeof ApiStripeCreditsWebhookRoute
+  '/api/devstudio/terminal/actions/$projectId': typeof ApiDevstudioTerminalActionsProjectIdRoute
+  '/api/devstudio/projects/$projectId/usage/events': typeof ApiDevstudioProjectsProjectIdUsageEventsRoute
+  '/api/published-app/$userId/$projectId/$releaseId/$': typeof ApiPublishedAppUserIdProjectIdReleaseIdSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -307,75 +612,143 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/ai'
-    | '/chat'
     | '/auth'
+    | '/chat'
     | '/community'
     | '/contact'
     | '/cookies'
+    | '/devstudio'
     | '/entertainment'
     | '/explore'
     | '/learn'
-    | '/learn/video/$videoId'
-    | '/videoplayer/$videoId'
-    | '/software'
-    | '/creator'
     | '/messages'
     | '/pricing'
     | '/privacy'
     | '/projects'
+    | '/reset-password'
     | '/showcase'
+    | '/software'
     | '/terms'
     | '/vault'
     | '/videos'
     | '/admin'
-    | '/dashboard'
     | '/connections'
+    | '/creator'
+    | '/dashboard'
+    | '/earn'
+    | '/agent/$projectName'
+    | '/ai/$projectId'
     | '/apps/$slug'
-    | '/api/ai/stream'
-    | '/api/stripe/credits/webhook'
+    | '/devstudio/$projectId'
+    | '/devstudio/connections'
+    | '/devstudio/pricing'
     | '/staging/$slug'
+    | '/studio/$projectId'
+    | '/videoplayer/$videoId'
+    | '/api/ai/chat'
+    | '/api/ai/stream'
+    | '/api/cron/instabox-cleanup'
+    | '/api/devstudio/kilo'
+    | '/api/platform-media/$id'
+    | '/api/platform-media/chunk'
+    | '/api/platform-media/register-published'
+    | '/api/platform-media/start'
+    | '/api/platform-media/upload'
+    | '/chat/share/$token'
+    | '/learn/lesson/$lessonId'
+    | '/learn/video/$videoId'
+    | '/api/agent/terminal/disconnect'
+    | '/api/devstudio/codespaces/bootstrap'
+    | '/api/devstudio/kilo/bootstrap'
+    | '/api/flutterwave/studio/webhook'
+    | '/api/plugins/github/callback'
+    | '/api/plugins/github/webhook'
+    | '/api/plugins/google_drive/callback'
+    | '/api/plugins/instabox/callback'
+    | '/api/plugins/netlify/callback'
+    | '/api/plugins/supabase/callback'
+    | '/api/plugins/vercel/callback'
+    | '/api/stripe/credits/webhook'
+    | '/api/devstudio/terminal/actions/$projectId'
+    | '/api/devstudio/projects/$projectId/usage/events'
+    | '/api/published-app/$userId/$projectId/$releaseId/$'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/about'
     | '/ai'
-    | '/chat'
     | '/auth'
+    | '/chat'
     | '/community'
     | '/contact'
     | '/cookies'
+    | '/devstudio'
     | '/entertainment'
     | '/explore'
     | '/learn'
-    | '/learn/video/$videoId'
-    | '/software'
-    | '/creator'
     | '/messages'
     | '/pricing'
     | '/privacy'
     | '/projects'
+    | '/reset-password'
     | '/showcase'
+    | '/software'
     | '/terms'
     | '/vault'
     | '/videos'
     | '/admin'
-    | '/dashboard'
     | '/connections'
+    | '/creator'
+    | '/dashboard'
+    | '/earn'
+    | '/agent/$projectName'
+    | '/ai/$projectId'
     | '/apps/$slug'
-    | '/api/ai/stream'
-    | '/api/stripe/credits/webhook'
+    | '/devstudio/$projectId'
+    | '/devstudio/connections'
+    | '/devstudio/pricing'
     | '/staging/$slug'
+    | '/studio/$projectId'
+    | '/videoplayer/$videoId'
+    | '/api/ai/chat'
+    | '/api/ai/stream'
+    | '/api/cron/instabox-cleanup'
+    | '/api/devstudio/kilo'
+    | '/api/platform-media/$id'
+    | '/api/platform-media/chunk'
+    | '/api/platform-media/register-published'
+    | '/api/platform-media/start'
+    | '/api/platform-media/upload'
+    | '/chat/share/$token'
+    | '/learn/lesson/$lessonId'
+    | '/learn/video/$videoId'
+    | '/api/agent/terminal/disconnect'
+    | '/api/devstudio/codespaces/bootstrap'
+    | '/api/devstudio/kilo/bootstrap'
+    | '/api/flutterwave/studio/webhook'
+    | '/api/plugins/github/callback'
+    | '/api/plugins/github/webhook'
+    | '/api/plugins/google_drive/callback'
+    | '/api/plugins/instabox/callback'
+    | '/api/plugins/netlify/callback'
+    | '/api/plugins/supabase/callback'
+    | '/api/plugins/vercel/callback'
+    | '/api/stripe/credits/webhook'
+    | '/api/devstudio/terminal/actions/$projectId'
+    | '/api/devstudio/projects/$projectId/usage/events'
+    | '/api/published-app/$userId/$projectId/$releaseId/$'
   id:
     | '__root__'
     | '/'
     | '/_authenticated'
     | '/about'
     | '/ai'
-    | '/chat'
     | '/auth'
+    | '/chat'
     | '/community'
     | '/contact'
     | '/cookies'
+    | '/devstudio'
     | '/entertainment'
     | '/explore'
     | '/learn'
@@ -383,48 +756,107 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/privacy'
     | '/projects'
+    | '/reset-password'
     | '/showcase'
+    | '/software'
     | '/terms'
     | '/vault'
     | '/videos'
     | '/_authenticated/admin'
-    | '/_authenticated/dashboard'
     | '/_authenticated/connections'
     | '/_authenticated/creator'
+    | '/_authenticated/dashboard'
+    | '/_authenticated/earn'
+    | '/agent/$projectName'
+    | '/ai/$projectId'
     | '/apps/$slug'
-    | '/api/ai/stream'
-    | '/api/stripe/credits/webhook'
+    | '/devstudio/$projectId'
+    | '/devstudio/connections'
+    | '/devstudio/pricing'
     | '/staging/$slug'
+    | '/studio/$projectId'
+    | '/videoplayer/$videoId'
+    | '/api/ai/chat'
+    | '/api/ai/stream'
+    | '/api/cron/instabox-cleanup'
+    | '/api/devstudio/kilo'
+    | '/api/platform-media/$id'
+    | '/api/platform-media/chunk'
+    | '/api/platform-media/register-published'
+    | '/api/platform-media/start'
+    | '/api/platform-media/upload'
+    | '/chat/share/$token'
+    | '/learn/lesson/$lessonId'
+    | '/learn/video/$videoId'
+    | '/api/agent/terminal/disconnect'
+    | '/api/devstudio/codespaces/bootstrap'
+    | '/api/devstudio/kilo/bootstrap'
+    | '/api/flutterwave/studio/webhook'
+    | '/api/plugins/github/callback'
+    | '/api/plugins/github/webhook'
+    | '/api/plugins/google_drive/callback'
+    | '/api/plugins/instabox/callback'
+    | '/api/plugins/netlify/callback'
+    | '/api/plugins/supabase/callback'
+    | '/api/plugins/vercel/callback'
+    | '/api/stripe/credits/webhook'
+    | '/api/devstudio/terminal/actions/$projectId'
+    | '/api/devstudio/projects/$projectId/usage/events'
+    | '/api/published-app/$userId/$projectId/$releaseId/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AboutRoute: typeof AboutRoute
-  AiRoute: typeof AiRoute
-  AiProjectIdRoute: typeof AiProjectIdRoute
-  ChatRoute: typeof ChatRoute
+  AiRoute: typeof AiRouteWithChildren
   AuthRoute: typeof AuthRoute
+  ChatRoute: typeof ChatRouteWithChildren
   CommunityRoute: typeof CommunityRoute
   ContactRoute: typeof ContactRoute
   CookiesRoute: typeof CookiesRoute
+  DevstudioRoute: typeof DevstudioRouteWithChildren
   EntertainmentRoute: typeof EntertainmentRoute
   ExploreRoute: typeof ExploreRoute
-  LearnRoute: typeof LearnRoute
-  LearnVideoVideoIdRoute: typeof LearnVideoVideoIdRoute
-  VideoplayerVideoIdRoute: typeof VideoplayerVideoIdRoute
+  LearnRoute: typeof LearnRouteWithChildren
   MessagesRoute: typeof MessagesRoute
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
   ProjectsRoute: typeof ProjectsRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
   ShowcaseRoute: typeof ShowcaseRoute
+  SoftwareRoute: typeof SoftwareRoute
   TermsRoute: typeof TermsRoute
   VaultRoute: typeof VaultRoute
   VideosRoute: typeof VideosRoute
+  AgentProjectNameRoute: typeof AgentProjectNameRoute
   AppsSlugRoute: typeof AppsSlugRoute
-  ApiAiStreamRoute: typeof ApiAiStreamRoute
-  ApiStripeCreditsWebhookRoute: typeof ApiStripeCreditsWebhookRoute
   StagingSlugRoute: typeof StagingSlugRoute
+  StudioProjectIdRoute: typeof StudioProjectIdRoute
+  VideoplayerVideoIdRoute: typeof VideoplayerVideoIdRoute
+  ApiAiChatRoute: typeof ApiAiChatRoute
+  ApiAiStreamRoute: typeof ApiAiStreamRoute
+  ApiCronInstaboxCleanupRoute: typeof ApiCronInstaboxCleanupRoute
+  ApiDevstudioKiloRoute: typeof ApiDevstudioKiloRouteWithChildren
+  ApiPlatformMediaIdRoute: typeof ApiPlatformMediaIdRoute
+  ApiPlatformMediaChunkRoute: typeof ApiPlatformMediaChunkRoute
+  ApiPlatformMediaRegisterPublishedRoute: typeof ApiPlatformMediaRegisterPublishedRoute
+  ApiPlatformMediaStartRoute: typeof ApiPlatformMediaStartRoute
+  ApiPlatformMediaUploadRoute: typeof ApiPlatformMediaUploadRoute
+  ApiAgentTerminalDisconnectRoute: typeof ApiAgentTerminalDisconnectRoute
+  ApiDevstudioCodespacesBootstrapRoute: typeof ApiDevstudioCodespacesBootstrapRoute
+  ApiFlutterwaveStudioWebhookRoute: typeof ApiFlutterwaveStudioWebhookRoute
+  ApiPluginsGithubCallbackRoute: typeof ApiPluginsGithubCallbackRoute
+  ApiPluginsGithubWebhookRoute: typeof ApiPluginsGithubWebhookRoute
+  ApiPluginsGoogle_driveCallbackRoute: typeof ApiPluginsGoogle_driveCallbackRoute
+  ApiPluginsInstaboxCallbackRoute: typeof ApiPluginsInstaboxCallbackRoute
+  ApiPluginsNetlifyCallbackRoute: typeof ApiPluginsNetlifyCallbackRoute
+  ApiPluginsSupabaseCallbackRoute: typeof ApiPluginsSupabaseCallbackRoute
+  ApiPluginsVercelCallbackRoute: typeof ApiPluginsVercelCallbackRoute
+  ApiStripeCreditsWebhookRoute: typeof ApiStripeCreditsWebhookRoute
+  ApiDevstudioTerminalActionsProjectIdRoute: typeof ApiDevstudioTerminalActionsProjectIdRoute
+  ApiDevstudioProjectsProjectIdUsageEventsRoute: typeof ApiDevstudioProjectsProjectIdUsageEventsRoute
+  ApiPublishedAppUserIdProjectIdReleaseIdSplatRoute: typeof ApiPublishedAppUserIdProjectIdReleaseIdSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -457,11 +889,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AiRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/ai/$projectId': {
-      id: '/ai/$projectId'
-      path: '/ai/$projectId'
-      fullPath: '/ai/$projectId'
-      preLoaderRoute: typeof AiProjectIdRouteImport
+    '/auth': {
+      id: '/auth'
+      path: '/auth'
+      fullPath: '/auth'
+      preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/chat': {
@@ -469,13 +901,6 @@ declare module '@tanstack/react-router' {
       path: '/chat'
       fullPath: '/chat'
       preLoaderRoute: typeof ChatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/auth': {
-      id: '/auth'
-      path: '/auth'
-      fullPath: '/auth'
-      preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/community': {
@@ -499,6 +924,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CookiesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/devstudio': {
+      id: '/devstudio'
+      path: '/devstudio'
+      fullPath: '/devstudio'
+      preLoaderRoute: typeof DevstudioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/entertainment': {
       id: '/entertainment'
       path: '/entertainment'
@@ -518,27 +950,6 @@ declare module '@tanstack/react-router' {
       path: '/learn'
       fullPath: '/learn'
       preLoaderRoute: typeof LearnRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/learn/video/$videoId': {
-      id: '/learn/video/$videoId'
-      path: '/learn/video/$videoId'
-      fullPath: '/learn/video/$videoId'
-      preLoaderRoute: typeof LearnVideoVideoIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/videoplayer/$videoId': {
-      id: '/videoplayer/$videoId'
-      path: '/videoplayer/$videoId'
-      fullPath: '/videoplayer/$videoId'
-      preLoaderRoute: typeof VideoplayerVideoIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/software': {
-      id: '/software'
-      path: '/software'
-      fullPath: '/software'
-      preLoaderRoute: typeof SoftwareRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/messages': {
@@ -569,11 +980,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/showcase': {
       id: '/showcase'
       path: '/showcase'
       fullPath: '/showcase'
       preLoaderRoute: typeof ShowcaseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/software': {
+      id: '/software'
+      path: '/software'
+      fullPath: '/software'
+      preLoaderRoute: typeof SoftwareRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/terms': {
@@ -604,13 +1029,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/dashboard': {
-      id: '/_authenticated/dashboard'
-      path: '/dashboard'
-      fullPath: '/dashboard'
-      preLoaderRoute: typeof AuthenticatedDashboardRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/_authenticated/connections': {
       id: '/_authenticated/connections'
       path: '/connections'
@@ -625,11 +1043,88 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCreatorRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/dashboard': {
+      id: '/_authenticated/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof AuthenticatedDashboardRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/earn': {
+      id: '/_authenticated/earn'
+      path: '/earn'
+      fullPath: '/earn'
+      preLoaderRoute: typeof AuthenticatedEarnRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/agent/$projectName': {
+      id: '/agent/$projectName'
+      path: '/agent/$projectName'
+      fullPath: '/agent/$projectName'
+      preLoaderRoute: typeof AgentProjectNameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ai/$projectId': {
+      id: '/ai/$projectId'
+      path: '/$projectId'
+      fullPath: '/ai/$projectId'
+      preLoaderRoute: typeof AiProjectIdRouteImport
+      parentRoute: typeof AiRoute
+    }
     '/apps/$slug': {
       id: '/apps/$slug'
       path: '/apps/$slug'
       fullPath: '/apps/$slug'
       preLoaderRoute: typeof AppsSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/devstudio/$projectId': {
+      id: '/devstudio/$projectId'
+      path: '/$projectId'
+      fullPath: '/devstudio/$projectId'
+      preLoaderRoute: typeof DevstudioProjectIdRouteImport
+      parentRoute: typeof DevstudioRoute
+    }
+    '/devstudio/connections': {
+      id: '/devstudio/connections'
+      path: '/connections'
+      fullPath: '/devstudio/connections'
+      preLoaderRoute: typeof DevstudioConnectionsRouteImport
+      parentRoute: typeof DevstudioRoute
+    }
+    '/devstudio/pricing': {
+      id: '/devstudio/pricing'
+      path: '/pricing'
+      fullPath: '/devstudio/pricing'
+      preLoaderRoute: typeof DevstudioPricingRouteImport
+      parentRoute: typeof DevstudioRoute
+    }
+    '/staging/$slug': {
+      id: '/staging/$slug'
+      path: '/staging/$slug'
+      fullPath: '/staging/$slug'
+      preLoaderRoute: typeof StagingSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/studio/$projectId': {
+      id: '/studio/$projectId'
+      path: '/studio/$projectId'
+      fullPath: '/studio/$projectId'
+      preLoaderRoute: typeof StudioProjectIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/videoplayer/$videoId': {
+      id: '/videoplayer/$videoId'
+      path: '/videoplayer/$videoId'
+      fullPath: '/videoplayer/$videoId'
+      preLoaderRoute: typeof VideoplayerVideoIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/ai/chat': {
+      id: '/api/ai/chat'
+      path: '/api/ai/chat'
+      fullPath: '/api/ai/chat'
+      preLoaderRoute: typeof ApiAiChatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/ai/stream': {
@@ -639,6 +1134,153 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAiStreamRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cron/instabox-cleanup': {
+      id: '/api/cron/instabox-cleanup'
+      path: '/api/cron/instabox-cleanup'
+      fullPath: '/api/cron/instabox-cleanup'
+      preLoaderRoute: typeof ApiCronInstaboxCleanupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/devstudio/kilo': {
+      id: '/api/devstudio/kilo'
+      path: '/api/devstudio/kilo'
+      fullPath: '/api/devstudio/kilo'
+      preLoaderRoute: typeof ApiDevstudioKiloRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/platform-media/$id': {
+      id: '/api/platform-media/$id'
+      path: '/api/platform-media/$id'
+      fullPath: '/api/platform-media/$id'
+      preLoaderRoute: typeof ApiPlatformMediaIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/platform-media/chunk': {
+      id: '/api/platform-media/chunk'
+      path: '/api/platform-media/chunk'
+      fullPath: '/api/platform-media/chunk'
+      preLoaderRoute: typeof ApiPlatformMediaChunkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/platform-media/register-published': {
+      id: '/api/platform-media/register-published'
+      path: '/api/platform-media/register-published'
+      fullPath: '/api/platform-media/register-published'
+      preLoaderRoute: typeof ApiPlatformMediaRegisterPublishedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/platform-media/start': {
+      id: '/api/platform-media/start'
+      path: '/api/platform-media/start'
+      fullPath: '/api/platform-media/start'
+      preLoaderRoute: typeof ApiPlatformMediaStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/platform-media/upload': {
+      id: '/api/platform-media/upload'
+      path: '/api/platform-media/upload'
+      fullPath: '/api/platform-media/upload'
+      preLoaderRoute: typeof ApiPlatformMediaUploadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/chat/share/$token': {
+      id: '/chat/share/$token'
+      path: '/share/$token'
+      fullPath: '/chat/share/$token'
+      preLoaderRoute: typeof ChatShareTokenRouteImport
+      parentRoute: typeof ChatRoute
+    }
+    '/learn/lesson/$lessonId': {
+      id: '/learn/lesson/$lessonId'
+      path: '/lesson/$lessonId'
+      fullPath: '/learn/lesson/$lessonId'
+      preLoaderRoute: typeof LearnLessonLessonIdRouteImport
+      parentRoute: typeof LearnRoute
+    }
+    '/learn/video/$videoId': {
+      id: '/learn/video/$videoId'
+      path: '/video/$videoId'
+      fullPath: '/learn/video/$videoId'
+      preLoaderRoute: typeof LearnVideoVideoIdRouteImport
+      parentRoute: typeof LearnRoute
+    }
+    '/api/agent/terminal/disconnect': {
+      id: '/api/agent/terminal/disconnect'
+      path: '/api/agent/terminal/disconnect'
+      fullPath: '/api/agent/terminal/disconnect'
+      preLoaderRoute: typeof ApiAgentTerminalDisconnectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/devstudio/codespaces/bootstrap': {
+      id: '/api/devstudio/codespaces/bootstrap'
+      path: '/api/devstudio/codespaces/bootstrap'
+      fullPath: '/api/devstudio/codespaces/bootstrap'
+      preLoaderRoute: typeof ApiDevstudioCodespacesBootstrapRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/devstudio/kilo/bootstrap': {
+      id: '/api/devstudio/kilo/bootstrap'
+      path: '/bootstrap'
+      fullPath: '/api/devstudio/kilo/bootstrap'
+      preLoaderRoute: typeof ApiDevstudioKiloBootstrapRouteImport
+      parentRoute: typeof ApiDevstudioKiloRoute
+    }
+    '/api/flutterwave/studio/webhook': {
+      id: '/api/flutterwave/studio/webhook'
+      path: '/api/flutterwave/studio/webhook'
+      fullPath: '/api/flutterwave/studio/webhook'
+      preLoaderRoute: typeof ApiFlutterwaveStudioWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/plugins/github/callback': {
+      id: '/api/plugins/github/callback'
+      path: '/api/plugins/github/callback'
+      fullPath: '/api/plugins/github/callback'
+      preLoaderRoute: typeof ApiPluginsGithubCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/plugins/github/webhook': {
+      id: '/api/plugins/github/webhook'
+      path: '/api/plugins/github/webhook'
+      fullPath: '/api/plugins/github/webhook'
+      preLoaderRoute: typeof ApiPluginsGithubWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/plugins/google_drive/callback': {
+      id: '/api/plugins/google_drive/callback'
+      path: '/api/plugins/google_drive/callback'
+      fullPath: '/api/plugins/google_drive/callback'
+      preLoaderRoute: typeof ApiPluginsGoogle_driveCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/plugins/instabox/callback': {
+      id: '/api/plugins/instabox/callback'
+      path: '/api/plugins/instabox/callback'
+      fullPath: '/api/plugins/instabox/callback'
+      preLoaderRoute: typeof ApiPluginsInstaboxCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/plugins/netlify/callback': {
+      id: '/api/plugins/netlify/callback'
+      path: '/api/plugins/netlify/callback'
+      fullPath: '/api/plugins/netlify/callback'
+      preLoaderRoute: typeof ApiPluginsNetlifyCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/plugins/supabase/callback': {
+      id: '/api/plugins/supabase/callback'
+      path: '/api/plugins/supabase/callback'
+      fullPath: '/api/plugins/supabase/callback'
+      preLoaderRoute: typeof ApiPluginsSupabaseCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/plugins/vercel/callback': {
+      id: '/api/plugins/vercel/callback'
+      path: '/api/plugins/vercel/callback'
+      fullPath: '/api/plugins/vercel/callback'
+      preLoaderRoute: typeof ApiPluginsVercelCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/stripe/credits/webhook': {
       id: '/api/stripe/credits/webhook'
       path: '/api/stripe/credits/webhook'
@@ -646,11 +1288,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStripeCreditsWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/staging/$slug': {
-      id: '/staging/$slug'
-      path: '/staging/$slug'
-      fullPath: '/staging/$slug'
-      preLoaderRoute: typeof StagingSlugRouteImport
+    '/api/devstudio/terminal/actions/$projectId': {
+      id: '/api/devstudio/terminal/actions/$projectId'
+      path: '/api/devstudio/terminal/actions/$projectId'
+      fullPath: '/api/devstudio/terminal/actions/$projectId'
+      preLoaderRoute: typeof ApiDevstudioTerminalActionsProjectIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/devstudio/projects/$projectId/usage/events': {
+      id: '/api/devstudio/projects/$projectId/usage/events'
+      path: '/api/devstudio/projects/$projectId/usage/events'
+      fullPath: '/api/devstudio/projects/$projectId/usage/events'
+      preLoaderRoute: typeof ApiDevstudioProjectsProjectIdUsageEventsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/published-app/$userId/$projectId/$releaseId/$': {
+      id: '/api/published-app/$userId/$projectId/$releaseId/$'
+      path: '/api/published-app/$userId/$projectId/$releaseId/$'
+      fullPath: '/api/published-app/$userId/$projectId/$releaseId/$'
+      preLoaderRoute: typeof ApiPublishedAppUserIdProjectIdReleaseIdSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -658,50 +1314,138 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
-  AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedConnectionsRoute: typeof AuthenticatedConnectionsRoute
   AuthenticatedCreatorRoute: typeof AuthenticatedCreatorRoute
+  AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
+  AuthenticatedEarnRoute: typeof AuthenticatedEarnRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminRoute: AuthenticatedAdminRoute,
-  AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedConnectionsRoute: AuthenticatedConnectionsRoute,
   AuthenticatedCreatorRoute: AuthenticatedCreatorRoute,
+  AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
+  AuthenticatedEarnRoute: AuthenticatedEarnRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
   AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
 
+interface AiRouteChildren {
+  AiProjectIdRoute: typeof AiProjectIdRoute
+}
+
+const AiRouteChildren: AiRouteChildren = {
+  AiProjectIdRoute: AiProjectIdRoute,
+}
+
+const AiRouteWithChildren = AiRoute._addFileChildren(AiRouteChildren)
+
+interface ChatRouteChildren {
+  ChatShareTokenRoute: typeof ChatShareTokenRoute
+}
+
+const ChatRouteChildren: ChatRouteChildren = {
+  ChatShareTokenRoute: ChatShareTokenRoute,
+}
+
+const ChatRouteWithChildren = ChatRoute._addFileChildren(ChatRouteChildren)
+
+interface DevstudioRouteChildren {
+  DevstudioProjectIdRoute: typeof DevstudioProjectIdRoute
+  DevstudioConnectionsRoute: typeof DevstudioConnectionsRoute
+  DevstudioPricingRoute: typeof DevstudioPricingRoute
+}
+
+const DevstudioRouteChildren: DevstudioRouteChildren = {
+  DevstudioProjectIdRoute: DevstudioProjectIdRoute,
+  DevstudioConnectionsRoute: DevstudioConnectionsRoute,
+  DevstudioPricingRoute: DevstudioPricingRoute,
+}
+
+const DevstudioRouteWithChildren = DevstudioRoute._addFileChildren(
+  DevstudioRouteChildren,
+)
+
+interface LearnRouteChildren {
+  LearnLessonLessonIdRoute: typeof LearnLessonLessonIdRoute
+  LearnVideoVideoIdRoute: typeof LearnVideoVideoIdRoute
+}
+
+const LearnRouteChildren: LearnRouteChildren = {
+  LearnLessonLessonIdRoute: LearnLessonLessonIdRoute,
+  LearnVideoVideoIdRoute: LearnVideoVideoIdRoute,
+}
+
+const LearnRouteWithChildren = LearnRoute._addFileChildren(LearnRouteChildren)
+
+interface ApiDevstudioKiloRouteChildren {
+  ApiDevstudioKiloBootstrapRoute: typeof ApiDevstudioKiloBootstrapRoute
+}
+
+const ApiDevstudioKiloRouteChildren: ApiDevstudioKiloRouteChildren = {
+  ApiDevstudioKiloBootstrapRoute: ApiDevstudioKiloBootstrapRoute,
+}
+
+const ApiDevstudioKiloRouteWithChildren =
+  ApiDevstudioKiloRoute._addFileChildren(ApiDevstudioKiloRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AboutRoute: AboutRoute,
-  AiRoute: AiRoute,
-  AiProjectIdRoute: AiProjectIdRoute,
-  ChatRoute: ChatRoute,
+  AiRoute: AiRouteWithChildren,
   AuthRoute: AuthRoute,
+  ChatRoute: ChatRouteWithChildren,
   CommunityRoute: CommunityRoute,
   ContactRoute: ContactRoute,
   CookiesRoute: CookiesRoute,
+  DevstudioRoute: DevstudioRouteWithChildren,
   EntertainmentRoute: EntertainmentRoute,
   ExploreRoute: ExploreRoute,
-  LearnRoute: LearnRoute,
-  LearnVideoVideoIdRoute: LearnVideoVideoIdRoute,
-  VideoplayerVideoIdRoute: VideoplayerVideoIdRoute,
-  SoftwareRoute: SoftwareRoute,
+  LearnRoute: LearnRouteWithChildren,
   MessagesRoute: MessagesRoute,
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
   ProjectsRoute: ProjectsRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
   ShowcaseRoute: ShowcaseRoute,
+  SoftwareRoute: SoftwareRoute,
   TermsRoute: TermsRoute,
   VaultRoute: VaultRoute,
   VideosRoute: VideosRoute,
+  AgentProjectNameRoute: AgentProjectNameRoute,
   AppsSlugRoute: AppsSlugRoute,
-  ApiAiStreamRoute: ApiAiStreamRoute,
-  ApiStripeCreditsWebhookRoute: ApiStripeCreditsWebhookRoute,
   StagingSlugRoute: StagingSlugRoute,
+  StudioProjectIdRoute: StudioProjectIdRoute,
+  VideoplayerVideoIdRoute: VideoplayerVideoIdRoute,
+  ApiAiChatRoute: ApiAiChatRoute,
+  ApiAiStreamRoute: ApiAiStreamRoute,
+  ApiCronInstaboxCleanupRoute: ApiCronInstaboxCleanupRoute,
+  ApiDevstudioKiloRoute: ApiDevstudioKiloRouteWithChildren,
+  ApiPlatformMediaIdRoute: ApiPlatformMediaIdRoute,
+  ApiPlatformMediaChunkRoute: ApiPlatformMediaChunkRoute,
+  ApiPlatformMediaRegisterPublishedRoute:
+    ApiPlatformMediaRegisterPublishedRoute,
+  ApiPlatformMediaStartRoute: ApiPlatformMediaStartRoute,
+  ApiPlatformMediaUploadRoute: ApiPlatformMediaUploadRoute,
+  ApiAgentTerminalDisconnectRoute: ApiAgentTerminalDisconnectRoute,
+  ApiDevstudioCodespacesBootstrapRoute: ApiDevstudioCodespacesBootstrapRoute,
+  ApiFlutterwaveStudioWebhookRoute: ApiFlutterwaveStudioWebhookRoute,
+  ApiPluginsGithubCallbackRoute: ApiPluginsGithubCallbackRoute,
+  ApiPluginsGithubWebhookRoute: ApiPluginsGithubWebhookRoute,
+  ApiPluginsGoogle_driveCallbackRoute: ApiPluginsGoogle_driveCallbackRoute,
+  ApiPluginsInstaboxCallbackRoute: ApiPluginsInstaboxCallbackRoute,
+  ApiPluginsNetlifyCallbackRoute: ApiPluginsNetlifyCallbackRoute,
+  ApiPluginsSupabaseCallbackRoute: ApiPluginsSupabaseCallbackRoute,
+  ApiPluginsVercelCallbackRoute: ApiPluginsVercelCallbackRoute,
+  ApiStripeCreditsWebhookRoute: ApiStripeCreditsWebhookRoute,
+  ApiDevstudioTerminalActionsProjectIdRoute:
+    ApiDevstudioTerminalActionsProjectIdRoute,
+  ApiDevstudioProjectsProjectIdUsageEventsRoute:
+    ApiDevstudioProjectsProjectIdUsageEventsRoute,
+  ApiPublishedAppUserIdProjectIdReleaseIdSplatRoute:
+    ApiPublishedAppUserIdProjectIdReleaseIdSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -553,6 +553,28 @@ async function waitForMachine(
     (lastLookupError ? " Last lookup: " + lastLookupError : "") +
     " Automatic recovery completed; no CLI installation was attempted.");
 }
+/** Reattach to this project's live machine, or return null when a new one is needed. */
+async function reuseRunningInstaBoxSession(userId: string, projectId: string, cli: "kilo" | "opencode" | "aider") {
+  const { data, error } = await adminClient().from("instabox_terminal_sessions")
+    .select("machine_id").eq("user_id", userId).eq("project_id", projectId).eq("status", "running")
+    .order("last_activity_at", { ascending: false }).limit(1).maybeSingle();
+  if (error || !data) return null;
+  const machineId = String(readObject(data).machine_id ?? "");
+  if (!machineId) return null;
+  try {
+    const refreshed = await refreshInstaBoxTerminalSession(userId, projectId, machineId);
+    return {
+      sandboxName: "instabox:" + machineId, url: refreshed.url, token: refreshed.token,
+      toolkitStatus: "skipped" as const, cli, provider: "instabox" as const,
+      accountId: "instabox" as const, reused: true,
+    };
+  } catch (refreshError) {
+    console.warn("[InstaBox] Existing machine could not be reattached; creating a new one:",
+      refreshError instanceof Error ? refreshError.message : refreshError);
+    return null;
+  }
+}
+
 export async function startInstaBoxProjectTerminal(
   userId: string,
   projectId: string,
@@ -564,9 +586,13 @@ export async function startInstaBoxProjectTerminal(
   const connection = await pluginConnection(userId);
   if (!connection) throw new Error("Connect InstaBox in Connections to start using DevStudio Terminal and Agent. Authorize your own InstaBox workspace, then return to this project and launch Agent.");
   const token = await refreshInstaBoxAccessToken(userId);
-  // DevStudio uses disposable machines: remove every machine previously assigned
-  // to this user before creating a fresh one, including machines whose DB row was lost.
+  // A healthy machine for this same project is reattached, so launching again or
+  // opening a second tab keeps the running agent conversation. Otherwise every
+  // machine previously assigned to this user is removed before creating a fresh
+  // one, including machines whose DB row was lost.
   const db = adminClient();
+  const reusable = await reuseRunningInstaBoxSession(userId, projectId, cli);
+  if (reusable) return reusable;
   const userHash = createHash("sha256").update(userId).digest("hex").slice(0, 16);
   const projectHash = createHash("sha256").update(projectId).digest("hex").slice(0, 16);
   const { data: previousSessions, error: previousError } = await db.from("instabox_terminal_sessions")
@@ -740,7 +766,7 @@ export async function startInstaBoxProjectTerminal(
     return {
       sandboxName: "instabox:" + machineId, url: terminalUrl.toString(), token: terminalToken,
       toolkitStatus: "skipped" as const, cli, provider: "instabox" as const,
-      accountId: "instabox" as const,
+      accountId: "instabox" as const, reused: false,
     };
   } catch (error) {
     const originalError = error instanceof Error ? error : new Error(String(error));
@@ -1010,6 +1036,11 @@ export async function refreshInstaBoxTerminalSession(userId: string, projectId: 
         TERMINAL_CWD: WORKDIR,
         TERMINAL_PORT: String(PORT),
         TERMINAL_CLI_RELAUNCH_ENABLED: "1",
+        EXPERT_AGENT_PROJECT_ID: projectId,
+        EXPERT_AGENT_ACCESS_TOKEN: terminalToken,
+        EXPERT_AGENT_USAGE_API_BASE_URL: APP_URL,
+        EXPERT_AGENT_PROJECT_DIR: WORKDIR,
+        EXPERT_AGENT_LEDGER_DIR: WORKDIR + "/.expert-agent/usage",
         KILO_ENABLE_EXA: "1",
         KILO_WEBSEARCH_PROVIDER: "kilo-exa",
         KILO_EXPERIMENTAL_SCOUT: "1",
@@ -1085,6 +1116,7 @@ export async function readInstaBoxTerminalFiles(userId: string, projectId: strin
     woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf",
   };
   const seen = new Set<string>();
+  const downloads: Array<{ fullPath: string; relative: string; row: JsonRecord }> = [];
   const walk = async (directory: string, depth: number): Promise<void> => {
     if (depth > 16) return;
     let cursor = "";
@@ -1106,10 +1138,22 @@ export async function readInstaBoxTerminalFiles(userId: string, projectId: strin
         await walk(fullPath, depth + 1);
         continue;
       }
+      downloads.push({ fullPath, relative, row });
+      }
+      cursor = String(listing.next_cursor ?? listing.nextCursor ?? "");
+    } while (cursor);
+  };
+  await walk(WORKDIR, 0);
+
+  // Downloading one file per round trip made every sync slow on real projects.
+  const downloadNext = async (): Promise<void> => {
+    for (let item = downloads.shift(); item; item = downloads.shift()) {
+      const { fullPath, relative, row } = item;
       const response = await fetch(API + "/v1/machines/" + encodeURIComponent(machineId) + "/files/content?path=" + encodeURIComponent(fullPath), {
         headers: { Authorization: "Bearer " + token, Accept: "application/octet-stream" },
         signal: AbortSignal.timeout(60_000),
       });
+      if (response.status === 404) continue; // removed while the snapshot was being taken
       if (!response.ok) throw new Error("Could not download InstaBox project file " + relative + " (HTTP " + response.status + ").");
       const bytes = Buffer.from(await response.arrayBuffer());
       const extension = relative.split(".").pop()?.toLowerCase() ?? "";
@@ -1122,10 +1166,8 @@ export async function readInstaBoxTerminalFiles(userId: string, projectId: strin
       } else {
         files[relative] = bytes.toString("utf8");
       }
-      }
-      cursor = String(listing.next_cursor ?? listing.nextCursor ?? "");
-    } while (cursor);
+    }
   };
-  await walk(WORKDIR, 0);
+  await Promise.all(Array.from({ length: Math.min(8, downloads.length) }, () => downloadNext()));
   return { files, binaryAssets };
 }

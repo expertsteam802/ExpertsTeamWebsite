@@ -524,7 +524,7 @@ async function executePluginActionCore(
         const { error } = await supabaseAdmin.rpc("store_plugin_oauth_connection", {
           p_user_id: context.userId, p_provider: "supabase", p_display_name: connection.display_name,
           p_provider_account_id: "management-account", p_provider_username: "Supabase Management",
-          p_scopes: typeof refreshedData.scope === "string" ? refreshedData.scope.split(/\\s+/).filter(Boolean) : (Array.isArray(connection.scopes) ? connection.scopes : []), p_token_payload: tokenPayload as Json,
+          p_scopes: typeof refreshedData.scope === "string" ? refreshedData.scope.split(/\s+/).filter(Boolean) : (Array.isArray(connection.scopes) ? connection.scopes : []), p_token_payload: tokenPayload as Json,
         });
         if (error) throw new Error("Could not rotate the Supabase OAuth token.");
       }

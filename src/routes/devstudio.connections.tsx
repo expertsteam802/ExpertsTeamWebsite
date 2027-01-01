@@ -53,7 +53,7 @@ function DevStudioConnectionGuides() {
           <p className="mt-4 text-base leading-7 text-slate-400">Follow these guides to connect a coding runtime, database, source control and deployment provider. API keys stay server-side and are never added to your browser bundle.</p>
         </div>
         <nav aria-label="Connection guide sections" className="flex flex-wrap gap-2">
-          {["daytona","upstash","instabox","github","deploy"].map((id) => <a key={id} href={"#"+id} className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-medium text-slate-300 hover:border-blue-400/50 hover:text-white">{id === "github" ? "GitHub" : id[0].toUpperCase()+id.slice(1)}</a>)}
+          {["daytona","upstash","instabox","github","deploy"].map((id) => <a key={id} href={"#"+id} className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-medium text-slate-300 hover:border-blue-400/50 hover:text-white">{id === "github" ? "GitHub" : id.charAt(0).toUpperCase()+id.slice(1)}</a>)}
         </nav>
         <GuideCard id="daytona" icon={TerminalSquare} title="Daytona · shared coding runtime" description="Runs the CLI Agent in an isolated, temporary cloud sandbox.">
           <ol className="list-decimal space-y-2 pl-5">
