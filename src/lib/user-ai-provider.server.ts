@@ -209,7 +209,8 @@ export async function generateWithUserAiProvider(
       {
         model: config.model,
         messages,
-        max_tokens: maxTokens,
+        // Current OpenAI models reject max_tokens.
+        ...(config.provider === "openai" ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens }),
         ...(request.generationConfig?.responseMimeType === "application/json"
           ? { response_format: { type: "json_object" } }
           : {}),

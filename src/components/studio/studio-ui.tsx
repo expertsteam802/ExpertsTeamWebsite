@@ -1,4 +1,4 @@
-import { useRef, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { AlertTriangle, Check, Cloud, Loader2, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -148,4 +148,20 @@ export function EmptyState({ icon, title, children }: { icon?: ReactNode; title:
       </div>
     </div>
   );
+}
+
+export function StudioField({ label, hint, className, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: ReactNode }) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} className="text-xs font-medium text-[#CBD5E1]">{label}</label>
+      <input id={id} aria-describedby={hint ? id + "-hint" : undefined}
+        className={cn("mt-1.5 h-9 w-full rounded-lg border border-[#334155] bg-[#0B0F17] px-3 text-[13px] text-white placeholder:text-[#7C8BA1] max-sm:text-base", studioFocus, className)} {...props}/>
+      {hint && <p id={id + "-hint"} className="mt-1.5 text-[11px] leading-4 text-[#94A3B8]">{hint}</p>}
+    </div>
+  );
+}
+
+export function StudioFormError({ message }: { message: string }) {
+  return message ? <p role="alert" className="break-words text-xs leading-5 text-rose-300">{message}</p> : null;
 }

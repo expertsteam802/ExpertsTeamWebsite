@@ -87,7 +87,7 @@ function DevStudioConnectionGuides() {
         </GuideCard>
         <GuideCard id="github" icon={Github} title="GitHub · source control" description="Authorize repository access for import, sync and commits.">
           <ol className="list-decimal space-y-2 pl-5">
-            <li>Open DevStudio → Connections → GitHub and select Connect GitHub.</li>
+            <li>Open DevStudio → Connections and select Connect next to GitHub.</li>
             <li>Authorize ExpertsTeam and choose the repositories you want to share.</li>
             <li>Return to the project and use the GitHub panel to link a repository, sync files or create commits.</li>
           </ol>
@@ -96,7 +96,7 @@ function DevStudioConnectionGuides() {
         </GuideCard>
         <GuideCard id="deploy" icon={ShieldCheck} title="Deploy · Vercel and Netlify" description="Authorize a hosting provider to publish your project.">
           <ol className="list-decimal space-y-2 pl-5">
-            <li>Open DevStudio → Connections → Deploy.</li>
+            <li>Open DevStudio → Connections and find Hosting.</li>
             <li>Choose Vercel or Netlify and select Connect.</li>
             <li>Authorize the provider, then return to the project and open Deploy project to configure a deployment.</li>
           </ol>

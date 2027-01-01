@@ -3,84 +3,52 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { StudioButton, StudioField, StudioFormError } from "@/components/studio/studio-ui";
 import { connectPluginAccessToken } from "@/lib/plugin-oauth.functions";
 
-export function PluginAccessTokenSettings({ initialProvider = "github" }: { initialProvider?: "github" | "supabase" | "vercel" }) {
+export type TokenProvider = "github" | "supabase" | "vercel";
+
+const TOKEN_HELP: Record<TokenProvider, { name: string; placeholder: string; url: string; page: string }> = {
+  github: { name: "GitHub", placeholder: "github_pat_… or ghp_…", url: "https://github.com/settings/tokens", page: "GitHub token settings" },
+  supabase: { name: "Supabase", placeholder: "sbp_…", url: "https://supabase.com/dashboard/account/tokens", page: "Supabase account tokens" },
+  vercel: { name: "Vercel", placeholder: "Your Vercel access token", url: "https://vercel.com/account/settings/tokens", page: "Vercel account tokens" },
+};
+const MIN_TOKEN_LENGTH = 20;
+
+export function PluginAccessTokenSettings({ provider, onDone, onCancel }: { provider: TokenProvider; onDone: () => void; onCancel: () => void }) {
   const queryClient = useQueryClient();
   const connect = useServerFn(connectPluginAccessToken);
-  const [provider, setProvider] = useState<"github" | "supabase" | "vercel">(initialProvider);
   const [token, setToken] = useState("");
   const [teamId, setTeamId] = useState("");
+  const [error, setError] = useState("");
+  const help = TOKEN_HELP[provider];
   const mutation = useMutation({
-    mutationFn: () => connect({
-      data: {
-        provider,
-        token,
-        ...(provider === "vercel" && teamId.trim() ? { teamId: teamId.trim() } : {}),
-      },
-    }),
-    onSuccess: (result) => {
+    mutationFn: () => connect({ data: { provider, token: token.trim(), ...(provider === "vercel" && teamId.trim() ? { teamId: teamId.trim() } : {}) } }),
+    onSuccess: async (result) => {
       setToken("");
-      toast.success(result.displayName + " connected securely.");
-      void queryClient.invalidateQueries({ queryKey: ["plugin-center"] });
+      toast.success(result.displayName + " connected.");
+      await queryClient.invalidateQueries({ queryKey: ["plugin-center"] });
+      onDone();
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (reason: Error) => setError(reason.message),
   });
 
   return (
-    <Card className="gap-3 p-5">
-      <div>
-        <h3 className="font-semibold">Connect with an API token</h3>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Use a GitHub Personal Access Token, Supabase Personal Access Token, or Vercel Access Token instead of configuring an OAuth app. Tokens are validated server-side and stored in Supabase Vault.
-        </p>
+    <form className="space-y-3" onSubmit={(event) => {
+      event.preventDefault();
+      if (token.trim().length < MIN_TOKEN_LENGTH) { setError("That looks too short. Copy the whole token and paste it again."); return; }
+      setError("");
+      mutation.mutate();
+    }}>
+      <StudioField label={help.name + " access token"} type="password" autoComplete="new-password" autoFocus placeholder={help.placeholder}
+        value={token} onChange={(event) => { setToken(event.target.value); setError(""); }}
+        hint={<>Create one in <a href={help.url} target="_blank" rel="noreferrer" className="text-[#93C5FD] underline underline-offset-2">{help.page}</a>. It is checked, then stored encrypted.</>}/>
+      {provider === "vercel" && <StudioField label="Team ID (optional)" placeholder="team_…" value={teamId} onChange={(event) => setTeamId(event.target.value)} hint="Leave empty to use your personal account."/>}
+      <StudioFormError message={error}/>
+      <div className="flex gap-2">
+        <StudioButton type="submit" tone="primary" disabled={!token.trim() || mutation.isPending}>{mutation.isPending ? "Checking token" : "Connect"}</StudioButton>
+        <StudioButton tone="ghost" onClick={onCancel}>Cancel</StudioButton>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="grid gap-1.5 text-xs font-medium">
-          Service
-          <select
-            className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-            value={provider}
-            onChange={(event) => setProvider(event.target.value as typeof provider)}
-          >
-            <option value="github">GitHub</option>
-            <option value="supabase">Supabase</option>
-            <option value="vercel">Vercel</option>
-          </select>
-        </label>
-        {provider === "vercel" && (
-          <label className="grid gap-1.5 text-xs font-medium">
-            Optional Vercel Team ID
-            <input
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-              value={teamId}
-              onChange={(event) => setTeamId(event.target.value)}
-              placeholder="Team ID (optional)"
-            />
-          </label>
-        )}
-      </div>
-      <label className="grid gap-1.5 text-xs font-medium">
-        API token
-        <input
-          className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-          type="password"
-          autoComplete="new-password"
-          value={token}
-          onChange={(event) => setToken(event.target.value)}
-          placeholder="Paste API token"
-        />
-      </label>
-      <div className="flex justify-end">
-        <Button
-          disabled={!token.trim() || mutation.isPending}
-          onClick={() => mutation.mutate()}
-        >
-          {mutation.isPending ? "Validating and connecting…" : "Connect API token"}
-        </Button>
-      </div>
-    </Card>
+    </form>
   );
 }

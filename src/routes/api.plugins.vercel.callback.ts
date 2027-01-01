@@ -3,12 +3,12 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { pluginOAuthRedirect, verifyPluginOAuthState } from "@/lib/plugin-oauth.server";
 import { assertPluginConnectionAllowed } from "@/lib/plugin-access-policy.server";
 
-function popup(url: URL, result: { success: boolean; error?: string }) {
+function popup(url: URL, result: { success: boolean; error?: string }, returnTo = "/devstudio") {
   const payload = JSON.stringify({ type: "experts-plugin-oauth", provider: "vercel", ...result }).replace(/</g, "\\u003c");
   const origin = JSON.stringify(url.origin);
   const fallback = JSON.stringify(result.success
-    ? "/devstudio?plugin_connected=vercel"
-    : "/devstudio?plugin_error=" + encodeURIComponent(result.error || "Vercel connection failed"));
+    ? returnTo + "?plugin_connected=vercel"
+    : returnTo + "?plugin_error=" + encodeURIComponent(result.error || "Vercel connection failed"));
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vercel connection</title></head><body><p>Finishing Vercel connection…</p><script>(function(){var r=${payload};if(window.opener&&!window.opener.closed){window.opener.postMessage(r,${origin});window.close();}else{window.location.replace(${fallback});}})();</script></body></html>`;
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'" } });
 }
@@ -21,8 +21,10 @@ export const Route = createFileRoute("/api/plugins/vercel/callback")({
     const code = url.searchParams.get("code") ?? "";
     const state = url.searchParams.get("state") ?? "";
     if (!code || !state) return popup(url, { success: false, error: "Vercel did not return an authorization code and state." });
+    let returnTo = "/devstudio";
     try {
       const signed = verifyPluginOAuthState(state, "vercel");
+      returnTo = signed.returnTo ?? returnTo;
       const clientId = process.env["VERCEL_INTEGRATION_CLIENT_ID"];
       const clientSecret = process.env["VERCEL_INTEGRATION_CLIENT_SECRET"];
       if (!clientId || !clientSecret) throw new Error("Vercel OAuth is not configured.");
@@ -125,10 +127,10 @@ export const Route = createFileRoute("/api/plugins/vercel/callback")({
       if (relinkError) {
         throw new Error("Vercel is connected, but existing Studio project links could not be moved to this installation. Open each affected project and reconnect its Vercel link.");
       }
-      return popup(url, { success: true });
+      return popup(url, { success: true }, returnTo);
     } catch (error) {
       console.error("[Plugin OAuth] Vercel callback failed:", error);
-      return popup(url, { success: false, error: error instanceof Error ? error.message : "Vercel connection failed" });
+      return popup(url, { success: false, error: error instanceof Error ? error.message : "Vercel connection failed" }, returnTo);
     }
   } } },
 });

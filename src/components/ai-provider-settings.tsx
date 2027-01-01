@@ -3,8 +3,9 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { confirmDialog } from "@/components/studio/studio-dialogs";
+import { StudioButton, StudioField, StudioFormError, studioFocus } from "@/components/studio/studio-ui";
+import { cn } from "@/lib/utils";
 import {
   disconnectUserAiProvider,
   getUserAiProviderStatus,
@@ -12,111 +13,99 @@ import {
   testUserAiProvider,
 } from "@/lib/agent.functions";
 
+// Suggested models change often. Check each provider's deprecation page before editing.
 const PROVIDERS = [
-  { id: "openai", label: "OpenAI", model: "gpt-4.1-mini" },
-  { id: "anthropic", label: "Anthropic", model: "claude-3-7-sonnet-latest" },
-  { id: "gemini", label: "Google Gemini", model: "gemini-2.5-flash" },
-  { id: "openrouter", label: "OpenRouter", model: "openai/gpt-4.1-mini" },
-  { id: "groq", label: "Groq", model: "llama-3.3-70b-versatile" },
-  { id: "together", label: "Together AI", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo" },
-  { id: "deepseek", label: "DeepSeek", model: "deepseek-chat" },
-  { id: "mistral", label: "Mistral", model: "mistral-small-latest" },
-  { id: "xai", label: "xAI", model: "grok-3-mini" },
-  { id: "custom", label: "Custom OpenAI-compatible", model: "your-model-id" },
+  { id: "openai", label: "OpenAI", model: "gpt-5.4-mini", key: "sk-…" },
+  { id: "anthropic", label: "Anthropic", model: "claude-sonnet-5-6", key: "sk-ant-…" },
+  { id: "gemini", label: "Google Gemini", model: "gemini-3.8-flash", key: "Your Gemini API key" },
+  { id: "openrouter", label: "OpenRouter", model: "openai/gpt-5.4-mini", key: "sk-or-…" },
+  { id: "groq", label: "Groq", model: "openai/gpt-oss-120b", key: "gsk_…" },
+  { id: "together", label: "Together AI", model: "openai/gpt-oss-120b", key: "Your Together API key" },
+  { id: "deepseek", label: "DeepSeek", model: "deepseek-flash", key: "sk-…" },
+  { id: "mistral", label: "Mistral", model: "mistral-small-latest", key: "Your Mistral API key" },
+  { id: "xai", label: "xAI", model: "grok-4.3", key: "xai-…" },
+  { id: "custom", label: "Other (OpenAI-compatible)", model: "", key: "Your API key" },
 ] as const;
+type ProviderId = (typeof PROVIDERS)[number]["id"];
 
-export function AiProviderSettings() {
-  const queryClient = useQueryClient();
+export function useAiProviderStatus(enabled = true) {
   const getStatus = useServerFn(getUserAiProviderStatus);
+  return useQuery({ queryKey: ["user-ai-provider"], enabled, queryFn: () => getStatus({ data: {} }) });
+}
+
+export function aiProviderLabel(id: string) {
+  return PROVIDERS.find((item) => item.id === id)?.label ?? id;
+}
+
+export function AiProviderSettings({ onCancel }: { onCancel: () => void }) {
+  const queryClient = useQueryClient();
   const save = useServerFn(saveUserAiProvider);
   const test = useServerFn(testUserAiProvider);
   const disconnect = useServerFn(disconnectUserAiProvider);
-  const status = useQuery({ queryKey: ["user-ai-provider"], queryFn: () => getStatus({ data: {} }) });
-  const [provider, setProvider] = useState<(typeof PROVIDERS)[number]["id"]>("openai");
-  const [model, setModel] = useState("gpt-4.1-mini");
+  const status = useAiProviderStatus();
+  const [edits, setEdits] = useState<{ provider?: ProviderId; model?: string }>({});
   const [apiKey, setApiKey] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
 
-  const payload = () => ({ provider, model, apiKey, ...(baseUrl.trim() ? { baseUrl: baseUrl.trim() } : {}) });
+  const saved = PROVIDERS.find((item) => item.id === status.data?.provider);
+  const provider = edits.provider ?? saved?.id ?? "openai";
+  const option = PROVIDERS.find((item) => item.id === provider) ?? PROVIDERS[0];
+  const model = edits.model ?? (provider === saved?.id ? status.data?.model ?? option.model : option.model);
+  const ready = apiKey.trim().length >= 8 && Boolean(model.trim()) && (provider !== "custom" || /^https:\/\/\S+$/.test(baseUrl.trim()));
+  // The address belongs to the custom option only. Never send another provider's key to it.
+  const payload = () => ({ provider, model: model.trim(), apiKey: apiKey.trim(), ...(provider === "custom" ? { baseUrl: baseUrl.trim() } : {}) });
+  const fail = (error: Error) => setResult({ ok: false, message: error.message });
+
   const testMutation = useMutation({
     mutationFn: () => test({ data: payload() }),
-    onSuccess: (result) => toast.success(result.message),
-    onError: (error: Error) => toast.error(error.message),
+    onSuccess: () => setResult({ ok: true, message: "The key works with this model." }),
+    onError: fail,
   });
   const saveMutation = useMutation({
     mutationFn: () => save({ data: payload() }),
-    onSuccess: () => {
+    onSuccess: async () => {
       setApiKey("");
-      toast.success("Your AI provider is securely connected.");
-      void queryClient.invalidateQueries({ queryKey: ["user-ai-provider"] });
+      toast.success(option.label + " key saved.");
+      await queryClient.invalidateQueries({ queryKey: ["user-ai-provider"] });
+      onCancel();
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: fail,
   });
   const disconnectMutation = useMutation({
     mutationFn: () => disconnect({ data: {} }),
     onSuccess: () => {
-      toast.success("Personal AI provider disconnected. ExpertsTeam AI is active again.");
+      toast.success("Your AI key was removed. ExpertsTeam AI is active again.");
+      setEdits({});
       void queryClient.invalidateQueries({ queryKey: ["user-ai-provider"] });
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: fail,
   });
+  const busy = testMutation.isPending || saveMutation.isPending;
 
   return (
-    <Card className="gap-4 p-5">
+    <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); setResult(null); saveMutation.mutate(); }}>
       <div>
-        <h3 className="font-semibold">Your AI provider (optional)</h3>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Connect your own API key to use your preferred model. If you leave this empty, ExpertsTeam AI continues working as usual. Your key is stored encrypted and never shown again.
-        </p>
+        <label htmlFor="ai-provider" className="text-xs font-medium text-[#CBD5E1]">Provider</label>
+        <select id="ai-provider" value={provider} disabled={busy} onChange={(event) => { setEdits({ provider: event.target.value as ProviderId }); setResult(null); }}
+          className={cn("mt-1.5 h-9 w-full rounded-lg border border-[#334155] bg-[#0B0F17] px-2.5 text-[13px] text-white max-sm:text-base", studioFocus)}>
+          {PROVIDERS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select>
       </div>
-      {status.data ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
-          <div>
-            <p className="text-sm font-medium">Connected: {PROVIDERS.find((item) => item.id === status.data?.provider)?.label ?? status.data.provider}</p>
-            <p className="text-xs text-muted-foreground">{status.data.model} · API key stored securely</p>
-          </div>
-          <Button size="sm" variant="outline" disabled={disconnectMutation.isPending} onClick={() => disconnectMutation.mutate()}>
-            {disconnectMutation.isPending ? "Disconnecting…" : "Disconnect"}
-          </Button>
-        </div>
-      ) : (
-        <p className="text-xs text-muted-foreground">No personal provider connected. Your existing ExpertsTeam AI gateway remains selected.</p>
-      )}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="grid gap-1.5 text-xs font-medium">
-          Provider
-          <select className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={provider} onChange={(event) => {
-            const next = PROVIDERS.find((item) => item.id === event.target.value);
-            if (!next) return;
-            setProvider(next.id);
-            setModel(next.model);
-          }}>
-            {PROVIDERS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-          </select>
-        </label>
-        <label className="grid gap-1.5 text-xs font-medium">
-          Model ID
-          <input className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={model} onChange={(event) => setModel(event.target.value)} placeholder="Model ID" maxLength={160} />
-        </label>
+      {provider === "custom" && <StudioField label="API address" type="url" placeholder="https://api.example.com/v1" value={baseUrl} onChange={(event) => { setBaseUrl(event.target.value); setResult(null); }} hint="Must start with https://"/>}
+      <StudioField label="Model" maxLength={160} spellCheck={false} placeholder="Model ID from your provider" value={model} onChange={(event) => { setEdits({ provider, model: event.target.value }); setResult(null); }}/>
+      <StudioField label="API key" type="password" autoComplete="new-password" placeholder={option.key} value={apiKey} onChange={(event) => { setApiKey(event.target.value); setResult(null); }}
+        hint={saved ? "A key is already saved. Saving a new one replaces it." : "Stored encrypted and never shown again."}/>
+      {result && (result.ok ? <p role="status" className="text-xs leading-5 text-emerald-300">{result.message}</p> : <StudioFormError message={result.message}/>)}
+      <div className="flex flex-wrap gap-2">
+        <StudioButton type="submit" tone="primary" disabled={!ready || busy}>{saveMutation.isPending ? "Saving" : "Save key"}</StudioButton>
+        <StudioButton disabled={!ready || busy} onClick={() => { setResult(null); testMutation.mutate(); }}>{testMutation.isPending ? "Testing" : "Test key"}</StudioButton>
+        {status.data
+          ? <StudioButton tone="danger" className="ml-auto" disabled={disconnectMutation.isPending} onClick={async () => {
+              if (await confirmDialog({ title: "Remove your AI key?", description: "The agent goes back to ExpertsTeam AI and uses your credits.", action: "Remove key", danger: true })) disconnectMutation.mutate();
+            }}>Remove key</StudioButton>
+          : <StudioButton tone="ghost" onClick={onCancel}>Cancel</StudioButton>}
       </div>
-      {provider === "custom" && (
-        <label className="grid gap-1.5 text-xs font-medium">
-          API base URL (HTTPS)
-          <input className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://provider.com/v1" />
-        </label>
-      )}
-      <label className="grid gap-1.5 text-xs font-medium">
-        API key
-        <input className="h-10 rounded-md border border-input bg-background px-3 text-sm" type="password" autoComplete="new-password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="Paste API key" />
-      </label>
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="outline" disabled={!apiKey.trim() || testMutation.isPending} onClick={() => testMutation.mutate()}>
-          {testMutation.isPending ? "Testing…" : "Test connection"}
-        </Button>
-        <Button disabled={!apiKey.trim() || !model.trim() || saveMutation.isPending} onClick={() => saveMutation.mutate()}>
-          {saveMutation.isPending ? "Saving…" : "Save provider"}
-        </Button>
-      </div>
-    </Card>
+    </form>
   );
 }

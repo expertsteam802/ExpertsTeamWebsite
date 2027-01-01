@@ -1996,7 +1996,8 @@ export const testUserAiProvider = createServerFn({ method: "POST" })
     const response = await generateExpertAiContent({
       systemInstruction: { parts: [{ text: "You are validating an AI provider connection. Reply with a short confirmation only." }] },
       contents: [{ role: "user", parts: [{ text: "Reply exactly: ExpertsTeam AI connection successful." }] }],
-      generationConfig: { maxOutputTokens: 60 },
+      // Reasoning models spend part of this before they answer.
+      generationConfig: { maxOutputTokens: 1024 },
     }, {
       fallbackToKilo: false,
       userProvider: {

@@ -47,7 +47,7 @@ export const beginSupabasePluginOAuth = createServerFn({ method: "POST" })
 
 export const beginVercelPluginOAuth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((input: unknown) => z.object({ installationId: z.string().regex(/^icfg_[A-Za-z0-9]+$/).optional() }).parse(input))
+  .validator((input: unknown) => z.object({ installationId: z.string().regex(/^icfg_[A-Za-z0-9]+$/).optional(), projectId: z.string().uuid().optional() }).parse(input))
   .handler(async ({ data, context }) => {
     await assertPluginConnectionAllowed("vercel", context.userId, data.installationId);
     let installationId = data.installationId;
@@ -66,7 +66,7 @@ export const beginVercelPluginOAuth = createServerFn({ method: "POST" })
       throw new Error("Vercel integration is not configured. Add VERCEL_INTEGRATION_CLIENT_ID and VERCEL_INTEGRATION_CLIENT_SECRET.");
     }
     const { createPluginOAuthState, pluginOAuthRedirect } = await import("@/lib/plugin-oauth.server");
-    const state = createPluginOAuthState("vercel", context.userId, undefined, undefined, installationId);
+    const state = createPluginOAuthState("vercel", context.userId, undefined, data.projectId ? "/studio/" + data.projectId : "/devstudio", installationId);
     const slug = process.env["VERCEL_INTEGRATION_SLUG"];
     if (!slug) throw new Error("Add VERCEL_INTEGRATION_SLUG from your Vercel integration settings.");
     const url = new URL("https://vercel.com/integrations/" + encodeURIComponent(slug) + "/new");
@@ -76,15 +76,15 @@ export const beginVercelPluginOAuth = createServerFn({ method: "POST" })
 
 export const beginNetlifyPluginOAuth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((input: unknown) => z.object({}).parse(input))
-  .handler(async ({ context }) => {
+  .validator((input: unknown) => z.object({ projectId: z.string().uuid().optional() }).parse(input))
+  .handler(async ({ data, context }) => {
     await assertPluginConnectionAllowed("netlify", context.userId);
     const clientId = process.env["NETLIFY_OAUTH_CLIENT_ID"];
     if (!clientId || !process.env["NETLIFY_OAUTH_CLIENT_SECRET"]) {
       throw new Error("Netlify OAuth is not configured. Add NETLIFY_OAUTH_CLIENT_ID and NETLIFY_OAUTH_CLIENT_SECRET to the production server environment.");
     }
     const { createPluginOAuthState, pluginOAuthRedirect } = await import("@/lib/plugin-oauth.server");
-    const state = createPluginOAuthState("netlify", context.userId);
+    const state = createPluginOAuthState("netlify", context.userId, undefined, data.projectId ? "/studio/" + data.projectId : "/devstudio");
     const url = new URL("https://app.netlify.com/authorize");
     url.searchParams.set("client_id", clientId);
     url.searchParams.set("response_type", "token");
