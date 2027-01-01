@@ -181,6 +181,8 @@ export function GlobalMessageNotifications() {
     if (Notification.permission !== "default" || !("PushManager" in window)) return;
     const promptKey = "expertsteam-notification-permission-prompted-" + user.id;
     if (window.sessionStorage.getItem(promptKey)) return;
+    // DevStudio is for building. Ask on the next visit to another page instead.
+    if (/^\/(?:dev)?studio(?:\/|$)/.test(window.location.pathname)) return;
     window.sessionStorage.setItem(promptKey, "1");
     const promptTimer = window.setTimeout(() => {
       if (cancelled) return;

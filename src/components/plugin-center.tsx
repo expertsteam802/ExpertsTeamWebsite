@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowUpRight, ChevronDown, RotateCcw } from "lucide-react";
+import { ChevronDown, RotateCcw } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -91,14 +91,15 @@ function ServiceRow({ service, name, detail, status, action, open, children }: {
     <li className="px-3.5 py-3">
       <div className="flex items-start gap-3">
         <ServiceLogo service={service}/>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-            <h4 className="text-[13px] font-semibold text-[#F1F5F9]">{name}</h4>
-            <span className={cn("inline-flex items-center gap-1.5 text-[11px] font-medium", view.className)}><span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", view.dot)}/>{view.text}</span>
-          </div>
-          <div className="mt-0.5 break-words text-xs leading-5 text-[#94A3B8]">{detail}</div>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+            <div className="flex min-h-9 min-w-0 flex-1 flex-wrap content-center items-center gap-x-2.5 gap-y-0.5">
+              <h4 className="text-[13px] font-semibold text-[#F1F5F9]">{name}</h4>
+              <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap text-[11px] font-medium", view.className)}><span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", view.dot)}/>{view.text}</span>
+            </div>
+            {/* Two buttons do not fit beside the name on a phone, so they go below the text. */}
+            {action && <div className={cn("flex shrink-0 items-center gap-1.5", status === "reconnect" && "max-sm:order-last max-sm:mt-1.5 max-sm:w-full")}>{action}</div>}
+          <div className="w-full break-words text-xs leading-5 text-[#94A3B8]">{detail}</div>
         </div>
-        {action && <div className="flex shrink-0 items-center pt-0.5">{action}</div>}
       </div>
       {open && children && <div className="mt-3 rounded-lg border border-[#1E293B] bg-[#0B0F17]/70 p-3">{children}</div>}
     </li>
@@ -116,7 +117,7 @@ function ServiceGroup({ title, children }: { title: string; children: ReactNode 
 }
 
 function ManageButton({ open, onClick }: { open: boolean; onClick: () => void }) {
-  return <StudioButton tone="ghost" className="px-2" aria-expanded={open} onClick={onClick}>Manage <ChevronDown size={13} className={cn("transition-transform motion-reduce:transition-none", open && "rotate-180")}/></StudioButton>;
+  return <StudioButton className="px-2.5" aria-expanded={open} onClick={onClick}>Manage <ChevronDown size={13} className={cn("transition-transform motion-reduce:transition-none", open && "rotate-180")}/></StudioButton>;
 }
 
 function PermissionEditor({ provider, actions, savedActions, saving, onSave }: {
@@ -346,6 +347,7 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
 
   return (
     <div className="space-y-5 text-[#E2E8F0]">
+      <p className="text-xs leading-5 text-[#94A3B8]">Not sure how to connect something? <a href="/devstudio/connections" target="_blank" rel="noreferrer" className={cn("rounded text-[#93C5FD] underline underline-offset-2", studioFocus)}>Read the setup guide</a></p>
       {failed && <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs leading-5 text-rose-200">
         <span>Some connections could not be checked.</span>
         <StudioButton className="h-7" icon={<RotateCcw size={12}/>} onClick={() => { void query.refetch(); void runtimes.refetch(); void ai.refetch(); }}>Try again</StudioButton>
@@ -399,7 +401,7 @@ export function PluginCenterPanel({ projectId }: { projectId?: string } = {}) {
             </ul>)}
       </section>
 
-      <p className="text-[11px] leading-5 text-[#94A3B8]">Keys are checked on the server and stored encrypted. <a href="/devstudio/connections" target="_blank" rel="noreferrer" className={cn("inline-flex items-center gap-0.5 rounded text-[#93C5FD] hover:underline", studioFocus)}>Setup guides <ArrowUpRight size={11}/></a></p>
+      <p className="text-[11px] leading-5 text-[#94A3B8]">Keys are checked on the server and stored encrypted.</p>
     </div>
   );
 }

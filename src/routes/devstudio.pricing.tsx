@@ -58,7 +58,7 @@ function FeatureList({ items }: { items: string[] }) {
 function PricingPage() {
   return (
     <main className="min-h-screen bg-[#080B12] text-slate-100">
-      <div className="mb-8 flex items-center justify-between border-b border-slate-800 pb-4"><Link to="/devstudio" className="text-sm text-slate-400 hover:text-white">← Back to DevStudio</Link><span className="text-xs font-semibold text-blue-300">DEVSTUDIO</span></div>
+      <div className="flex h-[52px] items-center justify-between border-b border-slate-800 px-4 sm:px-7"><Link to="/devstudio" className="text-sm text-slate-400 hover:text-white">← Back to DevStudio</Link><span className="text-xs font-semibold text-blue-300">DEVSTUDIO</span></div>
       <FlutterwavePaymentReturn />
       <div className="mx-auto max-w-6xl px-4 py-12 sm:py-16">
         <header className="mx-auto max-w-3xl text-center">

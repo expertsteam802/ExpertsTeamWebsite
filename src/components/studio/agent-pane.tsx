@@ -94,7 +94,7 @@ export function AgentLauncher({ filesReady, instabox, daytona, upstash, onLaunch
         </RuntimeRow>
       </ul>
       {extra}
-      <p className="px-4 py-4 text-[11px] leading-5 text-[#7C8BA1]">Keys are verified on the server and stored encrypted. <a href="/devstudio/connections" className="inline-flex items-center gap-0.5 text-[#93C5FD] hover:underline">Setup guides <ArrowUpRight size={11}/></a></p>
+      <p className="px-4 py-4 text-[11px] leading-5 text-[#7C8BA1]">Keys are verified on the server and stored encrypted. <a href="/devstudio/connections" target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-[#93C5FD] hover:underline">Setup guides <ArrowUpRight size={11}/></a></p>
     </div>
   );
 }

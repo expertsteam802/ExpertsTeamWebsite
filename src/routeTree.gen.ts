@@ -18,7 +18,6 @@ import { Route as ChatRouteImport } from './routes/chat'
 import { Route as CommunityRouteImport } from './routes/community'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as CookiesRouteImport } from './routes/cookies'
-import { Route as DevstudioRouteImport } from './routes/devstudio'
 import { Route as EntertainmentRouteImport } from './routes/entertainment'
 import { Route as ExploreRouteImport } from './routes/explore'
 import { Route as LearnRouteImport } from './routes/learn'
@@ -40,6 +39,7 @@ import { Route as AuthenticatedEarnRouteImport } from './routes/_authenticated/e
 import { Route as AgentProjectNameRouteImport } from './routes/agent.$projectName'
 import { Route as AiProjectIdRouteImport } from './routes/ai.$projectId'
 import { Route as AppsSlugRouteImport } from './routes/apps.$slug'
+import { Route as DevstudioIndexRouteImport } from './routes/devstudio.index'
 import { Route as DevstudioProjectIdRouteImport } from './routes/devstudio.$projectId'
 import { Route as DevstudioConnectionsRouteImport } from './routes/devstudio.connections'
 import { Route as DevstudioPricingRouteImport } from './routes/devstudio.pricing'
@@ -116,11 +116,6 @@ const ContactRoute = ContactRouteImport.update({
 const CookiesRoute = CookiesRouteImport.update({
   id: '/cookies',
   path: '/cookies',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DevstudioRoute = DevstudioRouteImport.update({
-  id: '/devstudio',
-  path: '/devstudio',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EntertainmentRoute = EntertainmentRouteImport.update({
@@ -229,20 +224,25 @@ const AppsSlugRoute = AppsSlugRouteImport.update({
   path: '/apps/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DevstudioIndexRoute = DevstudioIndexRouteImport.update({
+  id: '/devstudio/',
+  path: '/devstudio/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DevstudioProjectIdRoute = DevstudioProjectIdRouteImport.update({
-  id: '/$projectId',
-  path: '/$projectId',
-  getParentRoute: () => DevstudioRoute,
+  id: '/devstudio/$projectId',
+  path: '/devstudio/$projectId',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const DevstudioConnectionsRoute = DevstudioConnectionsRouteImport.update({
-  id: '/connections',
-  path: '/connections',
-  getParentRoute: () => DevstudioRoute,
+  id: '/devstudio/connections',
+  path: '/devstudio/connections',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const DevstudioPricingRoute = DevstudioPricingRouteImport.update({
-  id: '/pricing',
-  path: '/pricing',
-  getParentRoute: () => DevstudioRoute,
+  id: '/devstudio/pricing',
+  path: '/devstudio/pricing',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const StagingSlugRoute = StagingSlugRouteImport.update({
   id: '/staging/$slug',
@@ -418,7 +418,6 @@ export interface FileRoutesByFullPath {
   '/community': typeof CommunityRoute
   '/contact': typeof ContactRoute
   '/cookies': typeof CookiesRoute
-  '/devstudio': typeof DevstudioRouteWithChildren
   '/entertainment': typeof EntertainmentRoute
   '/explore': typeof ExploreRoute
   '/learn': typeof LearnRouteWithChildren
@@ -446,6 +445,7 @@ export interface FileRoutesByFullPath {
   '/staging/$slug': typeof StagingSlugRoute
   '/studio/$projectId': typeof StudioProjectIdRoute
   '/videoplayer/$videoId': typeof VideoplayerVideoIdRoute
+  '/devstudio/': typeof DevstudioIndexRoute
   '/api/ai/chat': typeof ApiAiChatRoute
   '/api/ai/stream': typeof ApiAiStreamRoute
   '/api/cron/instabox-cleanup': typeof ApiCronInstaboxCleanupRoute
@@ -483,7 +483,6 @@ export interface FileRoutesByTo {
   '/community': typeof CommunityRoute
   '/contact': typeof ContactRoute
   '/cookies': typeof CookiesRoute
-  '/devstudio': typeof DevstudioRouteWithChildren
   '/entertainment': typeof EntertainmentRoute
   '/explore': typeof ExploreRoute
   '/learn': typeof LearnRouteWithChildren
@@ -511,6 +510,7 @@ export interface FileRoutesByTo {
   '/staging/$slug': typeof StagingSlugRoute
   '/studio/$projectId': typeof StudioProjectIdRoute
   '/videoplayer/$videoId': typeof VideoplayerVideoIdRoute
+  '/devstudio': typeof DevstudioIndexRoute
   '/api/ai/chat': typeof ApiAiChatRoute
   '/api/ai/stream': typeof ApiAiStreamRoute
   '/api/cron/instabox-cleanup': typeof ApiCronInstaboxCleanupRoute
@@ -550,7 +550,6 @@ export interface FileRoutesById {
   '/community': typeof CommunityRoute
   '/contact': typeof ContactRoute
   '/cookies': typeof CookiesRoute
-  '/devstudio': typeof DevstudioRouteWithChildren
   '/entertainment': typeof EntertainmentRoute
   '/explore': typeof ExploreRoute
   '/learn': typeof LearnRouteWithChildren
@@ -578,6 +577,7 @@ export interface FileRoutesById {
   '/staging/$slug': typeof StagingSlugRoute
   '/studio/$projectId': typeof StudioProjectIdRoute
   '/videoplayer/$videoId': typeof VideoplayerVideoIdRoute
+  '/devstudio/': typeof DevstudioIndexRoute
   '/api/ai/chat': typeof ApiAiChatRoute
   '/api/ai/stream': typeof ApiAiStreamRoute
   '/api/cron/instabox-cleanup': typeof ApiCronInstaboxCleanupRoute
@@ -617,7 +617,6 @@ export interface FileRouteTypes {
     | '/community'
     | '/contact'
     | '/cookies'
-    | '/devstudio'
     | '/entertainment'
     | '/explore'
     | '/learn'
@@ -645,6 +644,7 @@ export interface FileRouteTypes {
     | '/staging/$slug'
     | '/studio/$projectId'
     | '/videoplayer/$videoId'
+    | '/devstudio/'
     | '/api/ai/chat'
     | '/api/ai/stream'
     | '/api/cron/instabox-cleanup'
@@ -682,7 +682,6 @@ export interface FileRouteTypes {
     | '/community'
     | '/contact'
     | '/cookies'
-    | '/devstudio'
     | '/entertainment'
     | '/explore'
     | '/learn'
@@ -710,6 +709,7 @@ export interface FileRouteTypes {
     | '/staging/$slug'
     | '/studio/$projectId'
     | '/videoplayer/$videoId'
+    | '/devstudio'
     | '/api/ai/chat'
     | '/api/ai/stream'
     | '/api/cron/instabox-cleanup'
@@ -748,7 +748,6 @@ export interface FileRouteTypes {
     | '/community'
     | '/contact'
     | '/cookies'
-    | '/devstudio'
     | '/entertainment'
     | '/explore'
     | '/learn'
@@ -776,6 +775,7 @@ export interface FileRouteTypes {
     | '/staging/$slug'
     | '/studio/$projectId'
     | '/videoplayer/$videoId'
+    | '/devstudio/'
     | '/api/ai/chat'
     | '/api/ai/stream'
     | '/api/cron/instabox-cleanup'
@@ -815,7 +815,6 @@ export interface RootRouteChildren {
   CommunityRoute: typeof CommunityRoute
   ContactRoute: typeof ContactRoute
   CookiesRoute: typeof CookiesRoute
-  DevstudioRoute: typeof DevstudioRouteWithChildren
   EntertainmentRoute: typeof EntertainmentRoute
   ExploreRoute: typeof ExploreRoute
   LearnRoute: typeof LearnRouteWithChildren
@@ -831,9 +830,13 @@ export interface RootRouteChildren {
   VideosRoute: typeof VideosRoute
   AgentProjectNameRoute: typeof AgentProjectNameRoute
   AppsSlugRoute: typeof AppsSlugRoute
+  DevstudioProjectIdRoute: typeof DevstudioProjectIdRoute
+  DevstudioConnectionsRoute: typeof DevstudioConnectionsRoute
+  DevstudioPricingRoute: typeof DevstudioPricingRoute
   StagingSlugRoute: typeof StagingSlugRoute
   StudioProjectIdRoute: typeof StudioProjectIdRoute
   VideoplayerVideoIdRoute: typeof VideoplayerVideoIdRoute
+  DevstudioIndexRoute: typeof DevstudioIndexRoute
   ApiAiChatRoute: typeof ApiAiChatRoute
   ApiAiStreamRoute: typeof ApiAiStreamRoute
   ApiCronInstaboxCleanupRoute: typeof ApiCronInstaboxCleanupRoute
@@ -922,13 +925,6 @@ declare module '@tanstack/react-router' {
       path: '/cookies'
       fullPath: '/cookies'
       preLoaderRoute: typeof CookiesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/devstudio': {
-      id: '/devstudio'
-      path: '/devstudio'
-      fullPath: '/devstudio'
-      preLoaderRoute: typeof DevstudioRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/entertainment': {
@@ -1078,26 +1074,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppsSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/devstudio/': {
+      id: '/devstudio/'
+      path: '/devstudio'
+      fullPath: '/devstudio/'
+      preLoaderRoute: typeof DevstudioIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/devstudio/$projectId': {
       id: '/devstudio/$projectId'
-      path: '/$projectId'
+      path: '/devstudio/$projectId'
       fullPath: '/devstudio/$projectId'
       preLoaderRoute: typeof DevstudioProjectIdRouteImport
-      parentRoute: typeof DevstudioRoute
+      parentRoute: typeof rootRouteImport
     }
     '/devstudio/connections': {
       id: '/devstudio/connections'
-      path: '/connections'
+      path: '/devstudio/connections'
       fullPath: '/devstudio/connections'
       preLoaderRoute: typeof DevstudioConnectionsRouteImport
-      parentRoute: typeof DevstudioRoute
+      parentRoute: typeof rootRouteImport
     }
     '/devstudio/pricing': {
       id: '/devstudio/pricing'
-      path: '/pricing'
+      path: '/devstudio/pricing'
       fullPath: '/devstudio/pricing'
       preLoaderRoute: typeof DevstudioPricingRouteImport
-      parentRoute: typeof DevstudioRoute
+      parentRoute: typeof rootRouteImport
     }
     '/staging/$slug': {
       id: '/staging/$slug'
@@ -1351,22 +1354,6 @@ const ChatRouteChildren: ChatRouteChildren = {
 
 const ChatRouteWithChildren = ChatRoute._addFileChildren(ChatRouteChildren)
 
-interface DevstudioRouteChildren {
-  DevstudioProjectIdRoute: typeof DevstudioProjectIdRoute
-  DevstudioConnectionsRoute: typeof DevstudioConnectionsRoute
-  DevstudioPricingRoute: typeof DevstudioPricingRoute
-}
-
-const DevstudioRouteChildren: DevstudioRouteChildren = {
-  DevstudioProjectIdRoute: DevstudioProjectIdRoute,
-  DevstudioConnectionsRoute: DevstudioConnectionsRoute,
-  DevstudioPricingRoute: DevstudioPricingRoute,
-}
-
-const DevstudioRouteWithChildren = DevstudioRoute._addFileChildren(
-  DevstudioRouteChildren,
-)
-
 interface LearnRouteChildren {
   LearnLessonLessonIdRoute: typeof LearnLessonLessonIdRoute
   LearnVideoVideoIdRoute: typeof LearnVideoVideoIdRoute
@@ -1400,7 +1387,6 @@ const rootRouteChildren: RootRouteChildren = {
   CommunityRoute: CommunityRoute,
   ContactRoute: ContactRoute,
   CookiesRoute: CookiesRoute,
-  DevstudioRoute: DevstudioRouteWithChildren,
   EntertainmentRoute: EntertainmentRoute,
   ExploreRoute: ExploreRoute,
   LearnRoute: LearnRouteWithChildren,
@@ -1416,9 +1402,13 @@ const rootRouteChildren: RootRouteChildren = {
   VideosRoute: VideosRoute,
   AgentProjectNameRoute: AgentProjectNameRoute,
   AppsSlugRoute: AppsSlugRoute,
+  DevstudioProjectIdRoute: DevstudioProjectIdRoute,
+  DevstudioConnectionsRoute: DevstudioConnectionsRoute,
+  DevstudioPricingRoute: DevstudioPricingRoute,
   StagingSlugRoute: StagingSlugRoute,
   StudioProjectIdRoute: StudioProjectIdRoute,
   VideoplayerVideoIdRoute: VideoplayerVideoIdRoute,
+  DevstudioIndexRoute: DevstudioIndexRoute,
   ApiAiChatRoute: ApiAiChatRoute,
   ApiAiStreamRoute: ApiAiStreamRoute,
   ApiCronInstaboxCleanupRoute: ApiCronInstaboxCleanupRoute,

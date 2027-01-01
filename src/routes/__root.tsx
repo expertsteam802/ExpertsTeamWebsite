@@ -342,18 +342,20 @@ function RootContent() {
     };
   }, []);
 
+  const isDevStudio = /^\/(?:dev)?studio(?:\/|$)/.test(currentPathname);
+
   return (
     <>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
       <GlobalMessageNotifications />
-      {/* In the workspace, messages must not cover the toolbar and tabs. */}
-      {currentPathname.startsWith("/studio/")
-        ? <Toaster richColors theme="dark" position="bottom-right" />
-        : <Toaster richColors theme={currentPathname === "/devstudio" ? "dark" : "light"} position="top-center" />}
+      {/* In DevStudio, messages must not cover the toolbar or the panels on the right. */}
+      {isDevStudio
+        ? <Toaster richColors theme="dark" position="bottom-left" />
+        : <Toaster richColors theme="light" position="top-center" />}
       {currentPathname !== "/ai" && <SiteTextEditor />}
 
-      {!isPublishedApp && currentPathname !== "/chat" && currentPathname !== "/messages" && currentPathname !== "/devstudio" && !currentPathname.startsWith("/studio/") && (
+      {!isPublishedApp && currentPathname !== "/chat" && currentPathname !== "/messages" && !isDevStudio && (
         <Link
           to="/chat"
           aria-label="Chat with Expert I"

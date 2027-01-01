@@ -38,6 +38,8 @@ Each launch creates a unique project- and user-scoped disposable sandbox using t
 5. For Upstash Box, create a full-access key under Box → Settings → Box API Keys and connect it in DevStudio. Read-only keys cannot create boxes, write files, pause boxes, or manage terminal sessions. The key is stored encrypted per user; no Vercel `UPSTASH_BOX_API_KEY` variable is required.
 6. For GitHub Codespaces, link a repository to the DevStudio project, then authorize the `codespace` OAuth scope (or grant the GitHub App Codespaces repository read/write permission). Launch creates a separate `devstudio/codespaces-*` branch with a Dev Container file that installs the official Kilo Code VS Code extension (`kilocode.Kilo-Code`) and the actual CLI; the default branch is not modified. Open the Codespace in GitHub's VS Code web workspace and use the official Kilo Code panel. The CLI is also available in its terminal.
 
+If a Daytona key works elsewhere but DevStudio rejects it, recreate it with **Also allow this key on Daytona v0** enabled, because the terminal adapter uses the v0 API. Set `DAYTONA_TARGET` only when Daytona has confirmed the organization's region.
+
 ## Upstash Box API connection
 
 Upstash Box is a separate product from Upstash Redis. It provides isolated Linux boxes with a shell, filesystem, Git, live command sessions and optional built-in coding agents. Do not use a Redis database REST URL or Redis REST token to launch a terminal.
