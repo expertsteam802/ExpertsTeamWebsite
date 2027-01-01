@@ -24,7 +24,9 @@ Deno.serve(async (request: Request) => {
   const url = Deno.env.get("SUPABASE_URL");
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !key) return json(500, { error: "Storage cleanup is not configured." });
-  const admin = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  const admin = createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
 
   const { data: allowed, error: authError } = await admin.rpc("verify_storage_cleanup_secret", {
     p_secret: secret,
@@ -46,7 +48,8 @@ Deno.serve(async (request: Request) => {
   const deleted: UnusedFile[] = [];
   const errors: string[] = [];
   for (const [bucket, files] of byBucket) {
-    const { data: removed, error: removeError } = await admin.storage.from(bucket)
+    const { data: removed, error: removeError } = await admin.storage
+      .from(bucket)
       .remove(files.map((file) => file.name));
     if (removeError) {
       errors.push(bucket + ": " + removeError.message);
