@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import { confirmDialog } from "@/components/studio/studio-dialogs";
 import { formatDate } from "@/lib/format";
 import { parseYouTubeId, youTubeThumb } from "@/lib/youtube";
 
@@ -36,7 +37,7 @@ export type VideoItem = {
   profiles?: { username: string; display_name: string | null } | null;
 };
 
-export function VideoGrid({ videos }: { videos: VideoItem[] }) {
+export function VideoGrid({ videos, emptyText = "No videos yet. Paste a YouTube share link to add the first one." }: { videos: VideoItem[]; emptyText?: string }) {
   const { user, isAdmin } = useAuth();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<VideoItem | null>(null);
@@ -107,7 +108,7 @@ export function VideoGrid({ videos }: { videos: VideoItem[] }) {
   if (!videos.length) {
     return (
       <Card className="border-dashed p-10 text-center text-sm text-muted-foreground">
-        No videos yet. Paste a YouTube share link to add the first one.
+        {emptyText}
       </Card>
     );
   }
@@ -130,7 +131,7 @@ export function VideoGrid({ videos }: { videos: VideoItem[] }) {
                 <img
                   src={video.thumbnail_url || youTubeThumb(video.youtube_id)}
                   alt={video.title}
-                  loading="eager"
+                  loading="lazy"
                   className="aspect-video w-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
                 <span className="absolute inset-0 grid place-items-center bg-background/30 opacity-0 transition-opacity group-hover:opacity-100">
@@ -159,6 +160,7 @@ export function VideoGrid({ videos }: { videos: VideoItem[] }) {
                       <Button
                         size="sm"
                         variant="ghost"
+                        aria-label={"Edit " + video.title}
                         onClick={() => {
                           setEditing(video);
                           setTitle(video.title);
@@ -170,7 +172,9 @@ export function VideoGrid({ videos }: { videos: VideoItem[] }) {
                       >
                         <Pencil className="h-4 w-4" />
                       </Button>
-                      <Button size="sm" variant="ghost" onClick={() => remove.mutate(video)}>
+                      <Button size="sm" variant="ghost" aria-label={"Delete " + video.title} disabled={remove.isPending} onClick={async () => {
+                if (await confirmDialog({ title: "Delete “" + video.title + "”?", description: "The video is removed from ExpertsTeam for everyone. This cannot be undone.", action: "Delete", danger: true })) remove.mutate(video);
+              }}>
                         <Trash2 className="h-4 w-4 text-destructive" />
                       </Button>
                     </>

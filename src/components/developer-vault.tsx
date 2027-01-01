@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import { confirmDialog } from "@/components/studio/studio-dialogs";
 import { uploadStorageFileWithProgress } from "@/lib/storage-upload";
 import { formatDateOnly } from "@/lib/format";
 
@@ -249,7 +250,7 @@ export function DeveloperVault() {
   });
 
   if (!user) {
-    return <Card className="p-8 text-center"><LockKeyhole className="mx-auto h-8 w-8 text-primary" /><p className="mt-3 font-semibold">Developer Vault</p><p className="mt-1 text-sm text-muted-foreground">Sign in with an approved developer or admin account to continue.</p><Link to="/auth"><Button className="mt-4">Sign in</Button></Link></Card>;
+    return <Card className="p-8 text-center"><LockKeyhole className="mx-auto h-8 w-8 text-primary" /><p className="mt-3 font-semibold">Developer Vault</p><p className="mt-1 text-sm text-muted-foreground">Sign in with an approved developer or admin account to continue.</p><Button asChild className="mt-4"><a href={"/auth?next=" + encodeURIComponent("/projects?tab=vault")}>Sign in</a></Button></Card>;
   }
   if (checkingRole) return <Card className="p-8 text-center text-sm text-muted-foreground">Checking developer access…</Card>;
   if (!canAccess) {
@@ -285,7 +286,7 @@ export function DeveloperVault() {
       </div>
 
       {progress && (
-        <Card className="gap-2 p-4" role="status" aria-live="polite">
+        <Card className="flex flex-col gap-2 p-4" role="status" aria-live="polite">
           <div className="flex items-center justify-between gap-3 text-sm"><span className="flex min-w-0 items-center gap-2 font-medium"><Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" /><span className="truncate">Uploading {progress.currentName}</span></span><span className="shrink-0 text-xs tabular-nums text-muted-foreground">{progress.percent}% · {progress.completed} / {progress.total} saved</span></div>
           <div role="progressbar" aria-label="Developer Vault upload progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent} className="h-2 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: progress.percent + "%" }} /></div>
         </Card>
@@ -294,7 +295,7 @@ export function DeveloperVault() {
       {isLoading ? <Card className="p-8 text-center text-sm text-muted-foreground">Loading shared files…</Card> : isError ? <Card className="p-8 text-center"><p className="font-medium">Developer Vault could not be loaded.</p><Button variant="outline" className="mt-3" onClick={() => void refetch()}>Try again</Button></Card> : groups.length ? (
         <div className="grid gap-3 xl:grid-cols-2">
           {groups.map((group) => (
-            <Card key={group.id} className="gap-3 p-4">
+            <Card key={group.id} className="flex flex-col gap-3 p-4">
               <div className="flex items-start gap-3">
                 <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">{group.kind === "project" ? <Folder className="h-5 w-5" /> : group.name.toLowerCase().endsWith(".zip") ? <Archive className="h-5 w-5" /> : <FileIcon className="h-5 w-5" />}</div>
                 <div className="min-w-0 flex-1"><p className="truncate font-semibold">{group.name}</p><p className="text-xs text-muted-foreground">{group.kind === "project" ? "Project folder" : group.name.toLowerCase().endsWith(".zip") ? "ZIP archive" : "File group"} · {group.items.length} file(s) · {formatBytes(group.items.reduce((n, item) => n + item.size_bytes, 0))} · {formatDateOnly(group.createdAt)}</p></div>
@@ -307,7 +308,9 @@ export function DeveloperVault() {
                     <span className="shrink-0 text-muted-foreground">{formatBytes(item.size_bytes)}</span>
                     <Button variant="ghost" size="icon" className="h-7 w-7" title={"Download " + item.file_name} onClick={() => void downloadItem(item)}><Download className="h-3.5 w-3.5" /></Button>
                     {(isAdmin || item.uploader_id === user.id) && (
-                      <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" title={"Delete " + item.file_name} disabled={remove.isPending} onClick={() => remove.mutate(item)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                      <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" title={"Delete " + item.file_name} disabled={remove.isPending} onClick={async () => {
+                if (await confirmDialog({ title: "Delete “" + item.file_name + "”?", description: "It is removed for every developer and admin. This cannot be undone.", action: "Delete", danger: true })) remove.mutate(item);
+              }}><Trash2 className="h-3.5 w-3.5" /></Button>
                     )}
                   </div>
                 ))}

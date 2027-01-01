@@ -32,6 +32,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import { useOnlineIds } from "@/lib/online-presence";
+import { confirmDialog } from "@/components/studio/studio-dialogs";
 
 export const Route = createFileRoute("/messages")({
   head: () => ({
@@ -65,6 +67,8 @@ type Conversation = {
   pair_key: string;
   last_message_at: string;
   direct_conversation_members: Member[];
+  /** Set when this member closed the chat and someone wrote again later. */
+  hidden_at?: string | null;
 };
 type DirectMessage = {
   id: string;
@@ -86,6 +90,11 @@ type DirectMessagePreview = {
 
 function personName(person?: Person | null) {
   return person?.display_name?.trim() || person?.username?.trim() || "Community member";
+}
+function attachmentLabel(path: string | null) {
+  if (path && /\.(webm|ogg|m4a|mp3|wav)$/i.test(path)) return "Voice message";
+  if (path && /\.(png|jpe?g|webp|gif|avif)$/i.test(path)) return "Photo";
+  return "File";
 }
 function initials(value: string) {
   return value.trim().slice(0, 1).toUpperCase() || "E";
@@ -143,7 +152,9 @@ function MessagesPage() {
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
   const [typing, setTyping] = useState(false);
-  const [onlineIds, setOnlineIds] = useState<string[]>([]);
+  const everyoneOnline = useOnlineIds();
+  const onlineIds = useMemo(() => everyoneOnline.filter((id) => id !== userId), [everyoneOnline, userId]);
+  const draftsRef = useRef(new Map<string, string>());
   const [mobileChatOpen, setMobileChatOpen] = useState(() => typeof window !== "undefined" && Boolean(new URLSearchParams(window.location.search).get("conversation")));
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const channelRef = useRef<RealtimeChannel | null>(null);
@@ -164,23 +175,55 @@ function MessagesPage() {
       if (error) throw error;
       const { data: hiddenRows, error: hiddenError } = await supabase
         .from("direct_conversation_hidden")
-        .select("conversation_id")
+        .select("conversation_id,hidden_at")
         .eq("user_id", user!.id);
       if (hiddenError) throw hiddenError;
-      const hiddenIds = new Set((hiddenRows ?? []).map((row) => row.conversation_id));
-      return ((data ?? []) as Conversation[]).filter(
-        (conversation) => !hiddenIds.has(conversation.id),
-      );
+      const hiddenAt = new Map((hiddenRows ?? []).map((row) => [row.conversation_id, row.hidden_at]));
+      // A closed chat comes back when a newer message arrives, so nothing the
+      // other person writes is lost. Messages from before closing stay hidden.
+      return ((data ?? []) as Conversation[])
+        .map((conversation) => ({ ...conversation, hidden_at: hiddenAt.get(conversation.id) ?? null }))
+        .filter((conversation) => !conversation.hidden_at || new Date(conversation.last_message_at) > new Date(conversation.hidden_at));
     },
   });
 
   const activeConversation =
     conversations.find((item) => item.id === activeId) ?? conversations[0] ?? null;
-  const otherMember = activeConversation?.direct_conversation_members.find(
+  const otherMember = activeConversation?.direct_conversation_members?.find(
     (item) => item.user_id !== user?.id,
   );
-  const recipient = otherMember?.profiles ?? null;
+  // A member whose profile cannot be read still has a conversation to show.
+  const recipient = useMemo<Person | null>(
+    () => otherMember?.profiles ?? (otherMember ? { id: otherMember.user_id, username: null, display_name: null, avatar_url: null } : null),
+    [otherMember],
+  );
   const activeConversationId = activeConversation?.id ?? null;
+  const activeHiddenAt = activeConversation?.hidden_at ?? null;
+
+  // Pin the chat on screen. Without this, a new message in another chat moves
+  // that chat to the top and swaps the page under someone who is typing.
+  useEffect(() => {
+    if (activeConversationId && activeId !== activeConversationId) setActiveId(activeConversationId);
+  }, [activeConversationId, activeId]);
+
+  function openConversation(id: string) {
+    setMobileChatOpen(true);
+    if (id === activeConversationId) return;
+    if (callState !== "idle") {
+      toast.info("End the current call before opening another chat.");
+      return;
+    }
+    if (recording) {
+      toast.info("Stop the voice recording before opening another chat.");
+      return;
+    }
+    // Each chat keeps its own unsent text.
+    if (activeConversationId) draftsRef.current.set(activeConversationId, draft);
+    setDraft(draftsRef.current.get(id) ?? "");
+    setAttachment(null);
+    setAttachmentPreview("");
+    setActiveId(id);
+  }
 
   const { data: profileDetails } = useQuery({
     queryKey: ["dm-profile-details", user?.id, recipient?.id],
@@ -448,7 +491,8 @@ function MessagesPage() {
     if (localVideoRef.current) localVideoRef.current.srcObject = localStream;
     if (remoteVideoRef.current) remoteVideoRef.current.srcObject = remoteStream;
     if (remoteAudioRef.current) remoteAudioRef.current.srcObject = remoteStream;
-  }, [localStream, remoteStream]);
+    // The video elements appear only once the call state changes.
+  }, [localStream, remoteStream, callState, callMode]);
 
   useEffect(() => {
     return () => {
@@ -633,13 +677,14 @@ function MessagesPage() {
   }, [activeConversationId, userId, callState]);
 
   const { data: messages = [], isLoading: messagesLoading } = useQuery({
-    queryKey: ["direct-messages", activeConversation?.id],
+    queryKey: ["direct-messages", activeConversation?.id, activeHiddenAt],
     enabled: Boolean(activeConversation?.id),
     queryFn: async () => {
       const { data, error } = await supabase
         .from("direct_messages")
         .select("id,conversation_id,sender_id,body,media_path,created_at")
         .eq("conversation_id", activeConversation!.id)
+        .gt("created_at", activeHiddenAt ?? "1970-01-01T00:00:00Z")
         .order("created_at", { ascending: false })
         .limit(300);
       if (error) throw error;
@@ -684,10 +729,10 @@ function MessagesPage() {
         "postgres_changes",
         { event: "*", schema: "public", table: "direct_messages" },
         (payload) => {
-          const row = (payload.new ?? payload.old) as { conversation_id?: string } | undefined;
+          const row = { ...payload.old, ...payload.new } as { conversation_id?: string };
           void queryClient.invalidateQueries({ queryKey: ["direct-conversations", userId] });
           void queryClient.invalidateQueries({ queryKey: ["direct-message-previews", userId] });
-          if (row?.conversation_id) {
+          if (row.conversation_id) {
             void queryClient.invalidateQueries({
               queryKey: ["direct-messages", row.conversation_id],
             });
@@ -721,29 +766,6 @@ function MessagesPage() {
       if (!map.has(message.conversation_id)) map.set(message.conversation_id, message);
     return map;
   }, [previews]);
-
-  useEffect(() => {
-    if (!userId) return;
-    const presenceChannel = supabase.channel("expertsteam-live-presence", {
-      config: { presence: { key: userId } },
-    });
-    presenceChannel
-      .on("presence", { event: "sync" }, () => {
-        const state = presenceChannel.presenceState() as Record<string, { user_id?: string }[]>;
-        const activeUsers = new Set(
-          Object.values(state)
-            .flat()
-            .map((entry) => entry.user_id ?? "")
-            .filter((id) => id && id !== userId),
-        );
-        setOnlineIds([...activeUsers]);
-      })
-      .subscribe();
-    return () => {
-      setOnlineIds([]);
-      void supabase.removeChannel(presenceChannel);
-    };
-  }, [userId]);
 
   useEffect(() => {
     if (!activeConversation?.id || !userId) return;
@@ -786,7 +808,18 @@ function MessagesPage() {
         .from("direct_conversation_members")
         .update({ last_read_at: new Date().toISOString() })
         .eq("conversation_id", activeConversationId)
-        .eq("user_id", userId);
+        .eq("user_id", userId)
+        // A Supabase request is sent only once something waits for it.
+        .then(({ error }) => {
+          if (error) return;
+          queryClient.setQueryData<Conversation[]>(["direct-conversations", userId], (current) =>
+            current?.map((conversation) => conversation.id !== activeConversationId ? conversation : {
+              ...conversation,
+              direct_conversation_members: (conversation.direct_conversation_members ?? []).map((member) =>
+                member.user_id === userId ? { ...member, last_read_at: new Date().toISOString() } : member),
+            }));
+          window.dispatchEvent(new Event("expertsteam-inbox-changed"));
+        });
     };
     markRead();
     const heartbeat = window.setInterval(markRead, 20_000);
@@ -795,7 +828,7 @@ function MessagesPage() {
       window.clearInterval(heartbeat);
       document.removeEventListener("visibilitychange", markRead);
     };
-  }, [activeConversationId, userId, messages.length, mobileChatOpen]);
+  }, [activeConversationId, userId, messages.length, mobileChatOpen, queryClient]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -879,10 +912,11 @@ function MessagesPage() {
   const deleteConversation = useMutation({
     mutationFn: async (conversationId: string) => {
       if (!user) throw new Error("Sign in to delete a conversation.");
-      const { error } = await supabase.from("direct_conversation_hidden").insert({
+      const { error } = await supabase.from("direct_conversation_hidden").upsert({
         conversation_id: conversationId,
         user_id: user.id,
-      });
+        hidden_at: new Date().toISOString(),
+      }, { onConflict: "user_id,conversation_id" });
       if (error) throw error;
     },
     onSuccess: (_result, conversationId) => {
@@ -906,18 +940,21 @@ function MessagesPage() {
     try {
       const { data: matches, error } = await supabase
         .from("direct_conversations")
-        .select("id,pair_key,created_at")
+        .select("id,pair_key,created_at,last_message_at")
         .like("pair_key", pairKey + "%")
         .order("created_at", { ascending: false })
         .limit(25);
       if (error) throw error;
       const { data: hiddenRows, error: hiddenError } = await supabase
         .from("direct_conversation_hidden")
-        .select("conversation_id")
+        .select("conversation_id,hidden_at")
         .eq("user_id", user.id);
       if (hiddenError) throw hiddenError;
-      const hiddenIds = new Set((hiddenRows ?? []).map((row) => row.conversation_id));
-      let conversationId = (matches ?? []).find((item) => !hiddenIds.has(item.id))?.id ?? null;
+      const hiddenAt = new Map((hiddenRows ?? []).map((row) => [row.conversation_id, row.hidden_at]));
+      let conversationId = (matches ?? []).find((item) => {
+        const closed = hiddenAt.get(item.id);
+        return !closed || new Date(item.last_message_at) > new Date(closed);
+      })?.id ?? null;
       if (!conversationId) {
         const created = await supabase
           .from("direct_conversations")
@@ -993,7 +1030,8 @@ function MessagesPage() {
   }
 
   const visibleConversations = conversations.filter((conversation) => {
-    const person = conversation.direct_conversation_members.find(
+    if (peopleOpen) return true;
+    const person = conversation.direct_conversation_members?.find(
       (member) => member.user_id !== user?.id,
     )?.profiles;
     return (
@@ -1069,6 +1107,7 @@ function MessagesPage() {
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={search}
+                  aria-label={peopleOpen ? "Find people" : "Search messages"}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder={peopleOpen ? "Find people by name…" : "Search messages"}
                   className="h-10 rounded-xl pl-9"
@@ -1130,17 +1169,17 @@ function MessagesPage() {
               {!isLoading && visibleConversations.length === 0 && (
                 <div className="px-5 py-10 text-center">
                   <MessageCircle className="mx-auto h-8 w-8 text-muted-foreground/50" />
-                  <p className="mt-3 text-sm font-semibold">No conversations yet</p>
+                  <p className="mt-3 text-sm font-semibold">{conversations.length ? "No matching chats" : "No conversations yet"}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Start a chat with someone in the community.
+                    {conversations.length ? "Try another name, or start a new message." : "Start a chat with someone in the community."}
                   </p>
                 </div>
               )}
               {visibleConversations.map((conversation) => {
-                const member = conversation.direct_conversation_members.find(
+                const member = conversation.direct_conversation_members?.find(
                   (item) => item.user_id !== user.id,
                 );
-                const selfMember = conversation.direct_conversation_members.find(
+                const selfMember = conversation.direct_conversation_members?.find(
                   (item) => item.user_id === user.id,
                 );
                 const person = member?.profiles;
@@ -1154,8 +1193,8 @@ function MessagesPage() {
                     key={conversation.id}
                     role="button"
                     tabIndex={0}
-                    onClick={() => { setActiveId(conversation.id); setMobileChatOpen(true); }}
-                    onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setActiveId(conversation.id); setMobileChatOpen(true); } }}
+                    onClick={() => openConversation(conversation.id)}
+                    onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); openConversation(conversation.id); } }}
                     className={"group relative mb-1 flex w-full cursor-pointer items-center gap-3 rounded-xl p-2.5 pr-10 text-left transition " + (conversation.id === activeConversation?.id ? "bg-primary/10 ring-1 ring-primary/20" : "hover:bg-secondary/70")}
                   >
                     <div className="relative shrink-0">
@@ -1176,12 +1215,12 @@ function MessagesPage() {
                         @{person?.username || "member"}
                       </span>
                       <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                        {latest ? latest.body || "Photo" : "Start a conversation"}
+                        {latest ? latest.body || attachmentLabel(latest.media_path) : "Start a conversation"}
                       </span>
                     </span>
                     {unread && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-primary" />}
                     <span className="absolute right-1 top-1/2 -translate-y-1/2" onClick={(event) => event.stopPropagation()}>
-                      <Button type="button" size="icon" variant="ghost" aria-label="Conversation options" title="Conversation options" className="h-8 w-8 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100" onClick={() => setMenuConversationId((current) => current === conversation.id ? null : conversation.id)}><MoreVertical className="h-4 w-4" /></Button>
+                      <Button type="button" size="icon" variant="ghost" aria-label="Conversation options" title="Conversation options" className="h-8 w-8 transition focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100" onClick={() => setMenuConversationId((current) => current === conversation.id ? null : conversation.id)}><MoreVertical className="h-4 w-4" /></Button>
                       {menuConversationId === conversation.id && <div className="absolute right-0 top-9 z-40 w-44 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-xl"><button type="button" className="w-full rounded-md px-3 py-2 text-left text-xs hover:bg-secondary" onClick={() => { setMenuConversationId(null); deleteConversation.mutate(conversation.id); }}>Close conversation</button></div>}
                     </span>
                   </div>
@@ -1406,7 +1445,9 @@ function MessagesPage() {
                                 type="button"
                                 aria-label="Unsend message"
                                 title="Unsend message"
-                                onClick={() => unsendMessage.mutate(message)}
+                                onClick={async () => {
+                                  if (await confirmDialog({ title: "Unsend this message?", description: "It disappears for both of you.", action: "Unsend", danger: true })) unsendMessage.mutate(message);
+                                }}
                                 disabled={unsendMessage.isPending}
                                 className="rounded p-1 opacity-70 transition hover:bg-black/10 hover:opacity-100"
                               >
@@ -1448,6 +1489,7 @@ function MessagesPage() {
                         type="button"
                         size="icon"
                         variant="ghost"
+                        aria-label="Remove attachment"
                         onClick={() => {
                           setAttachment(null);
                           setAttachmentPreview("");
@@ -1466,7 +1508,7 @@ function MessagesPage() {
                       </div>}
                     </div>
                     <div className="relative">
-                      <Button type="button" size="icon" variant="ghost" className="h-10 w-10 shrink-0 rounded-xl" aria-label="GIFs and stickers" title="GIFs and stickers" onClick={() => setEmojiPickerOpen((open) => !open)}><Smile className="h-5 w-5" /></Button>
+                      <Button type="button" size="icon" variant="ghost" className="h-10 w-10 shrink-0 rounded-xl" aria-label="Emoji" title="Emoji" onClick={() => setEmojiPickerOpen((open) => !open)}><Smile className="h-5 w-5" /></Button>
                       {emojiPickerOpen && <div className="absolute bottom-12 left-0 z-30 grid w-56 grid-cols-6 gap-1 rounded-xl border border-border bg-popover p-2 shadow-xl">
                         {["😀","😄","😂","🥹","😍","😎","🤝","👍","🔥","🎉","💡","🚀","❤️","🙏","✨","👀","💻","🧑‍💻","🎯","🙌","😅","🤔","👏","💯"].map((emoji) => <button key={emoji} type="button" className="rounded-lg p-2 text-lg hover:bg-secondary" aria-label={"Insert " + emoji} onClick={() => { updateDraft(draft + emoji); setEmojiPickerOpen(false); }}>{emoji}</button>)}
                       </div>}
@@ -1496,12 +1538,14 @@ function MessagesPage() {
                       }}
                       rows={1}
                       maxLength={5000}
+                      aria-label="Message"
                       placeholder="Message…"
                       className="max-h-32 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-sm outline-none placeholder:text-muted-foreground"
                     />
                     <Button
                       type="submit"
                       size="icon"
+                      aria-label="Send message"
                       disabled={
                         sendMessage.isPending || (!draft.trim() && !attachment) || recording
                       }

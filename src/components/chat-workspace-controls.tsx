@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Check, Folder, FolderPlus, Plus, Settings2, Share2, ThumbsDown, ThumbsUp, Link2, Pencil, Trash2, User } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { promptDialog } from "@/components/studio/studio-dialogs";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -128,7 +129,7 @@ export function ChatWorkspaceControls({
 
   const createProject = async () => {
     if (!user) return;
-    const name = window.prompt("Name this project");
+    const name = await promptDialog({ title: "New project", action: "Create", field: { label: "Project name", maxLength: 80 } });
     if (!name?.trim()) return;
     const { data, error } = await supabase.from("ai_chat_projects").insert({ user_id: user.id, name: name.trim().slice(0, 80) }).select("id,name,instructions").single();
     if (error || !data) { toast.error(error?.message ?? "Could not create project."); return; }
@@ -141,7 +142,7 @@ export function ChatWorkspaceControls({
 
   const createFolder = async () => {
     if (!user) return;
-    const name = window.prompt("Name this folder");
+    const name = await promptDialog({ title: "New folder", action: "Create", field: { label: "Folder name", maxLength: 64 } });
     if (!name?.trim()) return;
     const { data, error } = await supabase.from("ai_chat_folders").insert({ user_id: user.id, name: name.trim().slice(0, 64) }).select("id,name,color").single();
     if (error || !data) { toast.error(error?.message ?? "Could not create folder."); return; }
@@ -205,7 +206,7 @@ export function ChatWorkspaceControls({
       await navigator.clipboard.writeText(url);
       toast.success("Public link copied. Anyone with the link can view this snapshot.");
     } catch {
-      window.prompt("Copy your public conversation link", url);
+      await promptDialog({ title: "Copy your public link", action: "Done", field: { label: "Link", defaultValue: url } });
     }
   };
 

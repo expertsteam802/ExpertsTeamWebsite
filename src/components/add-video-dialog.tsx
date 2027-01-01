@@ -63,6 +63,7 @@ export function AddVideoDialog({ category, triggerLabel = "Add a YouTube video" 
         youtube_id: youtubeId,
         thumbnail_url: thumbnailUrl.trim() || null,
         category,
+        enable_code_workspace: category === "lesson" && enableCodeWorkspace,
       });
       if (error) throw error;
     },
@@ -73,6 +74,7 @@ export function AddVideoDialog({ category, triggerLabel = "Add a YouTube video" 
       setLink("");
       setThumbnailUrl("");
       setRightsConfirmed(false);
+      setEnableCodeWorkspace(false);
       setOpen(false);
       void queryClient.invalidateQueries({ queryKey: ["videos"] });
     },

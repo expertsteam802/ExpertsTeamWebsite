@@ -5,8 +5,9 @@ import { toast } from "sonner";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { useAuth } from "@/hooks/use-auth";
+import { hasLiveToken, useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import { publishOnlineIds } from "@/lib/online-presence";
 
 type IncomingCall = {
   id: string;
@@ -131,7 +132,12 @@ export function MessageNotificationBadge() {
 }
 
 export function GlobalMessageNotifications() {
-  const { user } = useAuth();
+  const { user, session } = useAuth();
+  // After an hour away the cached token has expired. Wait for the refreshed one:
+  // a channel that joins without it is refused and never delivers alerts.
+  const [live, setLive] = useState(false);
+  useEffect(() => setLive(hasLiveToken(session)), [session]);
+  const onMessages = useRouterState({ select: (state) => state.location.pathname === "/messages" });
   const [incomingCall, setIncomingCall] = useState<IncomingCall | null>(null);
   const pendingMessagesRef = useRef(0);
   const messageToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -139,19 +145,23 @@ export function GlobalMessageNotifications() {
   const audioContextRef = useRef<AudioContext | null>(null);
 
   useEffect(() => {
-    if (!user?.id) return;
+    if (!user?.id || !live) return;
     const presenceChannel = supabase.channel("expertsteam-live-presence", {
       config: { presence: { key: user.id } },
     });
-    presenceChannel.subscribe(async (status) => {
+    presenceChannel.on("presence", { event: "sync" }, () => {
+      const state = presenceChannel.presenceState() as Record<string, { user_id?: string }[]>;
+      publishOnlineIds(Object.values(state).flat().flatMap((entry) => entry.user_id ? [entry.user_id] : []));
+    }).subscribe(async (status) => {
       if (status === "SUBSCRIBED") {
         await presenceChannel.track({ user_id: user.id, online_at: new Date().toISOString() });
       }
     });
     return () => {
+      publishOnlineIds([]);
       void supabase.removeChannel(presenceChannel);
     };
-  }, [user?.id]);
+  }, [user?.id, live]);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -181,8 +191,8 @@ export function GlobalMessageNotifications() {
     if (Notification.permission !== "default" || !("PushManager" in window)) return;
     const promptKey = "expertsteam-notification-permission-prompted-" + user.id;
     if (window.sessionStorage.getItem(promptKey)) return;
-    // DevStudio is for building. Ask on the next visit to another page instead.
-    if (/^\/(?:dev)?studio(?:\/|$)/.test(window.location.pathname)) return;
+    // Ask where it makes sense: in the inbox, not on top of every other page.
+    if (!onMessages) return;
     window.sessionStorage.setItem(promptKey, "1");
     const promptTimer = window.setTimeout(() => {
       if (cancelled) return;
@@ -211,7 +221,7 @@ export function GlobalMessageNotifications() {
       cancelled = true;
       window.clearTimeout(promptTimer);
     };
-  }, [user?.id]);
+  }, [user?.id, onMessages]);
 
   const playAlertSound = () => {
     const context = audioContextRef.current;
@@ -237,6 +247,7 @@ export function GlobalMessageNotifications() {
       setIncomingCall(null);
       return;
     }
+    if (!live) return;
     let disposed = false;
     const channel = supabase
       .channel("global-message-notifications-" + user.id)
@@ -250,14 +261,14 @@ export function GlobalMessageNotifications() {
         const [{ data: readState }, { data: hiddenState }, { data: sender }] = await Promise.all([
           supabase.from("direct_conversation_members").select("last_read_at")
             .eq("conversation_id", row.conversation_id).eq("user_id", user.id).maybeSingle(),
-          supabase.from("direct_conversation_hidden").select("conversation_id")
+          supabase.from("direct_conversation_hidden").select("hidden_at")
             .eq("conversation_id", row.conversation_id).eq("user_id", user.id).maybeSingle(),
           supabase.from("profiles").select("username,display_name")
             .eq("id", row.sender_id).maybeSingle(),
         ]);
         const lastReadAt = readState?.last_read_at ? new Date(readState.last_read_at).getTime() : 0;
-        if (disposed || hiddenState || !readState ||
-            lastReadAt >= new Date(row.created_at).getTime()) return;
+        const hiddenAt = hiddenState?.hidden_at ? new Date(hiddenState.hidden_at).getTime() : 0;
+        if (disposed || !readState || Math.max(lastReadAt, hiddenAt) >= new Date(row.created_at).getTime()) return;
         const senderName = sender?.display_name?.trim() || sender?.username?.trim() || "Community member";
         pendingMessagesRef.current += 1;
         if (messageToastTimerRef.current) clearTimeout(messageToastTimerRef.current);
@@ -266,7 +277,7 @@ export function GlobalMessageNotifications() {
           pendingMessagesRef.current = 0;
           toast.message(count === 1 ? "Message from " + senderName : count + " new messages", {
             description: count === 1 ? "You have an unread message." : "You have unread messages in your inbox.",
-            action: { label: "Open", onClick: () => { window.location.href = "/messages"; } },
+            action: { label: "Open", onClick: () => { window.location.href = count === 1 ? "/messages?conversation=" + encodeURIComponent(row.conversation_id!) : "/messages"; } },
             id: "expertsteam-incoming-messages",
             duration: 5000,
           });
@@ -282,6 +293,11 @@ export function GlobalMessageNotifications() {
         filter: "to_user_id=eq." + user.id,
       }, async (payload) => {
         const signal = payload.new as { id: string; conversation_id: string; from_user_id: string; signal_type: string };
+        if (signal.signal_type === "hangup") {
+          // The caller gave up: stop ringing here too.
+          setIncomingCall((call) => call?.conversation_id === signal.conversation_id ? null : call);
+          return;
+        }
         if (signal.signal_type !== "offer" || seenCallIdsRef.current.has(signal.id)) return;
         seenCallIdsRef.current.add(signal.id);
         if (document.visibilityState === "hidden" && (!("Notification" in window) || Notification.permission !== "granted")) {
@@ -312,7 +328,7 @@ export function GlobalMessageNotifications() {
       if (messageToastTimerRef.current) clearTimeout(messageToastTimerRef.current);
       void supabase.removeChannel(channel);
     };
-  }, [user?.id]);
+  }, [user?.id, live]);
 
   async function declineCall() {
     if (!incomingCall || !user) return;
@@ -335,7 +351,7 @@ export function GlobalMessageNotifications() {
         <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-primary/15 text-primary animate-pulse">
           <Phone className="h-6 w-6" />
         </div>
-        <p className="text-xs font-bold uppercase tracking-[.18em] text-primary">Incoming video call</p>
+        <p className="text-xs font-bold uppercase tracking-[.18em] text-primary">Incoming call</p>
         <div className="mt-4 flex flex-col items-center gap-2">
           <Avatar className="h-16 w-16">
             <AvatarImage src={incomingCall.avatar_url ?? undefined} />

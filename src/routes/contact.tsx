@@ -98,7 +98,7 @@ function ContactPage() {
       </section>
 
       <section className="mx-auto grid max-w-7xl gap-8 px-4 py-12 lg:grid-cols-[1.2fr_1fr]">
-        <Card className="animate-rise gap-4 p-6">
+        <Card className="flex flex-col animate-rise gap-4 p-6">
           <div className="space-y-2">
             <Label htmlFor="contact-name">Your name</Label>
             <Input
@@ -155,7 +155,7 @@ function ContactPage() {
           </p>
         </Card>
 
-        <Card className="animate-rise gap-4 p-6">
+        <Card className="flex flex-col animate-rise gap-4 p-6">
           <h2 className="font-display text-lg font-semibold">Direct channels</h2>
           <a
             href={`mailto:${settings.owner_email}`}

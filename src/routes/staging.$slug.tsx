@@ -69,7 +69,7 @@ function StagingPreview() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-950 px-4 text-white">
       <form onSubmit={(event) => { event.preventDefault(); unlock.mutate(); }} className="w-full max-w-sm space-y-4 rounded-2xl border border-white/10 bg-slate-900 p-6 shadow-2xl">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-cyan-400/10 text-cyan-300"><LockKeyhole className="h-6 w-6" /></div>
+        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-400/10 text-blue-300"><LockKeyhole className="h-6 w-6" /></div>
         <div><h1 className="text-xl font-semibold">Protected staging preview</h1><p className="mt-1 text-sm text-slate-400">Enter the staging password supplied by the project owner.</p></div>
         <Input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Staging password" required maxLength={128} className="border-slate-700 bg-slate-950 text-white" />
         {unlock.isError && <p role="alert" className="text-sm text-rose-300">The staging app is unavailable or the password is incorrect.</p>}

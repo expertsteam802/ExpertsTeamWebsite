@@ -38,7 +38,6 @@ export function PageShell({ children, hideFooter = false }: { children: ReactNod
         </div>
       </div>
       <style>{`
-        .theme-neon{--primary:oklch(.68 .18 255);--primary-foreground:oklch(.99 .005 250);--accent:oklch(.74 .13 235);--accent-foreground:oklch(.16 .025 255);--ring:oklch(.72 .16 255);--background:oklch(.12 .02 258);--foreground:oklch(.96 .012 250);--card:oklch(.17 .02 258);--card-foreground:oklch(.96 .012 250);--surface:oklch(.18 .02 258);--surface-foreground:oklch(.96 .012 250);--muted:oklch(.23 .02 258);--muted-foreground:oklch(.72 .02 250);--border:oklch(.29 .02 258);--input:oklch(.25 .02 258);--secondary:oklch(.23 .02 258);--secondary-foreground:oklch(.94 .01 250);--sidebar:oklch(.15 .02 258);--sidebar-primary:oklch(.68 .18 255);--sidebar-accent:oklch(.23 .02 258);--sidebar-border:oklch(.29 .02 258)}
         .et-cinema-backdrop{background-size:cover;background-position:50% 52%;opacity:.72}
         .et-cinema-atmosphere{position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden;background:radial-gradient(ellipse at 50% 72%,rgba(255,190,120,.06),transparent 38%),linear-gradient(180deg,rgba(0,0,0,.12),transparent 24%,rgba(0,0,0,.2))}
         .et-cinema-atmosphere::before,.et-cinema-atmosphere::after{content:"";position:absolute;inset:-10%;pointer-events:none;filter:none;opacity:.08}

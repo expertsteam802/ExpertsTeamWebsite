@@ -20,13 +20,12 @@ export function StudioPlanCheckoutButton({
   children: ReactNode;
 }) {
   const { user } = useAuth();
-  const navigate = useNavigate();
   const createCheckout = useServerFn(createFlutterwaveStudioCheckout);
   const [pending, setPending] = useState(false);
 
   async function startCheckout() {
     if (!user) {
-      await navigate({ to: "/auth" });
+      window.location.assign("/auth?next=" + encodeURIComponent(window.location.pathname));
       return;
     }
     if (pending) return;

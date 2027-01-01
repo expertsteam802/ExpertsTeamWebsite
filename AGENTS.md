@@ -40,3 +40,6 @@
 - Keep AI gateway requests server-side; never expose service-role keys or private credentials through VITE-prefixed variables or browser storage.
 - The managed Lovable Cloud connection and generated integration files are platform-owned; do not overwrite them to redirect the project to another database.
 - Preserve all existing ExpertsTeam functionality unless the user explicitly requests a removal.
+- Routes: when `foo.bar.tsx` exists, name the parent page `foo.index.tsx`. A page called `foo.tsx` without an `<Outlet />` hides every page below it.
+- Live channels: one topic has one owner. Online presence lives in `GlobalMessageNotifications`; read it with `useOnlineIds()`.
+- Ask before deleting with `confirmDialog()` from `src/components/studio/studio-dialogs.tsx`; its host is mounted once in the root route.

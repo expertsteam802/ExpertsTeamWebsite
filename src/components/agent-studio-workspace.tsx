@@ -7,7 +7,7 @@ import { ArrowLeft, Code2, Coins, Database, Eye, FileCode2, FilePlus2, Github, M
 import { toast } from "sonner";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AgentLauncher, AgentPaneHeader, AgentTerminalSurface } from "@/components/studio/agent-pane";
-import { StudioDialogHost, useOverlay } from "@/components/studio/studio-dialogs";
+import { useOverlay } from "@/components/studio/studio-dialogs";
 import { EmptyState, ResizeHandle, SaveIndicator, StudioButton, StudioIconButton, StudioTabs } from "@/components/studio/studio-ui";
 import { StudioPlanCheckoutButton } from "@/components/studio-plan-checkout";
 import { useAuth } from "@/hooks/use-auth";
@@ -2450,7 +2450,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           <div className="min-h-0 flex-1 overflow-y-auto p-4"><PluginCenterPanel projectId={projectId}/></div>
         </aside>
       </div>}
-      <StudioDialogHost/>
       <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[#1E293B] bg-[#111827] px-2">
         <div className="flex min-w-0 items-center gap-2">
           <a href="/devstudio" aria-label="All projects" title="All projects" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[#94A3B8] outline-none transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-[#3B82F6]/70"><ArrowLeft size={16}/></a>

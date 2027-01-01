@@ -1,7 +1,9 @@
 import { useEffect } from "react";
 import { useSiteSettings } from "@/hooks/use-site-settings";
 
-const originalText = new WeakMap<Text, string>();
+// What the page wrote, and what we last put there. When the two differ the page
+// has changed the text since (a counter, a name), and that newer text wins.
+const originalText = new WeakMap<Text, { source: string; shown: string }>();
 
 function textKey(value: string) {
   return value.replace(/\s+/g, " ").trim();
@@ -14,12 +16,13 @@ function applySiteCopy(copy: Record<string, string>, root: Node = document.body)
       "script,style,textarea,input,select,option,code,pre,svg,[contenteditable=true],[data-site-copy-ignore]",
     );
     if (excluded || !current.nodeValue?.trim()) return;
-    const source = originalText.get(current) ?? current.nodeValue;
-    originalText.set(current, source);
+    const known = originalText.get(current);
+    const source = known && known.shown === current.nodeValue ? known.source : current.nodeValue;
     const replacement = copy[textKey(source)];
     const leading = source.match(/^\s*/)?.[0] ?? "";
     const trailing = source.match(/\s*$/)?.[0] ?? "";
     const next = replacement === undefined ? source : leading + replacement + trailing;
+    originalText.set(current, { source, shown: next });
     if (current.nodeValue !== next) current.nodeValue = next;
   };
 

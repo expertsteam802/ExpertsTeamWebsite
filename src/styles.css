@@ -64,40 +64,40 @@
 :root,
 .theme-neon {
   --radius: 0.875rem;
-  --background: oklch(0.16 0.024 258);
-  --foreground: oklch(0.97 0.008 240);
-  --surface: oklch(0.22 0.028 258);
-  --surface-foreground: oklch(0.97 0.008 240);
-  --card: oklch(0.21 0.027 258);
-  --card-foreground: oklch(0.97 0.008 240);
-  --popover: oklch(0.2 0.027 258);
-  --popover-foreground: oklch(0.97 0.008 240);
-  --primary: oklch(0.82 0.15 195);
-  --primary-foreground: oklch(0.18 0.03 250);
-  --secondary: oklch(0.28 0.03 258);
-  --secondary-foreground: oklch(0.95 0.01 240);
-  --muted: oklch(0.26 0.026 258);
-  --muted-foreground: oklch(0.71 0.026 250);
-  --accent: oklch(0.85 0.18 128);
-  --accent-foreground: oklch(0.18 0.03 250);
+  --background: oklch(.12 .02 258);
+  --foreground: oklch(.96 .012 250);
+  --surface: oklch(.18 .02 258);
+  --surface-foreground: oklch(.96 .012 250);
+  --card: oklch(.17 .02 258);
+  --card-foreground: oklch(.96 .012 250);
+  --popover: oklch(.17 .02 258);
+  --popover-foreground: oklch(.96 .012 250);
+  --primary: oklch(.68 .18 255);
+  --primary-foreground: oklch(.99 .005 250);
+  --secondary: oklch(.23 .02 258);
+  --secondary-foreground: oklch(.94 .01 250);
+  --muted: oklch(.23 .02 258);
+  --muted-foreground: oklch(.72 .02 250);
+  --accent: oklch(.74 .13 235);
+  --accent-foreground: oklch(.16 .025 255);
   --destructive: oklch(0.62 0.22 22);
   --destructive-foreground: oklch(0.98 0.01 240);
-  --border: oklch(0.32 0.03 258);
-  --input: oklch(0.3 0.03 258);
-  --ring: oklch(0.82 0.15 195);
-  --chart-1: oklch(0.82 0.15 195);
+  --border: oklch(.29 .02 258);
+  --input: oklch(.25 .02 258);
+  --ring: oklch(.72 .16 255);
+  --chart-1: oklch(.68 .18 255);
   --chart-2: oklch(0.85 0.18 128);
   --chart-3: oklch(0.7 0.16 280);
   --chart-4: oklch(0.8 0.17 70);
   --chart-5: oklch(0.68 0.2 20);
-  --sidebar: oklch(0.19 0.026 258);
+  --sidebar: oklch(.15 .02 258);
   --sidebar-foreground: oklch(0.95 0.01 240);
-  --sidebar-primary: oklch(0.82 0.15 195);
-  --sidebar-primary-foreground: oklch(0.18 0.03 250);
-  --sidebar-accent: oklch(0.26 0.026 258);
+  --sidebar-primary: oklch(.68 .18 255);
+  --sidebar-primary-foreground: oklch(.99 .005 250);
+  --sidebar-accent: oklch(.23 .02 258);
   --sidebar-accent-foreground: oklch(0.95 0.01 240);
-  --sidebar-border: oklch(0.32 0.03 258);
-  --sidebar-ring: oklch(0.82 0.15 195);
+  --sidebar-border: oklch(.29 .02 258);
+  --sidebar-ring: oklch(.72 .16 255);
   --gradient-hero:
     radial-gradient(
       70% 78% at 50% -8%,
@@ -495,6 +495,11 @@
   html {
     scroll-behavior: smooth;
     scrollbar-gutter: stable;
+  }
+
+  /* Long words and links must shrink inside a card, not widen the page. */
+  .grid > * {
+    min-width: 0;
   }
 
   body {

@@ -110,7 +110,7 @@ function ExplorePage() {
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {DESTINATIONS.map((item) => (
             <Link key={item.to} to={item.to} className="group block">
-              <Card className="h-full gap-4 p-6 transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:glow-panel">
+              <Card className="flex flex-col h-full gap-4 p-6 transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:glow-panel">
                 <div className="flex items-start justify-between gap-3">
                   <span className="grid h-12 w-12 place-items-center rounded-2xl bg-primary/10 text-primary">
                     <item.icon className="h-6 w-6" />

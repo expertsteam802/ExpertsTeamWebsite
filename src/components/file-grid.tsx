@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import { confirmDialog } from "@/components/studio/studio-dialogs";
 import { fileIconFor } from "@/lib/file-icons";
 import { formatBytes, formatDate } from "@/lib/format";
 import { signedUrlFor } from "@/lib/upload";
@@ -54,7 +55,7 @@ function recordFileActivity(fileId: string, eventType: "view" | "click" | "downl
   });
 }
 
-export function FileGrid({ files, trackAnalytics = false }: { files: CommunityFile[]; trackAnalytics?: boolean }) {
+export function FileGrid({ files, trackAnalytics = false, emptyText = "Nothing here yet — be the first to share something." }: { files: CommunityFile[]; trackAnalytics?: boolean; emptyText?: string }) {
   const { user, isAdmin } = useAuth();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<CommunityFile | null>(null);
@@ -178,7 +179,7 @@ export function FileGrid({ files, trackAnalytics = false }: { files: CommunityFi
   if (!files.length) {
     return (
       <Card className="border-dashed p-10 text-center text-sm text-muted-foreground">
-        Nothing here yet — be the first to share something.
+        {emptyText}
       </Card>
     );
   }
@@ -248,6 +249,7 @@ export function FileGrid({ files, trackAnalytics = false }: { files: CommunityFi
                     <Button
                       size="sm"
                       variant="ghost"
+                      aria-label={"Edit " + file.title}
                       onClick={() => {
                         setEditing(file);
                         setTitle(file.title);
@@ -259,7 +261,9 @@ export function FileGrid({ files, trackAnalytics = false }: { files: CommunityFi
                     >
                       <Pencil className="h-4 w-4" />
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => remove.mutate(file)}>
+                    <Button size="sm" variant="ghost" aria-label={"Delete " + file.title} disabled={remove.isPending} onClick={async () => {
+                if (await confirmDialog({ title: "Delete “" + file.title + "”?", description: "The file is removed for everyone. This cannot be undone.", action: "Delete", danger: true })) remove.mutate(file);
+              }}>
                       <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
                   </>

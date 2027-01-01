@@ -13,6 +13,7 @@ import {
 import { useEffect, type ReactNode } from "react";
 import { Bot } from "lucide-react";
 
+import { StudioDialogHost } from "@/components/studio/studio-dialogs";
 import { SiteTextEditor } from "@/components/site-text-editor";
 import { GlobalMessageNotifications } from "@/components/global-message-notifications";
 import { Toaster } from "@/components/ui/sonner";
@@ -24,8 +25,8 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
+    <div className="theme-neon flex min-h-screen items-center justify-center bg-background px-4 text-foreground">
+      <div className="max-w-lg text-center">
         <h1 className="text-7xl font-bold text-foreground">404</h1>
         <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -38,6 +39,13 @@ function NotFoundComponent() {
           >
             Go home
           </Link>
+          <nav aria-label="Popular pages" className="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm text-muted-foreground">
+            <Link to="/explore" className="hover:text-foreground">Explore</Link>
+            <Link to="/learn" className="hover:text-foreground">Resources</Link>
+            <Link to="/community" className="hover:text-foreground">Community</Link>
+            <Link to="/devstudio" className="hover:text-foreground">DevStudio</Link>
+            <Link to="/contact" className="hover:text-foreground">Contact</Link>
+          </nav>
         </div>
       </div>
     </div>
@@ -62,7 +70,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   })();
 
   return dialogEnabled ? (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+    <div className="theme-neon flex min-h-screen items-center justify-center bg-background px-4 text-foreground">
       <div
         role="dialog"
         aria-modal="true"
@@ -95,7 +103,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
       </div>
     </div>
   ) : (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+    <div className="theme-neon flex min-h-screen items-center justify-center bg-background px-4 text-foreground">
       <div className="max-w-md text-center">
         <p className="text-sm text-muted-foreground">
           This section couldn't load. Please refresh the page.
@@ -209,7 +217,7 @@ function RootShell({ children }: { children: ReactNode }) {
   }, [shouldLoadAdsense]);
 
   return (
-    <html lang="en" className="theme-dark dark">
+    <html lang="en" className="theme-dark theme-neon dark">
       <head>
         <HeadContent />
         {shouldLoadAdsense && (
@@ -349,21 +357,22 @@ function RootContent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
       <GlobalMessageNotifications />
+      <StudioDialogHost />
       {/* In DevStudio, messages must not cover the toolbar or the panels on the right. */}
       {isDevStudio
         ? <Toaster richColors theme="dark" position="bottom-left" />
-        : <Toaster richColors theme="light" position="top-center" />}
+        : <Toaster richColors theme="dark" closeButton position="top-center" offset={80} mobileOffset={{ top: 76 }} />}
       {currentPathname !== "/ai" && <SiteTextEditor />}
 
-      {!isPublishedApp && currentPathname !== "/chat" && currentPathname !== "/messages" && !isDevStudio && (
+      {!isPublishedApp && currentPathname !== "/chat" && currentPathname !== "/messages" && currentPathname !== "/auth" && !isDevStudio && (
         <Link
           to="/chat"
           aria-label="Chat with Expert I"
           title="Chat with Expert I"
-          className="fixed bottom-6 right-5 z-40 inline-flex h-12 items-center justify-center gap-2 rounded-full border border-primary/40 bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-xl shadow-primary/20 transition-all hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:bottom-7 sm:right-7"
+          className="fixed bottom-6 right-5 z-40 inline-flex h-12 w-12 items-center justify-center gap-2 rounded-full border border-primary/40 bg-primary sm:w-auto sm:px-4 text-sm font-semibold text-primary-foreground shadow-xl shadow-primary/20 transition-all hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:bottom-7 sm:right-7"
         >
           <Bot className="h-5 w-5 shrink-0" />
-          <span>Chat with Expert I</span>
+          <span className="hidden sm:inline">Chat with Expert I</span>
         </Link>
       )}
     </>

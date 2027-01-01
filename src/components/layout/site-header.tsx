@@ -2,6 +2,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import {
   Archive,
   Compass,
+  Home,
   FileVideo,
   Gamepad2,
   GraduationCap,
@@ -30,7 +31,7 @@ import { cn } from "@/lib/utils";
 import { MessageNotificationBadge } from "@/components/global-message-notifications";
 
 const PRIMARY_LINKS = [
-  { to: "/", key: "home", label: "Home", icon: Compass, exact: true },
+  { to: "/", key: "home", label: "Home", icon: Home, exact: true },
   { to: "/explore", key: "explore", label: "Explore", icon: Compass },
   { to: "/learn", key: "resources", label: "Resources", icon: GraduationCap },
   { to: "/community", key: "community", label: "Community", icon: Users },
@@ -59,6 +60,9 @@ export function SiteHeader() {
   };
   const isActive = (to: string, exact = false) =>
     exact ? pathname === to : pathname === to || pathname.startsWith(to + "/");
+
+  // The browser Back button changes the page too, so close on every change.
+  useEffect(() => setOpen(false), [pathname]);
 
   useEffect(() => {
     if (!open) return;
@@ -182,7 +186,7 @@ export function SiteHeader() {
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
-            <Link to="/auth">
+            <Link to="/auth" search={(pathname === "/" || pathname === "/auth" ? {} : { next: pathname }) as never}>
               <Button
                 size="sm"
                 className="rounded-xl bg-[#4d8dff] font-bold text-white hover:bg-[#6b9fff]"
@@ -207,7 +211,7 @@ export function SiteHeader() {
       {open && (
         <nav
           aria-label="Mobile navigation"
-          className="grid grid-cols-2 gap-2 border-t border-border bg-background p-3 sm:grid-cols-3 lg:hidden"
+          className="grid max-h-[calc(100dvh-69px)] grid-cols-2 gap-2 overflow-y-auto overscroll-contain border-t border-border bg-background p-3 sm:grid-cols-3 lg:hidden"
         >
           {PRIMARY_LINKS.map((item) => {
             const active = isActive(item.to, "exact" in item && item.exact);

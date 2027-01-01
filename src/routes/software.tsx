@@ -1,5 +1,5 @@
 import { appUrl } from "@/lib/app-url";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, CheckCircle2, Clock3, Mail, MessageCircle, Send, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -39,6 +39,9 @@ function SoftwareRequestPage() {
   const settings = useSiteSettings();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState(user?.email ?? "");
+  useEffect(() => {
+    if (user?.email) setEmail((current) => current || user.email!);
+  }, [user?.email]);
   const [businessName, setBusinessName] = useState("");
   const [projectType, setProjectType] = useState("Business management system");
   const [description, setDescription] = useState("");

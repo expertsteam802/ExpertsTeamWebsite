@@ -97,7 +97,7 @@ function ConnectionsPage() {
           <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSupabasePanelOpen(false); }}>
             <section role="dialog" aria-modal="true" aria-labelledby="supabase-project-panel-title" className="my-auto w-full max-w-3xl rounded-2xl border border-border bg-background p-4 shadow-2xl sm:p-6">
               <div className="mb-4 flex items-center justify-between gap-3"><h2 id="supabase-project-panel-title" className="text-lg font-semibold">Connect a Supabase project</h2><Button size="sm" variant="ghost" onClick={() => setSupabasePanelOpen(false)}>Close</Button></div>
-              <Card className="gap-5 p-5 sm:p-7">
+              <Card className="flex flex-col gap-5 p-5 sm:p-7">
                 <div className="flex items-start gap-3">
                   <Database className="mt-1 h-5 w-5 text-primary" />
                   <div>
@@ -184,7 +184,7 @@ function ConnectionsPage() {
           )}
         </section>
 
-        <Card className="gap-3 border-primary/20 bg-primary/5 p-5">
+        <Card className="flex flex-col gap-3 border-primary/20 bg-primary/5 p-5">
           <div className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-primary" /><h2 className="font-semibold">What is protected?</h2></div>
           <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
             <li>Your publishable key is visible only in this private connection record and is intended for client use with your own RLS policies.</li>

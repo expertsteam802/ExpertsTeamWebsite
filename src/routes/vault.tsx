@@ -22,6 +22,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import { confirmDialog } from "@/components/studio/studio-dialogs";
 import { uploadStorageFileWithProgress } from "@/lib/storage-upload";
 import { formatDateOnly } from "@/lib/format";
 
@@ -280,7 +281,7 @@ function PersonalVaultPage() {
           <p className="mt-3 text-muted-foreground">
             Sign in to keep your files private and accessible only to you.
           </p>
-          <Button className="mt-6" onClick={() => (window.location.href = "/auth")}>
+          <Button className="mt-6" onClick={() => (window.location.href = "/auth?next=%2Fvault")}>
             Sign in
           </Button>
         </section>
@@ -339,7 +340,7 @@ function PersonalVaultPage() {
         </div>
 
         {uploadProgress && (
-          <Card className="gap-2 p-4" role="status" aria-live="polite">
+          <Card className="flex flex-col gap-2 p-4" role="status" aria-live="polite">
             <div className="flex items-center justify-between gap-3 text-sm">
               <span className="flex min-w-0 items-center gap-2 font-medium">
                 <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
@@ -374,6 +375,7 @@ function PersonalVaultPage() {
             <Input
               value={linkUrl}
               onChange={(event) => setLinkUrl(event.target.value)}
+              aria-label="Link to save"
               placeholder="Paste a website, document, or download link…"
               type="url"
             />
@@ -383,12 +385,13 @@ function PersonalVaultPage() {
           </Button>
         </Card>
 
-        <Card className="gap-3 p-4">
+        <Card className="flex flex-col gap-3 p-4">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
+              aria-label="Search your private files"
               placeholder="Search your private files…"
               className="pl-9"
             />
@@ -424,9 +427,9 @@ function PersonalVaultPage() {
                       {file.file_name}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {formatBytes(file.size_bytes)} · {formatDateOnly(file.created_at)}
+                      {file.entry_type === "link" ? "Saved link" : formatBytes(file.size_bytes)} · {formatDateOnly(file.created_at)}
                     </p>
-                    {file.entry_type === "file" && !file.storage_available && (
+                    {file.entry_type === "file" && file.storage_available === false && (
                       <p className="mt-1 text-xs font-medium text-destructive">Storage object missing — not downloadable</p>
                     )}
                   </div>
@@ -457,7 +460,9 @@ function PersonalVaultPage() {
                     size="icon"
                     aria-label={"Delete " + file.file_name}
                     disabled={remove.isPending}
-                    onClick={() => remove.mutate(file)}
+                    onClick={async () => {
+                if (await confirmDialog({ title: "Delete “" + file.file_name + "”?", description: "It is removed from your vault. This cannot be undone.", action: "Delete", danger: true })) remove.mutate(file);
+              }}
                   >
                     <Trash2 className="h-4 w-4 text-destructive" />
                   </Button>

@@ -116,7 +116,8 @@ function Index() {
     let active = true;
     const host = window.location.hostname.toLowerCase();
     void resolvePublishedHost({ data: { host } })
-      .then(({ slug }) => {
+      .then((result) => {
+        const slug = result?.slug;
         if (active && slug) window.location.replace("/apps/" + encodeURIComponent(slug));
       })
       .catch((error) => {

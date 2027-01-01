@@ -69,6 +69,11 @@ function readCachedSession(): Session | null {
   }
 }
 
+/** True while the access token can still authorize a live channel. */
+export function hasLiveToken(session: Session | null) {
+  return Boolean(session?.access_token && (session.expires_at ?? 0) * 1000 > Date.now() + 5_000);
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Do not render a false signed-out state while Supabase asynchronously
   // initializes. A cached session is available synchronously from localStorage.
@@ -149,7 +154,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // localStorage is synchronous on the production origin. Hydrate it in a
     // layout effect: this runs before paint but after SSR hydration, avoiding
     // both a signed-out flash and a server/client markup mismatch.
-    setSession(readCachedSession());
+    const cached = readCachedSession();
+    // Live channels join with the token known at that moment. Hand over the
+    // cached one first, otherwise they join as a signed-out visitor and fail.
+    if (hasLiveToken(cached)) void supabase.realtime.setAuth(cached!.access_token);
+    setSession(cached);
     setLoading(false);
 
     return () => subscription.subscription.unsubscribe();

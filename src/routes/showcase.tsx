@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import { confirmDialog } from "@/components/studio/studio-dialogs";
 import { optimizePublicImageUpload } from "@/lib/upload";
 import { formatDateOnly } from "@/lib/format";
 
@@ -193,7 +194,7 @@ function ShowcasePage() {
 
   const removeSubmission = async (submission: ShowcaseSubmission) => {
     if (!user || submission.user_id !== user.id) return;
-    if (!window.confirm('Remove "' + submission.title + '" from the public Showcase?')) return;
+    if (!(await confirmDialog({ title: "Remove “" + submission.title + "”?", description: "It disappears from the public Showcase.", action: "Remove", danger: true }))) return;
     try {
       const { error } = await supabase.from("showcase_submissions")
         .delete().eq("id", submission.id).eq("user_id", user.id);

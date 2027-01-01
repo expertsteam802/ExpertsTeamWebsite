@@ -1,8 +1,8 @@
 import { appUrl } from "@/lib/app-url";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { BookOpen, FileText, Search, Video } from "lucide-react";
+import { ArrowRight, BookOpen, Code2, FileText, Search, Video } from "lucide-react";
 
 import { AddVideoDialog } from "@/components/add-video-dialog";
 import { FileGrid, type CommunityFile } from "@/components/file-grid";
@@ -10,10 +10,12 @@ import { PageShell } from "@/components/layout/page-shell";
 import { UploadDialog } from "@/components/upload-dialog";
 import { VideoGrid, type VideoItem } from "@/components/video-grid";
 import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
+import { CODING_LESSONS } from "@/lib/coding-lessons";
 
-export const Route = createFileRoute("/learn")({
+export const Route = createFileRoute("/learn/")({
   head: () => ({
     meta: [
       { title: "Developer Resources | ExpertsTeam Technologies" },
@@ -36,15 +38,31 @@ export const Route = createFileRoute("/learn")({
 const SECTIONS = [
   { id: "library", label: "Books & Files", icon: BookOpen },
   { id: "videos", label: "Technical Videos", icon: Video },
+  { id: "lessons", label: "Coding Lessons", icon: Code2 },
 ] as const;
+
+function LoadError({ what, onRetry }: { what: string; onRetry: () => void }) {
+  return (
+    <Card role="alert" className="flex flex-wrap items-center justify-between gap-3 p-5">
+      <p className="text-sm">{what} could not be loaded.</p>
+      <Button size="sm" variant="outline" onClick={onRetry}>Try again</Button>
+    </Card>
+  );
+}
 
 function LearnPage() {
   const [section, setSection] = useState<(typeof SECTIONS)[number]["id"]>("library");
+  // Each tab has its own address, so it can be shared and survives a reload.
+  useEffect(() => {
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    const match = SECTIONS.find((item) => item.id === tab);
+    if (match) setSection(match.id);
+  }, []);
   const [resourceSearch, setResourceSearch] = useState("");
   const [fileSort, setFileSort] = useState<"downloads" | "views" | "clicks" | "recent">("downloads");
   const [videoSort, setVideoSort] = useState<"views" | "recent">("views");
 
-  const { data: files = [], isLoading: filesLoading } = useQuery({
+  const { data: files = [], isLoading: filesLoading, isError: filesError, refetch: refetchFiles } = useQuery({
     queryKey: ["files", "learn-library"],
     enabled: section === "library",
     staleTime: 5 * 60 * 1000,
@@ -59,7 +77,7 @@ function LearnPage() {
     },
   });
 
-  const { data: videos = [], isLoading: videosLoading } = useQuery({
+  const { data: videos = [], isLoading: videosLoading, isError: videosError, refetch: refetchVideos } = useQuery({
     queryKey: ["videos", "learn"],
     enabled: section === "videos",
     staleTime: 5 * 60 * 1000,
@@ -100,7 +118,10 @@ function LearnPage() {
     if (nextSection === section) return;
     setSection(nextSection);
     setResourceSearch("");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    const url = new URL(window.location.href);
+    if (nextSection === "library") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", nextSection);
+    window.history.replaceState(window.history.state, "", url);
   };
 
   return (
@@ -164,7 +185,7 @@ function LearnPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-muted-foreground">{filteredFiles.length} resources</span>
+                  <span className="text-xs text-muted-foreground">{filteredFiles.length} {filteredFiles.length === 1 ? "resource" : "resources"}</span>
                   <select aria-label="Sort resources" value={fileSort} onChange={(event) => setFileSort(event.target.value as typeof fileSort)} className="h-9 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground">
                     <option value="downloads">Most downloaded</option>
                     <option value="views">Most viewed</option>
@@ -179,6 +200,7 @@ function LearnPage() {
                 <Input
                   value={resourceSearch}
                   onChange={(event) => setResourceSearch(event.target.value)}
+                  aria-label="Search books and files"
                   placeholder="Search books, files and developer resources…"
                   className="border-0 bg-transparent shadow-none focus-visible:ring-0"
                 />
@@ -188,8 +210,10 @@ function LearnPage() {
                 <Card className="p-8 text-sm text-muted-foreground">
                   Loading books and files…
                 </Card>
+              ) : filesError ? (
+                <LoadError what="Books and files" onRetry={() => void refetchFiles()} />
               ) : (
-                <FileGrid files={sortedFiles} trackAnalytics />
+                <FileGrid files={sortedFiles} trackAnalytics {...(normalizedSearch ? { emptyText: "Nothing matches “" + resourceSearch.trim() + "”. Try another word." } : {})} />
               )}
 
               <div className="mt-8 rounded-2xl border border-dashed border-border bg-card/60 p-5">
@@ -231,6 +255,7 @@ function LearnPage() {
                 <Input
                   value={resourceSearch}
                   onChange={(event) => setResourceSearch(event.target.value)}
+                  aria-label="Search videos"
                   placeholder="Search videos by title or creator…"
                   className="border-0 bg-transparent shadow-none focus-visible:ring-0"
                 />
@@ -238,9 +263,38 @@ function LearnPage() {
 
               {videosLoading ? (
                 <Card className="p-8 text-sm text-muted-foreground">Loading videos…</Card>
+              ) : videosError ? (
+                <LoadError what="Videos" onRetry={() => void refetchVideos()} />
               ) : (
-                <VideoGrid videos={sortedVideos} />
+                <VideoGrid videos={sortedVideos} {...(normalizedSearch ? { emptyText: "No video matches “" + resourceSearch.trim() + "”. Try another word." } : {})} />
               )}
+            </div>
+          )}
+
+          {section === "lessons" && (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Coding path</p>
+              <h2 className="mt-1 font-display text-2xl font-bold">Coding Lessons</h2>
+              <p className="mb-5 mt-1 text-sm text-muted-foreground">
+                Short lessons from your first line of code to databases, each with an editor and live preview.
+              </p>
+              <ol className="grid gap-3 md:grid-cols-2">
+                {CODING_LESSONS.map((lesson) => (
+                  <li key={lesson.id}>
+                    <a
+                      href={"/learn/lesson/" + lesson.id}
+                      className="group flex h-full items-start gap-4 rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/50"
+                    >
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary/10 font-display font-bold text-primary">{lesson.id}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-semibold">{lesson.title}</span>
+                        <span className="mt-1 block text-sm leading-6 text-muted-foreground">{lesson.summary}</span>
+                      </span>
+                      <ArrowRight className="mt-3 h-4 w-4 shrink-0 text-muted-foreground group-hover:text-primary" />
+                    </a>
+                  </li>
+                ))}
+              </ol>
             </div>
           )}
         </div>

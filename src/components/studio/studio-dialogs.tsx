@@ -31,7 +31,7 @@ export function promptDialog(request: Request & { field: Field }): Promise<strin
   return open(request);
 }
 
-/** Render once in each DevStudio page. */
+/** Rendered once for the whole site, in the root route. */
 export function StudioDialogHost() {
   const [request, setRequest] = useState<Pending | null>(null);
   const [value, setValue] = useState("");

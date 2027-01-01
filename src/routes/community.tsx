@@ -185,6 +185,21 @@ function CommunityPage() {
     };
   }, [storyPreview]);
 
+  useEffect(() => {
+    return () => {
+      if (imagePreview) URL.revokeObjectURL(imagePreview);
+    };
+  }, [imagePreview]);
+
+  // Shared links end in #post-<id>. The feed loads later than the page, so the
+  // browser cannot jump there by itself.
+  const jumpedRef = useRef(false);
+  useEffect(() => {
+    if (jumpedRef.current || !posts.length || !window.location.hash.startsWith("#post-")) return;
+    jumpedRef.current = true;
+    document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: "start" });
+  }, [posts.length]);
+
   function moveStory(direction: -1 | 1) {
     if (!storyViewer) return;
     const groupIndex = storyGroups.findIndex((group) => group.userId === storyViewer.userId);
@@ -222,7 +237,10 @@ function CommunityPage() {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "community_comments" },
-        () => void queryClient.invalidateQueries({ queryKey: ["community-comments"] }),
+        () => {
+          void queryClient.invalidateQueries({ queryKey: ["community-comments"] });
+          void queryClient.invalidateQueries({ queryKey: ["community-comment-count"] });
+        },
       )
       .on(
         "postgres_changes",
@@ -259,7 +277,6 @@ function CommunityPage() {
       toast.error("Story images must be 8 MB or smaller.");
       return;
     }
-    if (storyPreview) URL.revokeObjectURL(storyPreview);
     setStoryImage(file);
     setStoryPreview(URL.createObjectURL(file));
     setStoryCaption("");
@@ -389,7 +406,7 @@ function CommunityPage() {
                 ))}
               </nav>
             </div>
-            <Card className="gap-2 p-4">
+            <Card className="flex flex-col gap-2 p-4">
               <div className="flex items-center gap-2 text-sm font-semibold">
                 <Sparkles className="h-4 w-4 text-primary" />
                 Get your question solved
@@ -418,7 +435,7 @@ function CommunityPage() {
               </p>
             </div>
             <div className="flex flex-wrap gap-2 lg:hidden">
-              {FILTERS.slice(0, 4).map((item) => (
+              {FILTERS.map((item) => (
                 <Button
                   key={item.id}
                   size="sm"
@@ -494,16 +511,19 @@ function CommunityPage() {
             </div>
             <input
               ref={storyInputRef}
+              aria-label="Choose a story photo"
+              tabIndex={-1}
               type="file"
               accept="image/png,image/jpeg,image/webp,image/gif"
               className="sr-only"
-              onChange={(event) => chooseStoryImage(event.target.files?.[0])}
+              onChange={(event) => { chooseStoryImage(event.target.files?.[0]); event.currentTarget.value = ""; }}
             />
           </section>
           <div className="mb-4 flex items-center gap-3">
             <Input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
+              aria-label="Search community posts"
               placeholder="Search community posts…"
               className="h-11 rounded-xl"
             />
@@ -562,7 +582,7 @@ function CommunityPage() {
 
         <aside className="hidden lg:block">
           <div className="sticky top-24 space-y-4">
-            <Card className="gap-3 p-4">
+            <Card className="flex flex-col gap-3 p-4">
               <div className="flex items-center gap-2">
                 <Avatar className="h-10 w-10">
                   <AvatarImage src={profile?.avatar_url ?? undefined} />
@@ -591,16 +611,14 @@ function CommunityPage() {
                   </Button>
                 </div>
               ) : (
-                <Link to="/auth">
-                  <Button className="w-full">Sign in to post</Button>
-                </Link>
+                <Button asChild className="w-full"><a href="/auth?next=%2Fcommunity">Sign in to post</a></Button>
               )}
               <p className="text-xs leading-5 text-muted-foreground">
                 Photos, questions, ideas and useful links belong here. Your feed stays front and
                 centre.
               </p>
             </Card>
-            <Card className="gap-2 p-4">
+            <Card className="flex flex-col gap-2 p-4">
               <p className="text-sm font-semibold">Community guidelines</p>
               <p className="text-xs leading-5 text-muted-foreground">
                 Be respectful, share useful work, credit creators and keep discussions constructive.
@@ -767,11 +785,13 @@ function CommunityPage() {
                 onChange={(event) => setBody(event.target.value)}
                 rows={5}
                 maxLength={5000}
+                aria-label="Post text"
                 placeholder="Share an update, show what you're building, or ask the community…"
               />
               <Input
                 value={linkUrl}
                 onChange={(event) => setLinkUrl(event.target.value)}
+                aria-label="Link"
                 placeholder="Add an HTTPS link (optional)"
               />
               <label className="flex items-start gap-3 rounded-xl border border-border bg-muted/30 p-3 text-sm leading-6">
@@ -789,6 +809,7 @@ function CommunityPage() {
                     size="icon"
                     variant="secondary"
                     className="absolute right-2 top-2"
+                    aria-label="Remove photo"
                     onClick={() => {
                       setImage(null);
                       setImagePreview("");
@@ -806,7 +827,7 @@ function CommunityPage() {
                     type="file"
                     accept="image/png,image/jpeg,image/webp,image/gif"
                     className="sr-only"
-                    onChange={(event) => chooseImage(event.target.files?.[0])}
+                    onChange={(event) => { chooseImage(event.target.files?.[0]); event.currentTarget.value = ""; }}
                   />
                 </label>
                 <Button
@@ -879,47 +900,6 @@ function PostCard({
       return count ?? 0;
     },
   });
-  const openAuthorConversation = useMutation({
-    mutationFn: async () => {
-      if (!userId) throw new Error("Sign in to message or call this developer.");
-      if (post.user_id === userId) throw new Error("This is your own profile.");
-      const pairKey = [userId, post.user_id].sort().join(":");
-      const { data: matches, error: lookupError } = await supabase
-        .from("direct_conversations")
-        .select("id,pair_key,created_at")
-        .like("pair_key", pairKey + "%")
-        .order("created_at", { ascending: false })
-        .limit(25);
-      if (lookupError) throw lookupError;
-      const { data: hiddenRows, error: hiddenError } = await supabase
-        .from("direct_conversation_hidden")
-        .select("conversation_id")
-        .eq("user_id", userId);
-      if (hiddenError) throw hiddenError;
-      const hiddenIds = new Set((hiddenRows ?? []).map((row) => row.conversation_id));
-      let conversationId = (matches ?? []).find((item) => !hiddenIds.has(item.id))?.id ?? null;
-      if (!conversationId) {
-        const created = await supabase
-          .from("direct_conversations")
-          .insert({ pair_key: pairKey + ":" + crypto.randomUUID(), created_by: userId })
-          .select("id")
-          .single();
-        if (created.error) throw created.error;
-        conversationId = created.data.id;
-        const { error: memberError } = await supabase.from("direct_conversation_members").insert([
-          { conversation_id: conversationId, user_id: userId },
-          { conversation_id: conversationId, user_id: post.user_id },
-        ]);
-        if (memberError) throw memberError;
-      }
-      return conversationId;
-    },
-    onSuccess: (conversationId) => {
-      window.location.assign("/messages?conversation=" + encodeURIComponent(conversationId));
-    },
-    onError: (error: Error) => toast.error(error.message),
-  });
-
   const [profileOpen, setProfileOpen] = useState(false);
   const { data: authorProfile } = useQuery({
     queryKey: ["community-author-profile", post.user_id],
@@ -934,6 +914,20 @@ function PostCard({
       return data;
     },
   });
+  const openAuthorConversation = useMutation({
+    mutationFn: async () => {
+      if (!userId) throw new Error("Sign in to message or call this developer.");
+      if (post.user_id === userId) throw new Error("This is your own profile.");
+      const username = authorProfile?.username || post.profiles?.username;
+      if (!username) throw new Error("This member cannot be messaged yet.");
+      return username;
+    },
+    onSuccess: (username) => {
+      window.location.assign("/messages?to=" + encodeURIComponent(username));
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
   const { data: authorPosts = [] } = useQuery({
     queryKey: ["community-author-posts", post.user_id],
     enabled: profileOpen,
@@ -976,21 +970,25 @@ function PostCard({
     onSuccess: () => {
       setComment("");
       void queryClient.invalidateQueries({ queryKey: ["community-comments", post.id] });
+      void queryClient.invalidateQueries({ queryKey: ["community-comment-count", post.id] });
     },
     onError: (error: Error) => toast.error(error.message),
   });
   const remove = useMutation({
     mutationFn: async () => {
-      await deletePlatformMediaUrl(post.media_url);
       const { error } = await supabase.from("community_posts").delete().eq("id", post.id);
       if (error) throw error;
+      // The post first: a failed delete must not leave a post with no picture.
+      await deletePlatformMediaUrl(post.media_url).catch((cleanupError: unknown) => {
+        console.warn("[Community] Could not remove the picture of a deleted post:", cleanupError);
+      });
     },
     onSuccess: onChanged,
     onError: (error: Error) => toast.error(error.message),
   });
 
   return (
-    <Card className="overflow-hidden rounded-2xl border-border/70 p-0 shadow-sm">
+    <Card id={"post-" + post.id} className="scroll-mt-6 overflow-hidden rounded-2xl border-border/70 p-0 shadow-sm target:ring-2 target:ring-primary">
       <div className="flex items-center justify-between gap-3 px-4 py-4">
         <div className="flex min-w-0 items-center gap-3">
           <Avatar className="h-10 w-10">
@@ -1011,7 +1009,7 @@ function PostCard({
             </p>
           </div>
         </div>
-        {canDelete && (
+        {(
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -1040,14 +1038,18 @@ function PostCard({
                 <Copy className="mr-2 h-4 w-4" />
                 Copy post link
               </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                className="text-destructive focus:text-destructive"
-                onSelect={() => setDeleteConfirmOpen(true)}
-              >
-                <Trash2 className="mr-2 h-4 w-4" />
-                Delete post
-              </DropdownMenuItem>
+              {canDelete && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    className="text-destructive focus:text-destructive"
+                    onSelect={() => setDeleteConfirmOpen(true)}
+                  >
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    Delete post
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         )}
@@ -1056,7 +1058,7 @@ function PostCard({
         <img
           src={post.media_url}
           alt={post.title}
-          loading="eager"
+          loading="lazy"
           className="max-h-[620px] w-full bg-secondary/40 object-contain"
         />
       )}
@@ -1079,18 +1081,21 @@ function PostCard({
           <ReportContentButton contentType="post" contentId={post.id} />
           <button
             onClick={() => like.mutate()}
-            disabled={!userId || like.isPending}
+            aria-pressed={liked}
+            title={userId ? undefined : "Sign in to like posts"}
+            disabled={like.isPending}
             className={`inline-flex items-center gap-2 text-sm transition hover:text-primary ${liked ? "font-semibold text-rose-500" : "text-muted-foreground"}`}
           >
             <Heart className={`h-5 w-5 ${liked ? "fill-current" : ""}`} />
-            {likes.length} likes
+            {likes.length} {likes.length === 1 ? "like" : "likes"}
           </button>
           <button
+            aria-expanded={showComments}
             onClick={() => setShowComments((value) => !value)}
             className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-primary"
           >
             <MessageCircle className="h-5 w-5" />
-            {commentCount} comments
+            {commentCount} {commentCount === 1 ? "comment" : "comments"}
           </button>
         </div>
         {showComments && (
@@ -1120,13 +1125,16 @@ function PostCard({
                   value={comment}
                   onChange={(event) => setComment(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key === "Enter") reply.mutate();
+                    if (event.key === "Enter" && !event.nativeEvent.isComposing && comment.trim() && !reply.isPending) reply.mutate();
                   }}
+                  aria-label="Add a comment"
+                  maxLength={2000}
                   placeholder="Add a comment…"
                 />
                 <Button
                   size="icon"
                   onClick={() => reply.mutate()}
+                  aria-label="Send comment"
                   disabled={reply.isPending || !comment.trim()}
                 >
                   <Send className="h-4 w-4" />

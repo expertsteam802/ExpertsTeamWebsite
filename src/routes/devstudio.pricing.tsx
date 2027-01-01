@@ -82,7 +82,7 @@ function PricingPage() {
             </div>
             <p className="mt-3 text-sm leading-6 text-muted-foreground">The essentials to learn, collaborate and start building without a payment card.</p>
             <FeatureList items={freeFeatures} />
-            <Button asChild variant="outline" className="mt-8 w-full"><Link to="/auth">Create free account</Link></Button>
+            <Button asChild variant="outline" className="mt-8 w-full"><a href="/auth?mode=signup&next=%2Fdevstudio">Create free account</a></Button>
           </Card>
 
           <Card className="flex flex-col border-primary/40 p-6 shadow-xl shadow-primary/5 sm:p-7">

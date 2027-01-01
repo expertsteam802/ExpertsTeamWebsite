@@ -43,6 +43,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/use-auth";
 import { siteSettingsQuery } from "@/hooks/use-site-settings";
 import { supabase } from "@/integrations/supabase/client";
+import { confirmDialog } from "@/components/studio/studio-dialogs";
 import type { Json } from "@/integrations/supabase/types";
 import { deleteUserAccount } from "@/lib/accounts.functions";
 import { formatBytes, formatDate } from "@/lib/format";
@@ -995,7 +996,7 @@ function AdminPage() {
             <div className="min-w-0">
               <TabsContent value="overview" className="mt-0 space-y-6">
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                  <Card className="gap-3 p-5">
+                  <Card className="flex flex-col gap-3 p-5">
                     <div className="flex items-center justify-between text-muted-foreground">
                       <span className="text-sm">Total members</span>
                       <Users className="h-4 w-4" />
@@ -1005,7 +1006,7 @@ function AdminPage() {
                     </p>
                     <p className="text-xs text-muted-foreground">Registered community accounts</p>
                   </Card>
-                  <Card className="gap-3 p-5">
+                  <Card className="flex flex-col gap-3 p-5">
                     <div className="flex items-center justify-between text-muted-foreground">
                       <span className="text-sm">Unread messages</span>
                       <Inbox className="h-4 w-4" />
@@ -1015,7 +1016,7 @@ function AdminPage() {
                     </p>
                     <p className="text-xs text-muted-foreground">People waiting for a response</p>
                   </Card>
-                  <Card className="gap-3 p-5">
+                  <Card className="flex flex-col gap-3 p-5">
                     <div className="flex items-center justify-between text-muted-foreground">
                       <span className="text-sm">Pending payments</span>
                       <CreditCard className="h-4 w-4" />
@@ -1025,7 +1026,7 @@ function AdminPage() {
                     </p>
                     <p className="text-xs text-muted-foreground">Subscription requests to review</p>
                   </Card>
-                  <Card className="gap-3 p-5">
+                  <Card className="flex flex-col gap-3 p-5">
                     <div className="flex items-center justify-between text-muted-foreground">
                       <span className="text-sm">Developer applications</span>
                       <Code2 className="h-4 w-4" />
@@ -1039,7 +1040,7 @@ function AdminPage() {
                   </Card>
                 </div>
                 <div className="grid gap-4 xl:grid-cols-[1.2fr_0.8fr]">
-                  <Card className="gap-4 p-5">
+                  <Card className="flex flex-col gap-4 p-5">
                     <div>
                       <h2 className="font-display text-lg font-semibold">
                         Administration at a glance
@@ -1075,7 +1076,7 @@ function AdminPage() {
                       </div>
                     </div>
                   </Card>
-                  <Card className="gap-3 p-5">
+                  <Card className="flex flex-col gap-3 p-5">
                     <h2 className="font-display text-lg font-semibold">Quick actions</h2>
                     <Button
                       variant="outline"
@@ -1179,7 +1180,7 @@ function AdminPage() {
                 ) : (
                   <div className="space-y-3">
                     {contentReports.map((report) => (
-                      <Card key={report.id} className="gap-3 p-4">
+                      <Card key={report.id} className="flex flex-col gap-3 p-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold uppercase">{report.content_type}</span>
@@ -1209,7 +1210,7 @@ function AdminPage() {
                     included.
                   </p>
                 </div>
-                <Card className="min-h-[300px] gap-4 p-8 sm:p-10">
+                <Card className="flex flex-col min-h-[300px] gap-4 p-8 sm:p-10">
                   <div className="flex items-center justify-between gap-4">
                     <div>
                       <p className="text-sm font-medium text-muted-foreground">Total video views</p>
@@ -1236,7 +1237,7 @@ function AdminPage() {
                     </div>
                   </div>
                 </Card>
-                <Card className="gap-4 p-5 sm:p-6">
+                <Card className="flex flex-col gap-4 p-5 sm:p-6">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h3 className="font-display text-lg font-semibold">Most-watched videos</h3>
@@ -1286,7 +1287,7 @@ function AdminPage() {
               </TabsContent>
 
               <TabsContent value="terminal-settings" className="mt-0">
-                <Card className="max-w-3xl gap-4 p-6">
+                <Card className="flex flex-col max-w-3xl gap-4 p-6">
                   <div>
                     <h2 className="font-display text-lg font-semibold">Linux terminal inactivity</h2>
                     <p className="mt-1 text-sm text-muted-foreground">
@@ -1493,7 +1494,7 @@ function AdminPage() {
               </TabsContent>
 
               <TabsContent value="branding" className="mt-0">
-                <Card className="max-w-3xl gap-4 p-6">
+                <Card className="flex flex-col max-w-3xl gap-4 p-6">
                   <div>
                     <h2 className="font-display text-lg font-semibold">
                       Website branding and appearance
@@ -1668,7 +1669,7 @@ function AdminPage() {
               </TabsContent>
 
               <TabsContent value="navigation" className="mt-0 space-y-5">
-                <Card className="max-w-3xl gap-4 p-6">
+                <Card className="flex flex-col max-w-3xl gap-4 p-6">
                   <div>
                     <h2 className="font-display text-lg font-semibold">Navigation labels</h2>
                     <p className="mt-1 text-sm text-muted-foreground">
@@ -1698,7 +1699,7 @@ function AdminPage() {
                     <p className="text-sm text-muted-foreground">Loading settings…</p>
                   )}
                 </Card>
-                <Card className="max-w-3xl gap-3 p-6">
+                <Card className="flex flex-col max-w-3xl gap-3 p-6">
                   <h2 className="font-display text-lg font-semibold">Edit website text</h2>
                   <p className="text-sm leading-6 text-muted-foreground">
                     On any website page, use the blue “Edit site text” control to turn on editing,
@@ -1735,7 +1736,7 @@ function AdminPage() {
                     .map((member) => (
                       <Card
                         key={member.id}
-                        className="flex-row flex-wrap items-center justify-between gap-3 p-4"
+                        className="flex flex-col flex-row flex-wrap items-center justify-between gap-3 p-4"
                       >
                         <div>
                           <p className="font-medium">{member.display_name || member.username}</p>
@@ -1777,10 +1778,8 @@ function AdminPage() {
                             <Button
                               variant="destructive"
                               size="sm"
-                              onClick={() => {
-                                const confirmed = window.confirm(
-                                  "Permanently delete this user and their uploaded files? This cannot be undone.",
-                                );
+                              onClick={async () => {
+                                const confirmed = await confirmDialog({ title: "Delete this user?", description: "Their account and uploaded files are deleted permanently. This cannot be undone.", action: "Delete user", danger: true });
                                 if (confirmed) deleteMember.mutate(member.id);
                               }}
                               disabled={deleteMember.isPending}
@@ -1808,7 +1807,7 @@ function AdminPage() {
                 </div>
                 <div className="space-y-3">
                   {(upgrades ?? []).map((request) => (
-                    <Card key={request.id} className="gap-3 p-4">
+                    <Card key={request.id} className="flex flex-col gap-3 p-4">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
                           <p className="font-medium">
@@ -1850,8 +1849,8 @@ function AdminPage() {
                             size="sm"
                             variant="destructive"
                             disabled={deleteUpgradeRequest.isPending}
-                            onClick={() => {
-                              if (window.confirm("Delete this payment request permanently?")) {
+                            onClick={async () => {
+                              if (await confirmDialog({ title: "Delete this payment request?", description: "This cannot be undone.", action: "Delete", danger: true })) {
                                 deleteUpgradeRequest.mutate(request.id);
                               }
                             }}
@@ -1879,7 +1878,7 @@ function AdminPage() {
                 </div>
                 <div className="space-y-3">
                   {(projectRequests ?? []).map((request) => (
-                    <Card key={request.id} className="gap-2 p-4">
+                    <Card key={request.id} className="flex flex-col gap-2 p-4">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
                           <p className="font-medium">
@@ -1923,8 +1922,8 @@ function AdminPage() {
                             size="sm"
                             variant="destructive"
                             disabled={deleteProjectRequest.isPending}
-                            onClick={() => {
-                              if (window.confirm("Delete this developer request permanently?")) {
+                            onClick={async () => {
+                              if (await confirmDialog({ title: "Delete this developer request?", description: "This cannot be undone.", action: "Delete", danger: true })) {
                                 deleteProjectRequest.mutate(request.id);
                               }
                             }}
@@ -1958,7 +1957,7 @@ function AdminPage() {
                 )}
                 <div className="space-y-3">
                   {softwareRequests.map((request) => (
-                    <Card key={request.id} className="gap-3 p-4">
+                    <Card key={request.id} className="flex flex-col gap-3 p-4">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
@@ -2094,7 +2093,9 @@ function AdminPage() {
                               variant="ghost"
                               aria-label="Delete contact message"
                               disabled={deleteContactMessage.isPending}
-                              onClick={() => deleteContactMessage.mutate(item.id)}
+                              onClick={async () => {
+                if (await confirmDialog({ title: "Delete this contact message?", description: "This cannot be undone.", action: "Delete", danger: true })) deleteContactMessage.mutate(item.id);
+              }}
                             >
                               <Trash2 className="h-4 w-4" />
                             </Button>
@@ -2119,7 +2120,7 @@ function AdminPage() {
                   </p>
                 </div>
                 <div className="grid gap-4 md:grid-cols-3">
-                  <Card className="gap-2 p-5">
+                  <Card className="flex flex-col gap-2 p-5">
                     <p className="text-sm text-muted-foreground">Supabase connection</p>
                     <p className="text-xl font-semibold">
                       {systemStatusLoading
@@ -2132,7 +2133,7 @@ function AdminPage() {
                       Aggregated database metrics, refreshed every 5 minutes
                     </p>
                   </Card>
-                  <Card className="gap-2 p-5">
+                  <Card className="flex flex-col gap-2 p-5">
                     <p className="text-sm text-muted-foreground">Registered members</p>
                     <p className="text-2xl font-semibold tabular-nums">
                       {systemStatus?.memberCount ?? "—"}
@@ -2141,7 +2142,7 @@ function AdminPage() {
                       Profiles visible to this admin account
                     </p>
                   </Card>
-                  <Card className="gap-2 p-5">
+                  <Card className="flex flex-col gap-2 p-5">
                     <p className="text-sm text-muted-foreground">Tracked uploaded files</p>
                     <p className="text-2xl font-semibold tabular-nums">
                       {systemStatus ? formatBytes(systemStatus.trackedUploadBytes) : "—"}
@@ -2156,7 +2157,7 @@ function AdminPage() {
                     Last checked {formatDate(systemStatus.checkedAt)}
                   </p>
                 )}
-                <Card className="gap-3 border-destructive/40 p-5">
+                <Card className="flex flex-col gap-3 border-destructive/40 p-5">
                   <div>
                     <h3 className="font-semibold text-destructive">Storage cleanup</h3>
                     <p className="mt-1 text-sm text-muted-foreground">
@@ -2168,10 +2169,8 @@ function AdminPage() {
                     <Button
                       variant="destructive"
                       disabled={cleanupUserStorage.isPending}
-                      onClick={() => {
-                        const confirmed = window.confirm(
-                          "Permanently delete all user-generated files from every storage bucket except site-assets? This cannot be undone. User accounts and platform branding will remain.",
-                        );
+                      onClick={async () => {
+                        const confirmed = await confirmDialog({ title: "Delete every file members have uploaded?", description: "All storage except site branding is emptied. Accounts stay. This cannot be undone.", action: "Delete all files", danger: true });
                         if (confirmed) cleanupUserStorage.mutate();
                       }}
                     >

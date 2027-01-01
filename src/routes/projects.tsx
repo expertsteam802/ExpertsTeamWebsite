@@ -114,7 +114,7 @@ function ApplicationPanel() {
       id="developer-application"
       className="mx-auto grid max-w-5xl gap-6 px-4 py-10 lg:grid-cols-[1.1fr_1fr]"
     >
-      <Card className="animate-rise gap-4 p-6 glow-panel">
+      <Card className="flex flex-col animate-rise gap-4 p-6 glow-panel">
         <h2 className="font-display text-xl font-semibold">Apply to join the developer team</h2>
         <p className="text-sm text-muted-foreground">
           Join the people building ExpertsTeam. Send your skills and interests; the team reviews
@@ -165,9 +165,7 @@ function ApplicationPanel() {
         ) : (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">Sign in to request workspace access.</p>
-            <Link to="/auth">
-              <Button>Sign in</Button>
-            </Link>
+            <Button asChild><a href="/auth?next=%2Fprojects">Sign in</a></Button>
           </div>
         )}
       </Card>
@@ -177,7 +175,7 @@ function ApplicationPanel() {
         {requests.map((request) => {
           const Icon = STATUS_ICON[request.status] ?? Clock;
           return (
-            <Card key={request.id} className="gap-2 p-4">
+            <Card key={request.id} className="flex flex-col gap-2 p-4">
               <div className="flex items-center justify-between gap-3">
                 <p className="font-medium">{request.title}</p>
                 <span className="flex items-center gap-1 text-xs capitalize text-muted-foreground">

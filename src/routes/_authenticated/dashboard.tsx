@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { HardDrive, LockKeyhole, MessageCircle, Sparkles, Users, Video } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { AddVideoDialog } from "@/components/add-video-dialog";
@@ -70,6 +70,15 @@ function DashboardPage() {
   const [experienceLevel, setExperienceLevel] = useState("");
   const [assistanceStyle, setAssistanceStyle] = useState("");
 
+  // Fill the form with what is saved. Empty boxes would erase the bio on save.
+  const profileLoadedRef = useRef(false);
+  useEffect(() => {
+    if (!profile || profileLoadedRef.current) return;
+    profileLoadedRef.current = true;
+    setDisplayName(profile.display_name ?? "");
+    setBio(profile.bio ?? "");
+  }, [profile]);
+
   useEffect(() => {
     const onboarding = user?.user_metadata?.onboarding;
     const complete = onboarding && typeof onboarding === "object"
@@ -124,21 +133,6 @@ function DashboardPage() {
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data as unknown as VideoItem[];
-    },
-  });
-
-  const { data: events } = useQuery({
-    queryKey: ["auth-events", "mine", user?.id],
-    enabled: !!user,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("auth_events")
-        .select("id, event, created_at")
-        .eq("user_id", user!.id)
-        .order("created_at", { ascending: false })
-        .limit(15);
-      if (error) throw error;
-      return data;
     },
   });
 
@@ -267,8 +261,8 @@ function DashboardPage() {
         </div>
       </section>
 
-      <section className="mx-auto grid max-w-7xl gap-4 px-4 py-8 sm:grid-cols-2 xl:grid-cols-4">
-        <Card className="gap-3 p-6">
+      <section className="mx-auto grid max-w-7xl gap-4 px-4 py-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <Card className="flex flex-col gap-3 p-6">
           <div className="flex items-center justify-between">
             <Users className="h-5 w-5 text-primary" />
             <span className="text-xs text-muted-foreground">Your library</span>
@@ -276,7 +270,7 @@ function DashboardPage() {
           <h2 className="font-display text-2xl font-bold">{(files ?? []).length}</h2>
           <p className="text-sm text-muted-foreground">Uploaded files</p>
         </Card>
-        <Card className="gap-3 p-6">
+        <Card className="flex flex-col gap-3 p-6">
           <div className="flex items-center justify-between">
             <Video className="h-5 w-5 text-primary" />
             <span className="text-xs text-muted-foreground">Your library</span>
@@ -284,7 +278,7 @@ function DashboardPage() {
           <h2 className="font-display text-2xl font-bold">{(videos ?? []).length}</h2>
           <p className="text-sm text-muted-foreground">Shared videos</p>
         </Card>
-        <Card className="gap-3 p-6">
+        <Card className="flex flex-col gap-3 p-6">
           <HardDrive className="h-5 w-5 text-primary" />
           <h2 className="font-display font-semibold">Storage</h2>
           <Progress value={usedPercent} />
@@ -292,7 +286,7 @@ function DashboardPage() {
             {formatBytes(used)} of {formatBytes(quota)} used ({usedPercent}%)
           </p>
         </Card>
-        <Card className="gap-3 p-6">
+        <Card className="flex flex-col gap-3 p-6">
           <Sparkles className="h-5 w-5 text-accent" />
           <h2 className="font-display font-semibold">Membership</h2>
           <p className="text-sm text-muted-foreground">
@@ -303,16 +297,11 @@ function DashboardPage() {
           <UpgradeDialog />
         </Card>
 
-        <Card className="gap-3 p-6">
-          <h2 className="font-display font-semibold">Recent sign-in activity</h2>
+        <Card className="flex flex-col gap-3 p-6">
+          <h2 className="font-display font-semibold">Account</h2>
           <ul className="space-y-1 text-sm text-muted-foreground">
-            {(events ?? []).slice(0, 5).map((event) => (
-              <li key={event.id}>
-                {event.event === "signed_in" ? "Signed in" : "Signed out"} ·{" "}
-                {formatDate(event.created_at)}
-              </li>
-            ))}
-            {!events?.length && <li>No activity recorded yet.</li>}
+            <li>Last sign-in · {user?.last_sign_in_at ? formatDate(user.last_sign_in_at) : "Not available"}</li>
+            <li>Member since · {user?.created_at ? formatDate(user.created_at) : "Not available"}</li>
           </ul>
         </Card>
       </section>
@@ -329,13 +318,13 @@ function DashboardPage() {
             <TabsTrigger value="profile">Profile</TabsTrigger>
           </TabsList>
           <TabsContent value="files" className="min-w-0 pt-0">
-            <FileGrid files={files ?? []} />
+            <FileGrid files={files ?? []} emptyText="You have not uploaded any files yet." />
           </TabsContent>
           <TabsContent value="videos" className="min-w-0 pt-0">
-            <VideoGrid videos={videos ?? []} />
+            <VideoGrid videos={videos ?? []} emptyText="You have not shared any videos yet." />
           </TabsContent>
           <TabsContent value="profile" className="min-w-0 pt-0">
-            <Card className="max-w-2xl gap-5 p-6">
+            <Card className="flex flex-col max-w-2xl gap-5 p-6">
               <div className="flex flex-wrap items-center gap-4 border-b border-border/70 pb-5">
                 <Avatar className="h-20 w-20">
                   <AvatarImage src={profile?.avatar_url ?? undefined} />
@@ -352,6 +341,7 @@ function DashboardPage() {
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <Input
                       type="file"
+                      aria-label="Choose a profile photo"
                       accept="image/png,image/jpeg,image/webp"
                       className="max-w-xs"
                       onChange={(event) => setAvatarFile(event.target.files?.[0] ?? null)}
@@ -370,7 +360,7 @@ function DashboardPage() {
                 <Input
                   id="display-name"
                   maxLength={60}
-                  placeholder={profile?.display_name ?? ""}
+                  placeholder="Your name"
                   value={displayName}
                   onChange={(event) => setDisplayName(event.target.value)}
                 />
@@ -380,14 +370,14 @@ function DashboardPage() {
                 <Textarea
                   id="bio"
                   maxLength={300}
-                  placeholder={profile?.bio ?? "Tell the community what you build"}
+                  placeholder="Tell the community what you build"
                   value={bio}
                   onChange={(event) => setBio(event.target.value)}
                 />
               </div>
               <div className="flex flex-wrap gap-3">
-                <Button onClick={() => saveProfile.mutate()} disabled={saveProfile.isPending}>
-                  Save profile
+                <Button onClick={() => saveProfile.mutate()} disabled={!profile || saveProfile.isPending}>
+                  {saveProfile.isPending ? "Saving…" : "Save profile"}
                 </Button>
                 <AlertDialog>
                   <AlertDialogTrigger asChild>

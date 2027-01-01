@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import { confirmDialog } from "@/components/studio/studio-dialogs";
 import { cn } from "@/lib/utils";
 import { formatTime } from "@/lib/format";
 
@@ -121,9 +122,10 @@ export function WorkspaceChat() {
         .from("workspace_messages")
         .select("id, body, user_id, created_at, media_path, media_mime_type, media_size_bytes, profiles(username, display_name, avatar_url)")
         .eq("group_id", activeGroup!.id)
-        .order("created_at", { ascending: true });
+        .order("created_at", { ascending: false })
+        .limit(300);
       if (error) throw error;
-      return Promise.all((data ?? []).map(async (row) => {
+      return Promise.all((data ?? []).reverse().map(async (row) => {
         if (!row.media_path) return { ...row, media_url: null };
         const { data: signed, error: signedError } = await supabase.storage
           .from("workspace-media")
@@ -219,6 +221,15 @@ export function WorkspaceChat() {
       void queryClient.invalidateQueries({ queryKey: ["workspace-messages", activeGroup?.id] }),
     onError: (error: Error) => toast.error(error.message),
   });
+
+  const endRef = useRef<HTMLDivElement>(null);
+  const lastMessageId = messages[messages.length - 1]?.id;
+  // Show the newest message when a group opens and when one arrives, by
+  // scrolling the list itself and never the page around it.
+  useEffect(() => {
+    const list = endRef.current?.parentElement;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [lastMessageId, activeGroup?.id]);
 
   function submit() {
     const body = draft.trim();
@@ -367,6 +378,7 @@ export function WorkspaceChat() {
           <Input
             value={groupSearch}
             onChange={(event) => setGroupSearch(event.target.value)}
+            aria-label="Search conversations"
             placeholder="Search conversations"
             className="h-10 rounded-xl pl-9"
           />
@@ -392,7 +404,7 @@ export function WorkspaceChat() {
               <button
                 onClick={() => setActiveId(group.id)}
                 className={cn(
-                  "flex-1 rounded-xl px-3 py-3 text-left text-sm transition-colors hover:bg-secondary/80",
+                  "min-w-0 flex-1 rounded-xl px-3 py-3 text-left text-sm transition-colors hover:bg-secondary/80",
                   activeGroup?.id === group.id && "bg-secondary text-foreground",
                 )}
               >
@@ -413,8 +425,11 @@ export function WorkspaceChat() {
                   size="icon"
                   variant="ghost"
                   aria-label={`Delete ${group.name}`}
-                  className="opacity-0 transition-opacity group-hover:opacity-100"
-                  onClick={() => removeGroup.mutate(group.id)}
+                  className="shrink-0 transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                  disabled={removeGroup.isPending}
+                  onClick={async () => {
+                if (await confirmDialog({ title: "Delete the group “" + group.name + "”?", description: "Every message in it is deleted for everyone. This cannot be undone.", action: "Delete group", danger: true })) removeGroup.mutate(group.id);
+              }}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </Button>
@@ -445,7 +460,7 @@ export function WorkspaceChat() {
               </span>
             </div>
 
-            <div className="flex-1 space-y-4 overflow-y-auto bg-secondary/20 px-4 py-5 sm:px-6">
+            <div className="max-h-[60vh] min-h-0 flex-1 space-y-4 overflow-y-auto bg-secondary/20 px-4 py-5 sm:px-6">
               {messagesLoading && (
                 <p className="flex items-center gap-2 text-xs text-muted-foreground">
                   <Loader2 className="h-3 w-3 animate-spin" /> Loading messages…
@@ -525,7 +540,10 @@ export function WorkspaceChat() {
                         </span>
                         {(mine || isAdmin) && (
                           <button
-                            onClick={() => removeMessage.mutate(message.id)}
+                            disabled={removeMessage.isPending}
+                            onClick={async () => {
+                if (await confirmDialog({ title: "Delete this message?", description: "It is removed for everyone in the group.", action: "Delete", danger: true })) removeMessage.mutate(message.id);
+              }}
                             className="underline underline-offset-2"
                           >
                             delete
@@ -536,6 +554,7 @@ export function WorkspaceChat() {
                   </div>
                 );
               })}
+              <div ref={endRef} />
             </div>
 
             <div className="border-t border-border/70 bg-card p-4 sm:px-5">
@@ -554,6 +573,7 @@ export function WorkspaceChat() {
               <Textarea
                 rows={1}
                 value={draft}
+                aria-label={`Message #${activeGroup.name}`}
                 placeholder={`Message #${activeGroup.name}`}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={(event) => {

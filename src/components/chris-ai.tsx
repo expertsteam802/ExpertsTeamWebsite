@@ -52,6 +52,7 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import { confirmDialog, promptDialog } from "@/components/studio/studio-dialogs";
 import { formatDateOnly } from "@/lib/format";
 import { ChatWorkspaceControls, ChatMessageFeedback } from "@/components/chat-workspace-controls";
 
@@ -1872,8 +1873,8 @@ export function ChrisAiChat({
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-48">
-                    <DropdownMenuItem onSelect={() => {
-                      const nextTitle = window.prompt("Rename conversation", thread.title);
+                    <DropdownMenuItem onSelect={async () => {
+                      const nextTitle = await promptDialog({ title: "Rename conversation", action: "Save", field: { label: "Name", defaultValue: thread.title, maxLength: 120 } });
                       if (nextTitle === null || !nextTitle.trim()) return;
                       updateThreadMetadata.mutate({ threadId: thread.threadId, patch: { title: nextTitle.trim().slice(0, 120) } });
                     }}>
@@ -1888,8 +1889,8 @@ export function ChrisAiChat({
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
                       className="text-destructive focus:text-destructive"
-                      onSelect={() => {
-                        if (window.confirm("Delete this conversation permanently? This cannot be undone.")) {
+                      onSelect={async () => {
+                        if (await confirmDialog({ title: "Delete this conversation?", description: "This cannot be undone.", action: "Delete", danger: true })) {
                           deleteThread.mutate(thread.threadId);
                         }
                       }}
@@ -1914,11 +1915,11 @@ export function ChrisAiChat({
                 <PanelLeft className="h-4 w-4" />
               </Button>
             )}
-            <span className="expert-chat-brand-mark grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary/15">
+            <a href="/" aria-label="ExpertsTeam home" title="ExpertsTeam home" className="expert-chat-brand-mark grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary/15">
               <img src="/logo.svg?v=20261228-1" alt="" className="h-7 w-7 object-contain" />
-            </span>
-            <div>
-              <p className="whitespace-nowrap text-[13px] font-semibold tracking-tight sm:text-sm">Expert Intelligence</p>
+            </a>
+            <div className="min-w-0">
+              <p className="truncate text-[13px] font-semibold tracking-tight sm:text-sm">Expert Intelligence</p>
               {isVoiceMode && (
                 <p className="mt-0.5 flex items-center gap-1 text-[10px] font-medium text-primary" role="status" aria-live="polite">
                   {isListening ? "Listening to you…" : send.isPending ? "Thinking…" : isSpeaking ? "Speaking…" : "Voice chat active"}
@@ -1930,9 +1931,9 @@ export function ChrisAiChat({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <Button type="button" variant="ghost" size="sm" className="hidden h-8 px-2 text-xs sm:inline-flex" onClick={() => window.location.assign("/")}>Home</Button>
-            <Button type="button" variant="outline" size="sm" className="h-8 gap-1 px-2 text-[11px] sm:gap-1.5 sm:text-xs" onClick={() => window.location.assign("/devstudio")}><Code2 className="h-3.5 w-3.5"/><span className="hidden xs:inline sm:inline">DevStudio</span></Button>
+            <Button type="button" variant="outline" size="sm" className="hidden h-8 gap-1.5 px-2 text-xs sm:inline-flex" onClick={() => window.location.assign("/devstudio")}><Code2 className="h-3.5 w-3.5"/><span className="hidden xs:inline sm:inline">DevStudio</span></Button>
             <Button
               type="button"
               variant="ghost"
@@ -1970,8 +1971,8 @@ export function ChrisAiChat({
                   <Download className="h-4 w-4" /> Export conversation
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => {
-                  if (window.confirm("Clear every message in this conversation? This cannot be undone.")) clear.mutate();
+                <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={async () => {
+                  if (await confirmDialog({ title: "Clear every message in this conversation?", description: "This cannot be undone.", action: "Clear", danger: true })) clear.mutate();
                 }} disabled={clear.isPending}>
                   <Trash2 className="h-4 w-4" /> Clear conversation
                 </DropdownMenuItem>
@@ -2263,6 +2264,7 @@ export function ChrisAiChat({
               ref={composerTextareaRef}
               value={input}
               rows={1}
+              aria-label="Message to Expert Intelligence"
               placeholder="Ask Expert Intelligence anything…"
               onChange={(event) => setInput(event.target.value)}
               disabled={chatIsFull || guestCreditsExhausted}

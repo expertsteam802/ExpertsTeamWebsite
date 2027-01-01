@@ -47,7 +47,7 @@ export function IntegrationAccessPanel() {
       <Button size="sm" variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}><RefreshCw className={`mr-2 h-4 w-4 ${query.isFetching ? "animate-spin" : ""}`}/>Refresh</Button>
     </div>
     {query.isError && <Card className="p-4 text-sm text-destructive">Could not load integration controls: {(query.error as Error).message}</Card>}
-    <Card className="gap-3 p-4">
+    <Card className="flex flex-col gap-3 p-4">
       <div><h3 className="font-semibold">Provider-wide access</h3><p className="text-xs text-muted-foreground">Block or allow a service for all users. This does not disconnect existing provider accounts.</p></div>
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         {PROVIDERS.map(([key,label]) => {
@@ -59,7 +59,7 @@ export function IntegrationAccessPanel() {
         })}
       </div>
     </Card>
-    <Card className="gap-3 p-4">
+    <Card className="flex flex-col gap-3 p-4">
       <div><h3 className="font-semibold">Restrict a specific user or provider account</h3><p className="text-xs text-muted-foreground">Use an ExpertsTeam user ID or a provider account ID / Vercel installation ID. For Vercel, installation IDs begin with <code>icfg_</code>.</p></div>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="space-y-1 text-xs"><span className="font-medium">Service</span><select value={provider} onChange={e=>setProvider(e.target.value as Provider)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">{PROVIDERS.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
@@ -72,7 +72,7 @@ export function IntegrationAccessPanel() {
         <Button size="sm" variant="outline" disabled={!userId.trim()||mutation.isPending} onClick={() => { mutation.mutate({provider,scope,targetId:userId.trim(),blocked:false}); }}>Unblock target</Button>
       </div>
     </Card>
-    <Card className="gap-3 p-4">
+    <Card className="flex flex-col gap-3 p-4">
       <div><h3 className="font-semibold">Connected provider accounts</h3><p className="text-xs text-muted-foreground">Recent connection records. Block an account to prevent any ExpertsTeam user from using that provider identity.</p></div>
       {query.isLoading?<p className="text-sm text-muted-foreground">Loading connections…</p>:connections.length===0?<p className="text-sm text-muted-foreground">No connected accounts found.</p>:<div className="space-y-2">{connections.map((item,index)=>{
         const accountKey=String(item.provider_account_id??"");
