@@ -1,5 +1,11 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { createFileRoute } from "@tanstack/react-router";
 import { cleanupExpiredInstaBoxTerminalSessions } from "@/lib/instabox-terminal.server";
+
+function matchesSecret(provided: string, expected: string) {
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  return timingSafeEqual(digest(provided), digest(expected));
+}
 
 export const Route = createFileRoute("/api/cron/instabox-cleanup")({
   server: {
@@ -10,7 +16,7 @@ export const Route = createFileRoute("/api/cron/instabox-cleanup")({
         }
         const secret = process.env.CRON_SECRET?.trim();
         const authorization = request.headers.get("authorization") ?? "";
-        if (!secret || authorization !== "Bearer " + secret) {
+        if (!secret || !matchesSecret(authorization, "Bearer " + secret)) {
           return Response.json({ error: "Unauthorized" }, { status: 401, headers: { "Cache-Control": "no-store" } });
         }
         try {

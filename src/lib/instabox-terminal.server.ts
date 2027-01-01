@@ -27,6 +27,9 @@ const SESSION_IDLE_TIMEOUT_SECONDS = 10 * 60;
 // InstaBox delete deadlines are one-shot and cannot be extended after creation.
 // Keep a provider-side 24h backstop; the server cleanup removes idle sessions much sooner.
 const PROVIDER_DELETE_AFTER_SECONDS = 24 * 60 * 60;
+// Twice the provider's own deletion deadline: past this, a row that still cannot
+// be cleaned up no longer stands for a live machine.
+const ABANDONED_SESSION_AFTER_MS = 2 * PROVIDER_DELETE_AFTER_SECONDS * 1000;
 type JsonRecord = Record<string, unknown>;
 type AdminResult = { data: unknown; error: { message: string } | null };
 type AdminQuery = PromiseLike<AdminResult> & {
@@ -973,7 +976,7 @@ export async function deleteOrphanedInstaBoxMachinesForUser(userId: string) {
 export async function cleanupExpiredInstaBoxTerminalSessions() {
   const db = adminClient();
   const { data: sessions, error } = await db.from("instabox_terminal_sessions")
-    .select("user_id,project_id,machine_id")
+    .select("user_id,project_id,machine_id,expires_at")
     .in("status", ["starting", "running", "stopped", "error", "deleting"])
     .lte("expires_at", new Date().toISOString())
     .order("expires_at", { ascending: true })
@@ -992,6 +995,16 @@ export async function cleanupExpiredInstaBoxTerminalSessions() {
       return { machineId, deleted: result.deleted };
     } catch (error) {
       console.error("[InstaBox] Expired machine cleanup failed:", machineId, error);
+      // The provider deletes machines by itself after 24 hours. Without this, a
+      // member whose InstaBox authorization was revoked keeps a failing row at
+      // the front of this oldest-first batch and blocks newer expired machines.
+      const expiredAt = Date.parse(String(row.expires_at ?? ""));
+      if (Number.isFinite(expiredAt) && Date.now() - expiredAt > ABANDONED_SESSION_AFTER_MS) {
+        const { error: closeError } = await db.from("instabox_terminal_sessions").update({
+          status: "deleted", deleted_at: new Date().toISOString(), terminal_url: "", terminal_token: "",
+        }).eq("machine_id", machineId).eq("user_id", userId);
+        if (closeError) console.error("[InstaBox] Could not close abandoned session:", machineId, closeError.message);
+      }
       return { machineId, deleted: false, error: error instanceof Error ? error.message : String(error) };
     }
   }));
