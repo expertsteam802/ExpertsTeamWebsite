@@ -1,5 +1,6 @@
 import { isIP } from "node:net";
 import type { GatewayRequest, GatewayResponse } from "./kilo-gateway.server";
+import { SYSTEM_TEXT_BUDGET } from "./smart-processing.server";
 
 export type UserAiProviderConfig = {
   provider: "openai" | "anthropic" | "gemini" | "openrouter" | "groq" | "together" | "deepseek" | "mistral" | "xai" | "custom";
@@ -65,7 +66,7 @@ function safeEndpoint(provider: UserAiProviderConfig["provider"], baseUrl: strin
 }
 
 function inputMessages(request: GatewayRequest): ChatMessage[] {
-  const system = request.systemInstruction.parts.map((part) => part.text).join("\n").slice(0, 12000);
+  const system = request.systemInstruction.parts.map((part) => part.text).join("\n").slice(0, SYSTEM_TEXT_BUDGET);
   const messages: ChatMessage[] = [{ role: "system", content: system }];
   for (const item of request.contents.slice(-101)) {
     const parts: Array<TextPart | ImagePart> = item.parts.flatMap((part) => {

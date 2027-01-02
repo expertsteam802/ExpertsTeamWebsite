@@ -1,6 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
-import { CHAT_SYSTEM_TEXT_BUDGET, compactSmartRequest } from "./smart-processing.server";
+import { SYSTEM_TEXT_BUDGET, compactSmartRequest } from "./smart-processing.server";
 import { createThoughtFilter, isAssistantOrSiteQuestion, type ChatStreamEvent } from "./chat-stream";
 import { generateWithUserAiProvider, type UserAiProviderConfig } from "./user-ai-provider.server";
 export type GatewayRequest = {
@@ -30,8 +30,8 @@ const DEFAULT_KILO_MODEL = "kilo-auto/free";
 const OPENAPIS_GATEWAY_URL = "https://api.openapis.online/openai/v1/chat/completions";
 const DEFAULT_OPENAPIS_MODEL = "gpt-5.4-mini";
 
-function toMessages(request: GatewayRequest, systemLimit = 12_000): GatewayMessage[] {
-  const system = request.systemInstruction.parts.map((part) => part.text).join("\n").slice(0, systemLimit);
+function toMessages(request: GatewayRequest): GatewayMessage[] {
+  const system = request.systemInstruction.parts.map((part) => part.text).join("\n").slice(0, SYSTEM_TEXT_BUDGET);
   const messages: GatewayMessage[] = [{ role: "system", content: system }];
   for (const item of request.contents.slice(-101)) {
     const parts: GatewayPart[] = [];
@@ -817,7 +817,7 @@ export async function* streamExpertAiWithWebSearch(
   platformAccess?: ChatPlatformAccess,
   chat: ChatTurnOptions = {},
 ): AsyncGenerator<string> {
-  const activeRequest = compactSmartRequest(request, undefined, CHAT_SYSTEM_TEXT_BUDGET);
+  const activeRequest = compactSmartRequest(request);
   const webSearch = chat.webSearch ?? "auto";
   const notify = (event: ChatStreamEvent) => chat.onEvent?.(event);
   let lastUserIndex = -1;
@@ -1065,7 +1065,7 @@ export async function* streamExpertAiText(
   userProvider?: UserAiProviderConfig,
   onEvent?: (event: ChatStreamEvent) => void,
 ): AsyncGenerator<string> {
-  const activeRequest = compactSmartRequest(request, undefined, CHAT_SYSTEM_TEXT_BUDGET);
+  const activeRequest = compactSmartRequest(request);
   if (userProvider) {
     try {
       const response = await generateWithUserAiProvider(activeRequest, userProvider, signal);
@@ -1081,7 +1081,7 @@ export async function* streamExpertAiText(
   const apiKey = process.env.KILO_API_KEY || process.env.KILO_GATEWAY_API_KEY;
   const body = JSON.stringify({
     model: DEFAULT_KILO_MODEL,
-    messages: toMessages(activeRequest, CHAT_SYSTEM_TEXT_BUDGET),
+    messages: toMessages(activeRequest),
     ...(request.generationConfig?.maxOutputTokens ? { max_tokens: request.generationConfig.maxOutputTokens } : {}),
     stream: true,
   });

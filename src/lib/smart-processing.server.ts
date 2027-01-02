@@ -18,9 +18,8 @@ export type SmartRequest = {
 };
 
 const DEFAULT_TEXT_BUDGET = 80_000;
-const SYSTEM_TEXT_BUDGET = 5_000;
-/** Chat carries its full identity, style and site guide; cutting it drops real rules. */
-export const CHAT_SYSTEM_TEXT_BUDGET = 40_000;
+/** Agent and chat instructions carry real rules in the middle, so they get room to arrive whole. */
+export const SYSTEM_TEXT_BUDGET = 60_000;
 const LATEST_MESSAGE_BUDGET = 48_000;
 const MAX_HISTORY_MESSAGES = 100;
 

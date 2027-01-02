@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { executeAgentCommands, repairMissingStylesheetImports, runAgent, runAgentChat } from "./agent.server";
+import { executeAgentCommands, repairMissingStylesheetImports, runAgent, runAgentChat, runAgentPlan } from "./agent.server";
 import { generateExpertAiContent } from "./kilo-gateway.server";
 import { buildAgentLaunchContext, EXPERTS_AGENT_BEHAVIOR_CONFIG, EXPERTS_AGENT_BEHAVIOR_GUIDE } from "./agent-behavior.config";
 import { AI_SYSTEM_PROMPT, AI_WORKSPACE_PROMPT, EXPERTAI_FAITH_GUIDANCE, EXPERTSTEAM_CREATOR_GUIDANCE, EXPERTSTEAM_SITE_GUIDANCE } from "./ai-prompt";
-import { compactSmartContents, estimateSmartTokens } from "./smart-processing.server";
+import { compactSmartContents, estimateSmartTokens, SYSTEM_TEXT_BUDGET } from "./smart-processing.server";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {
@@ -507,4 +507,39 @@ test("Expert Intelligence chat prompts share the official creator profiles and E
     assert.ok(AI_SYSTEM_PROMPT.includes(route), "chat prompt is missing site route: " + route);
   }
   assert.match(EXPERTAI_FAITH_GUIDANCE, /created by ExpertsTeam, ChrisExpert/);
+});
+
+test("the agent's own instructions reach the model whole in build, chat and plan", async () => {
+  const sent: string[] = [];
+  globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as { messages: { role: string; content: string }[] };
+    sent.push(body.messages.find((message) => message.role === "system")?.content ?? "");
+    return new Response(
+      JSON.stringify({
+        choices: [
+          {
+            finish_reason: "stop",
+            message: {
+              content: JSON.stringify({ message: "Done", files: { "index.html": "<h1>Game</h1>" }, complete: true }),
+            },
+          },
+        ],
+      }),
+    );
+  }) as typeof fetch;
+
+  await runAgent(input);
+  await runAgentChat(input);
+  await runAgentPlan(input);
+
+  const [build = "", chat = "", plan = ""] = sent;
+  assert.equal(sent.length, 3);
+  for (const text of sent) {
+    assert.doesNotMatch(text, /middle of this message compacted/);
+    assert.ok(text.length < SYSTEM_TEXT_BUDGET * 0.75, "instructions are close to the limit: " + text.length);
+  }
+  // Rules from the middle and the very end, which the old limit dropped.
+  assert.ok(build.includes(EXPERTS_AGENT_BEHAVIOR_GUIDE));
+  assert.match(build, /SUPABASE MANAGEMENT WORKFLOW[\s\S]*Never drop tables[\s\S]*runtime verification remains outstanding\.$/);
+  for (const text of [chat, plan]) assert.ok(text.includes(EXPERTSTEAM_SITE_GUIDANCE));
 });
