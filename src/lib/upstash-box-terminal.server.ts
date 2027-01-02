@@ -155,38 +155,38 @@ async function readText(box: any, absolutePath: string): Promise<string | null> 
 }
 
 async function installCli(box: any, cli: CliName) {
-  const binPath = "$HOME/.local/bin:$HOME/.npm-global/bin:$PATH";
+  // Double quotes, so the shell expands $HOME and $PATH.
+  const binPath = "\"$HOME/.local/bin:$HOME/.npm-global/bin:$PATH\"";
   await command(box, "mkdir -p \"$HOME/.local/bin\" \"$HOME/.npm-global\" \"$HOME/.config/kilo\" \"$HOME/.config/opencode\" \"$HOME/.kilo\"");
-  if (cli === "kilo") {
-    const found = await command(box, "export PATH=" + quote(binPath) + "; command -v kilo >/dev/null 2>&1 && kilo --version >/dev/null 2>&1 && echo ready || true");
-    if (!found.trim()) {
-      await command(box, "npm install --global --prefix \"$HOME/.npm-global\" @kilocode/cli", 600_000);
-    }
-    await command(box, "export PATH=" + quote(binPath) + "; command -v kilo && kilo --version", 60_000);
-    return;
-  }
   if (cli === "aider") {
-    const found = await command(box, "export PATH=" + quote(binPath) + "; command -v aider >/dev/null 2>&1 && echo ready || true");
+    const found = await command(box, "export PATH=" + binPath + "; command -v aider >/dev/null 2>&1 && echo ready || true");
     if (!found.trim()) {
       await command(box, "if ! command -v uv >/dev/null 2>&1; then curl -LsSf https://aider.chat/install.sh | sh; fi; export PATH=\"$HOME/.local/bin:$HOME/.npm-global/bin:$PATH\"; uv tool install --python 3.12 aider-chat@latest", 600_000);
     }
-    await command(box, "export PATH=" + quote(binPath) + "; command -v aider && aider --version", 60_000);
+    await command(box, "export PATH=" + binPath + "; command -v aider && aider --version", 60_000);
     return;
   }
-  const found = await command(box, "export PATH=" + quote(binPath) + "; command -v opencode >/dev/null 2>&1 && command -v expert-agent >/dev/null 2>&1 && echo ready || true");
+  // Kilo and OpenCode both come from the ExpertAgent release, never from their upstream packages.
+  const engine = cli === "kilo" ? "kilo" : "opencode";
+  const installDir = path.join(WORKDIR, ".local/share/expert-agent/" + engine);
+  const found = await command(
+    box,
+    "test -n \"$(find " + quote(installDir) + " -type f -name " + engine + " -perm /111 -print -quit 2>/dev/null)\"" +
+      " && export PATH=" + binPath + " && command -v " + engine + " >/dev/null 2>&1" +
+      " && command -v expert-agent >/dev/null 2>&1 && echo ready || true",
+  );
   if (!found.trim()) {
-    const archive = await fetchExpertAgentBinary("opencode");
-    const archivePath = path.join(WORKDIR, ".experts-agent-opencode-linux-x64.tar.gz");
+    const archive = await fetchExpertAgentBinary(engine);
+    const archivePath = path.join(WORKDIR, ".experts-agent-" + engine + "-linux-x64.tar.gz");
     const archiveBase64Path = archivePath + ".base64";
     await box.files.write({ path: archiveBase64Path, content: archive.toString("base64") });
     await command(box, "base64 -d " + quote(archiveBase64Path) + " > " + quote(archivePath) + " && rm -f -- " + quote(archiveBase64Path));
-    const installDir = path.join(WORKDIR, ".local/share/expert-agent/opencode");
     await command(box, "mkdir -p " + quote(installDir) + " \"$HOME/.local/bin\" && tar -xzf " +
-      quote(path.join(WORKDIR, ".experts-agent-opencode-linux-x64.tar.gz")) + " -C " + quote(installDir) +
-      " && executable=$(find " + quote(installDir) + " -type f -name opencode -perm /111 -print -quit) && " +
-      "test -n \"$executable\" && ln -sfn \"$executable\" \"$HOME/.local/bin/opencode\" && ln -sfn \"$executable\" \"$HOME/.local/bin/expert-agent\"", 180_000);
+      quote(archivePath) + " -C " + quote(installDir) +
+      " && executable=$(find " + quote(installDir) + " -type f -name " + engine + " -perm /111 -print -quit) && " +
+      "test -n \"$executable\" && ln -sfn \"$executable\" \"$HOME/.local/bin/" + engine + "\" && ln -sfn \"$executable\" \"$HOME/.local/bin/expert-agent\"", 180_000);
   }
-  await command(box, "export PATH=" + quote(binPath) + "; opencode --version && expert-agent --help >/dev/null", 60_000);
+  await command(box, "export PATH=" + binPath + "; " + engine + " --version && expert-agent --help >/dev/null", 60_000);
 }
 
 async function syncInitialFiles(box: any, sourceFiles: Record<string, string>, binaryAssets: AgentProjectBinaryAsset[]) {
