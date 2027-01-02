@@ -43,3 +43,4 @@
 - Routes: when `foo.bar.tsx` exists, name the parent page `foo.index.tsx`. A page called `foo.tsx` without an `<Outlet />` hides every page below it.
 - Live channels: one topic has one owner. Online presence lives in `GlobalMessageNotifications`; read it with `useOnlineIds()`.
 - Ask before deleting with `confirmDialog()` from `src/components/studio/studio-dialogs.tsx`; its host is mounted once in the root route.
+- AI chat: page logic is `src/components/chris-ai.tsx` with its parts in `src/components/chat/`; the endpoint is `src/routes/api.ai.stream.ts`; shared pure code and its tests are `src/lib/chat-*.ts` and `src/lib/chat.test.ts`. Never skip blank chunks when streaming (they are the line breaks), never mix standing instructions into the user's message (search intent is read from it), and return problems as errors with a code, never as an answer that gets saved.

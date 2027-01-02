@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Bot, MessageSquare, ShieldCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { ChatMarkdown } from "@/components/chat/chat-markdown-view";
+import { splitAttachments } from "@/lib/chat-format";
 import { Button } from "@/components/ui/button";
 
 type SharedMessage = { role: "user" | "ai"; content: string };
@@ -49,7 +51,7 @@ function SharedConversationPage() {
         ) : (
           <>
             <div className="mb-8"><p className="text-xs uppercase tracking-widest text-blue-300">ExpertsTeam · Shared conversation</p><h1 className="mt-2 text-2xl font-semibold">{share.title}</h1><p className="mt-2 text-xs text-slate-500">Shared on {new Date(share.created_at).toLocaleDateString()}</p></div>
-            <div className="space-y-5">{share.messages.map((message, index) => <article key={index} className={`rounded-2xl border p-5 ${message.role === "user" ? "border-blue-400/20 bg-blue-950/30" : "border-slate-800 bg-slate-900/70"}`}><div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-400">{message.role === "user" ? "You" : <><Bot className="h-3.5 w-3.5 text-blue-300" /> Expert Intelligence</>}</div><div className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-200">{message.content}</div></article>)}</div>
+            <div className="space-y-5">{share.messages.map((message, index) => <article key={index} className={`rounded-2xl border p-5 ${message.role === "user" ? "border-blue-400/20 bg-blue-950/30" : "border-slate-800 bg-slate-900/70"}`}><div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-400">{message.role === "user" ? "You" : <><Bot className="h-3.5 w-3.5 text-blue-300" /> Expert Intelligence</>}</div>{message.role === "ai" ? <ChatMarkdown content={message.content} /> : <div className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-200">{splitAttachments(message.content).text}{splitAttachments(message.content).files.map((file, fileIndex) => <span key={fileIndex} className="mt-2 block text-xs text-slate-400">Attached: {file.name}</span>)}</div>}</article>)}</div>
             <p className="mt-8 text-center text-xs text-slate-500">This is a snapshot. New messages and edits are not included.</p>
           </>
         )}

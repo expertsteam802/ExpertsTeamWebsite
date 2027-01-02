@@ -952,7 +952,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
-          is_archived?: boolean
+          folder_id?: string | null; project_id?: string | null; is_archived?: boolean
           is_pinned?: boolean
           thread_id?: string
           title?: string
@@ -3230,6 +3230,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      list_ai_chat_threads: {
+        Args: Record<PropertyKey, never>
+        Returns: { first_message: string | null; message_count: number; thread_id: string; updated_at: string }[]
+      }
+      search_ai_chats: {
+        Args: { p_query: string }
+        Returns: { snippet: string; thread_id: string }[]
+      }
       get_public_ai_chat_share: {
         Args: { p_token: string }
         Returns: { created_at: string; messages: Json; title: string }[]

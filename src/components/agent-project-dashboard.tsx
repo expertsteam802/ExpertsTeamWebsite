@@ -168,6 +168,19 @@ export function AgentProjectDashboard() {
     } finally {setBusy(false);}
   };
 
+  // Work sent over from the AI chat fills the form and waits for the person to press build.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("draft") !== "chat") return;
+    try {
+      const draft = JSON.parse(localStorage.getItem("devstudio.chat-draft") || "null") as { name?: string; description?: string } | null;
+      localStorage.removeItem("devstudio.chat-draft");
+      if (draft?.description) { setProjectName(draft.name ?? ""); setDescription(draft.description); }
+    } catch { /* The form simply starts empty. */ }
+    params.delete("draft");
+    window.history.replaceState({}, "", window.location.pathname + (params.size ? "?" + params.toString() : ""));
+  }, []);
+
   useEffect(() => {
     if (!user || resumeDraftHandledRef.current) return;
     const params = new URLSearchParams(window.location.search);

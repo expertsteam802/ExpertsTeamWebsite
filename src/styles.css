@@ -1785,3 +1785,20 @@ html:has(.devstudio-workspace) {
 .et-message-composer{background:color-mix(in oklab,var(--background) 96%,transparent)}
 .et-message-input-row{border-radius:14px;background:color-mix(in oklab,var(--card) 88%,transparent)}
 @media(max-width:767px){.et-messages-shell{height:100%;min-height:0}.et-messages-workspace{height:0;flex:1 1 0%}}
+
+/* AI chat: code colours and the writing mark */
+.chat-code .tok-keyword,.chat-code .tok-operator{color:#8ab4ff}
+.chat-code .tok-string,.chat-code .tok-string2{color:#9fdcb0}
+.chat-code .tok-number,.chat-code .tok-bool,.chat-code .tok-atom{color:#f2b98a}
+.chat-code .tok-comment{color:#7486a0;font-style:italic}
+.chat-code .tok-typeName,.chat-code .tok-className,.chat-code .tok-namespace{color:#7fd6e8}
+.chat-code .tok-propertyName,.chat-code .tok-labelName{color:#b9c9ff}
+.chat-code .tok-definition,.chat-code .tok-macroName{color:#e3c98a}
+.chat-live>div>:last-child:is(p,h2,h3,h4,h5,h6)::after{content:"";display:inline-block;width:.5em;height:1em;margin-left:.2em;vertical-align:-.15em;border-radius:2px;background:var(--primary);animation:chat-caret 1s steps(2) infinite}
+@keyframes chat-caret{50%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.chat-live>div>:last-child::after{animation:none!important}}
+/* Soft hover inside the chat, and one clear box around the message field. */
+.chat-page{--accent:color-mix(in oklab,var(--secondary) 90%,var(--foreground) 4%);--accent-foreground:var(--foreground)}
+.chat-composer{border:1px solid color-mix(in oklab,var(--border) 90%,var(--foreground) 10%);border-radius:1.5rem;background:var(--card);box-shadow:0 12px 36px rgba(0,0,0,.25);transition:border-color .16s ease,box-shadow .16s ease}
+.chat-composer:focus-within{border-color:color-mix(in oklab,var(--primary) 65%,transparent);box-shadow:0 0 0 3px color-mix(in oklab,var(--primary) 12%,transparent)}
+.chat-composer .chat-input,.chat-composer .chat-input:focus{border:0;box-shadow:none;outline:none}

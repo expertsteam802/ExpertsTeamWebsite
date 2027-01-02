@@ -19,6 +19,8 @@ export type SmartRequest = {
 
 const DEFAULT_TEXT_BUDGET = 80_000;
 const SYSTEM_TEXT_BUDGET = 5_000;
+/** Chat carries its full identity, style and site guide; cutting it drops real rules. */
+export const CHAT_SYSTEM_TEXT_BUDGET = 40_000;
 const LATEST_MESSAGE_BUDGET = 48_000;
 const MAX_HISTORY_MESSAGES = 100;
 
@@ -98,12 +100,13 @@ export function compactSmartContents(
 export function compactSmartRequest(
   request: SmartRequest,
   maxTextCharacters = DEFAULT_TEXT_BUDGET,
+  systemTextBudget = SYSTEM_TEXT_BUDGET,
 ): SmartRequest {
   const systemText = request.systemInstruction.parts.map((part) => part.text).join("\n");
   return {
     ...request,
     systemInstruction: {
-      parts: [{ text: compactText(systemText, SYSTEM_TEXT_BUDGET) }],
+      parts: [{ text: compactText(systemText, systemTextBudget) }],
     },
     contents: compactSmartContents(request.contents, maxTextCharacters),
   };

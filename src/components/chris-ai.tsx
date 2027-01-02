@@ -1,2345 +1,965 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Archive,
-  Bot,
-  Copy,
-  Code2,
-  Download,
-  Headphones,
-  PanelLeft,
-  MoreHorizontal,
-  Loader2,
-  Minimize2,
-  MessageSquare,
-  Mic,
-  MicOff,
-  Paperclip,
-  Pencil,
-  Pin,
-  RefreshCw,
-  Search,
-  Brain,
-  Globe,
-  GitBranch,
-  Eye,
-  X,
-  Send,
-  Square,
-  Trash2,
-  Volume2,
-  User,
+  ArrowDown, ArrowUp, Brain, Check, ChevronDown, Code2, Copy, Download, Globe, Headphones, Home, Keyboard, Loader2, Mic, MicOff,
+  PanelLeft, Paperclip, Plus, Quote, RefreshCw, Square, SquarePen, Trash2, X, Zap,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import CodeMirror from "@uiw/react-codemirror";
-import { javascript } from "@codemirror/lang-javascript";
-import { html } from "@codemirror/lang-html";
-import { css } from "@codemirror/lang-css";
-import { json } from "@codemirror/lang-json";
-import { oneDark } from "@codemirror/theme-one-dark";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useAuth } from "@/hooks/use-auth";
-import { supabase } from "@/integrations/supabase/client";
+import { ChatArtifact, type Artifact } from "@/components/chat/chat-artifact";
+import { ChatMarkdown } from "@/components/chat/chat-markdown-view";
+import { AssistantMark, ChatMessage, SourceChips, type ChatRow, type MessageActions, type RegenerateStyle } from "@/components/chat/chat-message";
+import { ChatSidebar, type ChatThread } from "@/components/chat/chat-sidebar";
+import { ChatWorkspaceControls } from "@/components/chat-workspace-controls";
 import { confirmDialog, promptDialog } from "@/components/studio/studio-dialogs";
-import { formatDateOnly } from "@/lib/format";
-import { ChatWorkspaceControls, ChatMessageFeedback } from "@/components/chat-workspace-controls";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useAuth } from "@/hooks/use-auth";
+import { useChatVoice } from "@/hooks/use-chat-voice";
+import { supabase } from "@/integrations/supabase/client";
+import { CHAT_COMMANDS, CHAT_STARTERS, followUps, type ChatCommand } from "@/lib/chat-commands";
+import { loadFileForAi, type UploadedFile } from "@/lib/chat-files";
+import { chatTitle, joinAttachments, splitAttachments } from "@/lib/chat-format";
+import { buildChatHistory, ChatRequestError, readChatStream, type ChatErrorCode, type ChatSource } from "@/lib/chat-stream";
 
-type ChatRow = {
-  id: string;
-  role: string;
-  content: string;
-  created_at: string;
-  thread_id?: string;
-};
-type SendVariables = {
-  prompt: string;
-  historyOverride?: { role: string; content: string }[];
-  saveUserMessage?: boolean;
-  editMessageId?: string;
-};
-type UploadedFile = {
-  name: string;
-  mimeType: string;
-  dataUrl?: string;
-  text?: string;
-  size?: number;
+type AnswerMode = "auto" | "fast" | "deep";
+type LiveAnswer = { threadId: string; text: string; label: string; sources: ChatSource[]; startedAt: number };
+type Problem = { threadId: string; message: string; code: ChatErrorCode };
+
+const GUEST_THREAD = "guest";
+const GUEST_CREDITS = 15;
+const MAX_PROMPT = 24_000;
+const LONG_PASTE = 6_000;
+const MODES: { id: AnswerMode; label: string; hint: string; icon: typeof Zap }[] = [
+  { id: "auto", label: "Auto", hint: "Decides for you", icon: Check },
+  { id: "fast", label: "Fast", hint: "Short, direct answers", icon: Zap },
+  { id: "deep", label: "Think deeper", hint: "More careful, takes longer", icon: Brain },
+];
+const NO_MESSAGES: ChatRow[] = [];
+const NO_THREADS: ChatThread[] = [];
+const NO_FOLDERS: { id: string; name: string }[] = [];
+
+function readLocal(key: string): string | null {
+  try { return window.localStorage.getItem(key); } catch { return null; }
+}
+function writeLocal(key: string, value: string | null) {
+  try {
+    if (value === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, value);
+  } catch { /* The chat still works for this visit without browser storage. */ }
+}
+const draftKey = (threadId: string) => "experts-team:chat-draft:" + threadId;
+const GUEST_CHAT_KEY = "experts-team:guest-chat";
+
+function readGuestChat(): ChatRow[] {
+  try {
+    const rows = JSON.parse(readLocal(GUEST_CHAT_KEY) ?? "[]") as ChatRow[];
+    return Array.isArray(rows) ? rows.filter((row) => row && typeof row.id === "string" && typeof row.content === "string" && typeof row.created_at === "string") : [];
+  } catch { return []; }
+}
+
+/** Text files travel inside the message so later questions can still use them. */
+function withFiles(text: string, files: UploadedFile[]): string {
+  return joinAttachments(text, files.map((file) => ({
+    name: file.name,
+    text: file.text?.slice(0, 18_000) ?? (file.mimeType.startsWith("image/") ? "[Image shared with this message]" : "[Document shared with this message]"),
+  })));
+}
+
+const welcome = (name: string) => {
+  const hour = new Date().getHours();
+  const greeting = hour < 5 ? "Hello" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  return greeting + (name ? ", " + name : "");
 };
 
-type SpeechRecognitionAlternativeLike = { transcript: string };
-type SpeechRecognitionResultLike = ArrayLike<SpeechRecognitionAlternativeLike> & { isFinal: boolean };
-type SpeechRecognitionResultEventLike = {
-  resultIndex: number;
-  results: ArrayLike<SpeechRecognitionResultLike>;
-};
-type BrowserSpeechRecognition = {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  processLocally?: boolean;
-  onresult: ((event: SpeechRecognitionResultEventLike) => void) | null;
-  onerror: ((event: { error: string }) => void) | null;
-  onstart?: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-};
-type BrowserSpeechRecognitionConstructor = (new () => BrowserSpeechRecognition) & {
-  available?: (options: { langs: string[]; processLocally: true; quality?: "dictation" }) => Promise<string>;
-  install?: (options: { langs: string[]; processLocally: true; quality?: "dictation" }) => Promise<boolean>;
-};
+export function ChrisAiChat() {
+  const { user, profile, loading: authLoading } = useAuth();
+  const userId = user?.id;
+  const queryClient = useQueryClient();
 
-function renderInline(text: string, animateCharacters = false) {
-  const characterText = (value: string, prefix: string) => {
-    if (!animateCharacters) return value;
-    const characters = Array.from(value);
-    // Keep the live animation lightweight: only the newest 240 characters
-    // become animated nodes; the older streamed text stays plain text.
-    const animatedStart = Math.max(0, characters.length - 240);
-    return [
-      characters.slice(0, animatedStart).join(""),
-      ...characters.slice(animatedStart).map((character, index) => <span key={prefix + "-" + (animatedStart + index)} className="expertai-character-reveal">{character}</span>),
-    ];
-  };
-  const tokenPattern = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
-  const nodes: React.ReactNode[] = [];
-  let cursor = 0;
-  let match: RegExpExecArray | null;
-  let key = 0;
+  const [threadId, setThreadId] = useState<string | null>(null);
+  const [input, setInput] = useState("");
+  const [attachments, setAttachments] = useState<UploadedFile[]>([]);
+  const [readingFiles, setReadingFiles] = useState(0);
+  const [mode, setMode] = useState<AnswerMode>("auto");
+  const [searchWeb, setSearchWeb] = useState(false);
+  const [chatContext, setChatContext] = useState({ customInstructions: "", memoryNotes: "", projectInstructions: "", responseStyle: "balanced" });
+  const [live, setLive] = useState<LiveAnswer | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [unfinishedId, setUnfinishedId] = useState<string | null>(null);
+  const [sourcesById, setSourcesById] = useState<Record<string, ChatSource[]>>({});
+  const [guestMessages, setGuestMessages] = useState<ChatRow[]>([]);
+  const [guestCredits, setGuestCredits] = useState(GUEST_CREDITS);
+  const [guestSessionId, setGuestSessionId] = useState("");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [artifact, setArtifact] = useState<Artifact | null>(null);
+  const [filePreview, setFilePreview] = useState<{ name: string; text?: string; dataUrl?: string; mimeType?: string } | null>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [atBottom, setAtBottom] = useState(true);
+  const [commandIndex, setCommandIndex] = useState(0);
+  const [commandsHidden, setCommandsHidden] = useState(false);
+  const [quote, setQuote] = useState<{ text: string; top: number; left: number } | null>(null);
 
-  while ((match = tokenPattern.exec(text)) !== null) {
-    if (match.index > cursor) {
-      const plain = text.slice(cursor, match.index);
-      nodes.push(...characterText(plain, "plain-" + key++));
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const followRef = useRef(true);
+  const abortRef = useRef<AbortController | null>(null);
+  const busyRef = useRef(false);
+  const mountedRef = useRef(true);
+  /** Files from this visit, by message, so a repeated answer still sees the picture. */
+  const filesByMessageRef = useRef(new Map<string, UploadedFile[]>());
+
+  const activeThread = user ? threadId : GUEST_THREAD;
+  const busy = live !== null;
+
+  /* ---------- Saved state ---------- */
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const savedMode = readLocal("experts-team:chat-mode");
+    if (savedMode === "fast" || savedMode === "deep") setMode(savedMode);
+    let session = readLocal("experts-team:guest-session") ?? "";
+    if (!/^[0-9a-f-]{36}$/i.test(session)) {
+      session = crypto.randomUUID();
+      writeLocal("experts-team:guest-session", session);
     }
-    const token = match[0];
-    if (token.startsWith("**")) nodes.push(<strong key={key++} className="font-semibold">{characterText(token.slice(2, -2), "bold-" + key)}</strong>);
-    else if (token.startsWith("`")) nodes.push(<code key={key++} className="rounded bg-background/70 px-1 py-0.5 text-[0.9em]">{characterText(token.slice(1, -1), "code-" + key)}</code>);
-    else if (token.startsWith("*")) nodes.push(<em key={key++}>{characterText(token.slice(1, -1), "italic-" + key)}</em>);
-    else {
-      const link = token.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
-      nodes.push(link
-        ? <a key={key++} href={link[2] ?? ""} target="_blank" rel="noreferrer" className="text-primary underline underline-offset-2">{link[1]}</a>
-        : token);
-    }
-    cursor = match.index + token.length;
-  }
-  if (cursor < text.length) {
-    const plain = text.slice(cursor);
-    nodes.push(...characterText(plain, "plain-" + key++));
-  }
-  return nodes;
-}
+    setGuestSessionId(session);
+    const credits = readLocal("experts-team:guest-ai-credits:" + session);
+    // The free allowance comes back after a day, here as on the server.
+    const spentAt = Number(readLocal("experts-team:guest-ai-credits-at") ?? 0);
+    if (credits !== null && Date.now() - spentAt < 86_400_000) setGuestCredits(Math.max(0, Math.min(GUEST_CREDITS, Number(credits) || 0)));
+    setGuestMessages(readGuestChat());
+    const media = window.matchMedia("(min-width: 768px)");
+    const sync = () => setSidebarOpen(media.matches && readLocal("experts-team:chat-sidebar") !== "closed");
+    sync();
+    media.addEventListener("change", sync);
+    return () => {
+      mountedRef.current = false;
+      media.removeEventListener("change", sync);
+      abortRef.current?.abort();
+    };
+  }, []);
 
-function extractMarkdownSources(content: string): { title: string; url: string }[] {
-  const sources: { title: string; url: string }[] = [];
-  const seen = new Set<string>();
-  const pattern = /\[([^\]]{1,100})\]\((https?:\/\/[^\s)]+)\)/g;
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(content)) && sources.length < 8) {
-    const title = match[1]?.trim() ?? "";
-    const url = match[2] ?? "";
-    if (!title || !url || seen.has(url)) continue;
-    seen.add(url);
-    sources.push({ title, url });
-  }
-  return sources;
-}
+  useEffect(() => {
+    if (!userId) { setThreadId(null); return; }
+    const key = "experts-team:ai-thread:" + userId;
+    const saved = readLocal(key);
+    if (saved) { setThreadId(saved); return; }
+    let active = true;
+    void supabase.from("ai_chats").select("thread_id").eq("user_id", userId).order("created_at", { ascending: false }).limit(1).maybeSingle()
+      .then(({ data }) => { if (active) setThreadId(data?.thread_id ?? crypto.randomUUID()); });
+    return () => { active = false; };
+  }, [userId]);
 
-function buildArtifactPreviewDocument(code: string, language: string): string {
-  const mermaid = language === "mermaid";
-  const react = language === "react" || language === "jsx" || language === "tsx";
-  const csp = "default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" +
-    (mermaid ? " https://cdn.jsdelivr.net" : "") +
-    (react ? " 'unsafe-eval' https://unpkg.com" : "") +
-    "; connect-src 'none'; frame-src 'none'; font-src data:";
-  const meta = '<meta http-equiv="Content-Security-Policy" content="' + csp + '">';
-  if (language === "svg") {
-    return '<!doctype html><html><head><meta charset="utf-8">' + meta + '</head><body style="margin:0;display:grid;place-items:center;min-height:100vh">' + code + '</body></html>';
-  }
-  if (react) {
-    const safeCode = JSON.stringify(code).replace(/</g, "\\u003c");
-    return `<!doctype html><html><head><meta charset="utf-8">${meta}<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;padding:24px;background:#fff;color:#111;font:14px system-ui}#root{min-height:80vh}</style></head><body><div id="root"></div><script src="https://unpkg.com/react@18/umd/react.development.js"></script><script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script><script src="https://unpkg.com/@babel/standalone/babel.min.js"></script><script>try{const source=${safeCode};const compiled=Babel.transform(source,{presets:["typescript","react"]}).code;const getApp=new Function("React","ReactDOM",compiled+";return typeof App !== 'undefined' ? App : null;");const App=getApp(React,ReactDOM);if(App)ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(App));else document.getElementById("root").textContent="Define a component named App to render this preview.";}catch(error){document.getElementById("root").textContent="Preview error: "+error.message;}</script></body></html>`;
-  }
-  if (mermaid) {
-    const escapedDiagram = code.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    return '<!doctype html><html><head><meta charset="utf-8">' + meta +
-      '<style>body{margin:0;padding:24px;background:#fff;color:#111;font:14px system-ui}.mermaid{max-width:100%;overflow:auto}</style></head><body>' +
-      '<pre class="mermaid">' + escapedDiagram + '</pre>' +
-      '<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>' +
-      '<script>mermaid.initialize({startOnLoad:true,securityLevel:"strict",theme:"neutral"});</script></body></html>';
-  }
-  if (/<head[\s>]/i.test(code)) return code.replace(/<head([^>]*)>/i, "<head$1>" + meta);
-  return '<!doctype html><html><head><meta charset="utf-8">' + meta + '</head><body>' + code + '</body></html>';
-}
+  useEffect(() => {
+    if (userId && threadId) writeLocal("experts-team:ai-thread:" + userId, threadId);
+  }, [userId, threadId]);
 
-function MessageBody({ content, animateCharacters = false, streaming = false, onPreviewArtifact }: { content: string; animateCharacters?: boolean; streaming?: boolean; onPreviewArtifact?: (code: string, language: string) => void }) {
-  const parts = content.split(/```/);
-  return (
-    <div className="space-y-2 text-sm leading-relaxed">
-      {parts.map((part, index) => {
-        if (index % 2 === 1) {
-          const language = (part.match(/^([a-zA-Z0-9+#.-]+)\n/)?.[1] ?? "").toLowerCase();
-          const code = part.replace(/^[a-zA-Z0-9+#.-]*\n/, "");
-          const previewable = language === "html" || language === "svg" || language === "mermaid" || language === "react" || language === "jsx" || language === "tsx";
-          return (
-            <div key={index} className="overflow-hidden rounded-lg border border-border bg-background/80">
-              <div className="flex items-center justify-between border-b border-border/70 px-3 py-1.5 text-[10px] text-muted-foreground">
-                <span className="uppercase tracking-wider">{language || "Code"}</span>
-                <div className="flex items-center gap-1">
-                {previewable && onPreviewArtifact && (
-                  <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-[10px]" onClick={() => onPreviewArtifact(code, language)}>
-                    <Eye className="mr-1 h-3 w-3" /> Preview
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-6 px-2 text-[10px]"
-                  onClick={() => void navigator.clipboard.writeText(code).then(() => toast.success("Code copied")).catch(() => toast.error("Could not copy code"))}
-                >
-                  <Copy className="mr-1 h-3 w-3" /> Copy
-                </Button>
-                </div>
-              </div>
-              {streaming ? <pre className="max-h-[420px] overflow-auto whitespace-pre rounded-b-lg p-3 text-xs leading-5 text-[#dce6f3] [tab-size:2]">{code.split("\n").map((line, lineIndex, lines) => lineIndex < lines.length - 24 ? line + "\n" : <span key={lineIndex} className="expertai-code-line-reveal">{line || " "}\n</span>)}</pre> : <div className="max-h-[420px] overflow-auto [&_.cm-editor]:max-h-[420px] [&_.cm-scroller]:overflow-auto"><CodeMirror value={code} theme={oneDark} editable={false} basicSetup={{ lineNumbers: true, foldGutter: true, highlightActiveLine: false }} extensions={language === "html" || language === "svg" ? [html()] : language === "css" ? [css()] : language === "json" ? [json()] : ["js", "jsx", "ts", "tsx"].includes(language) ? [javascript({ jsx: language === "jsx" || language === "tsx", typescript: language === "ts" || language === "tsx" })] : []} className="text-xs [&_.cm-editor]:bg-[#0b111b] [&_.cm-gutters]:bg-[#0b111b]" /></div>}
-            </div>
-          );
-        }
-
-        const lines = part.trim().split("\n");
-        const blocks: React.ReactNode[] = [];
-        let paragraph: string[] = [];
-        let listItems: string[] = [];
-        let listType: "ul" | "ol" | null = null;
-        const flushParagraph = () => {
-          if (paragraph.length) {
-            blocks.push(<p key={`p-${blocks.length}`} className="whitespace-pre-wrap">{renderInline(paragraph.join("\n"), streaming)}</p>);
-            paragraph = [];
-          }
-        };
-        const flushList = () => {
-          if (!listItems.length || !listType) return;
-          const List = listType;
-          blocks.push(<List key={`l-${blocks.length}`} className={listType === "ul" ? "list-disc" : "list-decimal"} style={{ paddingLeft: "1.35rem" }}>
-            {listItems.map((item, itemIndex) => <li key={itemIndex} className="pl-1">{renderInline(item, streaming)}</li>)}
-          </List>);
-          listItems = [];
-          listType = null;
-        };
-
-        for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
-          const rawLine = lines[lineIndex] ?? "";
-          const line = rawLine.trim();
-          if (!line) { flushParagraph(); flushList(); continue; }
-          if (line.startsWith("|") && /^\s*\|?\s*:?-{3,}/.test(lines[lineIndex + 1] ?? "")) {
-            flushParagraph();
-            flushList();
-            const cells = (value: string) => value.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
-            const header = cells(line);
-            const rows: string[][] = [];
-            lineIndex += 2;
-            while (lineIndex < lines.length && (lines[lineIndex] ?? "").trim().startsWith("|")) {
-              rows.push(cells(lines[lineIndex] ?? ""));
-              lineIndex += 1;
-            }
-            lineIndex -= 1;
-            blocks.push(
-              <div key={`table-${blocks.length}`} className="overflow-x-auto rounded-lg border border-border">
-                <table className="w-full border-collapse text-left text-xs">
-                  <thead className="bg-background/70"><tr>{header.map((cell, cellIndex) => <th key={cellIndex} className="border-b border-border px-3 py-2 font-semibold">{renderInline(cell, streaming)}</th>)}</tr></thead>
-                  <tbody>{rows.map((row, rowIndex) => <tr key={rowIndex} className="odd:bg-background/30">{header.map((_, cellIndex) => <td key={cellIndex} className="border-b border-border/60 px-3 py-2 align-top">{renderInline(row[cellIndex] ?? "", streaming)}</td>)}</tr>)}</tbody>
-                </table>
-              </div>,
-            );
-            continue;
-          }
-          if (line.startsWith("> ")) {
-            flushParagraph();
-            flushList();
-            blocks.push(<blockquote key={`quote-${blocks.length}`} className="border-l-2 border-primary/60 pl-3 text-muted-foreground">{renderInline(line.slice(2), streaming)}</blockquote>);
-            continue;
-          }
-          const heading = line.match(/^(#{1,4})\s+(.+)$/);
-          if (heading) {
-            flushParagraph(); flushList();
-            blocks.push(<h3 key={`h-${blocks.length}`} className="font-semibold leading-snug">{renderInline(heading[2] ?? "", streaming)}</h3>);
-            continue;
-          }
-          if (/^[-*_]{3,}$/.test(line)) { flushParagraph(); flushList(); blocks.push(<hr key={`hr-${blocks.length}`} className="border-border" />); continue; }
-          const bullet = line.match(/^(?:[-*+]\s+)(.+)$/);
-          const numbered = line.match(/^\d+[.)]\s+(.+)$/);
-          if (bullet || numbered) {
-            flushParagraph();
-            const nextType = bullet ? "ul" : "ol";
-            if (listType && listType !== nextType) flushList();
-            listType = nextType;
-            const listItem = (bullet ?? numbered)?.[1];
-      if (listItem) listItems.push(listItem);
-            continue;
-          }
-          flushList();
-          paragraph.push(line);
-        }
-        flushParagraph();
-        flushList();
-        return <div key={index} className="space-y-2">{blocks}</div>;
-      })}
-    </div>
-  );
-}
-
-function fileToText(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const isTextLike =
-      file.type.startsWith("text/") ||
-      file.name.endsWith(".txt") ||
-      file.name.endsWith(".md") ||
-      file.name.endsWith(".json") ||
-      file.name.endsWith(".csv") ||
-      file.name.endsWith(".js") ||
-      file.name.endsWith(".ts") ||
-      file.name.endsWith(".tsx") ||
-      file.name.endsWith(".jsx") ||
-      file.name.endsWith(".html") ||
-      file.name.endsWith(".css") ||
-      file.name.endsWith(".sql") ||
-      file.name.endsWith(".yaml") ||
-      file.name.endsWith(".yml") ||
-      file.name.endsWith(".xml");
-
-    if (!isTextLike) {
-      resolve("");
+  // Each chat keeps its own unsent text.
+  const draftThreadRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!activeThread || authLoading) return;
+    if (draftThreadRef.current !== activeThread) {
+      const first = draftThreadRef.current === null;
+      draftThreadRef.current = activeThread;
+      const saved = readLocal(draftKey(activeThread)) ?? "";
+      // Keep what was typed while the page was still loading.
+      setInput((current) => first && current ? current : saved);
+      followRef.current = true;
+      setQuote(null);
       return;
     }
+    writeLocal(draftKey(activeThread), input ? input : null);
+  }, [activeThread, input, authLoading]);
 
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result ?? ""));
-    reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
-    reader.readAsText(file);
-  });
-}
-
-async function compressImageForAi(file: File): Promise<UploadedFile> {
-  const objectUrl = URL.createObjectURL(file);
-  try {
-    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const element = new Image();
-      element.onload = () => resolve(element);
-      element.onerror = () => reject(new Error(`Could not decode ${file.name}.`));
-      element.src = objectUrl;
+  const keepGuest = useCallback((update: (rows: ChatRow[]) => ChatRow[]) => {
+    if (!mountedRef.current) { writeLocal(GUEST_CHAT_KEY, JSON.stringify(update(readGuestChat()).slice(-60))); return; }
+    setGuestMessages((current) => {
+      const next = update(current);
+      writeLocal(GUEST_CHAT_KEY, next.length ? JSON.stringify(next.slice(-60)) : null);
+      return next;
     });
-    const scale = Math.min(1, 1280 / Math.max(image.width, image.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("Image compression is unavailable in this browser.");
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    let quality = 0.76;
-    let blob = await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob(
-        (value) => (value ? resolve(value) : reject(new Error("Could not compress image."))),
-        "image/jpeg",
-        quality,
-      ),
-    );
-    while (blob.size > 850_000 && quality > 0.42) {
-      quality -= 0.06;
-      blob = await new Promise<Blob>((resolve, reject) =>
-        canvas.toBlob(
-          (value) => (value ? resolve(value) : reject(new Error("Could not compress image."))),
-          "image/jpeg",
-          quality,
-        ),
-      );
-    }
-    if (blob.size > 1_000_000) {
-      throw new Error(`${file.name} is still too large after compression. Try a smaller image.`);
-    }
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result ?? ""));
-      reader.onerror = () => reject(new Error(`Could not read compressed ${file.name}.`));
-      reader.readAsDataURL(blob);
-    });
-    return {
-      name: file.name.replace(/\.[^.]+$/, "") + ".jpg",
-      mimeType: "image/jpeg",
-      dataUrl,
-      size: blob.size,
-    };
-  } finally {
-    if (objectUrl) URL.revokeObjectURL(objectUrl);
-  }
-}
-
-type PdfJsPage = {
-  getTextContent: () => Promise<{ items: Array<{ str?: string }> }>;
-  getViewport: (options: { scale: number }) => { width: number; height: number };
-  render: (options: { canvasContext: CanvasRenderingContext2D; viewport: { width: number; height: number } }) => { promise: Promise<void> };
-};
-type PdfJsDocument = { numPages: number; getPage: (page: number) => Promise<PdfJsPage> };
-type PdfJsApi = { getDocument: (options: { data: Uint8Array }) => { promise: Promise<PdfJsDocument> }; GlobalWorkerOptions: { workerSrc: string } };
-type TesseractWorker = { recognize: (image: HTMLCanvasElement) => Promise<{ data: { text: string } }>; terminate: () => Promise<void> };
-type TesseractApi = { createWorker: (languages: string, oem: number, options: { workerPath: string; corePath: string; langPath: string }) => Promise<TesseractWorker> };
-
-function loadExternalScript(src: string, marker: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>('script[data-expertai-lib="' + marker + '"]');
-    if (existing?.dataset.loaded === "true") { resolve(); return; }
-    const script = existing ?? document.createElement("script");
-    const fail = () => reject(new Error("Could not load the free document-reading engine. Check your internet connection and try again."));
-    script.addEventListener("error", fail, { once: true });
-    script.addEventListener("load", () => { script.dataset.loaded = "true"; resolve(); }, { once: true });
-    if (!existing) {
-      script.src = src;
-      script.async = true;
-      script.dataset.expertaiLib = marker;
-      document.head.appendChild(script);
-    }
-  });
-}
-
-async function readPdfWithOcr(file: File): Promise<string> {
-  const pdfJsUrl = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js";
-  const tesseractUrl = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
-  await loadExternalScript(pdfJsUrl, "pdfjs");
-  const pdfjs = (window as Window & { pdfjsLib?: PdfJsApi }).pdfjsLib;
-  if (!pdfjs) throw new Error("The PDF reader could not start. Please retry the upload.");
-  pdfjs.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const pdf = await pdfjs.getDocument({ data: bytes }).promise;
-  const pageCount = Math.min(pdf.numPages, 20);
-  const extracted: string[] = [];
-  let selectableCharacters = 0;
-
-  for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
-    const page = await pdf.getPage(pageNumber);
-    const content = await page.getTextContent();
-    const pageText = content.items.map((item) => item.str ?? "").join(" ").replace(/\s+/g, " ").trim();
-    if (pageText) {
-      extracted.push("Page " + pageNumber + "\n" + pageText);
-      selectableCharacters += pageText.length;
-    }
-  }
-
-  if (selectableCharacters >= 80) {
-    const note = pdf.numPages > pageCount ? "\n\n[Only the first 20 pages were processed.]" : "";
-    return extracted.join("\n\n").slice(0, 100_000) + note;
-  }
-
-  await loadExternalScript(tesseractUrl, "tesseract");
-  const tesseract = (window as Window & { Tesseract?: TesseractApi }).Tesseract;
-  if (!tesseract) throw new Error("The scanned-PDF OCR engine could not start. Please retry the upload.");
-  const worker = await tesseract.createWorker("eng+fra", 1, {
-    workerPath: "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
-    corePath: "https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1",
-    langPath: "https://tessdata.projectnaptha.com/4.0.0",
-  });
-  try {
-    const ocrPages: string[] = [];
-    for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
-      const page = await pdf.getPage(pageNumber);
-      const viewport = page.getViewport({ scale: 1.6 });
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.ceil(viewport.width);
-      canvas.height = Math.ceil(viewport.height);
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("Your browser could not prepare a PDF page for OCR.");
-      await page.render({ canvasContext: context, viewport }).promise;
-      const result = await worker.recognize(canvas);
-      const text = result.data.text.trim();
-      if (text) ocrPages.push("Page " + pageNumber + "\n" + text);
-      canvas.width = 1;
-      canvas.height = 1;
-    }
-    if (!ocrPages.length) {
-      throw new Error("No readable text could be detected in this scanned PDF. Try a clearer scan or upload individual page images.");
-    }
-    const note = pdf.numPages > pageCount ? "\n\n[OCR processed the first 20 of " + pdf.numPages + " pages.]" : "";
-    return "[Text extracted from PDF using on-device OCR]\n\n" + ocrPages.join("\n\n").slice(0, 100_000) + note;
-  } finally {
-    await worker.terminate();
-  }
-}
-
-async function loadFileForAi(file: File): Promise<UploadedFile> {
-  const textLike =
-    file.type.startsWith("text/") ||
-    /\.(txt|md|json|csv|js|ts|tsx|jsx|html|css|sql|yaml|yml|xml)$/i.test(file.name);
-  const extension = file.name.toLowerCase().split(".").pop() ?? "";
-  const documentLike = ["pdf", "docx", "pptx", "xlsx"].includes(extension);
-  if (textLike && file.size > 200_000) {
-    throw new Error(file.name + " is too large. Text files must be under 200 KB.");
-  }
-  if (documentLike && file.size > 3_000_000) {
-    throw new Error(file.name + " is too large. Documents must be under 3 MB.");
-  }
-  if (file.type.startsWith("image/") && file.size > 12_000_000) {
-    throw new Error(file.name + " is too large. Images must be under 12 MB before compression.");
-  }
-  if (!textLike && !documentLike && !file.type.startsWith("image/")) {
-    throw new Error(file.name + " is not supported. Upload text, PDF, DOCX, PPTX, XLSX or image files. Use the microphone button for voice input.");
-  }
-  if (extension === "pdf" || file.type === "application/pdf") {
-    const text = await readPdfWithOcr(file);
-    return { name: file.name, mimeType: "application/pdf", text: text.slice(0, 100_000), size: file.size };
-  }
-  if (documentLike) {
-    const documentMimeTypes: Record<string, string> = {
-      docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-      xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    };
-    return new Promise<UploadedFile>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve({
-        name: file.name,
-        mimeType: file.type || documentMimeTypes[extension] || "application/octet-stream",
-        dataUrl: String(reader.result ?? ""),
-        size: file.size,
-      });
-      reader.onerror = () => reject(new Error("Could not read " + file.name + "."));
-      reader.readAsDataURL(file);
-    });
-  }
-  if (textLike) {
-    const text = await fileToText(file);
-    return { name: file.name, mimeType: file.type || "text/plain", text: text.slice(0, 24_000), size: file.size };
-  }
-  return compressImageForAi(file);
-}
-
-export function ChrisAiChat({
-  onMinimize,
-  compact = false,
-}: {
-  onMinimize?: () => void;
-  /** Compact floating assistant hides the saved-conversations sidebar. */
-  compact?: boolean;
-} = {}) {
-  const { user, loading: authLoading } = useAuth();
-  const queryClient = useQueryClient();
-  const [welcomePromptOpen, setWelcomePromptOpen] = useState(false);
-  const welcomePromptCheckedRef = useRef(false);
-  const [input, setInput] = useState("");
-  useEffect(() => {
-    if (authLoading || welcomePromptCheckedRef.current) return;
-    welcomePromptCheckedRef.current = true;
-    if (!user) setWelcomePromptOpen(true);
-  }, [authLoading, user]);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const composerTextareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
-  const [threadId, setThreadId] = useState<string | null>(null);
-  const [attachments, setAttachments] = useState<UploadedFile[]>([]);
-  const [streamingReply, setStreamingReply] = useState("");
-  const [animatedMessageId, setAnimatedMessageId] = useState<string | null>(null);
-  const [isListening, setIsListening] = useState(false);
-  const [isVoiceMode, setIsVoiceMode] = useState(false);
-  const [isSpeaking, setIsSpeaking] = useState(false);
-  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
-  const [threadSearch, setThreadSearch] = useState("");
-  const [showArchivedThreads, setShowArchivedThreads] = useState(false);
-  const [folderFilter, setFolderFilter] = useState("");
-  const [thinkingMode, setThinkingMode] = useState(false);
-  const [responseMode, setResponseMode] = useState("auto");
-  const [chatContext, setChatContext] = useState({ customInstructions: "", memoryNotes: "", projectInstructions: "", responseStyle: "balanced" });
-  const [artifactPreview, setArtifactPreview] = useState<{ code: string; language: string } | null>(null);
-  const [artifactTab, setArtifactTab] = useState<"preview" | "code">("preview");
-  const [attachmentPreview, setAttachmentPreview] = useState<UploadedFile | null>(null);
-  const [isBranching, setIsBranching] = useState(false);
-  const [chatNotice, setChatNotice] = useState("");
-  const [chatLimitUnlocked, setChatLimitUnlocked] = useState(false);
-  const [optimisticMessages, setOptimisticMessages] = useState<ChatRow[]>([]);
-  const [guestMessages, setGuestMessages] = useState<ChatRow[]>([]);
-  const [guestSessionId] = useState(() => {
-    if (typeof window === "undefined") return "";
-    try {
-      const existing = window.localStorage.getItem("experts-team:guest-session");
-      if (existing && /^[0-9a-f-]{36}$/i.test(existing)) return existing;
-      const created = crypto.randomUUID();
-      window.localStorage.setItem("experts-team:guest-session", created);
-      return created;
-    } catch {
-      return crypto.randomUUID();
-    }
-  });
-  const [guestCredits, setGuestCredits] = useState(() => {
-    if (typeof window === "undefined") return 15;
-    try {
-      const saved = window.localStorage.getItem(`experts-team:guest-ai-credits:${guestSessionId}`);
-      return saved === null ? 15 : Math.max(0, Math.min(15, Number(saved) || 0));
-    } catch {
-      return 15;
-    }
-  });
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
-  const shouldFollowChatRef = useRef(true);
-  const streamUpdateTimerRef = useRef<number | null>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
-  const readerRef = useRef<ReadableStreamDefaultReader<Uint8Array> | null>(null);
-  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
-  const voiceLocalPreparingRef = useRef(false);
-  const voiceModeRef = useRef(false);
-  const voiceTranscriptRef = useRef("");
-  const voiceInputBaseRef = useRef("");
-  const sendRef = useRef<(variables: SendVariables) => void>(() => {});
-  const voicePauseTimerRef = useRef<number | null>(null);
-  const voiceSpeechQueueRef = useRef<string[]>([]);
-  const voiceSpeechBufferRef = useRef("");
-  const voiceStreamFinishedRef = useRef(false);
-  const voiceSpeechActiveRef = useRef(false);
-  const voiceCaptureSuppressedRef = useRef(false);
-  const voiceGeneratingRef = useRef(false);
-
-  useEffect(() => {
-    const media = window.matchMedia("(min-width: 768px)");
-    setSidebarOpen(media.matches);
-    const sync = () => setSidebarOpen(media.matches);
-    media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
   }, []);
 
-  useEffect(() => () => {
-    voiceModeRef.current = false;
-    recognitionRef.current?.stop();
-    abortControllerRef.current?.abort();
-    if (streamUpdateTimerRef.current !== null) window.clearInterval(streamUpdateTimerRef.current);
-    if (voicePauseTimerRef.current !== null) window.clearTimeout(voicePauseTimerRef.current);
-    voiceSpeechQueueRef.current = [];
-    voiceSpeechBufferRef.current = "";
-    voiceSpeechActiveRef.current = false;
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-  }, []);
+  /* ---------- Queries ---------- */
 
-  useEffect(() => {
-    if (!user) return;
-    let cancelled = false;
-    const storageKey = `experts-team:ai-thread:${user.id}`;
-
-    const restoreThread = async () => {
-      let savedThreadId: string | null = null;
-      try {
-        savedThreadId = window.localStorage.getItem(storageKey);
-      } catch {
-        // Continue with the database's latest conversation when browser storage is unavailable.
-      }
-
-      if (savedThreadId) {
-        if (!cancelled) setThreadId(savedThreadId);
-        return;
-      }
-
-      const { data, error } = await supabase
-        .from("ai_chats")
-        .select("thread_id")
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      const restoredId = !error && data?.thread_id ? data.thread_id : crypto.randomUUID();
-      if (cancelled) return;
-      try {
-        window.localStorage.setItem(storageKey, restoredId);
-      } catch {
-        // The conversation still works for this session without local storage.
-      }
-      setThreadId(restoredId);
-    };
-
-    void restoreThread();
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.id]);
-
-  useEffect(() => {
-    if (!user || !threadId) return;
-    try {
-      window.localStorage.setItem(`experts-team:ai-thread:${user.id}`, threadId);
-    } catch {
-      // Keep the active thread in component state if browser storage is unavailable.
-    }
-  }, [user?.id, threadId]);
-
-  const {
-    data: savedMessages = [],
-    isError: messagesError,
-    refetch: refetchMessages,
-  } = useQuery({
-    queryKey: ["ai-chats", user?.id, threadId],
-    enabled: !!user && !!threadId,
+  const messagesQuery = useQuery({
+    queryKey: ["ai-chats", userId, threadId],
+    enabled: Boolean(userId && threadId),
     queryFn: async () => {
-      if (!threadId) return [] as ChatRow[];
-      const { data, error } = await supabase
-        .from("ai_chats")
-        .select("id, role, content, created_at, thread_id")
-        .eq("user_id", user!.id)
-        .eq("thread_id", threadId)
-        .order("created_at", { ascending: true });
+      const { data, error } = await supabase.from("ai_chats").select("id, role, content, created_at, thread_id")
+        .eq("user_id", userId!).eq("thread_id", threadId!).order("created_at", { ascending: true });
       if (error) throw error;
       return (data ?? []) as ChatRow[];
     },
   });
-  const { data: chatThreads = [] } = useQuery({
-    queryKey: ["ai-chat-threads", user?.id],
-    enabled: !!user,
+  const threadsQuery = useQuery({
+    queryKey: ["ai-chat-threads", userId],
+    enabled: Boolean(userId),
     queryFn: async () => {
-      const [messagesResult, metadataResult] = await Promise.all([
-        supabase
-          .from("ai_chats")
-          .select("thread_id, role, content, created_at")
-          .eq("user_id", user!.id)
-          .order("created_at", { ascending: false })
-          .limit(500),
-        supabase
-          .from("ai_chat_thread_metadata")
-          .select("thread_id, title, is_pinned, is_archived, folder_id, project_id")
-          .eq("user_id", user!.id),
+      const [rows, metadata] = await Promise.all([
+        supabase.rpc("list_ai_chat_threads"),
+        supabase.from("ai_chat_thread_metadata").select("thread_id, title, is_pinned, is_archived, folder_id, project_id").eq("user_id", userId!),
       ]);
-      if (messagesResult.error) throw messagesResult.error;
-      if (metadataResult.error) throw metadataResult.error;
-      const grouped = new Map<string, { threadId: string; title: string; updatedAt: string; searchText: string; folderId: string | null; projectId: string | null }>();
-      for (const row of messagesResult.data ?? []) {
-        if (!row.thread_id) continue;
-        const current = grouped.get(row.thread_id);
-        if (!current) {
-          grouped.set(row.thread_id, {
-            threadId: row.thread_id,
-            title:
-              row.role === "user"
-                ? String(row.content).replace(/\s+/g, " ").slice(0, 52)
-                : "New conversation",
-            updatedAt: row.created_at,
-            searchText: String(row.content ?? ""),
-            folderId: null,
-            projectId: null,
-          });
-        } else {
-          current.searchText += " " + String(row.content ?? "");
-          if (row.role === "user") current.title = String(row.content).replace(/\s+/g, " ").slice(0, 52) || current.title;
-        }
-      }
-      const metadataByThread = new Map((metadataResult.data ?? []).map((row) => [row.thread_id, row]));
-      return [...grouped.values()]
-        .map((thread) => {
-          const metadata = metadataByThread.get(thread.threadId);
-          return {
-            ...thread,
-            title: metadata?.title?.trim() || thread.title,
-            isPinned: metadata?.is_pinned ?? false,
-            isArchived: metadata?.is_archived ?? false,
-            folderId: metadata?.folder_id ?? null,
-            projectId: metadata?.project_id ?? null,
-          };
-        })
-        .sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || b.updatedAt.localeCompare(a.updatedAt));
+      if (rows.error) throw rows.error;
+      if (metadata.error) throw metadata.error;
+      const byThread = new Map((metadata.data ?? []).map((row) => [row.thread_id, row]));
+      return (rows.data ?? []).map((row): ChatThread => {
+        const extra = byThread.get(row.thread_id);
+        return {
+          threadId: row.thread_id,
+          title: extra?.title?.trim() || chatTitle(row.first_message ?? ""),
+          updatedAt: row.updated_at,
+          messageCount: Number(row.message_count),
+          isPinned: extra?.is_pinned ?? false,
+          isArchived: extra?.is_archived ?? false,
+          folderId: extra?.folder_id ?? null,
+          projectId: extra?.project_id ?? null,
+        };
+      }).sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || b.updatedAt.localeCompare(a.updatedAt));
     },
   });
-  const { data: chatFolders = [] } = useQuery({
-    queryKey: ["ai-chat-folders", user?.id],
-    enabled: !!user,
+  const { data: folders = NO_FOLDERS } = useQuery({
+    queryKey: ["ai-chat-folders", userId],
+    enabled: Boolean(userId),
     queryFn: async () => {
-      const { data, error } = await supabase.from("ai_chat_folders").select("id,name").eq("user_id", user!.id).order("name");
+      const { data, error } = await supabase.from("ai_chat_folders").select("id,name").eq("user_id", userId!).order("name");
       if (error) throw error;
       return data ?? [];
     },
   });
-  const visibleThreads = useMemo(
-    () => chatThreads.filter((thread) => {
-      if (showArchivedThreads !== thread.isArchived) return false;
-      if (folderFilter && thread.folderId !== folderFilter) return false;
-      const query = threadSearch.trim().toLowerCase();
-      return !query || thread.title.toLowerCase().includes(query) || thread.searchText.toLowerCase().includes(query);
-    }),
-    [chatThreads, threadSearch, showArchivedThreads, folderFilter],
-  );
+  const { data: ratings } = useQuery({
+    queryKey: ["ai-chat-feedback", userId, threadId],
+    enabled: Boolean(userId && threadId),
+    queryFn: async () => {
+      const { data, error } = await supabase.from("ai_chat_message_feedback").select("message_id, rating").eq("user_id", userId!).eq("thread_id", threadId!);
+      if (error) throw error;
+      return Object.fromEntries((data ?? []).map((row) => [row.message_id, row.rating])) as Record<string, number>;
+    },
+  });
+  const threads = threadsQuery.data ?? NO_THREADS;
+  const messages = user ? messagesQuery.data ?? NO_MESSAGES : guestMessages;
+  const currentThread = threads.find((thread) => thread.threadId === threadId);
+  const title = currentThread?.title ?? (messages.length ? chatTitle(messages.find((message) => message.role === "user")?.content ?? "") : "New chat");
+  const loadingMessages = Boolean(authLoading || (user && (!threadId || messagesQuery.isPending)));
+  const liveHere = live && live.threadId === activeThread ? live : null;
+  const problemHere = problem && problem.threadId === activeThread ? problem : null;
+  const lastMessage = messages.at(-1);
+  const unanswered = !busy && !loadingMessages && lastMessage?.role === "user";
+  const guestLimited = !user && !authLoading && guestCredits <= 0;
 
+  // Follow the same account on other tabs and devices.
   useEffect(() => {
-    if (!user?.id) return;
-    const channel = supabase
-      .channel(`expert-chat-thread-metadata:${user.id}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "ai_chat_thread_metadata", filter: `user_id=eq.${user.id}` },
-        () => void queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", user.id] }),
-      )
+    if (!userId) return;
+    const refreshThreads = () => void queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", userId] });
+    const channel = supabase.channel("expert-chat:" + userId)
+      .on("postgres_changes", { event: "*", schema: "public", table: "ai_chat_thread_metadata", filter: "user_id=eq." + userId }, refreshThreads)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "ai_chats", filter: "user_id=eq." + userId }, (payload) => {
+        const row = payload.new as Partial<ChatRow>;
+        const known = queryClient.getQueryData<ChatRow[]>(["ai-chats", userId, row.thread_id])?.some((item) => item.id === row.id);
+        if (known) return;
+        void queryClient.invalidateQueries({ queryKey: ["ai-chats", userId, row.thread_id] });
+        refreshThreads();
+      })
       .subscribe();
     return () => { void supabase.removeChannel(channel); };
-  }, [user?.id, queryClient]);
+  }, [userId, queryClient]);
 
-  // Keep the signed-in conversation synchronized across tabs and devices.
-  // The database table is explicitly enabled in the Supabase Realtime publication.
-  useEffect(() => {
-    if (!user?.id || !threadId) return;
-    const channel = supabase
-      .channel(`expert-chat:${user.id}:${threadId}`)
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "ai_chats", filter: `user_id=eq.${user.id}` },
-        (payload) => {
-          const row = payload.new as Partial<ChatRow>;
-          if (row.thread_id !== threadId) return;
-          void queryClient.invalidateQueries({ queryKey: ["ai-chats", user.id, threadId] });
-          void queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", user.id] });
-        },
-      )
-      .subscribe();
-    return () => { void supabase.removeChannel(channel); };
-  }, [user?.id, threadId, queryClient]);
+  /* ---------- Sending and answering ---------- */
 
-  const messages = user ? [...savedMessages, ...optimisticMessages] : guestMessages;
+  const updateRows = useCallback(async (thread: string, update: (rows: ChatRow[]) => ChatRow[]) => {
+    if (!userId) { keepGuest(update); return; }
+    const key = ["ai-chats", userId, thread];
+    // A slower read must not replace what was just added.
+    await queryClient.cancelQueries({ queryKey: key });
+    queryClient.setQueryData<ChatRow[]>(key, (current) => update(current ?? []));
+  }, [userId, queryClient, keepGuest]);
 
-  useEffect(() => {
-    if (!threadId) return;
+  const voice = useChatVoice({ getInput: () => input, setInput, onSend: (prompt) => void sendMessage(prompt, []) });
+
+  /** Ask for an answer to the last message of `rows` and save it. */
+  async function answer(rows: ChatRow[], thread: string, options: { files?: UploadedFile[]; messageId?: string; replaceIds?: string[]; guidance?: string; webSearch?: boolean } = {}) {
+    const question = rows.at(-1);
+    if (!question || busyRef.current) return;
+    busyRef.current = true;
+    followRef.current = true;
+    setProblem(null);
+    setUnfinishedId(null);
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const startedAt = Date.now();
+    setLive({ threadId: thread, text: "", label: "Thinking", sources: [], startedAt });
+    voice.onAnswerStart();
+
+    let received = "";
+    let shown = 0;
+    let cutOff = false;
+    let sources: ChatSource[] = [];
+    let failure: unknown = null;
+    // Reveal text smoothly, faster when more is waiting, and all at once in a hidden tab.
+    const reveal = window.setInterval(() => {
+      if (shown >= received.length) return;
+      shown = document.hidden ? received.length : Math.min(received.length, shown + Math.max(3, Math.ceil((received.length - shown) / 10)));
+      const text = received.slice(0, shown);
+      setLive((current) => current ? { ...current, text } : current);
+    }, 32);
+
     try {
-      setChatLimitUnlocked(window.localStorage.getItem("experts-team:chat-unlocked:" + threadId) === "1");
-    } catch {
-      setChatLimitUnlocked(false);
-    }
-  }, [threadId]);
-
-  useEffect(() => {
-    const container = messagesContainerRef.current;
-    if (!container || !shouldFollowChatRef.current) return;
-    // Follow only while the reader is already at the bottom. Use an instant
-    // layout correction for long streamed/code messages to avoid scroll lag.
-    const frame = window.requestAnimationFrame(() => {
-      if (shouldFollowChatRef.current) container.scrollTop = container.scrollHeight;
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [messages.length, messages[messages.length - 1]?.content]);
-
-  useEffect(() => {
-    const textarea = composerTextareaRef.current;
-    if (!textarea) return;
-    textarea.style.height = "0px";
-    textarea.style.height = Math.min(Math.max(textarea.scrollHeight, 52), 180) + "px";
-    textarea.style.overflowY = textarea.scrollHeight > 180 ? "auto" : "hidden";
-  }, [input]);
-
-  useEffect(() => {
-    const container = messagesContainerRef.current;
-    if (!container || !streamingReply || !shouldFollowChatRef.current) return;
-    // Wait until streamed markdown has committed before measuring its height.
-    const frame = window.requestAnimationFrame(() => {
-      if (shouldFollowChatRef.current) container.scrollTop = container.scrollHeight;
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [streamingReply]);
-
-
-  function getExpertAiVoice() {
-    const voices = window.speechSynthesis.getVoices();
-    const language = (navigator.language || "en-US").toLowerCase().split("-")[0] ?? "en";
-    const matching = voices.filter((voice) => voice.lang.toLowerCase().startsWith(language));
-    const pool = matching.length ? matching : voices;
-    return pool.slice().sort((left, right) => {
-      const score = (voice: SpeechSynthesisVoice) =>
-        (voice.default ? -3 : 0) +
-        (/natural|neural|premium|enhanced/i.test(voice.name) ? 5 : 0) +
-        (/google|microsoft|samantha|aria/i.test(voice.name) ? 2 : 0) +
-        (voice.localService ? 1 : 0);
-      return score(right) - score(left);
-    })[0];
-  }
-
-  function drainVoiceSpeechQueue() {
-    if (!voiceModeRef.current || voiceSpeechActiveRef.current || !("speechSynthesis" in window)) return;
-    const next = voiceSpeechQueueRef.current.shift();
-    if (!next) {
-      if (voiceStreamFinishedRef.current) {
-        setIsSpeaking(false);
-        // Give the output device and speech engine time to go silent before
-        // reopening recognition, preventing the final syllables feeding back.
-        window.setTimeout(() => {
-          if (voiceModeRef.current && !window.speechSynthesis.speaking &&
-            !voiceSpeechActiveRef.current && voiceSpeechQueueRef.current.length === 0 &&
-            !voiceGeneratingRef.current) {
-            voiceTranscriptRef.current = "";
-            voiceCaptureSuppressedRef.current = false;
-            beginVoiceCapture();
-          }
-        }, 1000);
-      }
-      return;
-    }
-    const utterance = new SpeechSynthesisUtterance(next);
-    const voice = getExpertAiVoice();
-    if (voice) {
-      utterance.voice = voice;
-      utterance.lang = voice.lang;
-    } else {
-      utterance.lang = navigator.language || "en-US";
-    }
-    // Expert Intelligence Signature: a slightly warmer, lower and quicker delivery than
-    // the browser's default narrator, while staying clear at conversational speed.
-    utterance.pitch = 0.86;
-    utterance.rate = 1.08;
-    utterance.onstart = () => {
-      voiceSpeechActiveRef.current = true;
-      setIsSpeaking(true);
-    };
-    utterance.onend = () => {
-      voiceSpeechActiveRef.current = false;
-      if (voiceSpeechQueueRef.current.length) drainVoiceSpeechQueue();
-      else if (voiceStreamFinishedRef.current) {
-        drainVoiceSpeechQueue();
-      } else {
-        setIsSpeaking(false);
-      }
-    };
-    utterance.onerror = (event) => {
-      voiceSpeechActiveRef.current = false;
-      setIsSpeaking(false);
-      if (event.error !== "canceled" && event.error !== "interrupted") {
-        stopVoiceConversation("The Expert Intelligence voice playback was interrupted. You can restart voice chat.");
-      }
-    };
-    window.speechSynthesis.resume();
-    window.speechSynthesis.speak(utterance);
-  }
-
-  function enqueueVoiceStreamText(text: string, flush = false) {
-    if (!voiceModeRef.current || !("speechSynthesis" in window)) return;
-    // Stop any lingering recognition before the first spoken chunk.
-    if (text && recognitionRef.current && !voiceSpeechActiveRef.current) {
-      voiceCaptureSuppressedRef.current = true;
-      const activeRecognition = recognitionRef.current;
-      recognitionRef.current = null;
-      voiceTranscriptRef.current = "";
-      activeRecognition.stop();
-      setIsListening(false);
-    }
-    voiceSpeechBufferRef.current += text;
-    // Speak completed sentences immediately; for long unpunctuated output,
-    // release a short phrase at a nearby word boundary instead of waiting.
-    while (voiceSpeechBufferRef.current.trim()) {
-      const sentence = voiceSpeechBufferRef.current.match(/^[\s\S]*?[.!?](?:["')\]]*)\s+/);
-      let cut = sentence?.[0].length ?? 0;
-      if (!cut && voiceSpeechBufferRef.current.length >= 64) {
-        const boundary = voiceSpeechBufferRef.current.lastIndexOf(" ", 60);
-        if (boundary >= 48) cut = boundary + 1;
-      }
-      if (!cut && flush) cut = voiceSpeechBufferRef.current.length;
-      if (!cut) break;
-      const phrase = voiceSpeechBufferRef.current.slice(0, cut).trim();
-      voiceSpeechBufferRef.current = voiceSpeechBufferRef.current.slice(cut);
-      if (phrase) voiceSpeechQueueRef.current.push(phrase);
-    }
-    drainVoiceSpeechQueue();
-  }
-
-  function finishVoiceStream() {
-    if (!voiceModeRef.current) return;
-    enqueueVoiceStreamText("", true);
-    voiceStreamFinishedRef.current = true;
-    drainVoiceSpeechQueue();
-  }
-
-  const send = useMutation({
-    mutationFn: async ({ prompt, historyOverride, saveUserMessage = true, editMessageId }: SendVariables) => {
-      // A new user turn should bring the conversation back to the live bottom.
-      shouldFollowChatRef.current = true;
-      const activeThreadId = threadId ?? crypto.randomUUID();
-      if (user && !threadId) setThreadId(activeThreadId);
-
-      // Send full recent turns; the server performs budget-aware compaction for Kilo.
-      // Saved chat rows are never modified or truncated.
-      const history = (historyOverride ?? messages.slice(-100)).map((message) => ({
-        role: message.role,
-        content: message.content,
-      }));
-      let persistedUserMessageId: string | undefined;
-      if (editMessageId) {
-        const editedIndex = messages.findIndex((message) => message.id === editMessageId);
-        const editedMessage = editedIndex >= 0 ? messages[editedIndex] : undefined;
-        if (!editedMessage || editedMessage.role !== "user") {
-          throw new Error("That message can no longer be edited. Please refresh the conversation.");
-        }
-        if (user) {
-          const laterIds = messages.slice(editedIndex + 1)
-            .filter((message) => message.thread_id === activeThreadId)
-            .map((message) => message.id);
-          const { error: updateError } = await supabase
-            .from("ai_chats")
-            .update({ content: prompt })
-            .eq("id", editMessageId)
-            .eq("user_id", user.id)
-            .eq("thread_id", activeThreadId);
-          if (updateError) throw updateError;
-          if (laterIds.length) {
-            const { error: deleteError } = await supabase
-              .from("ai_chats")
-              .delete()
-              .eq("user_id", user.id)
-              .eq("thread_id", activeThreadId)
-              .in("id", laterIds);
-            if (deleteError) throw deleteError;
-          }
-          queryClient.setQueryData<ChatRow[]>(["ai-chats", user.id, activeThreadId], (current) =>
-            (current ?? savedMessages).slice(0, editedIndex).concat({
-              ...editedMessage,
-              content: prompt,
-            }).sort((a, b) => a.created_at.localeCompare(b.created_at)),
-          );
-        } else {
-          setGuestMessages((current) => {
-            const index = current.findIndex((message) => message.id === editMessageId);
-            return index < 0 ? current : current.slice(0, index).concat({ ...current[index]!, content: prompt });
-          });
-        }
-      }
-      if (saveUserMessage) {
-        const userMessage: ChatRow = {
-          id: crypto.randomUUID(),
-          role: "user",
-          content: prompt,
-          created_at: new Date().toISOString(),
-          thread_id: activeThreadId,
-        };
-        if (user) {
-          setOptimisticMessages((current) => [...current, userMessage]);
-          const { data: savedUserMessage, error: userMessageError } = await supabase
-            .from("ai_chats")
-            .insert({
-              user_id: user.id,
-              thread_id: activeThreadId,
-              role: "user",
-              content: prompt,
-            })
-            .select("id, role, content, created_at, thread_id")
-            .single();
-          if (userMessageError) throw userMessageError;
-          persistedUserMessageId = savedUserMessage.id;
-
-          queryClient.setQueryData<ChatRow[]>(
-            ["ai-chats", user.id, activeThreadId],
-            (current) => {
-              const existing = current ?? savedMessages;
-              if (existing.some((message) => message.id === savedUserMessage.id)) return existing;
-              return [...existing, savedUserMessage as ChatRow].sort(
-                (a, b) => a.created_at.localeCompare(b.created_at),
-              );
-            },
-          );
-          setOptimisticMessages((current) => current.filter((message) => message.id !== userMessage.id));
-        } else {
-          setGuestMessages((current) => [...current, userMessage]);
-        }
-      }
-
-      setStreamingReply("");
-      setAnimatedMessageId(null);
-      setChatNotice("");
-      voiceGeneratingRef.current = true;
-      if (voiceModeRef.current) {
-        voiceSpeechQueueRef.current = [];
-        voiceSpeechBufferRef.current = "";
-        voiceStreamFinishedRef.current = false;
-        voiceSpeechActiveRef.current = false;
-        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-      }
       const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (user) {
-        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-        if (sessionError || !sessionData.session?.access_token) {
-          throw new Error("Your session expired. Please sign in again.");
-        }
-        headers.Authorization = `Bearer ${sessionData.session.access_token}`;
-      } else {
-        headers["X-Guest-Session"] = guestSessionId;
-      }
+      if (userId) {
+        const { data, error } = await supabase.auth.getSession();
+        if (error || !data.session?.access_token) throw new ChatRequestError("Your session ended. Please sign in again.", "signin");
+        headers.Authorization = "Bearer " + data.session.access_token;
+      } else headers["X-Guest-Session"] = guestSessionId;
 
-      const controller = new AbortController();
-      abortControllerRef.current = controller;
+      const files = options.files ?? filesByMessageRef.current.get(question.id) ?? [];
+      const typed = files.length ? splitAttachments(question.content).text || "Look at the attached files and tell me what matters in them." : question.content;
       const response = await fetch("/api/ai/stream", {
         method: "POST",
         headers,
-        body: JSON.stringify({ prompt, history, attachments, messageId: persistedUserMessageId, thinkingMode, responseMode, customInstructions: chatContext.customInstructions, memoryNotes: chatContext.memoryNotes, projectInstructions: chatContext.projectInstructions, responseStyle: chatContext.responseStyle }),
         signal: controller.signal,
+        body: JSON.stringify({
+          prompt: typed.slice(0, 60_000),
+          history: buildChatHistory(rows.slice(0, -1)),
+          attachments: files.map(({ name, mimeType, text, dataUrl }) => ({ name, mimeType, text, dataUrl })),
+          ...(options.messageId ? { messageId: options.messageId } : {}),
+          responseMode: mode,
+          webSearch: options.webSearch ? "on" : "auto",
+          ...chatContext,
+          customInstructions: [chatContext.customInstructions, options.guidance].filter(Boolean).join("\n\n").slice(-8000),
+        }),
       });
       if (!response.ok) {
-        const errorBody = (await response.json().catch(() => ({}))) as { error?: string };
-        if (response.status === 504) {
-          throw new Error("Expert Intelligence took too long to respond. Your chat is still here—try a shorter prompt or retry in a moment.");
-        }
-        if (response.status === 503 || response.status === 502) {
-          throw new Error(typeof errorBody.error === "string" ? errorBody.error : "Expert Intelligence is temporarily unavailable. Please retry shortly.");
-        }
-        throw new Error(typeof errorBody.error === "string" ? errorBody.error : `Expert Intelligence request failed (${response.status}).`);
+        const body = (await response.json().catch(() => ({}))) as { error?: string; code?: ChatErrorCode };
+        throw new ChatRequestError(
+          typeof body.error === "string" ? body.error : response.status === 413 ? "This message or its files are too large." : response.status === 504 ? "The answer took too long. Please try again." : "Expert Intelligence could not answer. Please try again.",
+          body.code ?? (response.status === 401 ? "signin" : "unavailable"),
+        );
       }
-      if (!response.body) throw new Error("The AI response stream was unavailable.");
+      if (!response.body) throw new ChatRequestError("The answer could not be read. Please try again.");
+      await readChatStream(response.body, {
+        onText: (text) => {
+          if (!received) setLive((current) => current ? { ...current, label: "Writing" } : current);
+          received += text;
+          voice.onAnswerText(text);
+        },
+        onEvent: (event) => {
+          if (event.type === "status") setLive((current) => current && !received ? { ...current, label: event.label } : current);
+          else if (event.type === "sources") { sources = event.sources; setLive((current) => current ? { ...current, sources: event.sources } : current); }
+          else cutOff = true;
+        },
+      });
+      // Let the last words appear before the finished message takes over.
+      while (shown < received.length && !controller.signal.aborted && mountedRef.current) await new Promise((resolve) => window.setTimeout(resolve, 24));
+    } catch (error) {
+      failure = error;
+    }
+    window.clearInterval(reveal);
+    const stopped = controller.signal.aborted;
+    const reply = received.trim();
+    if (!failure && !reply && !stopped) failure = new ChatRequestError("No answer came back this time. Please try again.");
 
-      const reader = response.body.getReader();
-      readerRef.current = reader;
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let streamedText = "";
-      let visibleCharacters = 0;
-      // Reveal incoming provider text progressively. A small multi-character
-      // step keeps the fade/typing effect visible without making long answers crawl.
-      streamUpdateTimerRef.current = window.setInterval(() => {
-        if (visibleCharacters < streamedText.length) {
-          visibleCharacters = Math.min(streamedText.length, visibleCharacters + 3);
-          setStreamingReply(streamedText.slice(0, visibleCharacters));
-        }
-      }, 16);
-      const consumeEvent = async (event: string) => {
-        const payload = event
-          .split(/\r?\n/)
-          .filter((line) => line.startsWith("data:"))
-          .map((line) => line.slice(5).trim())
-          .filter(Boolean)
-          .join("\n");
-        if (!payload || payload === "[DONE]") return;
-        const chunk = JSON.parse(payload) as {
-          candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
-          error?: string;
-        };
-        if (chunk.error) throw new Error(chunk.error);
-        const text =
-          chunk.candidates?.[0]?.content?.parts
-            ?.filter((part) => !part.thought)
-            .map((part) => part.text ?? "")
-            .join("") ?? "";
-        if (text) {
-          streamedText += text;
-          if (voiceModeRef.current) enqueueVoiceStreamText(text);
-        }
-      };
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split(/\r?\n\r?\n/);
-        buffer = events.pop() ?? "";
-        for (const event of events) await consumeEvent(event);
+    // Whatever arrived is kept, also after Stop or a lost connection.
+    let problemText: Problem | null = null;
+    if (reply && !(options.replaceIds?.length && failure && !stopped)) {
+      const row: ChatRow = { id: crypto.randomUUID(), role: "ai", content: reply, created_at: new Date().toISOString(), thread_id: thread };
+      const replaced = new Set(options.replaceIds ?? []);
+      await updateRows(thread, (current) => [...current.filter((item) => !replaced.has(item.id)), row]);
+      if (sources.length) setSourcesById((current) => ({ ...current, [row.id]: sources }));
+      if (cutOff || stopped || failure) setUnfinishedId(row.id);
+      if (userId) {
+        const { error } = await supabase.from("ai_chats").insert({ id: row.id, user_id: userId, thread_id: thread, role: "ai", content: reply });
+        if (error) problemText = { threadId: thread, code: "unavailable", message: "This answer could not be saved to your account. Copy it if you need it." };
+        else if (replaced.size) await supabase.from("ai_chats").delete().eq("user_id", userId).eq("thread_id", thread).in("id", [...replaced]);
       }
-      if (controller.signal.aborted) throw new DOMException("Response generation stopped.", "AbortError");
-      readerRef.current = null;
-      buffer += decoder.decode();
-      if (buffer.trim()) await consumeEvent(buffer);
-      if (voiceModeRef.current) finishVoiceStream();
-      // Finish revealing any buffered text before replacing the live bubble
-      // with the persisted message, so the final characters never pop in.
-      while (visibleCharacters < streamedText.length && !controller.signal.aborted) {
-        await new Promise<void>((resolve) => window.setTimeout(resolve, 16));
-      }
-      if (streamUpdateTimerRef.current !== null) {
-        window.clearInterval(streamUpdateTimerRef.current);
-        streamUpdateTimerRef.current = null;
-      }
-      if (controller.signal.aborted) throw new DOMException("Response generation stopped.", "AbortError");
-      setStreamingReply(streamedText);
-      const reply = streamedText.trim();
-      if (!reply) {
-        throw new Error("Expert Intelligence returned an empty answer. Please try again.");
-      }
+    }
+    if (failure && !stopped) {
+      const known = failure instanceof ChatRequestError ? failure : new ChatRequestError(navigator.onLine ? "The connection was lost. Please try again." : "You are offline. Reconnect and try again.");
+      problemText = { threadId: thread, message: known.message, code: known.code };
+      voice.onAnswerFailed();
+    } else if (stopped) voice.onAnswerFailed();
+    else voice.onAnswerEnd();
 
-      if (user) {
-        const { data: savedAiMessage, error: aiMessageError } = await supabase
-          .from("ai_chats")
-          .insert({ user_id: user.id, thread_id: activeThreadId, role: "ai", content: reply })
-          .select("id, role, content, created_at, thread_id")
-          .single();
-        if (aiMessageError || !savedAiMessage) {
-          throw new Error("Expert Intelligence replied, but the reply could not be saved. Please try again.");
-        }
-        // Cache the final row before removing the temporary stream bubble so
-        // the reply never disappears during the database refetch.
-        const savedRow = savedAiMessage as ChatRow;
-        setAnimatedMessageId(savedRow.id);
-        queryClient.setQueryData<ChatRow[]>(["ai-chats", user.id, activeThreadId], (current) => {
-          const existing = current ?? [];
-          if (existing.some((message) => message.id === savedRow.id)) return existing;
-          return [...existing, savedRow].sort((a, b) => a.created_at.localeCompare(b.created_at));
-        });
-      } else {
-        const guestReply: ChatRow = {
-          id: crypto.randomUUID(),
-          role: "ai",
-          content: reply,
-          created_at: new Date().toISOString(),
-          thread_id: activeThreadId,
-        };
-        setAnimatedMessageId(guestReply.id);
-        setGuestMessages((current) => [...current, guestReply]);
+    if (!userId) {
+      const code = problemText?.code;
+      if (code === "guest_limit" || reply) {
         setGuestCredits((current) => {
-          const limitReached = /reached the 15-message guest limit/i.test(reply);
-          const temporaryProviderIssue = /^Expert Intelligence is (?:busy|temporarily unavailable)/i.test(reply);
-          const next = limitReached ? 0 : temporaryProviderIssue ? current : Math.max(0, current - 1);
-          try {
-            window.localStorage.setItem(
-              `experts-team:guest-ai-credits:${guestSessionId}`,
-              String(next),
-            );
-          } catch {
-            /* Server also enforces the guest limit. */
-          }
+          const next = code === "guest_limit" ? 0 : Math.max(0, current - 1);
+          writeLocal("experts-team:guest-ai-credits:" + guestSessionId, String(next));
+          if (current === GUEST_CREDITS || next === 0) writeLocal("experts-team:guest-ai-credits-at", String(Date.now()));
           return next;
         });
       }
-
-      setAttachments([]);
-      setEditingMessageId(null);
-      setStreamingReply("");
-      abortControllerRef.current = null;
-      readerRef.current = null;
-      return reply;
-    },
-    onSuccess: (reply) => {
-      voiceGeneratingRef.current = false;
-      // Voice chat speaks incrementally as stream chunks arrive; do not replay the full answer.
-      if (user) void queryClient.invalidateQueries({ queryKey: ["ai-chats", user.id] });
-      if (user) void queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", user.id] });
+    } else {
+      void queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", userId] });
+      // The server adds text it extracted from documents to the saved message.
+      if (options.messageId && options.files?.length) void queryClient.invalidateQueries({ queryKey: ["ai-chats", userId, thread] });
       void queryClient.invalidateQueries({ queryKey: ["profile"] });
-    },
-    onError: (error: Error) => {
-      voiceGeneratingRef.current = false;
-      abortControllerRef.current = null;
-      void readerRef.current?.cancel().catch(() => undefined);
-      readerRef.current = null;
-      if (streamUpdateTimerRef.current !== null) {
-        window.clearInterval(streamUpdateTimerRef.current);
-        streamUpdateTimerRef.current = null;
-      }
-      setStreamingReply("");
-      voiceSpeechQueueRef.current = [];
-      voiceSpeechBufferRef.current = "";
-      voiceStreamFinishedRef.current = true;
-      voiceSpeechActiveRef.current = false;
-      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-      if (error.name !== "AbortError") setChatNotice(error.message);
-      if (voiceModeRef.current) {
-        toast.error("Expert Intelligence couldn't complete that voice turn. Listening will resume.");
-        window.setTimeout(() => {
-          if (voiceModeRef.current) beginVoiceCapture();
-        }, 900);
-      }
-      if (error.name !== "AbortError") void queryClient.invalidateQueries({ queryKey: ["ai-chats", user?.id] });
-    },
-  });
+    }
+    setProblem(problemText);
+    setLive(null);
+    abortRef.current = null;
+    busyRef.current = false;
+  }
 
-  sendRef.current = (variables) => send.mutate(variables);
-
-  const clear = useMutation({
-    mutationFn: async () => {
-      if (!user) {
-        setGuestMessages([]);
+  async function sendMessage(text: string, files: UploadedFile[]) {
+    const prompt = text.trim();
+    if ((!prompt && !files.length) || !activeThread) return;
+    if (busyRef.current) { toast.message("Wait for the current answer, or stop it first."); return; }
+    if (guestLimited) return;
+    if (prompt.length > MAX_PROMPT) { toast.error("This message is too long. Attach it as a text file instead."); return; }
+    const thread = activeThread;
+    const row: ChatRow = { id: crypto.randomUUID(), role: "user", content: withFiles(prompt, files), created_at: new Date().toISOString(), thread_id: thread };
+    const rows = [...messages, row];
+    const webSearch = searchWeb;
+    setInput("");
+    setAttachments([]);
+    setSearchWeb(false);
+    followRef.current = true;
+    if (files.length) filesByMessageRef.current.set(row.id, files);
+    await updateRows(thread, (current) => [...current, row]);
+    if (userId) {
+      const { error } = await supabase.from("ai_chats").insert({ id: row.id, user_id: userId, thread_id: thread, role: "user", content: row.content });
+      if (error) {
+        await updateRows(thread, (current) => current.filter((item) => item.id !== row.id));
+        setInput((current) => current || text);
+        setAttachments((current) => current.length ? current : files);
+        setProblem({ threadId: thread, code: "unavailable", message: "Your message could not be sent. Check your connection and try again." });
         return;
       }
-      const activeThreadId = threadId ?? crypto.randomUUID();
-      if (!threadId) setThreadId(activeThreadId);
-      const [messagesDelete, metadataDelete] = await Promise.all([
-        supabase.from("ai_chats").delete().eq("user_id", user.id).eq("thread_id", activeThreadId),
-        supabase.from("ai_chat_thread_metadata").delete().eq("user_id", user.id).eq("thread_id", activeThreadId),
-      ]);
-      if (messagesDelete.error) throw messagesDelete.error;
-      if (metadataDelete.error) throw metadataDelete.error;
-    },
-    onSuccess: () => {
-      toast.success("Chat cleared");
-      void queryClient.invalidateQueries({ queryKey: ["ai-chats", user?.id] });
-      void queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", user?.id] });
-    },
-    onError: (error: Error) => toast.error(error.message),
-  });
-
-  const deleteThread = useMutation({
-    mutationFn: async (targetThreadId: string) => {
-      if (!user) return;
-      const [messagesDelete, metadataDelete] = await Promise.all([
-        supabase.from("ai_chats").delete().eq("user_id", user.id).eq("thread_id", targetThreadId),
-        supabase.from("ai_chat_thread_metadata").delete().eq("user_id", user.id).eq("thread_id", targetThreadId),
-      ]);
-      if (messagesDelete.error) throw messagesDelete.error;
-      if (metadataDelete.error) throw metadataDelete.error;
-      return targetThreadId;
-    },
-    onSuccess: (deletedThreadId) => {
-      if (deletedThreadId === threadId) newChat();
-      void queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", user?.id] });
-      void queryClient.invalidateQueries({ queryKey: ["ai-chats", user?.id] });
-      toast.success("Conversation deleted");
-    },
-    onError: (error: Error) => toast.error(error.message),
-  });
-
-  const updateThreadMetadata = useMutation({
-    mutationFn: async (input: {
-      threadId: string;
-      patch: { title?: string; is_pinned?: boolean; is_archived?: boolean };
-    }) => {
-      if (!user) throw new Error("Sign in to organize saved conversations.");
-      const { error } = await supabase.from("ai_chat_thread_metadata").upsert({
-        user_id: user.id,
-        thread_id: input.threadId,
-        ...input.patch,
-        updated_at: new Date().toISOString(),
-      }, { onConflict: "user_id,thread_id" });
-      if (error) throw error;
-    },
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", user?.id] }),
-    onError: (error: Error) => toast.error(error.message),
-  });
-
-  const handleFiles = async (files: FileList | null) => {
-    if (!files || !files.length) return;
-    const includesPdf = Array.from(files).some((file) => file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf"));
-    const loadingToast = includesPdf ? toast.loading("Reading PDF pages and checking for scanned text...") : undefined;
-    try {
-      const next = await Promise.all(Array.from(files).slice(0, 3).map(loadFileForAi));
-      setAttachments((current) => {
-        const combined = [...current, ...next].slice(0, 3);
-        if (
-          combined.reduce(
-            (total, item) => total + (item.dataUrl?.length ?? item.text?.length ?? 0),
-            0,
-          ) > 4_300_000
-        ) {
-          toast.error("Attachments must stay under 4 MB in total.");
-          return current;
-        }
-        return combined;
-      });
-      if (loadingToast !== undefined) toast.success("PDF text is ready. Ask Expert Intelligence about its contents.", { id: loadingToast });
-    } catch (error) {
-      if (loadingToast !== undefined) toast.error(error instanceof Error ? error.message : "Could not read that PDF.", { id: loadingToast });
-      else toast.error(error instanceof Error ? error.message : "Could not load that attachment.");
+      void queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", userId] });
     }
-  };
-
-  const chatIsFull = !user && messages.length >= 50 && !chatLimitUnlocked;
-  const guestCreditsExhausted = !user && guestCredits <= 0;
-
-  function getSpeechRecognitionConstructor() {
-    const speechWindow = window as Window & {
-      SpeechRecognition?: BrowserSpeechRecognitionConstructor;
-      webkitSpeechRecognition?: BrowserSpeechRecognitionConstructor;
-    };
-    return speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+    await answer(rows, thread, { files, messageId: row.id, webSearch });
   }
 
-  async function prepareOnDeviceSpeechRecognition(
-    SpeechRecognitionApi: BrowserSpeechRecognitionConstructor,
-  ): Promise<boolean> {
-    if (!SpeechRecognitionApi.available || !SpeechRecognitionApi.install) return false;
-    const language = navigator.language || "en-US";
-    const options = { langs: [language], processLocally: true as const, quality: "dictation" as const };
-    try {
-      const availability = await SpeechRecognitionApi.available(options);
-      if (availability === "available") return true;
-      if (availability === "downloadable" || availability === "downloading") {
-        toast.message("Preparing private, on-device speech recognition. The language pack downloads once.");
-        const installed = await SpeechRecognitionApi.install(options);
-        if (installed) return true;
+  function stop() {
+    abortRef.current?.abort();
+  }
+
+  async function editMessage(id: string, text: string) {
+    const index = messages.findIndex((message) => message.id === id);
+    const original = messages[index];
+    if (!original || !activeThread || busyRef.current || guestLimited) return;
+    const updated = { ...original, content: joinAttachments(text, splitAttachments(original.content).files) };
+    const later = messages.slice(index + 1).map((message) => message.id);
+    const rows = [...messages.slice(0, index), updated];
+    if (userId) {
+      const { error } = await supabase.from("ai_chats").update({ content: updated.content }).eq("id", id).eq("user_id", userId);
+      if (error) { toast.error("Your edit could not be saved. Please try again."); return; }
+      if (later.length) {
+        const { error: removeError } = await supabase.from("ai_chats").delete().eq("user_id", userId).eq("thread_id", activeThread).in("id", later);
+        if (removeError) { toast.error("The older replies could not be replaced. Please try again."); void messagesQuery.refetch(); return; }
       }
-      return false;
-    } catch {
-      return false;
+    }
+    await updateRows(activeThread, () => rows);
+    await answer(rows, activeThread);
+  }
+
+  function regenerate(id: string, style: RegenerateStyle) {
+    const index = messages.findIndex((message) => message.id === id);
+    let question = index - 1;
+    while (question >= 0 && messages[question]?.role !== "user") question -= 1;
+    if (question < 0 || !activeThread || guestLimited) return;
+    const guidance = {
+      again: "The previous answer was not what I wanted. Give a fresh answer with a different approach.",
+      shorter: "For this answer: make it much shorter, only the essentials.",
+      longer: "For this answer: go into more detail, with examples.",
+      search: "",
+    }[style];
+    void answer(messages.slice(0, question + 1), activeThread, { replaceIds: messages.slice(question + 1).map((message) => message.id), guidance, webSearch: style === "search" });
+  }
+
+  async function branch(id: string) {
+    if (!userId || busyRef.current) return;
+    const rows = messages.slice(0, messages.findIndex((message) => message.id === id) + 1);
+    if (!rows.length) return;
+    const nextThread = crypto.randomUUID();
+    // Each copy needs its own time, or the saved order is lost.
+    const base = Date.now() - rows.length;
+    const copies = rows.map((row, index) => ({ id: crypto.randomUUID(), user_id: userId, thread_id: nextThread, role: row.role, content: row.content, created_at: new Date(base + index).toISOString() }));
+    const { error } = await supabase.from("ai_chats").insert(copies);
+    if (error) { toast.error("Could not start a new chat from here."); return; }
+    await supabase.from("ai_chat_thread_metadata").upsert({ user_id: userId, thread_id: nextThread, title: (title + " (copy)").slice(0, 120), updated_at: new Date().toISOString() }, { onConflict: "user_id,thread_id" });
+    queryClient.setQueryData<ChatRow[]>(["ai-chats", userId, nextThread], copies);
+    openThread(nextThread);
+    void queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", userId] });
+    toast.success("New chat started from that answer. The original is unchanged.");
+  }
+
+  async function rate(id: string, rating: 1 | -1 | 0) {
+    if (!userId || !threadId) return;
+    const key = ["ai-chat-feedback", userId, threadId];
+    const before = queryClient.getQueryData<Record<string, number>>(key);
+    queryClient.setQueryData<Record<string, number>>(key, { ...before, [id]: rating });
+    const { error } = rating === 0
+      ? await supabase.from("ai_chat_message_feedback").delete().eq("user_id", userId).eq("message_id", id)
+      : await supabase.from("ai_chat_message_feedback").upsert({ user_id: userId, message_id: id, thread_id: threadId, rating, updated_at: new Date().toISOString() }, { onConflict: "user_id,message_id" });
+    if (error) {
+      queryClient.setQueryData(key, before);
+      toast.error("Your rating could not be saved.");
     }
   }
 
-  function stopVoiceConversation(message?: string) {
-    voiceModeRef.current = false;
-    setIsVoiceMode(false);
-    if (voicePauseTimerRef.current !== null) {
-      window.clearTimeout(voicePauseTimerRef.current);
-      voicePauseTimerRef.current = null;
-    }
-    const activeRecognition = recognitionRef.current;
-    recognitionRef.current = null;
-    activeRecognition?.stop();
-    voiceTranscriptRef.current = "";
-    setIsListening(false);
-    setIsSpeaking(false);
-    voiceSpeechQueueRef.current = [];
-    voiceSpeechBufferRef.current = "";
-    voiceStreamFinishedRef.current = true;
-    voiceSpeechActiveRef.current = false;
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-    if (message) toast.message(message);
+  function buildInDevStudio(code: string, language: string) {
+    const description = "Turn this " + language.toUpperCase() + " from my chat into a complete project. Keep its look and behaviour.\n\n```" + language + "\n" + code.slice(0, 20_000) + "\n```";
+    writeLocal("devstudio.chat-draft", JSON.stringify({ name: title === "New chat" ? "" : title.slice(0, 60), description }));
+    window.location.assign("/devstudio?draft=chat");
   }
 
-  async function beginVoiceCapture() {
-    // Never reopen the microphone while Expert Intelligence audio is playing or queued.
-    if (!voiceModeRef.current || recognitionRef.current || voiceGeneratingRef.current ||
-      voiceCaptureSuppressedRef.current || voiceSpeechActiveRef.current ||
-      voiceSpeechQueueRef.current.length > 0 ||
-      ("speechSynthesis" in window && window.speechSynthesis.speaking)) return;
-    const SpeechRecognitionApi = getSpeechRecognitionConstructor();
-    if (!SpeechRecognitionApi) {
-      stopVoiceConversation();
-      toast.error("This browser does not support on-device speech recognition. Text chat is still available.");
+  // One stable object for every message; the functions inside always see current state.
+  const latest = useRef({ editMessage, regenerate, branch, rate, buildInDevStudio, speak: voice.speak });
+  latest.current = { editMessage, regenerate, branch, rate, buildInDevStudio, speak: voice.speak };
+  const actions = useMemo<MessageActions>(() => ({
+    onEdit: (id, text) => void latest.current.editMessage(id, text),
+    onRegenerate: (id, style) => latest.current.regenerate(id, style),
+    onBranch: (id) => void latest.current.branch(id),
+    onSpeak: (id, content) => latest.current.speak(id, content),
+    onRate: (id, rating) => void latest.current.rate(id, rating),
+    onOpenFile: (file) => setFilePreview(file),
+    onPreview: (code, language) => setArtifact({ code, language }),
+    onBuild: (code, language) => latest.current.buildInDevStudio(code, language),
+  }), []);
+
+  /* ---------- Chats ---------- */
+
+  function closeSidebarOnPhone() {
+    if (!window.matchMedia("(min-width: 768px)").matches) setSidebarOpen(false);
+  }
+  function openThread(id: string) {
+    setThreadId(id);
+    setAttachments([]);
+    closeSidebarOnPhone();
+  }
+  async function newChat() {
+    if (user) {
+      if (messages.length || !threadId) openThread(crypto.randomUUID());
+      closeSidebarOnPhone();
+    } else if (messages.length) {
+      if (busyRef.current) return;
+      if (!(await confirmDialog({ title: "Start a new chat?", description: "Guests have one chat at a time, so this one will be removed. Sign in to keep all your chats.", action: "Start new" }))) return;
+      keepGuest(() => []);
+      setProblem(null);
+    }
+    composerRef.current?.focus();
+  }
+  async function patchThread(id: string, patch: { title?: string; is_pinned?: boolean; is_archived?: boolean }) {
+    if (!userId) return;
+    const { error } = await supabase.from("ai_chat_thread_metadata").upsert({ user_id: userId, thread_id: id, ...patch, updated_at: new Date().toISOString() }, { onConflict: "user_id,thread_id" });
+    if (error) toast.error("This chat could not be updated.");
+    else void queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", userId] });
+  }
+  async function renameThread(id: string, current: string) {
+    const next = await promptDialog({ title: "Rename chat", action: "Save", field: { label: "Name", defaultValue: current, maxLength: 120 } });
+    if (next?.trim()) await patchThread(id, { title: next.trim().slice(0, 120) });
+  }
+  async function removeThread(id: string, name: string) {
+    if (!userId) {
+      if (await confirmDialog({ title: "Clear this chat?", description: "This cannot be undone.", action: "Clear", danger: true })) { stop(); keepGuest(() => []); setProblem(null); }
       return;
     }
-    if (voiceLocalPreparingRef.current) return;
-    voiceLocalPreparingRef.current = true;
-    const localReady = await prepareOnDeviceSpeechRecognition(SpeechRecognitionApi);
-    voiceLocalPreparingRef.current = false;
-    if (!localReady) {
-      stopVoiceConversation();
-      toast.error("On-device speech recognition is unavailable for your browser language. No microphone audio was sent to a remote transcription service.");
-      return;
-    }
-    if (!voiceModeRef.current) return;
-    const recognition = new SpeechRecognitionApi();
-    recognition.processLocally = true;
-    recognition.lang = navigator.language || "en-US";
-    recognition.interimResults = true;
-    recognition.continuous = true;
-    recognition.onstart = () => setIsListening(true);
-    recognition.onresult = (event) => {
-      // Ignore acoustic echo if the browser delivers a late mic event during TTS.
-      if (voiceSpeechActiveRef.current || ("speechSynthesis" in window && window.speechSynthesis.speaking)) return;
-      let finalTranscript = "";
-      let interimTranscript = "";
-      for (let index = event.resultIndex; index < event.results.length; index += 1) {
-        const result = event.results[index];
-        if (!result) continue;
-        const transcript = result[0]?.transcript?.trim();
-        if (!transcript) continue;
-        if (result.isFinal) finalTranscript += (finalTranscript ? " " : "") + transcript;
-        else interimTranscript += (interimTranscript ? " " : "") + transcript;
-      }
-      if (finalTranscript) {
-        voiceTranscriptRef.current = (voiceTranscriptRef.current + " " + finalTranscript).trim();
-        setInput(voiceTranscriptRef.current);
-        // End the current listening turn after a natural pause, not after every browser phrase.
-        if (voicePauseTimerRef.current !== null) window.clearTimeout(voicePauseTimerRef.current);
-        voicePauseTimerRef.current = window.setTimeout(() => {
-          voicePauseTimerRef.current = null;
-          if (voiceModeRef.current && !voiceGeneratingRef.current) recognitionRef.current?.stop();
-        }, 1250);
-      } else if (interimTranscript) {
-        setInput((voiceTranscriptRef.current + " " + interimTranscript).trim());
-      }
-    };
-    recognition.onerror = (event) => {
-      setIsListening(false);
-      if (event.error === "not-allowed" || event.error === "service-not-allowed" || event.error === "audio-capture") {
-        stopVoiceConversation();
-        toast.error(event.error === "audio-capture"
-          ? "No microphone was detected. Connect or enable a microphone and try again."
-          : "Microphone access was blocked. Allow microphone access for this site in your browser settings.");
-      } else if (event.error !== "no-speech" && event.error !== "aborted") {
-        toast.error("Voice recognition error: " + event.error);
-      }
-    };
-    recognition.onend = () => {
-      if (recognitionRef.current === recognition) recognitionRef.current = null;
-      if (voicePauseTimerRef.current !== null) {
-        window.clearTimeout(voicePauseTimerRef.current);
-        voicePauseTimerRef.current = null;
-      }
-      setIsListening(false);
-      if (!voiceModeRef.current || voiceCaptureSuppressedRef.current || voiceGeneratingRef.current) return;
-      // Speech recognition can end as playback starts. Discard anything captured
-      // during playback instead of sending Expert Intelligence's own spoken words back to it.
-      if (voiceSpeechActiveRef.current || ("speechSynthesis" in window && window.speechSynthesis.speaking)) {
-        voiceTranscriptRef.current = "";
-        return;
-      }
-      const transcript = voiceTranscriptRef.current.trim();
-      if (transcript) {
-        voiceTranscriptRef.current = "";
-        setInput("");
-        sendRef.current({ prompt: transcript });
-      } else {
-        window.setTimeout(() => {
-          if (voiceModeRef.current && !voiceCaptureSuppressedRef.current && !voiceGeneratingRef.current) beginVoiceCapture();
-        }, 500);
-      }
-    };
-    recognitionRef.current = recognition;
-    try {
-      recognition.start();
-    } catch {
-      recognitionRef.current = null;
-      setIsListening(false);
-      window.setTimeout(() => {
-        if (voiceModeRef.current) beginVoiceCapture();
-      }, 700);
-    }
+    if (!(await confirmDialog({ title: "Delete “" + name + "”?", description: "Every message in this chat is removed. This cannot be undone.", action: "Delete", danger: true }))) return;
+    if (live?.threadId === id) { toast.message("Stop the answer first, then delete the chat."); return; }
+    const [rows, metadata] = await Promise.all([
+      supabase.from("ai_chats").delete().eq("user_id", userId).eq("thread_id", id),
+      supabase.from("ai_chat_thread_metadata").delete().eq("user_id", userId).eq("thread_id", id),
+    ]);
+    if (rows.error || metadata.error) { toast.error("This chat could not be deleted."); return; }
+    queryClient.removeQueries({ queryKey: ["ai-chats", userId, id] });
+    writeLocal(draftKey(id), null);
+    if (id === threadId) setThreadId(crypto.randomUUID());
+    void queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", userId] });
+    toast.success("Chat deleted");
+  }
+  async function importGuestChat() {
+    if (!userId || !guestMessages.length) return;
+    const nextThread = crypto.randomUUID();
+    const base = Date.now() - guestMessages.length;
+    const rows = guestMessages.map((row, index) => ({ id: crypto.randomUUID(), user_id: userId, thread_id: nextThread, role: row.role === "user" ? "user" : "ai", content: row.content, created_at: new Date(base + index).toISOString() }));
+    const { error } = await supabase.from("ai_chats").insert(rows);
+    if (error) { toast.error("Your guest chat could not be saved. It is still here."); return; }
+    keepGuest(() => []);
+    openThread(nextThread);
+    void queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", userId] });
+    toast.success("Guest chat saved to your account");
   }
 
-  function toggleVoiceMode() {
-    if (voiceModeRef.current) {
-      stopVoiceConversation("Voice conversation stopped.");
-      return;
-    }
-    if (send.isPending) {
-      toast.message("Wait for the current AI response to finish before starting voice chat.");
-      return;
-    }
-    if (!getSpeechRecognitionConstructor()) {
-      toast.error("This browser does not support on-device speech recognition. Text chat is still available.");
-      return;
-    }
-    voiceTranscriptRef.current = "";
-    voiceCaptureSuppressedRef.current = false;
-    voiceModeRef.current = true;
-    setIsVoiceMode(true);
-    beginVoiceCapture();
-    toast.success("Preparing private voice chat. Speak when the microphone indicator appears.");
-  }
-
-  async function startVoiceInput() {
-    if (recognitionRef.current) {
-      const activeRecognition = recognitionRef.current;
-      recognitionRef.current = null;
-      activeRecognition.stop();
-      setIsListening(false);
-      return;
-    }
-    const SpeechRecognitionApi = getSpeechRecognitionConstructor();
-    if (!SpeechRecognitionApi) {
-      toast.error("This browser does not support on-device speech recognition. Text input is still available.");
-      return;
-    }
-    if (voiceLocalPreparingRef.current) return;
-    voiceLocalPreparingRef.current = true;
-    const localReady = await prepareOnDeviceSpeechRecognition(SpeechRecognitionApi);
-    voiceLocalPreparingRef.current = false;
-    if (!localReady) {
-      toast.error("On-device speech recognition is unavailable for your browser language. Microphone audio was not sent to a remote transcription service.");
-      return;
-    }
-    const recognition = new SpeechRecognitionApi();
-    recognition.processLocally = true;
-    recognition.lang = navigator.language || "en-US";
-    recognition.interimResults = true;
-    recognition.continuous = false;
-    voiceInputBaseRef.current = input.trim();
-    recognition.onstart = () => setIsListening(true);
-    recognition.onresult = (event) => {
-      const finalParts: string[] = [];
-      const interimParts: string[] = [];
-      for (let index = 0; index < event.results.length; index += 1) {
-        const result = event.results[index];
-        if (!result) continue;
-        const transcript = result[0]?.transcript?.trim();
-        if (!transcript) continue;
-        (result.isFinal ? finalParts : interimParts).push(transcript);
-      }
-      const recognized = [...finalParts, ...interimParts].join(" ").trim();
-      if (recognized) {
-        const base = voiceInputBaseRef.current;
-        setInput((base ? base + " " : "") + recognized);
-      }
-    };
-    recognition.onerror = (event) => {
-      setIsListening(false);
-      if (recognitionRef.current === recognition) recognitionRef.current = null;
-      if (event.error !== "no-speech" && event.error !== "aborted") {
-        toast.error(event.error === "not-allowed" || event.error === "service-not-allowed"
-          ? "Microphone access was blocked. Allow microphone access for this site in browser settings."
-          : event.error === "audio-capture"
-            ? "No microphone was detected. Connect or enable a microphone and try again."
-            : "Voice typing error: " + event.error);
-      }
-    };
-    recognition.onend = () => {
-      setIsListening(false);
-      if (recognitionRef.current === recognition) recognitionRef.current = null;
-    };
-    recognitionRef.current = recognition;
-    try {
-      recognition.start();
-    } catch {
-      recognitionRef.current = null;
-      setIsListening(false);
-      toast.error("Could not start voice typing. Check microphone permissions and try again.");
-    }
-  }
-
-  function speakResponse(content: string) {
-    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
-      if (voiceModeRef.current) {
-        stopVoiceConversation();
-        toast.error("Spoken replies are not supported in this browser.");
-      } else toast.error("Read aloud is not supported in this browser.");
-      return;
-    }
-    if (recognitionRef.current) {
-      const activeRecognition = recognitionRef.current;
-      recognitionRef.current = null;
-      activeRecognition.stop();
-    }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(content);
-    utterance.lang = navigator.language || "en-US";
-    utterance.rate = 1;
-    utterance.onstart = () => setIsSpeaking(true);
-    utterance.onend = () => {
-      setIsSpeaking(false);
-      if (voiceModeRef.current) window.setTimeout(() => beginVoiceCapture(), 250);
-    };
-    utterance.onerror = (event) => {
-      setIsSpeaking(false);
-      if (voiceModeRef.current) {
-        stopVoiceConversation();
-        toast.error("Could not play the AI voice reply: " + event.error);
-      } else toast.error("Could not play this response aloud.");
-    };
-    window.speechSynthesis.resume();
-    window.speechSynthesis.speak(utterance);
-  }
-
-  function exportConversation() {
-    if (!messages.length) {
-      toast.message("There are no messages to export yet.");
-      return;
-    }
-    const markdown = [
-      "# Expert Intelligence conversation",
-      "",
-      ...messages.map((message) => (message.role === "user" ? "## You" : "## Expert Intelligence") + "\n\n" + message.content),
-    ].join("\n\n---\n\n");
-    const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
+  const conversationText = () => messages.map((message) => (message.role === "user" ? "## You" : "## Expert Intelligence") + "\n\n" + (message.role === "user" ? splitAttachments(message.content).text : message.content)).join("\n\n---\n\n");
+  function exportChat() {
+    const url = URL.createObjectURL(new Blob(["# " + title + "\n\n" + conversationText()], { type: "text/markdown;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "expertai-conversation-" + new Date().toISOString().slice(0, 10) + ".md";
+    link.download = (title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "chat") + ".md";
     link.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  function submit() {
-    if (guestCreditsExhausted) {
-      setChatNotice("You've reached the guest message limit. Sign in to use unlimited Expert Intelligence chat.");
-      return;
-    }
-    if (chatIsFull) {
-      setChatNotice("This guest conversation is full. Sign in to continue with unlimited Expert Intelligence chat.");
-      return;
-    }
-    const prompt = input.trim();
-    if (!prompt && attachments.length === 0) return;
-    if (send.isPending) return;
-    setInput("");
-    if (editingMessageId) {
-      const editedIndex = messages.findIndex((message) => message.id === editingMessageId);
-      if (editedIndex >= 0) {
-        send.mutate({
-          prompt: prompt || "Review the uploaded files and analyze them.",
-          historyOverride: messages.slice(0, editedIndex).map((message) => ({ role: message.role, content: message.content })),
-          saveUserMessage: false,
-          editMessageId: editingMessageId,
+  /* ---------- Box ---------- */
+
+  async function addFiles(list: FileList | File[] | null) {
+    const files = Array.from(list ?? []);
+    if (!files.length) return;
+    const room = 5 - attachments.length;
+    if (files.length > room) toast.message(room > 0 ? "You can attach 5 files at most. The first " + room + " were added." : "You can attach 5 files at most.");
+    const accepted = files.slice(0, Math.max(0, room));
+    if (!user && accepted.some((file) => file.type.startsWith("image/"))) { toast.message("Sign in to ask about images."); return; }
+    setReadingFiles((count) => count + accepted.length);
+    for (const file of accepted) {
+      try {
+        const loaded = await loadFileForAi(file);
+        setAttachments((current) => {
+          const size = (item: UploadedFile) => item.dataUrl?.length ?? item.text?.length ?? 0;
+          if (current.reduce((total, item) => total + size(item), 0) + size(loaded) > 4_200_000) {
+            toast.error(file.name + " does not fit. Files can be 4 MB together.");
+            return current;
+          }
+          return [...current, loaded];
         });
-        return;
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Could not read " + file.name + ".");
+      } finally {
+        setReadingFiles((count) => count - 1);
       }
-      setEditingMessageId(null);
     }
-    send.mutate({ prompt: prompt || "Review the uploaded files and analyze them." });
+    composerRef.current?.focus();
   }
 
-  function continueChatting() {
-    setChatLimitUnlocked(true);
-    if (threadId) {
-      try { window.localStorage.setItem("experts-team:chat-unlocked:" + threadId, "1"); } catch { /* Current session remains unlocked. */ }
-    }
-    toast.success("Chat limit lifted. Continue in this conversation.");
+  const commandQuery = !commandsHidden && /^\/([a-z]*)$/i.exec(input)?.[1]?.toLowerCase();
+  const commands = typeof commandQuery === "string" ? CHAT_COMMANDS.filter((command) => command.name.startsWith(commandQuery)) : [];
+  useEffect(() => { setCommandIndex(0); if (!input.startsWith("/")) setCommandsHidden(false); }, [input]);
+
+  function fillBox(text: string, search = false) {
+    setInput(text);
+    if (search) setSearchWeb(true);
+    window.requestAnimationFrame(() => {
+      const box = composerRef.current;
+      box?.focus();
+      box?.setSelectionRange(text.length, text.length);
+    });
+  }
+  const pickCommand = (command: ChatCommand) => fillBox(command.text, command.search);
+  const canSend = Boolean((input.trim() || attachments.length) && !readingFiles && !guestLimited && !loadingMessages);
+  const submit = () => { if (canSend) void sendMessage(input, attachments); };
+
+  useLayoutEffect(() => {
+    const box = composerRef.current;
+    if (!box) return;
+    box.style.height = "0px";
+    box.style.height = Math.min(Math.max(box.scrollHeight, 48), 200) + "px";
+  }, [input, guestLimited]);
+
+  /* ---------- Scrolling, shortcuts, quoting ---------- */
+
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element || !followRef.current) return;
+    const frame = window.requestAnimationFrame(() => { element.scrollTop = element.scrollHeight; });
+    return () => window.cancelAnimationFrame(frame);
+  }, [messages, liveHere?.text, liveHere?.label, liveHere?.sources, problemHere, activeThread]);
+
+  function scrollToLatest() {
+    followRef.current = true;
+    const element = scrollRef.current;
+    element?.scrollTo({ top: element.scrollHeight, behavior: "smooth" });
   }
 
-  async function branchConversationAt(messageIndex: number) {
-    if (!user || isBranching) return;
-    const branchMessages = messages.slice(0, messageIndex + 1);
-    if (!branchMessages.length) return;
-    setIsBranching(true);
-    const nextThreadId = crypto.randomUUID();
-    try {
-      const { error } = await supabase.from("ai_chats").insert(
-        branchMessages.map((message) => ({
-          user_id: user.id,
-          thread_id: nextThreadId,
-          role: message.role,
-          content: message.content,
-        })),
-      );
-      if (error) throw error;
-      setThreadId(nextThreadId);
-      setOptimisticMessages([]);
-      setAttachments([]);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["ai-chats", user.id] }),
-        queryClient.invalidateQueries({ queryKey: ["ai-chat-threads", user.id] }),
-      ]);
-      toast.success("Conversation branched. Your original chat is unchanged.");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not create this conversation branch.");
-    } finally {
-      setIsBranching(false);
-    }
-  }
+  const shortcuts = useRef({ newChat, stop });
+  shortcuts.current = { newChat, stop };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const typing = event.target instanceof HTMLElement && Boolean(event.target.closest("input, textarea, [contenteditable=true], [role=dialog]"));
+      const command = event.ctrlKey || event.metaKey;
+      if (command && event.shiftKey && event.key.toLowerCase() === "o") { event.preventDefault(); void shortcuts.current.newChat(); }
+      else if (command && !event.shiftKey && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSidebarOpen(true);
+        window.setTimeout(() => document.getElementById("chat-search")?.focus(), 30);
+      } else if (event.key === "Escape" && busyRef.current && !document.querySelector("[role=dialog],[role=menu]")) shortcuts.current.stop();
+      else if (event.key === "/" && !typing && !command) { event.preventDefault(); composerRef.current?.focus(); }
+      else if (event.key === "?" && !typing) setShortcutsOpen(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
-  function newChat() {
-    setAttachments([]);
-    setInput("");
-    setEditingMessageId(null);
-    setShowArchivedThreads(false);
-    setChatLimitUnlocked(false);
-    if (user) {
-      setThreadId(crypto.randomUUID());
-      void queryClient.invalidateQueries({ queryKey: ["ai-chats", user.id] });
-    } else {
-      setGuestMessages([]);
-    }
-  }
+  // Selecting part of an answer offers to ask about just that part.
+  useEffect(() => {
+    const onSelect = () => {
+      const selection = window.getSelection();
+      const text = selection?.toString().trim() ?? "";
+      const start = selection?.anchorNode instanceof Element ? selection.anchorNode : selection?.anchorNode?.parentElement;
+      if (!selection?.rangeCount || text.length < 3 || !start?.closest("[data-chat-answer]")) { setQuote(null); return; }
+      const box = selection.getRangeAt(0).getBoundingClientRect();
+      setQuote({ text: text.slice(0, 1500), top: Math.min(box.bottom + 8, window.innerHeight - 60), left: Math.min(Math.max(box.left + box.width / 2, 80), window.innerWidth - 80) });
+    };
+    let timer = 0;
+    const later = () => { window.clearTimeout(timer); timer = window.setTimeout(onSelect, 180); };
+    document.addEventListener("selectionchange", later);
+    return () => { window.clearTimeout(timer); document.removeEventListener("selectionchange", later); };
+  }, []);
+
+  const signInUrl = (kind: "signin" | "signup") => "/auth?next=%2Fchat&mode=" + kind;
+  const activeMode = MODES.find((item) => item.id === mode) ?? MODES[0]!;
+  const firstName = (profile?.display_name || profile?.username || "").split(/\s+/)[0] ?? "";
+  const toolButton = "h-9 shrink-0 gap-1.5 rounded-full px-2.5 text-xs text-muted-foreground hover:text-foreground";
 
   return (
     <div
-      className="expert-chat-shell relative flex h-full min-h-0 w-full overflow-hidden bg-transparent"
-      onDragOver={(event) => {
-        event.preventDefault();
-        setIsDraggingFiles(true);
-      }}
-      onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsDraggingFiles(false);
-      }}
-      onDrop={(event) => {
-        event.preventDefault();
-        setIsDraggingFiles(false);
-        void handleFiles(event.dataTransfer.files);
-      }}
+      className="chat-page relative flex h-full min-h-0 w-full overflow-hidden"
+      onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); setDragging(true); } }}
+      onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
+      onDrop={(event) => { event.preventDefault(); setDragging(false); void addFiles(event.dataTransfer.files); }}
     >
-      {isDraggingFiles && (
-        <div className="pointer-events-none absolute inset-3 z-50 grid place-items-center rounded-2xl border-2 border-dashed border-primary bg-background/90 text-center shadow-2xl">
-          <div>
-            <Paperclip className="mx-auto mb-2 h-8 w-8 text-primary" />
-            <p className="font-semibold">Drop files to attach</p>
-            <p className="mt-1 text-xs text-muted-foreground">Images, text, PDF, DOCX, PPTX and XLSX</p>
-          </div>
+      {dragging && (
+        <div className="pointer-events-none absolute inset-3 z-50 grid place-items-center rounded-2xl border-2 border-dashed border-primary bg-background/90 text-center">
+          <div><Paperclip className="mx-auto mb-2 h-8 w-8 text-primary" /><p className="font-semibold">Drop files to attach them</p><p className="mt-1 text-xs text-muted-foreground">Images, text, code, PDF, Word, PowerPoint and Excel</p></div>
         </div>
       )}
-      {attachmentPreview && (
-        <Dialog open={Boolean(attachmentPreview)} onOpenChange={(open) => { if (!open) setAttachmentPreview(null); }}>
-          <DialogContent className="max-h-[85vh] max-w-3xl overflow-hidden border-[#26364b] bg-[#101a29] text-slate-100">
-            <DialogHeader><DialogTitle className="truncate">{attachmentPreview.name}</DialogTitle><DialogDescription>Attachment preview · {attachmentPreview.mimeType}</DialogDescription></DialogHeader>
-            <div className="max-h-[65vh] overflow-auto rounded-lg border border-[#26364b] bg-[#0b111b] p-3">
-              {attachmentPreview.dataUrl && attachmentPreview.mimeType.startsWith("image/") ? <img src={attachmentPreview.dataUrl} alt={attachmentPreview.name} className="mx-auto max-h-[58vh] max-w-full object-contain" /> : attachmentPreview.text ? <pre className="whitespace-pre-wrap break-words text-xs leading-6 text-slate-200">{attachmentPreview.text.slice(0, 50000)}</pre> : <p className="text-sm text-slate-400">A visual preview is not available for this file type, but its extracted contents can still be used in your conversation.</p>}
-            </div>
-          </DialogContent>
-        </Dialog>
-      )}
-      {artifactPreview && (
-        <div className="fixed inset-0 z-[100] flex flex-col bg-[#080d16]/95 p-3 backdrop-blur-md sm:p-6" role="dialog" aria-modal="true" aria-label="Interactive artifact preview">
-          <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 rounded-t-xl border border-[#26364b] bg-[#101a29] px-4 py-3">
-            <div className="min-w-0"><p className="text-sm font-semibold text-white">Interactive preview</p><p className="text-[11px] text-slate-400">{artifactPreview.language.toUpperCase()} · isolated sandbox</p></div>
-            <div className="flex items-center gap-1 rounded-lg border border-[#26364b] bg-[#0b111b] p-1"><Button type="button" size="sm" variant={artifactTab === "preview" ? "secondary" : "ghost"} className="h-7 px-2 text-xs" onClick={() => setArtifactTab("preview")}>Preview</Button><Button type="button" size="sm" variant={artifactTab === "code" ? "secondary" : "ghost"} className="h-7 px-2 text-xs" onClick={() => setArtifactTab("code")}>Code</Button></div>
-            <div className="flex shrink-0 items-center gap-2">
-              <Button type="button" size="sm" variant="secondary" onClick={() => {
-                const isSvg = artifactPreview.language === "svg";
-                const exportContent = artifactPreview.language === "mermaid"
-                  ? buildArtifactPreviewDocument(artifactPreview.code, artifactPreview.language)
-                  : artifactPreview.code;
-                const blob = new Blob([exportContent], { type: isSvg ? "image/svg+xml;charset=utf-8" : "text/html;charset=utf-8" });
-                const url = URL.createObjectURL(blob);
-                const link = document.createElement("a");
-                link.href = url;
-                link.download = isSvg ? "expert-intelligence-artifact.svg" : "expert-intelligence-artifact.html";
-                link.click();
-                window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-              }}><Download className="mr-1.5 h-4 w-4" /> Export</Button>
-              <Button type="button" size="icon" variant="ghost" aria-label="Close preview" onClick={() => setArtifactPreview(null)}><X className="h-4 w-4" /></Button>
+
+      {userId && sidebarOpen && <>
+        <button type="button" aria-label="Close chat list" className="absolute inset-0 z-30 bg-black/50 md:hidden" onClick={() => setSidebarOpen(false)} />
+        <ChatSidebar
+          userId={userId} threads={threads} loading={threadsQuery.isPending} folders={folders} activeId={threadId} answeringId={live?.threadId ?? null} guestCount={guestMessages.length}
+          onOpen={openThread} onNew={() => void newChat()} onRename={(thread) => void renameThread(thread.threadId, thread.title)} onPatch={(id, patch) => void patchThread(id, patch)}
+          onDelete={(thread) => void removeThread(thread.threadId, thread.title)} onImportGuest={() => void importGuestChat()} onClose={() => setSidebarOpen(false)}
+        />
+      </>}
+
+      <div className="flex h-full min-w-0 flex-1 flex-col bg-background/80">
+        <header className="flex h-14 shrink-0 items-center gap-1 border-b border-border bg-card/70 px-2 sm:px-3">
+          {user && <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0 text-muted-foreground" onClick={() => setSidebarOpen((open) => { if (window.matchMedia("(min-width: 768px)").matches) writeLocal("experts-team:chat-sidebar", open ? "closed" : null); return !open; })} aria-label={sidebarOpen ? "Hide chat list" : "Show chat list"} title={sidebarOpen ? "Hide chat list" : "Show chat list"}><PanelLeft className="h-4 w-4" /></Button>}
+          <a href="/" aria-label="ExpertsTeam home" title="ExpertsTeam home" className="grid h-9 w-9 shrink-0 place-items-center rounded-full"><img src="/logo.svg?v=20261228-1" alt="" className="h-7 w-7 object-contain" /></a>
+          <div className="min-w-0 flex-1 px-1">
+            {user && currentThread
+              ? <button type="button" title="Rename this chat" onClick={() => void renameThread(currentThread.threadId, currentThread.title)} className="block max-w-full truncate rounded text-left text-sm font-semibold hover:text-primary">{title}</button>
+              : <h1 className="truncate text-sm font-semibold">{messages.length ? title : "Expert Intelligence"}</h1>}
+            <p className="truncate text-[11px] text-muted-foreground" role="status">
+              {voice.isVoiceMode ? (voice.isListening ? "Listening to you" : busy ? "Thinking" : voice.isSpeaking ? "Speaking" : "Voice conversation on")
+                : !user && !authLoading ? guestCredits + " free " + (guestCredits === 1 ? "message" : "messages") + " left" : messages.length ? "Expert Intelligence" : "Ready when you are"}
+            </p>
+          </div>
+          <Button type="button" variant="ghost" size="sm" className="hidden h-9 gap-1.5 px-2 text-xs text-muted-foreground lg:inline-flex" onClick={() => window.location.assign("/devstudio")}><Code2 className="h-4 w-4" /> DevStudio</Button>
+          <ChatWorkspaceControls user={user ? { id: user.id, email: user.email ?? "" } : null} threadId={threadId} messages={messages} onContextChange={setChatContext}>
+            <DropdownMenuItem disabled={!messages.length} onSelect={() => void navigator.clipboard.writeText(conversationText()).then(() => toast.success("Chat copied"), () => toast.error("Could not copy the chat."))}><Copy className="h-4 w-4" /> Copy whole chat</DropdownMenuItem>
+            <DropdownMenuItem disabled={!messages.length} onSelect={exportChat}><Download className="h-4 w-4" /> Download as Markdown</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setShortcutsOpen(true)}><Keyboard className="h-4 w-4" /> Keyboard shortcuts</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => window.location.assign("/devstudio")}><Code2 className="h-4 w-4" /> DevStudio</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => window.location.assign("/")}><Home className="h-4 w-4" /> ExpertsTeam home</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem disabled={!messages.length || busy} className="text-destructive focus:text-destructive" onSelect={() => void removeThread(threadId ?? GUEST_THREAD, title)}><Trash2 className="h-4 w-4" /> {user ? "Delete this chat" : "Clear this chat"}</DropdownMenuItem>
+          </ChatWorkspaceControls>
+          {!user && !authLoading && <Button type="button" size="sm" className="h-9 px-3 text-xs" onClick={() => window.location.assign(signInUrl("signin"))}>Sign in</Button>}
+          <Button type="button" variant="secondary" size="icon" className="h-9 w-9 shrink-0" onClick={() => void newChat()} aria-label="New chat" title="New chat"><SquarePen className="h-4 w-4" /></Button>
+        </header>
+
+        <div className="relative min-h-0 flex-1">
+          <div ref={scrollRef} className="h-full overflow-y-auto overscroll-contain" onScroll={(event) => {
+            const element = event.currentTarget;
+            const near = element.scrollHeight - element.scrollTop - element.clientHeight < 120;
+            followRef.current = near;
+            setAtBottom(near);
+            setQuote(null);
+          }}>
+            <div className={"mx-auto flex w-full max-w-3xl flex-col gap-6 px-3 py-6 sm:px-6" + (!messages.length ? " min-h-full justify-center" : "")}>
+              {messagesQuery.isError && (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm">
+                  <p>Your messages could not be loaded.</p><Button size="sm" variant="outline" onClick={() => void messagesQuery.refetch()}>Try again</Button>
+                </div>
+              )}
+              {loadingMessages && !messages.length && !messagesQuery.isError && <div role="status" aria-label="Loading messages" className="space-y-4">{[60, 90, 75].map((width) => <div key={width} className="h-12 animate-pulse rounded-2xl bg-secondary/50" style={{ width: width + "%" }} />)}</div>}
+
+              {!loadingMessages && !messages.length && !messagesQuery.isError && (
+                <div>
+                  <h2 className="text-balance text-2xl font-semibold sm:text-3xl">{welcome(firstName)}</h2>
+                  <p className="mt-1.5 text-muted-foreground">What would you like to do?</p>
+                  <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
+                    {CHAT_STARTERS.map((item) => (
+                      <button key={item.title} type="button" disabled={guestLimited} onClick={() => fillBox(item.text, item.search)} className="group flex items-start gap-3 rounded-2xl border border-border bg-card/70 p-3.5 text-left transition hover:border-primary/50 hover:bg-secondary/50 disabled:opacity-50">
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><item.icon className="h-4 w-4" /></span>
+                        <span className="min-w-0"><span className="block text-sm font-medium">{item.title}</span><span className="mt-0.5 line-clamp-2 block text-xs leading-relaxed text-muted-foreground">{item.text}</span></span>
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-4 text-xs text-muted-foreground">
+                    Type <kbd className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[11px]">/</kbd> for ready-made commands.
+                    {!user && <> <a className="text-primary underline underline-offset-2" href={signInUrl("signup")}>Create an account</a> to keep your chats and ask about images.</>}
+                  </p>
+                </div>
+              )}
+
+              {messages.map((message, index) => (
+                <ChatMessage key={message.id} message={message} last={index === messages.length - 1} busy={busy} signedIn={Boolean(user)} speaking={voice.speakingId === message.id} rating={ratings?.[message.id] ?? 0} sources={sourcesById[message.id]} actions={actions} />
+              ))}
+
+              {liveHere && (
+                <article className="flex gap-3" aria-label="Answer in progress" aria-busy="true">
+                  <AssistantMark />
+                  <div className="min-w-0 flex-1">
+                    {!liveHere.text && <LiveStatus label={liveHere.label} startedAt={liveHere.startedAt} />}
+                    {liveHere.text && <div className="chat-live"><ChatMarkdown content={liveHere.text} live actions={actions} /></div>}
+                    <SourceChips sources={liveHere.sources} />
+                  </div>
+                </article>
+              )}
+
+              {!busy && unfinishedId && unfinishedId === lastMessage?.id && !problemHere && (
+                <div className="flex flex-wrap items-center gap-2 sm:ml-11"><p className="text-xs text-muted-foreground">This answer is not finished.</p><Button type="button" size="sm" variant="secondary" disabled={guestLimited} onClick={() => void sendMessage("Continue exactly from where you stopped.", [])}>Continue</Button></div>
+              )}
+
+              {(problemHere || unanswered) && (
+                <div role={problemHere ? "alert" : "status"} className={"flex flex-wrap items-center gap-3 rounded-xl border p-3 text-sm " + (problemHere ? "border-amber-500/40 bg-amber-500/10" : "border-border bg-card/70")}>
+                  <p className="min-w-0 flex-1 basis-48">{problemHere?.message ?? "This message has no answer yet."}</p>
+                  {problemHere?.code === "guest_limit" || problemHere?.code === "signin"
+                    ? <Button type="button" size="sm" onClick={() => window.location.assign(signInUrl("signin"))}>Sign in</Button>
+                    : unanswered && activeThread && <Button type="button" size="sm" variant="secondary" className="gap-1.5" disabled={guestLimited} onClick={() => void answer(messages, activeThread)}><RefreshCw className="h-3.5 w-3.5" /> {problemHere ? "Try again" : "Answer it"}</Button>}
+                </div>
+              )}
+
+              {!busy && !problemHere && !guestLimited && lastMessage?.role === "ai" && lastMessage.id !== unfinishedId && (
+                <div className="flex flex-wrap gap-2 sm:ml-11" aria-label="Suggested replies">
+                  {followUps(lastMessage.content).map((item) => <button key={item} type="button" onClick={() => void sendMessage(item, [])} className="rounded-full border border-border bg-card/60 px-3 py-1.5 text-xs text-muted-foreground transition hover:border-primary/50 hover:text-foreground">{item}</button>)}
+                </div>
+              )}
             </div>
           </div>
-          <div className="mx-auto min-h-0 w-full max-w-6xl flex-1 overflow-hidden rounded-b-xl border-x border-b border-[#26364b] bg-white">
-            {artifactTab === "preview" ? <iframe title="Generated interactive artifact" className="h-full w-full border-0" sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={buildArtifactPreviewDocument(artifactPreview.code, artifactPreview.language)} /> : <div className="h-full overflow-auto bg-[#0b111b]"><CodeMirror value={artifactPreview.code} height="100%" theme={oneDark} editable basicSetup={{ lineNumbers: true, foldGutter: true }} onChange={(code) => setArtifactPreview((current) => current ? { ...current, code } : current)} extensions={artifactPreview.language === "html" || artifactPreview.language === "svg" ? [html()] : artifactPreview.language === "css" ? [css()] : artifactPreview.language === "json" ? [json()] : ["js", "jsx", "ts", "tsx", "react"].includes(artifactPreview.language) ? [javascript({ jsx: true, typescript: artifactPreview.language === "ts" || artifactPreview.language === "tsx" })] : []} className="h-full text-xs [&_.cm-editor]:min-h-full [&_.cm-editor]:bg-[#0b111b] [&_.cm-gutters]:bg-[#0b111b]" /></div>}
-          </div>
+          {!atBottom && messages.length > 0 && <Button type="button" variant="secondary" size="sm" className="absolute bottom-3 left-1/2 h-9 -translate-x-1/2 gap-1.5 rounded-full border border-border shadow-lg" onClick={scrollToLatest}><ArrowDown className="h-4 w-4" /> Latest</Button>}
         </div>
-      )}
-      <style>{`@keyframes expertai-character-fade { from { opacity: 0; } to { opacity: 1; } }
- .expertai-character-reveal { display: inline; animation: expertai-character-fade 320ms ease-out both; }
-.expertai-code-line-reveal { display: block; animation: expertai-character-fade 320ms ease-out both; }
-@media (prefers-reduced-motion: reduce) { .expertai-character-reveal, .expertai-code-line-reveal { animation: none !important; } }
-.expert-chat-messages { overflow-anchor: auto; scrollbar-gutter: stable; }
-.expert-chat-messages pre { max-width: 100%; }
-.expert-chat-shell { background: transparent; color: #e8eef8; }
-.expert-chat-panel { border: 0; border-radius: 0; background: rgba(11,17,27,.72); box-shadow: none; backdrop-filter: blur(10px); }
-.expert-chat-shell aside { width: 248px; background: #0b111b; border-color: #1c293a; }
-.expert-chat-shell aside > div:first-child { min-height: 64px; padding-inline: 18px; border-color: #1c293a; }
-.expert-chat-shell aside input { height: 38px; border-radius: 11px; border-color: #243247; background: #101a29; color: #e8eef8; }
-.expert-chat-header { min-height: 56px; padding: 8px 14px; border-color: #1c293a; background: rgba(11,17,27,.96); }
-.expert-chat-header p { color: #f1f5fb; }
-.expert-chat-messages { padding: 30px clamp(16px, 5vw, 76px); scroll-padding-bottom: 32px; }
-.expert-chat-messages > * { width: 100%; max-width: 1160px; margin-inline: auto; }
-.expert-chat-message-wrap { width: 100%; max-width: min(96%, 1160px); }
-.expert-chat-message { padding: 14px 17px; border-radius: 18px; line-height: 1.75; box-shadow: 0 8px 28px rgba(0,0,0,.12); }
-.expert-chat-message[data-role="user"] { border: 1px solid rgba(83,145,230,.22); background: #172b46; color: #eff6ff; border-bottom-right-radius: 6px; }
-.expert-chat-message[data-role="ai"] { border: 1px solid #202d40; background: #111a27; color: #dce6f3; border-bottom-left-radius: 6px; }
-.expert-chat-composer { padding: 12px clamp(12px, 4vw, 48px) 14px; border-color: #1c293a; background: linear-gradient(180deg, rgba(11,17,27,.96), #0b111b 35%); }
-.expert-chat-composer > div { max-width: 1160px; margin-inline: auto; }
- .expert-chat-composer textarea { min-height: 52px; max-height: 180px; color: #f3f7fc; font-size: 14px; line-height: 1.6; }
-.expert-chat-composer textarea:focus { border-color: transparent; box-shadow: none; }
-.expert-chat-composer button { transition: transform .16s ease, background .16s ease, border-color .16s ease; }
-.expert-chat-composer button:active { transform: scale(.96); }
-@media (max-width: 767px) { .expert-chat-shell aside { display:flex; } .expert-chat-header { min-height:52px; padding:6px 8px; gap:6px; } .expert-chat-header > div:first-child { gap:5px; } .expert-chat-header > div:last-child { gap:3px; } .expert-chat-header .expert-chat-brand-mark { width:28px; height:28px; } .expert-chat-messages { padding:14px 9px 18px; scroll-padding-bottom:18px; } .expert-chat-message-wrap { max-width:100%; } .expert-chat-message { padding:11px 12px; border-radius:15px; line-height:1.65; } .expert-chat-composer { padding:8px 8px max(9px, env(safe-area-inset-bottom)); } .expert-chat-composer > div { gap:5px; } .expert-chat-composer textarea { min-height:48px; padding:9px 11px; font-size:14px; line-height:1.45; } .expert-chat-composer .composer-tools { flex-wrap:nowrap; gap:2px; padding:5px 6px; } .expert-chat-composer .composer-tools button { height:34px; min-width:32px; } .expert-chat-composer .composer-tools .think-label { display:none; } .expert-chat-composer .composer-tools .send-label { display:inline; } }`}</style>
-      {user && !compact && sidebarOpen && <button type="button" aria-label="Close chat sidebar" className="absolute inset-0 z-30 bg-black/45 md:hidden" onClick={() => setSidebarOpen(false)} />}
-      {user && !compact && sidebarOpen && (
-        <aside className="absolute inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col border-r border-border/70 bg-card shadow-2xl transition-[width] duration-200 md:relative md:inset-auto md:z-auto md:w-[248px] md:shadow-none">
-          <div className="flex items-center justify-between border-b border-border/70 p-3">
-            <div className="flex min-w-0 items-center gap-2 text-sm font-semibold">
-              <MessageSquare className="h-4 w-4 shrink-0 text-primary" />
-              <span className="truncate">Your chats</span>
-            </div>
-          </div>
-          <div className="border-b border-border/70 p-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={threadSearch}
-                onChange={(event) => setThreadSearch(event.target.value)}
-                placeholder="Search conversations"
-                aria-label="Search conversations"
-                className="h-8 pl-8 text-xs"
-              />
-            </div>
-            <div className="mt-2 flex items-center justify-between px-1">
-              <button
-                type="button"
-                onClick={() => setShowArchivedThreads((current) => !current)}
-                className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-secondary hover:text-foreground"
-                aria-pressed={showArchivedThreads}
-              >
-                <Archive className="h-3.5 w-3.5" />
-                {showArchivedThreads ? "Back to chats" : "Archived chats"}
-              </button>
-              <span className="text-[10px] text-muted-foreground">{visibleThreads.length}</span>
-            </div>
-          </div>
-          <div className="border-b border-border/70 px-2 pb-2">
-            <select aria-label="Filter conversations by folder" value={folderFilter || "all"} onChange={(event) => setFolderFilter(event.target.value === "all" ? "" : event.target.value)} className="h-8 w-full rounded-md border border-[#243247] bg-[#101a29] px-2 text-xs text-slate-200">
-              <option value="all">All folders</option>
-              {chatFolders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
-            </select>
-          </div>
-          <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
-            {visibleThreads.length === 0 && (
-              <p className="px-2 py-5 text-xs leading-relaxed text-muted-foreground">
-                Your conversations will appear here when you start chatting.
-              </p>
+
+        <div className="shrink-0 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1 sm:px-6 sm:pb-4">
+          <div className="relative mx-auto w-full max-w-3xl">
+            {guestLimited && (
+              <div role="status" className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                <p>You have used today's free guest messages. Sign in to keep chatting.</p>
+                <div className="flex gap-2"><Button type="button" size="sm" variant="outline" onClick={() => window.location.assign(signInUrl("signup"))}>Create account</Button><Button type="button" size="sm" onClick={() => window.location.assign(signInUrl("signin"))}>Sign in</Button></div>
+              </div>
             )}
-            {visibleThreads.map((thread) => (
-              <div
-                key={thread.threadId}
-                className={`group flex items-center gap-1 rounded-lg ${threadId === thread.threadId ? "bg-primary/10 text-foreground" : "hover:bg-secondary/70"}`}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setThreadId(thread.threadId);
-                    setAttachments([]);
-                  }}
-                  className="min-w-0 flex-1 px-3 py-2.5 text-left"
-                  title={thread.title}
-                >
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    {thread.isPinned && <Pin className="h-3 w-3 shrink-0 text-primary" />}
-                    <span className="block truncate text-xs font-medium">{thread.title || "New conversation"}</span>
-                  </span>
-                  <span className="mt-1 block text-[10px] text-muted-foreground">
-                    {formatDateOnly(thread.updatedAt)}
-                  </span>
-                </button>
+            {commands.length > 0 && (
+              <ul role="listbox" aria-label="Commands" id="chat-commands" className="absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 overflow-y-auto rounded-2xl border border-border bg-popover p-1.5 shadow-2xl">
+                {commands.map((command, index) => (
+                  <li key={command.name} id={"chat-command-" + command.name} role="option" aria-selected={index === commandIndex} ref={(element) => { if (index === commandIndex) element?.scrollIntoView({ block: "nearest" }); }}
+                    onMouseDown={(event) => { event.preventDefault(); pickCommand(command); }} onMouseEnter={() => setCommandIndex(index)}
+                    className={"flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-sm " + (index === commandIndex ? "bg-secondary" : "")}>
+                    <command.icon className="h-4 w-4 shrink-0 text-primary" /><span className="font-medium">/{command.name}</span><span className="truncate text-xs text-muted-foreground">{command.hint}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="chat-composer">
+              {(attachments.length > 0 || readingFiles > 0) && (
+                <div className="flex flex-wrap gap-2 px-3 pt-3">
+                  {attachments.map((file, index) => (
+                    <span key={index} className="inline-flex max-w-[240px] items-center gap-2 rounded-xl border border-border bg-secondary/60 p-1.5 pr-1 text-xs">
+                      {file.dataUrl && file.mimeType.startsWith("image/") ? <img src={file.dataUrl} alt="" className="h-8 w-8 rounded-lg object-cover" /> : <Paperclip className="ml-1 h-3.5 w-3.5 shrink-0 text-primary" />}
+                      <button type="button" className="truncate hover:text-primary" title="Open" onClick={() => setFilePreview(file)}>{file.name}</button>
+                      <button type="button" aria-label={"Remove " + file.name} className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-background hover:text-foreground" onClick={() => setAttachments((current) => current.filter((_, item) => item !== index))}><X className="h-3.5 w-3.5" /></button>
+                    </span>
+                  ))}
+                  {readingFiles > 0 && <span role="status" className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Reading {readingFiles === 1 ? "file" : readingFiles + " files"}</span>}
+                </div>
+              )}
+              <textarea
+                ref={composerRef}
+                value={input}
+                rows={1}
+                aria-label="Message"
+                aria-controls={commands.length ? "chat-commands" : undefined}
+                aria-activedescendant={commands[commandIndex] ? "chat-command-" + commands[commandIndex].name : undefined}
+                placeholder={guestLimited ? "Sign in to keep chatting" : voice.isListening ? "Listening…" : searchWeb ? "What should I look up?" : "Ask anything, or type / for commands"}
+                disabled={guestLimited}
+                onChange={(event) => setInput(event.target.value)}
+                onPaste={(event) => {
+                  const files = Array.from(event.clipboardData.files);
+                  if (files.length) { event.preventDefault(); void addFiles(files); return; }
+                  const text = event.clipboardData.getData("text/plain");
+                  if (text.length > LONG_PASTE) { event.preventDefault(); void addFiles([new File([text], "pasted-text.txt", { type: "text/plain" })]); }
+                }}
+                onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing) return;
+                  if (commands.length) {
+                    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                      event.preventDefault();
+                      setCommandIndex((index) => (index + (event.key === "ArrowDown" ? 1 : commands.length - 1)) % commands.length);
+                      return;
+                    }
+                    if (event.key === "Enter" || event.key === "Tab") { event.preventDefault(); const command = commands[commandIndex] ?? commands[0]; if (command) pickCommand(command); return; }
+                    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setCommandsHidden(true); return; }
+                  }
+                  if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); submit(); }
+                  if (event.key === "ArrowUp" && !input) {
+                    const mine = [...messages].reverse().find((message) => message.role === "user");
+                    if (mine) { event.preventDefault(); fillBox(splitAttachments(mine.content).text); }
+                  }
+                }}
+                className="chat-input block w-full resize-none bg-transparent px-4 pb-1 pt-3 text-base leading-6 outline-none placeholder:text-muted-foreground disabled:opacity-60 sm:text-[15px]"
+              />
+              <div className="flex items-center gap-0.5 px-2 pb-2">
+                <input ref={fileInputRef} type="file" multiple accept="image/*,.txt,.md,.json,.csv,.js,.ts,.tsx,.jsx,.html,.css,.sql,.yaml,.yml,.xml,.pdf,.docx,.pptx,.xlsx" className="hidden" onChange={(event) => { void addFiles(event.target.files); event.target.value = ""; }} />
+                <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0 rounded-full text-muted-foreground" disabled={guestLimited} onClick={() => fileInputRef.current?.click()} aria-label="Attach files" title="Attach files"><Plus className="h-5 w-5" /></Button>
+                <Button type="button" variant="ghost" size="sm" aria-pressed={searchWeb} className={toolButton + (searchWeb ? " bg-primary/15 text-primary hover:bg-primary/20 hover:text-primary" : "")} onClick={() => setSearchWeb((value) => !value)} aria-label="Search the web for this message" title="Search the web for this message"><Globe className="h-4 w-4" /><span className={searchWeb ? "" : "hidden sm:inline"}>Search</span></Button>
                 <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="mr-1 h-8 w-8 shrink-0 text-muted-foreground opacity-100 transition md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 data-[state=open]:opacity-100"
-                      aria-label={`Conversation actions for ${thread.title}`}
-                      title="Conversation actions"
-                    >
-                      <MoreHorizontal className="h-4 w-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-48">
-                    <DropdownMenuItem onSelect={async () => {
-                      const nextTitle = await promptDialog({ title: "Rename conversation", action: "Save", field: { label: "Name", defaultValue: thread.title, maxLength: 120 } });
-                      if (nextTitle === null || !nextTitle.trim()) return;
-                      updateThreadMetadata.mutate({ threadId: thread.threadId, patch: { title: nextTitle.trim().slice(0, 120) } });
-                    }}>
-                      <Pencil className="h-4 w-4" /> Rename
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => updateThreadMetadata.mutate({ threadId: thread.threadId, patch: { is_pinned: !thread.isPinned } })}>
-                      <Pin className="h-4 w-4" /> {thread.isPinned ? "Unpin" : "Pin"}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => updateThreadMetadata.mutate({ threadId: thread.threadId, patch: { is_archived: !thread.isArchived } })}>
-                      <Archive className="h-4 w-4" /> {thread.isArchived ? "Unarchive" : "Archive"}
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      className="text-destructive focus:text-destructive"
-                      onSelect={async () => {
-                        if (await confirmDialog({ title: "Delete this conversation?", description: "This cannot be undone.", action: "Delete", danger: true })) {
-                          deleteThread.mutate(thread.threadId);
-                        }
-                      }}
-                    >
-                      <Trash2 className="h-4 w-4" /> Delete
-                    </DropdownMenuItem>
+                  <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="sm" className={toolButton + (mode === "auto" ? "" : " text-primary")} aria-label={"Answer mode: " + activeMode.label} title="Answer mode">{mode === "auto" ? <Brain className="h-4 w-4" /> : <activeMode.icon className="h-4 w-4" />}<span className={mode === "deep" ? "hidden sm:inline" : ""}>{activeMode.label}</span><ChevronDown className="h-3 w-3" /></Button></DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-60">
+                    {MODES.map((item) => <DropdownMenuItem key={item.id} onSelect={() => { setMode(item.id); writeLocal("experts-team:chat-mode", item.id === "auto" ? null : item.id); }}><span className="min-w-0 flex-1"><span className="block text-sm">{item.label}</span><span className="block text-xs text-muted-foreground">{item.hint}</span></span>{mode === item.id && <Check className="h-4 w-4 text-primary" />}</DropdownMenuItem>)}
                   </DropdownMenuContent>
                 </DropdownMenu>
+                <span className="flex-1" />
+                {input.length > MAX_PROMPT * 0.8 && <span className={"px-1 text-[11px] tabular-nums " + (input.length > MAX_PROMPT ? "text-destructive" : "text-muted-foreground")}>{(MAX_PROMPT - input.length).toLocaleString()}</span>}
+                {!voice.isVoiceMode && <Button type="button" variant={voice.isListening ? "destructive" : "ghost"} size="icon" className="h-9 w-9 shrink-0 rounded-full text-muted-foreground" disabled={guestLimited} onClick={() => void voice.startVoiceInput()} aria-label={voice.isListening ? "Stop voice typing" : "Voice typing"} title={voice.isListening ? "Stop voice typing" : "Voice typing"}>{voice.isListening ? <MicOff className="h-4 w-4 text-destructive-foreground" /> : <Mic className="h-4 w-4" />}</Button>}
+                <Button type="button" variant={voice.isVoiceMode ? "destructive" : "ghost"} size="icon" className="h-9 w-9 shrink-0 rounded-full text-muted-foreground" disabled={guestLimited} onClick={() => voice.toggleVoiceMode()} aria-label={voice.isVoiceMode ? "Stop voice conversation" : "Voice conversation"} title={voice.isVoiceMode ? "Stop voice conversation" : "Voice conversation"}>{voice.isVoiceMode ? <X className="h-4 w-4 text-destructive-foreground" /> : <Headphones className="h-4 w-4" />}</Button>
+                {busy
+                  ? <Button type="button" size="icon" className="ml-1 h-10 w-10 shrink-0 rounded-full" onClick={stop} aria-label="Stop answering" title="Stop answering"><Square className="h-3.5 w-3.5 fill-current" /></Button>
+                  : <Button type="button" size="icon" className="ml-1 h-10 w-10 shrink-0 rounded-full" disabled={!canSend} onClick={submit} aria-label="Send message" title="Send"><ArrowUp className="h-5 w-5" /></Button>}
               </div>
-            ))}
+            </div>
+            <p className="mt-1.5 hidden text-center text-[11px] text-muted-foreground/80 sm:block">Answers can be wrong. Check anything important.</p>
           </div>
-          <div className="border-t border-border/70 p-3 text-[11px] text-muted-foreground">
-            Private conversations · saved to your account
-          </div>
-        </aside>
+        </div>
+      </div>
+
+      {quote && (
+        <button type="button" style={{ top: quote.top, left: quote.left }} className="fixed z-50 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border bg-popover px-3 py-2 text-xs font-medium shadow-xl hover:bg-secondary"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            const quoted = quote.text.split("\n").map((line) => "> " + line).join("\n") + "\n\n";
+            window.getSelection()?.removeAllRanges();
+            setQuote(null);
+            fillBox(quoted + input);
+          }}><Quote className="h-3.5 w-3.5 text-primary" /> Ask about this</button>
       )}
-      <Card className="expert-chat-panel glow-panel flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="expert-chat-header flex items-center justify-between border-b border-border/70 px-4 py-3">
-          <div className="flex min-w-0 items-center gap-2">
-            {user && !compact && (
-              <Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => setSidebarOpen((open) => !open)} aria-label={sidebarOpen ? "Collapse chat sidebar" : "Expand chat sidebar"} title={sidebarOpen ? "Collapse sidebar" : "Show sidebar"}>
-                <PanelLeft className="h-4 w-4" />
-              </Button>
-            )}
-            <a href="/" aria-label="ExpertsTeam home" title="ExpertsTeam home" className="expert-chat-brand-mark grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary/15">
-              <img src="/logo.svg?v=20261228-1" alt="" className="h-7 w-7 object-contain" />
-            </a>
-            <div className="min-w-0">
-              <p className="truncate text-[13px] font-semibold tracking-tight sm:text-sm">Expert Intelligence</p>
-              {isVoiceMode && (
-                <p className="mt-0.5 flex items-center gap-1 text-[10px] font-medium text-primary" role="status" aria-live="polite">
-                  {isListening ? "Listening to you…" : send.isPending ? "Thinking…" : isSpeaking ? "Speaking…" : "Voice chat active"}
-                </p>
-              )}
-              {!user && (
-                <p className="text-xs font-medium text-blue-300">{guestCredits} free messages</p>
-              )}
-            </div>
+      {artifact && <ChatArtifact artifact={artifact} onClose={() => setArtifact(null)} onBuild={buildInDevStudio} />}
+      <Dialog open={filePreview !== null} onOpenChange={(open) => { if (!open) setFilePreview(null); }}>
+        <DialogContent className="max-h-[85dvh] max-w-3xl overflow-hidden">
+          <DialogHeader><DialogTitle className="truncate pr-6">{filePreview?.name}</DialogTitle><DialogDescription>Attached file</DialogDescription></DialogHeader>
+          <div className="max-h-[65dvh] overflow-auto rounded-xl border border-border bg-background p-3">
+            {filePreview?.dataUrl && filePreview.mimeType?.startsWith("image/")
+              ? <img src={filePreview.dataUrl} alt={filePreview.name} className="mx-auto max-h-[58dvh] max-w-full object-contain" />
+              : filePreview?.text ? <pre className="whitespace-pre-wrap break-words text-xs leading-6">{filePreview.text.slice(0, 50_000)}</pre>
+                : <p className="text-sm text-muted-foreground">This kind of file has no preview. Its text is read when you send it.</p>}
           </div>
-
-          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-            <Button type="button" variant="ghost" size="sm" className="hidden h-8 px-2 text-xs sm:inline-flex" onClick={() => window.location.assign("/")}>Home</Button>
-            <Button type="button" variant="outline" size="sm" className="hidden h-8 gap-1.5 px-2 text-xs sm:inline-flex" onClick={() => window.location.assign("/devstudio")}><Code2 className="h-3.5 w-3.5"/><span className="hidden xs:inline sm:inline">DevStudio</span></Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="Export conversation"
-              title="Export conversation as Markdown"
-              onClick={exportConversation}
-              disabled={messages.length === 0}
-            >
-              <Download className="h-4 w-4" />
-            </Button>
-            {onMinimize && (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Minimize Expert Intelligence"
-                title="Minimize Expert Intelligence"
-                onClick={onMinimize}
-              >
-                <Minimize2 className="h-4 w-4" />
-              </Button>
-            )}
-            <Button variant="secondary" size="sm" onClick={newChat} disabled={send.isPending}>
-              New chat
-            </Button>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button type="button" variant="ghost" size="icon" aria-label="Conversation options" title="Conversation options" disabled={send.isPending}>
-                  <MoreHorizontal className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={exportConversation} disabled={messages.length === 0}>
-                  <Download className="h-4 w-4" /> Export conversation
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={async () => {
-                  if (await confirmDialog({ title: "Clear every message in this conversation?", description: "This cannot be undone.", action: "Clear", danger: true })) clear.mutate();
-                }} disabled={clear.isPending}>
-                  <Trash2 className="h-4 w-4" /> Clear conversation
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </div>
-
-        <Dialog open={welcomePromptOpen && !user} onOpenChange={setWelcomePromptOpen}>
-          <DialogContent className="max-w-sm border-[#26364b] bg-[#101a29] text-slate-100">
-            <DialogHeader>
-              <DialogTitle>Welcome to Expert Intelligence</DialogTitle>
-              <DialogDescription>Sign in or create an account to keep your chats. You can also continue as a guest.</DialogDescription>
-            </DialogHeader>
-            <div className="grid gap-2">
-              <Button onClick={() => window.location.assign("/auth?next=%2Fchat&mode=signup")}>Create account</Button>
-              <Button variant="outline" onClick={() => window.location.assign("/auth?next=%2Fchat&mode=signin")}>Sign in</Button>
-              <Button variant="ghost" onClick={() => setWelcomePromptOpen(false)}>Continue as a guest</Button>
-            </div>
-          </DialogContent>
-        </Dialog>
-        <ChatWorkspaceControls user={user ? { id: user.id, email: user.email ?? "" } : null} threadId={threadId} messages={messages} onContextChange={setChatContext} responseMode={responseMode} onResponseModeChange={setResponseMode} />
-        <div ref={messagesContainerRef} onScroll={(event) => { const element = event.currentTarget; shouldFollowChatRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 120; }} className="expert-chat-messages min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
-          {chatNotice && (
-            <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
-              {chatNotice}
-              {!user && /limit|full/i.test(chatNotice) && (
-                <button type="button" className="ml-2 font-semibold text-primary underline" onClick={() => window.location.assign("/auth?next=%2Fchat")}>
-                  Sign in for unlimited chat
-                </button>
-              )}
-            </div>
-          )}
-          {messagesError && (
-            <div
-              role="alert"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3"
-            >
-              <p className="text-sm text-destructive">
-                Could not load your saved messages. Check the database migration, then try again.
-              </p>
-              <Button size="sm" variant="outline" onClick={() => void refetchMessages()}>
-                Retry
-              </Button>
-            </div>
-          )}
-          {messages.length === 0 && (
-            <div className="grid gap-2 sm:grid-cols-2">
-              {[
-                "Show me how to use DevStudio step by step",
-                "Explore the features available on ExpertsTeam",
-                "Help me understand a coding concept",
-                "Research the latest tools for my project",
-              ].map((idea) => (
-                <button
-                  key={idea}
-                  onClick={() => setInput(idea)}
-                  className="animate-rise rounded-lg border border-border bg-secondary/60 p-3 text-left text-sm transition-colors hover:border-primary/60"
-                >
-                  {idea}
-                </button>
-              ))}
-            </div>
-          )}
-          {messages.map((message, messageIndex) => (
-            <div
-              key={message.id}
-              className={`flex gap-2 ${message.role === "user" ? "justify-end" : "justify-start"}`}
-            >
-              {message.role !== "user" && (
-                <span className="mt-1 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary/15">
-                  <Bot className="h-3.5 w-3.5 text-primary" />
-                </span>
-              )}
-              <div className="expert-chat-message-wrap max-w-full min-w-0">
-                <div
-                  className={`expert-chat-message rounded-2xl px-4 py-2 ${
-                    message.role === "user"
-                      ? "bg-primary text-primary-foreground"
-                      : "border border-border bg-secondary"
-                  }`}
-                  data-role={message.role}
-                >
-                  <MessageBody content={message.content} animateCharacters={message.role === "ai" && message.id === animatedMessageId} onPreviewArtifact={(code, language) => { setArtifactPreview({ code, language }); setArtifactTab("preview"); }} />
-                  {message.role === "ai" && extractMarkdownSources(message.content).length > 0 && (
-                    <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border/50 pt-2">
-                      {extractMarkdownSources(message.content).map((source) => (
-                        <a
-                          key={source.url}
-                          href={source.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          title={source.url}
-                          className="inline-flex max-w-full items-center gap-1 rounded-full border border-primary/20 bg-primary/5 px-2.5 py-1 text-[10px] text-primary transition hover:border-primary/50 hover:bg-primary/10"
-                        >
-                          <Globe className="h-3 w-3 shrink-0" />
-                          <span className="max-w-48 truncate">{source.title}</span>
-                        </a>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <div className={`mt-1 flex items-center gap-1 px-1 ${message.role === "user" ? "justify-end" : "justify-start"}`}>
-                  {message.role === "ai" ? (
-                    <>
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="ghost"
-                      className="h-7 w-7 text-muted-foreground"
-                      title="Copy response"
-                      aria-label="Copy response"
-                      onClick={() => {
-                        void navigator.clipboard.writeText(message.content)
-                          .then(() => toast.success("Response copied"))
-                          .catch(() => toast.error("Could not copy this response"));
-                      }}
-                    >
-                      <Copy className="h-3.5 w-3.5" />
-                    </Button>
-                    {user && (
-                      <Button type="button" size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground" title="Branch conversation from this response" aria-label="Branch conversation from this response" disabled={isBranching || send.isPending} onClick={() => void branchConversationAt(messageIndex)}>
-                        <GitBranch className="h-3.5 w-3.5" />
-                      </Button>
-                    )}
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="ghost"
-                      className="h-7 w-7 text-muted-foreground"
-                      title="Read response aloud"
-                      aria-label="Read response aloud"
-                      onClick={() => speakResponse(message.content)}
-                    >
-                      <Volume2 className="h-3.5 w-3.5" />
-                    </Button>
-                    <ChatMessageFeedback userId={user?.id} messageId={message.id} threadId={message.thread_id ?? threadId ?? undefined} />
-                    {messageIndex === messages.length - 1 && (
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        className="h-7 w-7 text-muted-foreground"
-                        title="Regenerate response"
-                        aria-label="Regenerate response"
-                        disabled={send.isPending}
-                        onClick={() => {
-                          let priorUserIndex = -1;
-                          for (let index = messageIndex - 1; index >= 0; index -= 1) {
-                            if (messages[index]?.role === "user") {
-                              priorUserIndex = index;
-                              break;
-                            }
-                          }
-                          if (priorUserIndex < 0) return;
-                          const priorUser = messages[priorUserIndex];
-                          if (!priorUser) return;
-                          send.mutate({
-                            prompt: priorUser.content,
-                            historyOverride: messages.slice(0, priorUserIndex),
-                            saveUserMessage: false,
-                          });
-                        }}
-                      >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                      </Button>
-                    )}
-                    </>
-                  ) : (
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="ghost"
-                      className="h-7 w-7 text-muted-foreground"
-                      title="Edit message"
-                      aria-label="Edit message"
-                      onClick={() => {
-                        setInput(message.content);
-                        setEditingMessageId(message.id);
-                        toast.message("Editing this message will replace it and regenerate the conversation from here.");
-                      }}
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </Button>
-                  )}
-                </div>
-              </div>
-              {message.role === "user" && (
-                <span className="mt-1 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-secondary">
-                  <User className="h-3.5 w-3.5" />
-                </span>
-              )}
-            </div>
-          ))}
-          {send.isPending && (
-            <div className="flex justify-start gap-2">
-              <span className="mt-1 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary/15">
-                <Bot className="h-3.5 w-3.5 text-primary" />
-              </span>
-              <div className="w-full max-w-[1160px] rounded-2xl border border-border bg-secondary px-4 py-2">
-                {streamingReply ? (
-                  <MessageBody content={streamingReply} streaming onPreviewArtifact={(code, language) => setArtifactPreview({ code, language })} />
-                ) : (
-                  <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Loader2 className="h-3 w-3 animate-spin" /> Expert Intelligence is thinking…
-                  </p>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="expert-chat-composer border-t border-border/70 p-3">
-          {editingMessageId && (
-            <div className="mb-2 flex items-center justify-between rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
-              <span>Editing a previous message — later replies will be replaced.</span>
-              <Button type="button" size="sm" variant="ghost" className="h-6 px-2" onClick={() => { setEditingMessageId(null); setInput(""); }}>
-                <X className="mr-1 h-3 w-3" /> Cancel
-              </Button>
-            </div>
-          )}
-          {guestCreditsExhausted && (
-            <div
-              role="status"
-              className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm"
-            >
-              You've reached your guest message limit. Sign in to use unlimited chat.{" "}
-              <button
-                type="button"
-                className="ml-2 font-semibold text-primary underline"
-                onClick={() => window.location.assign("/auth?next=%2Fchat")}
-              >
-                Sign in / Create account
-              </button>
-            </div>
-          )}
-          {chatIsFull && (
-            <div
-              role="status"
-              className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm"
-            >
-              <span>This chat has reached its message limit. Your conversation is saved.</span>
-              <Button size="sm" onClick={continueChatting}>Continue chatting</Button>
-            </div>
-          )}
-          {attachments.length > 0 && (
-            <div className="mb-2 flex flex-wrap gap-2">
-              {attachments.map((attachment) => (
-                <span
-                  key={`${attachment.name}-${attachment.size ?? 0}`}
-                  className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary/70 px-2 py-1 text-xs"
-                >
-                  {attachment.dataUrl && attachment.mimeType?.startsWith("image/") ? (
-                    <img src={attachment.dataUrl} alt="" className="h-6 w-6 rounded object-cover" />
-                  ) : (
-                    <Paperclip className="h-3 w-3 text-muted-foreground" />
-                  )}
-                  <button type="button" className="max-w-48 truncate text-left hover:text-primary" onClick={() => setAttachmentPreview(attachment)} title="Preview attachment">{attachment.name}</button>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${attachment.name}`}
-                    onClick={() =>
-                      setAttachments((current) =>
-                        current.filter((item) => item.name !== attachment.name),
-                      )
-                    }
-                    className="ml-1 text-muted-foreground hover:text-foreground"
-                  >
-                    ×
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-          {thinkingMode && <p className="mb-2 flex items-center gap-2 text-[11px] text-primary"><Brain className="h-3.5 w-3.5" /> Deeper analysis enabled</p>}
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            accept="image/*,.txt,.md,.json,.csv,.js,.ts,.tsx,.jsx,.html,.css,.sql,.yaml,.yml,.xml,.pdf,.docx,.pptx,.xlsx"
-            className="hidden"
-            onChange={(event) => {
-              void handleFiles(event.target.files);
-              event.target.value = "";
-            }}
-          />
-          <div className="w-full rounded-2xl border border-[#26364b] bg-[#111b2a] shadow-[0_12px_36px_rgba(0,0,0,.22)] transition-colors focus-within:border-[#4b8ee8] focus-within:shadow-[0_0_0_3px_rgba(59,130,246,.12)]">
-            <Textarea
-              ref={composerTextareaRef}
-              value={input}
-              rows={1}
-              aria-label="Message to Expert Intelligence"
-              placeholder="Ask Expert Intelligence anything…"
-              onChange={(event) => setInput(event.target.value)}
-              disabled={chatIsFull || guestCreditsExhausted}
-              onKeyDownCapture={(event) => {
-                // Capture Enter before parent composer/shortcut handlers can consume it.
-                if ((event.key === "Enter" || event.code === "NumpadEnter") &&
-                    !event.shiftKey && event.nativeEvent.isComposing !== true) {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  submit();
-                }
-              }}
-              className="min-h-[52px] max-h-[180px] w-full resize-none overflow-y-hidden border-0 bg-transparent px-4 py-3 text-sm leading-6 shadow-none focus-visible:ring-0"
-            />
-            <div className="composer-tools flex flex-wrap items-center gap-1.5 border-t border-[#26364b]/80 px-2.5 py-2">
-              <Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground" onClick={() => fileInputRef.current?.click()} aria-label="Attach files" title="Attach files">
-                <Paperclip className="h-4 w-4" />
-              </Button>
-
-              <Button
-                type="button"
-                variant={thinkingMode ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setThinkingMode((current) => !current)}
-                aria-pressed={thinkingMode}
-                aria-label={thinkingMode ? "Turn deeper analysis off" : "Think more deeply about this message"}
-                title="Use deeper analysis"
-                className={thinkingMode ? "h-8 shrink-0 gap-1.5 bg-primary px-2.5 text-xs text-primary-foreground" : "h-8 shrink-0 gap-1.5 px-2.5 text-xs text-muted-foreground"}
-              >
-                <Brain className="h-4 w-4" /><span className="think-label">Think</span>
-              </Button>
-              <Button type="button" variant={isVoiceMode ? "destructive" : "ghost"} size="icon" className="h-8 w-8 shrink-0 text-muted-foreground" onClick={toggleVoiceMode} aria-label={isVoiceMode ? "Stop voice conversation" : "Start voice conversation"} title={isVoiceMode ? "Stop voice conversation" : "Voice conversation"}>
-                {isVoiceMode ? <MicOff className="h-4 w-4" /> : <Headphones className="h-4 w-4" />}
-              </Button>
-              {!isVoiceMode && (
-                <Button type="button" variant={isListening ? "destructive" : "ghost"} size="icon" className="h-8 w-8 shrink-0 text-muted-foreground" onClick={startVoiceInput} aria-label={isListening ? "Stop voice typing" : "Voice typing"} title={isListening ? "Stop voice typing" : "Voice typing"}>
-                  {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-                </Button>
-              )}
-              <span className="flex-1" />
-              {send.isPending ? (
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  className="h-8 shrink-0 gap-1.5"
-                  onClick={() => {
-                    abortControllerRef.current?.abort();
-                    void readerRef.current?.cancel().catch(() => undefined);
-                    if (streamUpdateTimerRef.current !== null) {
-                      window.clearInterval(streamUpdateTimerRef.current);
-                      streamUpdateTimerRef.current = null;
-                    }
-                    voiceSpeechQueueRef.current = [];
-                    voiceSpeechBufferRef.current = "";
-                    voiceSpeechActiveRef.current = false;
-                    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-                    toast.message("Response generation stopped.");
-                  }}
-                  aria-label="Stop generating"
-                  title="Stop generating"
-                >
-                  <Square className="h-3.5 w-3.5 fill-current" /><span className="text-xs">Stop</span>
-                </Button>
-              ) : (
-                <Button onClick={submit} disabled={chatIsFull || guestCreditsExhausted} size="sm" className="h-8 shrink-0 gap-1.5 px-3" aria-label="Send message">
-                  <Send className="h-3.5 w-3.5" /><span className="send-label text-xs">Send</span>
-                </Button>
-              )}
-            </div>
-          </div>
-        </div>
-      </Card>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={shortcutsOpen} onOpenChange={setShortcutsOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>Keyboard shortcuts</DialogTitle><DialogDescription>On a Mac, use ⌘ instead of Ctrl.</DialogDescription></DialogHeader>
+          <dl className="divide-y divide-border text-sm">
+            {[["Send", "Enter"], ["New line", "Shift + Enter"], ["Commands", "/"], ["Your last message again", "↑"], ["Stop the answer", "Esc"], ["New chat", "Ctrl + Shift + O"], ["Search chats", "Ctrl + K"], ["This list", "?"]].map(([name, keys]) => (
+              <div key={name} className="flex items-center justify-between gap-4 py-2"><dt>{name}</dt><dd><kbd className="rounded border border-border bg-secondary px-2 py-0.5 font-mono text-xs">{keys}</kbd></dd></div>
+            ))}
+          </dl>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
-export const ExpertAiChat = ChrisAiChat;
+/** What is happening while no words have arrived yet, with the time it has taken. */
+function LiveStatus({ label, startedAt }: { label: string; startedAt: number }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setSeconds(Math.floor((Date.now() - startedAt) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, [startedAt]);
+  return <p role="status" className="flex min-h-9 items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin text-primary" />{label}{seconds >= 3 && <span className="text-xs tabular-nums">{seconds}s</span>}</p>;
+}
