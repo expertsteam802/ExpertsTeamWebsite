@@ -2,6 +2,7 @@ import { APP_URL } from "@/lib/app-url";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { SERVER_START_MINUTES } from "@/lib/studio-plans";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { baseProjectSlug } from "@/lib/agent-project-slug";
@@ -20,15 +21,6 @@ function getAgentErrorMessage(error: unknown): string {
   return String(error);
 }
 
-
-export const claimFreeAiCredits = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .validator((input: unknown) => z.object({}).parse(input))
-  .handler(async ({ context }) => {
-    const { data, error } = await context.supabase.rpc("claim_free_ai_credits");
-    if (error) throw new Error(getAgentErrorMessage(error) || "Could not reset your free AI credits.");
-    return { credits: Number(data ?? 0) };
-  });
 
 const referenceImageSchema = z.object({
   name: z.string().max(180),
@@ -148,12 +140,7 @@ export const runCodingAgent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => codingRequest.parse(input))
   .handler(async ({ data, context }) => {
-    const { data: profile, error: profileError } = await context.supabase
-      .from("profiles")
-      .select("ai_credits")
-      .eq("id", context.userId)
-      .single();
-    if (profileError) throw new Error(profileError.message);
+    const usage = await (await import("./studio-usage.server")).readStudioUsage(context.supabase);
     const userRoles = await getUserRoles(context.supabase, context.userId);
     const isAdmin = userRoles.has("admin");
     const userProvider = data.mode === "chat" ? undefined : await loadUserAiProvider(context.userId);
@@ -236,9 +223,11 @@ export const runCodingAgent = createServerFn({ method: "POST" })
     }
     const creditCost = data.modelTier === "architect" ? 3
       : data.modelTier === "balanced" ? 2 : 1;
-    if (data.mode !== "chat" && !isAdmin && !userProvider && profile.ai_credits < creditCost)
+    if (data.mode !== "chat" && !isAdmin && !userProvider && usage.available < creditCost)
       throw new Error(
-        `This model requires ${creditCost} AI credits. Visit Credits to claim daily rewards, invite friends, or purchase more credits, or choose Fast.`,
+        usage.available > 0
+          ? `This needs ${creditCost} credits and you have ${usage.available} left today. Switch to Fast, or come back tomorrow for ${usage.dailyLimit} new free credits.`
+          : `You have used today's ${usage.dailyLimit} credits. New ones arrive tomorrow, or choose a plan to keep going now. Questions are still free.`,
       );
     if (data.mode !== "chat") await assertBuilderResourcePolicy(context.supabase, context.userId, data.files, data.prompt);
     let groundedPrompt = data.prompt;
@@ -267,7 +256,9 @@ export const runCodingAgent = createServerFn({ method: "POST" })
     }
     const frameworkPrompt = data.framework
       ? data.mode === "build"
-        ? "\n\nTARGET FRAMEWORK (must follow exactly): " + data.framework + ". Generate a complete idiomatic multi-file project for this framework; do not substitute another stack."
+        ? "\n\nTARGET FRAMEWORK (must follow exactly): " + data.framework + ". Keep this framework and its existing structure; do not substitute another stack."
+          + (data.framework === "html" ? " It runs directly in the browser with no install or build step: keep everything reachable from index.html (sections or JavaScript views instead of separate HTML pages), use plain HTML, CSS and JavaScript files, and make it look finished on phones." : "")
+          + " Write the message field for someone who does not program: say in one to three short sentences what they will see and how to use it. Do not mention file names, code, frameworks or tests."
         : "\n\nCURRENT PROJECT FRAMEWORK: " + data.framework + ". Treat this as project context; do not generate or modify project files."
       : "";
     const agentData = {
@@ -275,7 +266,7 @@ export const runCodingAgent = createServerFn({ method: "POST" })
       projectId: data.projectId,
       prompt: groundedPrompt + frameworkPrompt,
       userProvider,
-      allowProviderFallback: data.mode !== "chat" && (isAdmin || profile.ai_credits >= creditCost),
+      allowProviderFallback: data.mode !== "chat" && (isAdmin || usage.available >= creditCost),
       pluginTools,
       executePluginAction: async (input: { connectionId: string; action: string; payload: Record<string, unknown> }) =>
         executePluginAction({ data: { ...input, projectId: data.projectId, approved: false } }),
@@ -314,7 +305,7 @@ export const runCodingAgent = createServerFn({ method: "POST" })
       ) => Promise<{ error: { message: string } | null }>;
       const { error: creditError } = await consumeCredits("consume_ai_credits", {
         p_amount: creditCost,
-        p_description: `Agent ${data.mode ?? "build"} · ${data.modelTier ?? "fast"} model`,
+        p_description: (data.mode === "plan" ? "Plan: " : "Build: ") + data.prompt.replace(/\s+/g, " ").slice(0, 80),
       });
       if (creditError) throw new Error(creditError.message || "Could not deduct model credits.");
     }
@@ -375,9 +366,11 @@ export const startAgentProjectPreview = createServerFn({ method: "POST" })
       ? settingsResult.data.site_branding_settings as Record<string, unknown> : {};
     const terminal = root.terminalSettings && typeof root.terminalSettings === "object"
       ? root.terminalSettings as Record<string, unknown> : {};
-    const rawTimeout = Number(terminal.idleTimeoutMinutes ?? 30);
-    const idleTimeoutMinutes = Number.isInteger(rawTimeout) && rawTimeout >= 0 && rawTimeout <= 1440 ? rawTimeout : 30;
-    const server = await startDaytonaProjectPreview(data.projectId, files, { ...publicEnvironment, ...privateEnvironment }, binaryAssets, { idleTimeoutMinutes, accountId });
+    const { assertSharedMachineAllowed, recordSharedMachine, sharedIdleMinutes, sharedLifetimeMinutes } = await import("./studio-usage.server");
+    const allowance = await assertSharedMachineAllowed(context.userId);
+    const idleTimeoutMinutes = sharedIdleMinutes(terminal.idleTimeoutMinutes, allowance.unlimited);
+    const server = await startDaytonaProjectPreview(data.projectId, files, { ...publicEnvironment, ...privateEnvironment }, binaryAssets, { idleTimeoutMinutes, accountId, lifetimeMinutes: sharedLifetimeMinutes(allowance) });
+    await recordSharedMachine({ userId: context.userId, projectId: data.projectId, machineName: "server:" + data.projectId, kind: "server", event: "fixed", seconds: SERVER_START_MINUTES * 60 });
     return { url: server.url, port: server.port, provider: "daytona" as const };
   });
 
@@ -408,16 +401,10 @@ export const runAgentSelfHeal = createServerFn({ method: "POST" })
       .maybeSingle();
     if (projectError) throw new Error(projectError.message);
     if (!project) throw new Error("This project is unavailable or you do not have permission to repair it.");
-    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    const { count, error: attemptsError } = await supabaseAdmin
-      .from("agent_project_checkpoints")
-      .select("id", { count: "exact", head: true })
-      .eq("project_id", data.projectId)
-      .eq("user_id", ownerUserId)
-      .eq("name", "Before free runtime repair")
-      .gte("created_at", since);
-    if (attemptsError) throw new Error(attemptsError.message);
-    if ((count ?? 0) >= 3) throw new Error("This project has reached its three free automatic repair attempts for the last 24 hours. Review the error manually or use Build mode.");
+    const { useFreeRepair } = await import("./studio-usage.server");
+    if (!(await useFreeRepair(context.userId))) {
+      throw new Error("You have used today's 5 free repairs. Describe the problem in the chat and it will be fixed as a normal change.");
+    }
     const { runAgentSelfHeal: repair } = await import("./agent.server");
     return repair({ error: data.error, files: data.files, userProvider: await loadUserAiProvider(context.userId) });
   });
@@ -1454,12 +1441,15 @@ export const startAgentTerminal = createServerFn({ method: "POST" })
       if (!credential?.apiKey) throw new Error("The shared Daytona runtime is not configured. Ask the site administrator to set DAYTONA_API_KEY in Vercel.");
       const { startDaytonaProjectTerminal, daytonaTerminalSandboxName } = await import("./daytona-terminal.server");
       const terminalName = daytonaTerminalSandboxName(context.userId, data.projectId, "daytona1", randomUUID());
-      const configuredIdle = Number(terminal.idleTimeoutMinutes ?? 30);
-      const idleTimeoutMinutes = Number.isInteger(configuredIdle) && configuredIdle >= 0 && configuredIdle <= 1440 ? configuredIdle : 30;
-      return startDaytonaProjectTerminal(
+      const { assertSharedMachineAllowed, recordSharedMachine, sharedIdleMinutes, sharedLifetimeMinutes } = await import("./studio-usage.server");
+      const allowance = await assertSharedMachineAllowed(context.userId);
+      const idleTimeoutMinutes = sharedIdleMinutes(terminal.idleTimeoutMinutes, allowance.unlimited);
+      const session = await startDaytonaProjectTerminal(
         terminalName, files, data.username ?? "ExpertsTeam", cli as "kilo" | "opencode" | "aider",
-        binaryAssets, {}, "daytona1", idleTimeoutMinutes, credential.apiKey,
+        binaryAssets, {}, "daytona1", idleTimeoutMinutes, credential.apiKey, sharedLifetimeMinutes(allowance),
       );
+      await recordSharedMachine({ userId: context.userId, projectId: data.projectId, machineName: terminalName, kind: "agent", event: "start" });
+      return session;
     }
 
     if (data.provider === "upstash") {
@@ -1504,6 +1494,31 @@ export const touchAgentTerminal = createServerFn({ method: "POST" })
     return (await import("./instabox-terminal.server")).touchInstaBoxTerminalSession(
       context.userId, data.projectId, data.sandboxName.slice("instabox:".length),
     );
+  });
+
+/** Counts the time of a connected shared machine, and ends it when the monthly allowance is used. */
+export const recordAgentMachineTime = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({
+    projectId: z.string().uuid(),
+    sandboxName: z.string().min(20).max(80).regex(/^[^:]+$/),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    await assertProjectOwnership(context.supabase, data.projectId, context.userId);
+    const { assertDaytonaTerminalSandboxName, stopDaytonaProjectTerminal } = await import("./daytona-terminal.server");
+    const machineName = assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId);
+    const { recordSharedMachine } = await import("./studio-usage.server");
+    const run = { userId: context.userId, projectId: data.projectId, machineName, kind: "agent" as const };
+    const allowance = await recordSharedMachine({ ...run, event: "beat" });
+    if (allowance.reason !== "plan" && allowance.reason !== "platform") {
+      return { ended: false, minutesLeft: allowance.minutesLeft, message: "" };
+    }
+    const { getUserDevStudioProviderCredential } = await import("./devstudio-provider-credentials.server");
+    const credential = await getUserDevStudioProviderCredential(context.userId, "daytona");
+    await stopDaytonaProjectTerminal(machineName, credential?.apiKey);
+    await recordSharedMachine({ ...run, event: "end" });
+    const { machineLimitMessage } = await import("./studio-plans");
+    return { ended: true, minutesLeft: 0, message: machineLimitMessage(allowance.reason) };
   });
 
 export const pushAgentTerminalFiles = createServerFn({ method: "POST" })
@@ -1712,8 +1727,9 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
       ? settings.site_branding_settings as Record<string, unknown> : {};
     const terminalSettings = settingsRoot.terminalSettings && typeof settingsRoot.terminalSettings === "object" && !Array.isArray(settingsRoot.terminalSettings)
       ? settingsRoot.terminalSettings as Record<string, unknown> : {};
-    const configuredIdle = Number(terminalSettings.idleTimeoutMinutes ?? 30);
-    const idleTimeoutMinutes = Number.isInteger(configuredIdle) && configuredIdle >= 0 && configuredIdle <= 1440 ? configuredIdle : 30;
+    const { assertSharedMachineAllowed, recordSharedMachine, sharedIdleMinutes, sharedLifetimeMinutes } = await import("./studio-usage.server");
+    const allowance = await assertSharedMachineAllowed(context.userId);
+    const idleTimeoutMinutes = sharedIdleMinutes(terminalSettings.idleTimeoutMinutes, allowance.unlimited);
 
     const roleSet = await getUserRoles(context.supabase, context.userId);
     const roleMap = {
@@ -1752,7 +1768,7 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
       try {
         server = await startDaytonaProjectPreview(
           data.projectId, files, projectEnvironment, binaryAssets,
-          { preferProduction: true, idleTimeoutMinutes, accountId },
+          { preferProduction: true, idleTimeoutMinutes, accountId, lifetimeMinutes: sharedLifetimeMinutes(allowance) },
         );
         selectedAccount = accountId;
         break;
@@ -1762,6 +1778,8 @@ export const deployNodeProjectToDaytona = createServerFn({ method: "POST" })
       }
     }
     if (!server || !selectedAccount) throw new Error("All Daytona accounts assigned to your rank failed. " + failures.join(" | "));
+    await recordSharedMachine({ userId: context.userId, projectId: data.projectId, machineName: "server:" + data.projectId, kind: "server", event: "fixed", seconds: SERVER_START_MINUTES * 60 })
+      .catch((error) => console.warn("[Agent Studio] Could not record server time:", error));
 
     const { error: accountUpdateError } = await context.supabase.from("agent_projects")
       .update({ daytona_deployment_account: selectedAccount })
@@ -1835,7 +1853,11 @@ export const stopAgentTerminal = createServerFn({ method: "POST" })
     const credential = await getUserDevStudioProviderCredential(context.userId, "daytona");
     if (!credential?.apiKey) throw new Error("Your Daytona connection is missing. Reconnect it before stopping this terminal.");
     const { assertDaytonaTerminalSandboxName, stopDaytonaProjectTerminal } = await import("./daytona-terminal.server");
-    return stopDaytonaProjectTerminal(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId), credential.apiKey);
+    const machineName = assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId);
+    const stopped = await stopDaytonaProjectTerminal(machineName, credential.apiKey);
+    await (await import("./studio-usage.server")).recordSharedMachine({ userId: context.userId, projectId: data.projectId, machineName, kind: "agent", event: "end" })
+      .catch((error) => console.warn("[Agent Studio] Could not close the machine time record:", error));
+    return stopped;
   });
 
 
@@ -1935,7 +1957,10 @@ export const refreshAgentTerminal = createServerFn({ method: "POST" })
     const credential = await getUserDevStudioProviderCredential(context.userId, "daytona");
     if (!credential?.apiKey) throw new Error("Your Daytona connection is missing. Reconnect it before restoring this terminal.");
     const { assertDaytonaTerminalSandboxName, refreshDaytonaProjectTerminal } = await import("./daytona-terminal.server");
-    return refreshDaytonaProjectTerminal(assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId), credential.apiKey);
+    const machineName = assertDaytonaTerminalSandboxName(context.userId, data.sandboxName, data.projectId);
+    const session = await refreshDaytonaProjectTerminal(machineName, credential.apiKey);
+    await (await import("./studio-usage.server")).recordSharedMachine({ userId: context.userId, projectId: data.projectId, machineName, kind: "agent", event: "start" });
+    return session;
   });
 
 const aiProviderInput = z.object({

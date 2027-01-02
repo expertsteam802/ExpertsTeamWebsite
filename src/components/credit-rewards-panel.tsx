@@ -61,6 +61,7 @@ export function CreditRewardsPanel() {
     void queryClient.invalidateQueries({ queryKey: ["ai-credit-ledger", user?.id] });
     void queryClient.invalidateQueries({ queryKey: ["auth-user"] });
     void queryClient.invalidateQueries({ queryKey: ["profile", user?.id] });
+    void queryClient.invalidateQueries({ queryKey: ["studio-usage", user?.id] });
   }, [queryClient, user?.id]);
 
   useEffect(() => {

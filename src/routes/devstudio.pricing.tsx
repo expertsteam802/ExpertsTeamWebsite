@@ -1,131 +1,210 @@
-import { appUrl } from "@/lib/app-url";
+import type { ReactNode } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Check, CreditCard, ShieldCheck, Smartphone, Sparkles, Zap } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 
-import { StudioPlanCheckoutButton } from "@/components/studio-plan-checkout";
 import { FlutterwavePaymentReturn } from "@/components/flutterwave-payment-return";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { CreditCosts, PlanCards, UsageMeters } from "@/components/studio/studio-usage";
+import { useStudioUsage } from "@/hooks/use-studio-usage";
+import { appUrl } from "@/lib/app-url";
+import { formatMinutes, STUDIO_PLANS } from "@/lib/studio-plans";
+
+const description = `Build websites and apps by describing them. ${STUDIO_PLANS.free.dailyCredits} free credits every day, and paid plans from ${STUDIO_PLANS.starter.priceUsd} to ${STUDIO_PLANS.pro.priceUsd} for 30 days.`;
 
 export const Route = createFileRoute("/devstudio/pricing")({
   head: () => ({
     meta: [
       { name: "robots", content: "noindex, nofollow" },
-      { title: "DevStudio Plans | ExpertsTeam" },
-      { name: "description", content: "Manage your DevStudio AI building credits with affordable 30-day plans." },
-      { property: "og:title", content: "DevStudio Plans | ExpertsTeam" },
-      { property: "og:description", content: "Free, Starter and Pro plans for building and shipping software with ExpertsTeam." },
+      { title: "DevStudio plans and credits | ExpertsTeam" },
+      { name: "description", content: description },
+      { property: "og:title", content: "DevStudio plans and credits | ExpertsTeam" },
+      { property: "og:description", content: description },
     ],
     links: [{ rel: "canonical", href: appUrl("/devstudio/pricing") }],
   }),
   component: PricingPage,
 });
 
-const freeFeatures = [
-  "100 free AI credits to get started",
-  "Create and save software projects",
-  "Code editor, terminal and browser preview when available",
-  "GitHub, publishing, developer resources and community features",
-];
-const starterFeatures = [
-  "25,000 AI credits for 30 days",
-  "Full DevStudio project workspace",
-  "AI-assisted code generation and editing",
-  "Terminal, preview and project file persistence",
-  "GitHub import and supported deployment integrations",
-];
-const proFeatures = [
-  "100,000 AI credits for 30 days",
-  "Everything in Starter",
-  "Four times Starter's AI credit allowance",
-  "More room for longer and larger AI build sessions",
-  "Best value for frequent Dev Studio use",
+const comparison = [
+  {
+    label: "Building for free",
+    ours: `${STUDIO_PLANS.free.dailyCredits} credits every day`,
+    lovable: "5 credits a day, at most 30 a month",
+    bolt: "300K tokens a day, at most 1M a month",
+  },
+  {
+    label: "First paid plan",
+    ours: `${STUDIO_PLANS.starter.priceUsd} for 30 days`,
+    lovable: "$25 a month",
+    bolt: "$25 a month",
+  },
+  {
+    label: "Remove the builder's badge from your app",
+    ours: `From ${STUDIO_PLANS.starter.priceUsd}`,
+    lovable: "From $25 a month",
+    bolt: "From $25 a month",
+  },
 ];
 
-function FeatureList({ items }: { items: string[] }) {
+const questions: Array<[string, ReactNode]> = [
+  [
+    "What is a credit?",
+    "One credit is one thing you ask the builder to make or change. It does not matter how long the text is.",
+  ],
+  [
+    "What happens when today's credits are used up?",
+    "Your app stays online and you can still edit, preview, publish and ask questions. New credits arrive the next day. Extra credits from a plan, a daily check-in or an invited friend are used only after today's credits.",
+  ],
+  [
+    "What is shared machine time?",
+    <>
+      Most people never need it. The chat builder and the preview run without it. It is for the
+      advanced agent, which works in a real computer in the cloud. Free includes{" "}
+      {formatMinutes(STUDIO_PLANS.free.machineMinutes)} a month on our machine. You can also connect
+      your own GitHub, InstaBox or Upstash account, and that time is not counted here. All members
+      share a monthly limit on our machines, so they can be full at the end of a month.
+    </>,
+  ],
+  [
+    "Does a plan renew by itself?",
+    "No. A plan lasts 30 days and then you are back on Free, without a new payment. Your apps and your extra credits stay. If you pay again early, the 30 days are added to the time you have left.",
+  ],
+  [
+    "How do I pay?",
+    "With MTN Mobile Money, Airtel Money, Visa or Mastercard, through Flutterwave. You pay the amount in RWF. The dollar amounts are rounded. The plan starts when Flutterwave confirms the payment.",
+  ],
+];
+
+function MyUsage() {
+  const usage = useStudioUsage();
+  if (!usage.data) return null;
   return (
-    <ul className="mt-6 space-y-3">
-      {items.map((feature) => (
-        <li key={feature} className="flex items-start gap-2 text-sm leading-6">
-          <Check className="mt-1 h-4 w-4 shrink-0 text-primary" />
-          <span>{feature}</span>
-        </li>
-      ))}
-    </ul>
+    <section
+      aria-labelledby="plan-usage"
+      className="mt-12 rounded-2xl border border-[#26364D] bg-[#0F1726] p-5 sm:p-6"
+    >
+      <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] md:gap-10">
+        <div>
+          <h2 id="plan-usage" className="text-lg font-semibold text-white">
+            Your usage
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-[#A9B6C9]">
+            You are on {usage.data.planName}
+            {usage.data.expiresAt
+              ? ` until ${new Date(usage.data.expiresAt).toLocaleDateString(undefined, { day: "numeric", month: "long" })}`
+              : ""}
+            . You can{" "}
+            <Link to="/earn" className="text-[#93C5FD] underline underline-offset-2">
+              earn more credits
+            </Link>{" "}
+            for free.
+          </p>
+        </div>
+        <UsageMeters usage={usage.data} />
+      </div>
+    </section>
   );
 }
 
 function PricingPage() {
   return (
     <main className="min-h-screen bg-[#080B12] text-slate-100">
-      <div className="flex h-[52px] items-center justify-between border-b border-slate-800 px-4 sm:px-7"><Link to="/devstudio" className="text-sm text-slate-400 hover:text-white">← Back to DevStudio</Link><span className="text-xs font-semibold text-blue-300">DEVSTUDIO</span></div>
+      <header className="flex h-[52px] items-center border-b border-[#1E293B] px-4 sm:px-7">
+        <Link
+          to="/devstudio"
+          className="inline-flex items-center gap-2 text-sm text-[#A9B6C9] hover:text-white"
+        >
+          <ArrowLeft size={15} aria-hidden /> DevStudio
+        </Link>
+      </header>
       <FlutterwavePaymentReturn />
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:py-16">
-        <header className="mx-auto max-w-3xl text-center">
-          <span className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary">
-            <Sparkles className="h-3.5 w-3.5" /> Dev Studio
-          </span>
-          <h1 className="mt-5 font-display text-4xl font-bold tracking-tight sm:text-6xl">
-            Build more. <span className="brand-text">Pay less.</span>
-          </h1>
-          <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-muted-foreground">
-            Start free or choose a 30-day plan when you need more AI building capacity.
-          </p>
-        </header>
+      <div className="mx-auto max-w-5xl px-4 pb-20 pt-12 sm:px-6 sm:pt-16">
+        <h1 className="max-w-2xl text-balance text-3xl font-semibold leading-tight tracking-tight text-white sm:text-5xl">
+          Build free every day. The biggest plan is {STUDIO_PLANS.pro.priceUsd}.
+        </h1>
+        <p className="mt-4 max-w-2xl text-base leading-7 text-[#A9B6C9]">
+          Free has everything you need to make an app and put it online. Pay only if you want to
+          build more each day.
+        </p>
 
-        <section aria-label="Dev Studio plans" className="mt-10 grid gap-5 lg:grid-cols-3">
-          <Card className="flex flex-col p-6 sm:p-7">
-            <div className="flex items-center gap-2 text-sm font-semibold text-muted-foreground"><Zap className="h-4 w-4" /> FREE</div>
-            <div className="mt-5 flex items-end gap-2">
-              <span className="font-display text-5xl font-bold">$0</span>
-              <span className="pb-1.5 text-sm text-muted-foreground">forever</span>
-            </div>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground">The essentials to learn, collaborate and start building without a payment card.</p>
-            <FeatureList items={freeFeatures} />
-            <Button asChild variant="outline" className="mt-8 w-full"><a href="/auth?mode=signup&next=%2Fdevstudio">Create free account</a></Button>
-          </Card>
-
-          <Card className="flex flex-col border-primary/40 p-6 shadow-xl shadow-primary/5 sm:p-7">
-            <div className="flex items-center gap-2 text-sm font-semibold text-primary"><Sparkles className="h-4 w-4" /> STARTER</div>
-            <div className="mt-5 flex items-end gap-2">
-              <span className="font-display text-5xl font-bold">$0.34</span>
-              <span className="pb-1.5 text-sm text-muted-foreground">/ 30 days</span>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">500 RWF · local checkout amount</p>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground">A low-cost upgrade for builders who want more AI capacity.</p>
-            <FeatureList items={starterFeatures} />
-            <StudioPlanCheckoutButton planCode="starter" className="mt-8 w-full">Get Starter · 500 RWF</StudioPlanCheckoutButton>
-          </Card>
-
-          <Card className="flex flex-col p-6 sm:p-7">
-            <div className="flex items-center gap-2 text-sm font-semibold text-primary"><Sparkles className="h-4 w-4" /> PRO</div>
-            <div className="mt-5 flex items-end gap-2">
-              <span className="font-display text-5xl font-bold">$0.68</span>
-              <span className="pb-1.5 text-sm text-muted-foreground">/ 30 days</span>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">1,000 RWF · local checkout amount</p>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground">Four times the Starter AI allowance for frequent builders.</p>
-            <FeatureList items={proFeatures} />
-            <StudioPlanCheckoutButton planCode="pro" className="mt-8 w-full">Get Pro · 1,000 RWF</StudioPlanCheckoutButton>
-          </Card>
-        </section>
-
-        <section aria-label="Payment methods" className="mt-8 grid gap-4 rounded-2xl border border-border bg-card/60 p-5 sm:grid-cols-[1fr_auto] sm:items-center sm:p-6">
-          <div>
-            <h2 className="font-semibold">Pay securely in Rwanda</h2>
-            <p className="mt-1 text-sm leading-6 text-muted-foreground">Flutterwave checkout supports Rwanda mobile money and debit/credit cards. The available network options are shown on the secure payment page.</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
-            <span className="inline-flex items-center gap-1 rounded-lg border px-3 py-2"><Smartphone className="h-4 w-4" /> MTN Mobile Money</span>
-            <span className="inline-flex items-center gap-1 rounded-lg border px-3 py-2"><Smartphone className="h-4 w-4" /> Airtel Money</span>
-            <span className="inline-flex items-center gap-1 rounded-lg border px-3 py-2"><CreditCard className="h-4 w-4" /> Visa / Mastercard</span>
-          </div>
-        </section>
-
-        <div className="mt-8 flex items-start gap-3 rounded-xl border border-border/70 p-4 text-sm text-muted-foreground">
-          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
-          <p>USD amounts are rounded reference conversions. Rwanda checkout charges the exact local price shown in RWF. Plans last 30 days and do not auto-renew; renew when you choose. Payment is activated only after Flutterwave verifies the transaction.</p>
+        <div className="mt-10">
+          <PlanCards />
         </div>
+
+        <MyUsage />
+
+        <div className="mt-16 grid gap-12 md:grid-cols-2">
+          <section aria-labelledby="plan-costs">
+            <h2 id="plan-costs" className="text-xl font-semibold text-white">
+              What uses credits
+            </h2>
+            <div className="mt-4">
+              <CreditCosts />
+            </div>
+          </section>
+          <section aria-labelledby="plan-compare">
+            <h2 id="plan-compare" className="text-xl font-semibold text-white">
+              Next to Lovable and Bolt
+            </h2>
+            <div className="mt-4 divide-y divide-[#1E293B]">
+              {comparison.map((row) => (
+                <div key={row.label} className="py-3">
+                  <h3 className="text-sm font-medium text-white">{row.label}</h3>
+                  <dl className="mt-2 grid grid-cols-3 gap-3 text-[13px] leading-5">
+                    <div>
+                      <dt className="text-[11px] text-[#93C5FD]">DevStudio</dt>
+                      <dd className="text-white">{row.ours}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[#94A3B8]">Lovable</dt>
+                      <dd className="text-[#CBD5E1]">{row.lovable}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[#94A3B8]">Bolt</dt>
+                      <dd className="text-[#CBD5E1]">{row.bolt}</dd>
+                    </div>
+                  </dl>
+                </div>
+              ))}
+            </div>
+            <p className="mt-3 text-xs leading-5 text-[#94A3B8]">
+              Checked in January 2027 for{" "}
+              <a
+                href="https://costgoat.com/pricing/lovable"
+                target="_blank"
+                rel="noreferrer"
+                className="underline underline-offset-2 hover:text-white"
+              >
+                Lovable
+              </a>{" "}
+              and{" "}
+              <a
+                href="https://bolt.new/pricing"
+                target="_blank"
+                rel="noreferrer"
+                className="underline underline-offset-2 hover:text-white"
+              >
+                Bolt
+              </a>
+              . Prices can change, and credits and tokens are not the same unit.
+            </p>
+          </section>
+        </div>
+
+        <section aria-labelledby="plan-questions" className="mt-16">
+          <h2 id="plan-questions" className="text-xl font-semibold text-white">
+            Questions
+          </h2>
+          <div className="mt-4 divide-y divide-[#1E293B] border-y border-[#1E293B]">
+            {questions.map(([question, answer]) => (
+              <details key={question} className="group py-4">
+                <summary className="cursor-pointer text-sm font-medium text-white marker:text-[#60A5FA]">
+                  {question}
+                </summary>
+                <p className="mt-2 max-w-2xl text-sm leading-6 text-[#A9B6C9]">{answer}</p>
+              </details>
+            ))}
+          </div>
+        </section>
       </div>
     </main>
   );

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Activity, AlertTriangle, ArrowUpRight, Boxes, Cloud, Code2, FileUp, Globe2, MessageSquare, Users } from "lucide-react";
+import { Activity, AlertTriangle, ArrowUpRight, Boxes, Cloud, Code2, Coins, Cpu, FileUp, Globe2, MessageSquare, Users } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -38,6 +38,15 @@ export function CreatorPlatformOverview() {
     staleTime: 30_000,
     refetchOnWindowFocus: false,
   });
+  const studio = useQuery({
+    queryKey: ["creator", "studio-platform-usage"],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("get_studio_platform_usage");
+      if (error) throw error;
+      return data as unknown as { machine_minutes_used: number; machine_minutes_cap: number; credits_used_today: number; members_active_today: number; paid_members: number };
+    },
+    staleTime: 30_000,
+  }).data;
   const data = overview.data;
   if (overview.isError) return <Card className="p-5 text-sm text-destructive">Could not load platform overview: {overview.error.message}</Card>;
   if (!data) return <Card className="p-5 text-sm text-muted-foreground">Loading live platform metrics…</Card>;
@@ -56,6 +65,8 @@ export function CreatorPlatformOverview() {
       <Metric label="Custom domains" value={data.domains_total} hint={`${data.domains_pending} awaiting verification`} icon={Globe2}/>
       <Metric label="Community" value={data.community_posts} hint={`${data.community_comments} comments`} icon={MessageSquare}/>
       <Metric label="Media library" value={data.uploads + data.videos} hint={`${data.uploads} uploads · ${data.videos} videos`} icon={FileUp}/>
+      {studio && <Metric label="Shared machine hours this month" value={Math.round(studio.machine_minutes_used / 6) / 10} hint={`of ${Math.round(studio.machine_minutes_cap / 60)} h allowed for everyone together`} icon={Cpu}/>}
+      {studio && <Metric label="Daily credits used today" value={studio.credits_used_today} hint={`${studio.members_active_today} members building · ${studio.paid_members} on a paid plan`} icon={Coins}/>}
     </div>
     <div className="grid gap-3 lg:grid-cols-2">
       <Card className="space-y-3 p-5">

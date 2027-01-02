@@ -15,10 +15,12 @@ type Props = {
   runtimeOutput: string; previewDiagnostics: BrowserPreviewDiagnostic[]; onClearPreviewDiagnostics: () => void; canSendToAgent: boolean; onSendToAgent: (diagnostic: BrowserPreviewDiagnostic) => void; busy: boolean; canRun: boolean; booting: boolean;
   onStart: () => void; onSelectPort: (port: number) => void;
   onElementSelected: (details: string) => void;
+  onStaticError: (message: string, stack: string) => void;
+  building: boolean;
   visualEdit: boolean;
   onToggleVisualEdit: (enabled: boolean) => void;
 };
-export function BoltPreviewPanel({ previewUrl, previewHtml = "", previewPorts, selectedPreviewPort, runtimeOutput, previewDiagnostics, onClearPreviewDiagnostics, canSendToAgent, onSendToAgent, busy, canRun, booting, visualEdit, onToggleVisualEdit, onStart, onSelectPort, onElementSelected }: Props) {
+export function BoltPreviewPanel({ building, previewUrl, previewHtml = "", previewPorts, selectedPreviewPort, runtimeOutput, previewDiagnostics, onClearPreviewDiagnostics, canSendToAgent, onSendToAgent, busy, canRun, booting, visualEdit, onToggleVisualEdit, onStart, onSelectPort, onElementSelected, onStaticError }: Props) {
   const [address,setAddress]=useState(previewUrl);
   const [frameUrl,setFrameUrl]=useState(previewUrl);
   const [reloadKey,setReloadKey]=useState(0);
@@ -63,6 +65,17 @@ export function BoltPreviewPanel({ previewUrl, previewHtml = "", previewPorts, s
     window.addEventListener("message",receive);
     return ()=>window.removeEventListener("message",receive);
   },[frameUrl,previewHtml,onElementSelected,onToggleVisualEdit]);
+  // A static preview has no dev server that reports its errors, so the page does it.
+  useEffect(()=>{
+    if(!previewHtml)return;
+    const receive=(event:MessageEvent)=>{
+      if(event.source!==frameRef.current?.contentWindow||event.origin!=="null"||event.data?.type!=="experts:preview-error")return;
+      const message=String(event.data.message??"").slice(0,1800);
+      if(message.trim())onStaticError(message,String(event.data.stack??"").slice(0,5000));
+    };
+    window.addEventListener("message",receive);
+    return ()=>window.removeEventListener("message",receive);
+  },[previewHtml,onStaticError]);
   const navigate=()=>{
     if(!baseUrl||!address.startsWith(baseUrl))return;
     const next=address.slice(baseUrl.length);
@@ -94,11 +107,11 @@ export function BoltPreviewPanel({ previewUrl, previewHtml = "", previewPorts, s
         {visualEdit&&<div className="pointer-events-none absolute left-3 top-3 rounded-lg border border-[#2563EB]/50 bg-[#0D1322]/95 px-3 py-2 text-[11px] text-[#BFDBFE] shadow-lg">Click an element in your app</div>}
       </div>:<div className="grid h-full min-h-0 w-full place-items-center overflow-auto p-4 text-center sm:p-8">
         <div className="max-w-[360px]">
-          <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl border border-[#1E293B] bg-[#0D1322]">{booting||busy?<span className="h-6 w-6 animate-spin rounded-full border-2 border-[#2563EB]/25 border-t-[#3B82F6]"/>:<Globe size={21} className="text-[#94A3B8]"/>}</div>
-          <h2 className="text-sm font-medium text-[#E2E8F0]">{booting||busy?"Starting your app":"Preview your app"}</h2>
-          <p className="mt-2 text-xs leading-5 text-[#94A3B8]">{booting||busy?"Installing what the project needs, then opening it here. The first start takes longest.":"Run the project to see it here. It updates as you or the agent change files."}</p>
+          <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl border border-[#1E293B] bg-[#0D1322]">{booting||busy||building?<span className="h-6 w-6 animate-spin rounded-full border-2 border-[#2563EB]/25 border-t-[#3B82F6]"/>:<Globe size={21} className="text-[#94A3B8]"/>}</div>
+          <h2 className="text-sm font-medium text-[#E2E8F0]">{booting||busy?"Starting your app":building?"Your app is being built":"Preview your app"}</h2>
+          <p className="mt-2 text-xs leading-5 text-[#94A3B8]">{booting||busy?"Getting everything your app needs. The first start takes longest.":building?"It appears here by itself when it is ready.":"Start it to see it here. It updates by itself when something changes."}</p>
           {runtimeOutput&&<pre className="mt-4 max-h-36 overflow-auto whitespace-pre-wrap rounded-lg border border-[#1E293B] bg-[#0D1322] p-3 text-left text-[11px] leading-4 text-[#CBD5E1]">{runtimeOutput}</pre>}
-          {!booting&&!busy&&<Button type="button" onClick={onStart} disabled={!canRun} className="mt-5 h-8 gap-2 rounded-lg bg-[#2563EB] px-4 text-xs text-white hover:bg-[#3B82F6]">Run preview</Button>}
+          {!booting&&!busy&&!building&&<Button type="button" onClick={onStart} disabled={!canRun} className="mt-5 h-8 gap-2 rounded-lg bg-[#2563EB] px-4 text-xs text-white hover:bg-[#3B82F6]">Show my app</Button>}
         </div>
       </div>}
       {showProblems&&<section aria-label="Preview problems" className="max-h-52 shrink-0 overflow-y-auto border-t border-[#1E293B] bg-[#090F1B]">
@@ -114,7 +127,7 @@ export function BoltPreviewPanel({ previewUrl, previewHtml = "", previewPorts, s
             <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[11px] font-semibold text-rose-200">{item.kind==="console-error"?"Console error":item.kind==="unhandled-rejection"?"Unhandled promise rejection":"Uncaught exception"}</span><span className="font-mono text-[11px] text-[#94A3B8]">{item.pathname}{item.port ? " · port " + item.port : ""}</span></div>
             <p className="mt-1 whitespace-pre-wrap break-words text-[11px] leading-4 text-[#E2E8F0]">{item.message}</p>
             {item.stack&&<details className="mt-1"><summary className="cursor-pointer text-[11px] text-[#93C5FD]">Stack trace</summary><pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-all text-[11px] leading-4 text-[#94A3B8]">{item.stack}</pre></details>}
-            <div className="mt-2 flex justify-end"><button type="button" disabled={!canSendToAgent} onClick={()=>onSendToAgent(item)} className="rounded-md border border-[#2563EB]/40 bg-[#2563EB]/10 px-2.5 py-1.5 text-[11px] font-semibold text-[#93C5FD] hover:bg-[#2563EB]/20 disabled:opacity-40 outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/70">{canSendToAgent?"Send to Agent":"Launch Agent to fix"}</button></div>
+            <div className="mt-2 flex justify-end"><button type="button" hidden={!canSendToAgent} onClick={()=>onSendToAgent(item)} className="rounded-md border border-[#2563EB]/40 bg-[#2563EB]/10 px-2.5 py-1.5 text-[11px] font-semibold text-[#93C5FD] hover:bg-[#2563EB]/20 disabled:opacity-40 outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/70">Send to the agent</button></div>
           </article>)}
         </div>}
       </section>}

@@ -1,6 +1,7 @@
 import { APP_URL } from "@/lib/app-url";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { STUDIO_PLANS } from "@/lib/studio-plans";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
@@ -94,10 +95,10 @@ export const createFlutterwaveStudioCheckout = createServerFn({ method: "POST" }
     });
     if (orderError) throw new Error(orderError.message);
     const order = orderData as unknown as {
-      id: string; plan_code: "starter" | "pro"; amount_rwf: number;
-      credits_granted: number; tx_ref: string; checkout_url: string | null;
+      id: string; plan_code: "starter" | "pro"; plan_name: string; amount_rwf: number;
+      credits_granted: number; daily_credits: number; tx_ref: string; checkout_url: string | null;
     };
-    if (!order?.id || !order.tx_ref || ![500, 1000].includes(Number(order.amount_rwf))) {
+    if (!order?.id || !order.tx_ref || Number(order.amount_rwf) !== STUDIO_PLANS[data.planCode].priceRwf) {
       throw new Error("Could not prepare a valid Dev Studio payment order.");
     }
     if (order.checkout_url) return { checkoutUrl: order.checkout_url, orderId: order.id };
@@ -122,7 +123,7 @@ export const createFlutterwaveStudioCheckout = createServerFn({ method: "POST" }
         ],
         customizations: {
           title: "ExpertsTeam Technologies · DevStudio",
-          description: order.plan_code === "starter" ? "Starter · 30 days · 25,000 AI credits" : "Pro · 30 days · 100,000 AI credits",
+          description: order.plan_name + " · 30 days · " + order.daily_credits + " credits every day + " + order.credits_granted.toLocaleString("en-US") + " extra",
           logo: baseUrl.origin + "/logo.svg?v=20261228-1",
         },
       }),

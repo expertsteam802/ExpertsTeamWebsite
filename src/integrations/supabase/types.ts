@@ -179,6 +179,28 @@ export type Database = {
           },
         ]
       }
+      agent_project_chats: {
+        Row: {
+          messages: Json
+          project_id: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          messages?: Json
+          project_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          messages?: Json
+          project_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       agent_project_checkpoints: {
         Row: {
           created_at: string
@@ -3230,6 +3252,9 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_my_studio_usage: { Args: Record<PropertyKey, never>; Returns: Json }
+      get_studio_platform_usage: { Args: Record<PropertyKey, never>; Returns: Json }
+      studio_app_hides_badge: { Args: { p_slug: string }; Returns: boolean }
       list_ai_chat_threads: {
         Args: Record<PropertyKey, never>
         Returns: { first_message: string | null; message_count: number; thread_id: string; updated_at: string }[]

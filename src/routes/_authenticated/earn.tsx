@@ -6,6 +6,8 @@ import { CreditTopupPanel } from "@/components/credit-topup-panel";
 import { PageShell } from "@/components/layout/page-shell";
 import { Card } from "@/components/ui/card";
 import { useAuth } from "@/hooks/use-auth";
+import { useStudioUsage } from "@/hooks/use-studio-usage";
+import { resetText } from "@/components/studio/studio-usage";
 
 export const Route = createFileRoute("/_authenticated/earn")({
   head: () => ({
@@ -20,6 +22,7 @@ export const Route = createFileRoute("/_authenticated/earn")({
 
 function CreditsPage() {
   const { profile } = useAuth();
+  const usage = useStudioUsage().data;
 
   return (
     <PageShell>
@@ -34,12 +37,13 @@ function CreditsPage() {
             </span>
             <h1 className="mt-4 font-display text-3xl font-bold sm:text-4xl">Your credits</h1>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
-              Claim daily rewards, invite friends and purchase credits securely.
+              You get free credits to build with every day. Extra credits from check-ins, friends or a plan are used after them and never expire.
             </p>
           </div>
           <Card className="min-w-44 border-primary/25 bg-background/80 p-5">
-            <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground"><Coins className="h-4 w-4 text-primary" /> Available credits</div>
-            <p className="mt-2 font-display text-4xl font-bold tabular-nums">{profile?.ai_credits ?? 0}</p>
+            <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground"><Coins className="h-4 w-4 text-primary" /> {usage && !usage.unlimited ? "Ready to use now" : "Extra credits"}</div>
+            <p className="mt-2 font-display text-4xl font-bold tabular-nums">{(usage && !usage.unlimited ? usage.available : profile?.ai_credits ?? 0).toLocaleString("en-US")}</p>
+            {usage && !usage.unlimited && <p className="mt-2 text-xs leading-5 text-muted-foreground">{usage.dailyLeft} of today's {usage.dailyLimit}, plus {usage.balance.toLocaleString("en-US")} extra.<br />Today's fill up again {resetText(usage.resetsAt)}.</p>}
           </Card>
         </section>
         <CreditRewardsPanel />

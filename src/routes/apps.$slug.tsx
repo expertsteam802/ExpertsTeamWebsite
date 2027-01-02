@@ -1,6 +1,8 @@
 import { appUrl } from "@/lib/app-url";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+import { APP_STORAGE_MESSAGE, appStorageScript, readAppStorage, writeAppStorage } from "@/lib/app-storage";
 import { createFileRoute, Link } from "@tanstack/react-router";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -66,6 +68,7 @@ function LiveApp() {
   const { slug } = Route.useParams();
   const [htmlDocument, setHtmlDocument] = useState<string | null>(null);
   const [htmlError, setHtmlError] = useState<string | null>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
   const { data, isLoading, error } = useQuery({
     queryKey: ["public-live-app", slug],
     enabled: Boolean(slug),
@@ -88,6 +91,18 @@ function LiveApp() {
     },
   });
 
+  // Members on a paid plan publish without the badge. It shows until we know for sure.
+  const badge = useQuery({
+    queryKey: ["public-live-app-badge", slug],
+    enabled: Boolean(slug),
+    staleTime: 300_000,
+    queryFn: async () => {
+      const { data: hidden, error } = await supabase.rpc("studio_app_hides_badge", { p_slug: slug });
+      if (error) throw error;
+      return { hidden: hidden === true };
+    },
+  });
+
   useEffect(() => {
     let cancelled = false;
     setHtmlDocument(null);
@@ -102,7 +117,7 @@ function LiveApp() {
         if (!response.ok) throw new Error(`Published HTML returned HTTP ${response.status}`);
         const html = await response.text();
         const baseUrl = new URL(".", directUrl).href;
-        const baseTag = `<base href="${baseUrl.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}">`;
+        const baseTag = `<base href="${baseUrl.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}">` + appStorageScript(readAppStorage(slug));
         const headOpening = /<head\b[^>]*>/i;
         const htmlOpening = /<html\b[^>]*>/i;
         const bodyOpening = /<body\b[^>]*>/i;
@@ -126,7 +141,17 @@ function LiveApp() {
       });
 
     return () => { cancelled = true; };
-  }, [data?.directUrl]);
+  }, [data?.directUrl, slug]);
+
+  // The app saves through this page, because its sandbox has no storage of its own.
+  useEffect(() => {
+    const receive = (event: MessageEvent) => {
+      if (event.source !== frameRef.current?.contentWindow || event.origin !== "null") return;
+      if (event.data?.type === APP_STORAGE_MESSAGE) writeAppStorage(slug, event.data.data);
+    };
+    window.addEventListener("message", receive);
+    return () => window.removeEventListener("message", receive);
+  }, [slug]);
 
   return (
     <main className="relative min-h-screen w-screen overflow-hidden bg-white text-slate-900">
@@ -154,6 +179,7 @@ function LiveApp() {
             <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">Loading published app…</div>
           ) : (
           <iframe
+            ref={frameRef}
             title={data.name || "Published app"}
             srcDoc={htmlDocument}
             className="block h-screen min-h-screen w-full border-0"
@@ -162,7 +188,7 @@ function LiveApp() {
             referrerPolicy="strict-origin-when-cross-origin"
           />
           )}
-          <a
+          {badge.data?.hidden || badge.isLoading ? null : <a
             href={appUrl("/devstudio")}
             target="_blank"
             rel="noopener noreferrer"
@@ -174,7 +200,7 @@ function LiveApp() {
             </span>
             <span>Built with ExpertsTeam</span>
             <span className="text-blue-200">· Build yours</span>
-          </a>
+          </a>}
         </>
       ) : (
         <div className="flex min-h-screen flex-col items-center justify-center gap-3 px-6 text-center">

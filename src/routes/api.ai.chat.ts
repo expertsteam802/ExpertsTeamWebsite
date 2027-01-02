@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { runAgentChat } from "@/lib/agent.server";
+import { readStudioUsage } from "@/lib/studio-usage.server";
 
 const requestSchema = z.object({
   prompt: z.string().trim().min(1).max(100_000),
@@ -48,11 +49,7 @@ export const Route = createFileRoute("/api/ai/chat")({
             return Response.json({ error: parsed.error.issues[0]?.message || "Invalid chat request." }, { status: 400 });
           }
 
-          const { data: profile, error: profileError } = await supabase
-            .from("profiles").select("ai_credits").eq("id", authData.user.id).single();
-          if (profileError || !profile) {
-            return Response.json({ error: "Could not load your AI credit balance." }, { status: 500 });
-          }
+          const usage = await readStudioUsage(supabase);
           const { data: isAdmin, error: roleError } = await supabase.rpc("has_role", {
             _user_id: authData.user.id, _role: "admin",
           });
@@ -61,7 +58,7 @@ export const Route = createFileRoute("/api/ai/chat")({
           }
           const creditCost = parsed.data.modelTier === "architect" ? 3
             : parsed.data.modelTier === "balanced" ? 2 : 1;
-          if (!isAdmin && Number(profile.ai_credits ?? 0) < creditCost) {
+          if (!isAdmin && usage.available < creditCost) {
             return Response.json({ error: `This model requires ${creditCost} AI credits. Earn credits or choose Fast.` }, { status: 402 });
           }
 

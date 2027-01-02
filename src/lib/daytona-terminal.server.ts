@@ -200,7 +200,10 @@ async function getExistingSandboxForAccount(accountId: DaytonaAccountId, name: s
   }
 }
 
-async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES, persistentTerminal = false, targetOverride?: string, terminalWorkspace = false): Promise<DaytonaSandbox> {
+async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES, persistentTerminal = false, targetOverride?: string, terminalWorkspace = false, lifetimeMinutes?: number): Promise<DaytonaSandbox> {
+  // A member's run may never outlast the machine time they have left.
+  const ttlMinutes = Math.min(terminalWorkspace ? DAYTONA_TERMINAL_SESSION_TTL_MINUTES : Infinity, lifetimeMinutes ?? Infinity);
+  const hasTtl = Number.isFinite(ttlMinutes);
   // Every terminal session expires after its configured idle window; stopped sandboxes are then deleted immediately.
   const autoStopInterval = terminalWorkspace
     ? (idleTimeoutMinutes > 0 ? idleTimeoutMinutes : WORKSPACE_IDLE_MINUTES)
@@ -228,7 +231,7 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
         ...(persistentTerminal && targetOverride ? { target: targetOverride } : {}),
         autoStopInterval,
         autoDeleteInterval,
-        ...(terminalWorkspace ? { ttlMinutes: DAYTONA_TERMINAL_SESSION_TTL_MINUTES } : {}),
+        ...(hasTtl ? { ttlMinutes } : {}),
       });
     } catch (createError) {
       const createMessage = createError instanceof Error ? createError.message : String(createError);
@@ -284,7 +287,7 @@ async function getOrCreateSandbox(api: DaytonaApi, name: string, idleTimeoutMinu
 
     if (typeof sandbox.setAutostopInterval === "function") await sandbox.setAutostopInterval(autoStopInterval);
     if (typeof sandbox.setAutoDeleteInterval === "function") await sandbox.setAutoDeleteInterval(autoDeleteInterval);
-    if (terminalWorkspace && typeof sandbox.setTtl === "function") await sandbox.setTtl(DAYTONA_TERMINAL_SESSION_TTL_MINUTES);
+    if (hasTtl && typeof sandbox.setTtl === "function") await sandbox.setTtl(ttlMinutes);
     if (typeof sandbox.setPublic === "function") await sandbox.setPublic(false);
     if (typeof sandbox.refreshActivity === "function") await sandbox.refreshActivity();
     return sandbox;
@@ -303,16 +306,17 @@ async function getOrCreateSandboxForAccount(
   name: string,
   idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES,
   persistentTerminal = false,
+  lifetimeMinutes?: number,
 ): Promise<DaytonaSandbox> {
   const configuredTarget = daytonaTarget(accountId);
   let api = client(accountId).api;
   try {
-    return await getOrCreateSandbox(api, name, idleTimeoutMinutes, persistentTerminal, configuredTarget);
+    return await getOrCreateSandbox(api, name, idleTimeoutMinutes, persistentTerminal, configuredTarget, false, lifetimeMinutes);
   } catch (error) {
     if (!configuredTarget || !isDaytonaRegionError(error)) throw error;
     console.warn("[Agent Studio] Configured Daytona target is unavailable; retrying with the organization default region.");
     api = client(accountId, false).api;
-    return getOrCreateSandbox(api, name, idleTimeoutMinutes, persistentTerminal);
+    return getOrCreateSandbox(api, name, idleTimeoutMinutes, persistentTerminal, undefined, false, lifetimeMinutes);
   }
 }
 
@@ -1013,7 +1017,7 @@ export async function startDaytonaProjectPreview(
   sourceFiles: AgentProjectFiles,
   projectEnvironment: Record<string, string> = {},
   binaryAssets: Array<{ filePath: string; buffer: Buffer; mimeType: string; sha256: string }> = [],
-  options: { preferProduction?: boolean; idleTimeoutMinutes?: number; accountId?: DaytonaAccountId } = {},
+  options: { preferProduction?: boolean; idleTimeoutMinutes?: number; accountId?: DaytonaAccountId; lifetimeMinutes?: number | undefined } = {},
 ) {
   const entries = Object.entries(sourceFiles);
   if (!entries.length && !binaryAssets.length) throw new Error("Add project files before starting the preview.");
@@ -1044,7 +1048,7 @@ export async function startDaytonaProjectPreview(
         console.warn("[Agent Studio] Legacy preview lookup failed; continuing with the current workspace:", lookupError);
       }
     }
-    const sandbox = await getOrCreateSandboxForAccount(accountId, name, options.idleTimeoutMinutes);
+    const sandbox = await getOrCreateSandboxForAccount(accountId, name, options.idleTimeoutMinutes, false, options.lifetimeMinutes);
     const workdir = await workspacePath(sandbox);
     stage = "syncing project files";
     await command(sandbox, "mkdir -p " + shellQuote(workdir), workdir, undefined, 20);
@@ -1527,6 +1531,7 @@ export async function startDaytonaProjectTerminal(
   accountId: DaytonaAccountId = "daytona1",
   idleTimeoutMinutes = WORKSPACE_IDLE_MINUTES,
   apiKeyOverride?: string,
+  lifetimeMinutes?: number,
 ) {
   const cliFiles = Object.fromEntries(
     Object.entries(sourceFiles).filter(([filePath]) => !isSensitiveProjectPath(filePath)),
@@ -1561,13 +1566,13 @@ export async function startDaytonaProjectTerminal(
   try {
     let sandbox: DaytonaSandbox;
     try {
-      sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, false, configuredTarget, true);
+      sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, false, configuredTarget, true, lifetimeMinutes);
       sandboxForCleanup = sandbox;
     } catch (regionError) {
       if (!configuredTarget || !isDaytonaRegionError(regionError)) throw regionError;
       console.warn("[Agent Studio] Configured Daytona target is unavailable; retrying with the organization default region.");
       api = client(accountId, false, apiKeyOverride).api;
-      sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, false, undefined, true);
+      sandbox = await getOrCreateSandbox(api, name, idleTimeoutMinutes, false, undefined, true, lifetimeMinutes);
       sandboxForCleanup = sandbox;
     }
     const workdir = await workspacePath(sandbox);

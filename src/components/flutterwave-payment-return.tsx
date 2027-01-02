@@ -33,7 +33,8 @@ export function FlutterwavePaymentReturn() {
         // If verification temporarily fails, a page refresh can safely retry it;
         // the settlement RPC is idempotent for the same Flutterwave transaction.
         window.history.replaceState(window.history.state, "", window.location.pathname);
-        toast.success("Dev Studio plan activated. Your AI credits are ready.");
+        toast.success("Thank you. Your plan is active and your credits are ready.");
+        void queryClient.invalidateQueries({ queryKey: ["studio-usage", user.id] });
         return queryClient.invalidateQueries({ queryKey: ["profile", user.id] });
       })
       .catch((error: unknown) => {

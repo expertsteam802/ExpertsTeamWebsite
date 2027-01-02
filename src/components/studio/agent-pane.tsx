@@ -1,12 +1,14 @@
 import { useState, type ReactNode, type RefObject } from "react";
 import { ArrowUpRight, Check, Loader2, Power, RefreshCw, TerminalSquare } from "lucide-react";
 import type { AgentRuntimeProvider } from "@/lib/agent-session-store";
+import { useStudioUsage } from "@/hooks/use-studio-usage";
+import { formatMinutes } from "@/lib/studio-plans";
 import { cn } from "@/lib/utils";
 import { StatusDot, StudioButton, studioFocus } from "./studio-ui";
 
 export const runtimeNames: Record<AgentRuntimeProvider, string> = {
   instabox: "InstaBox machine",
-  daytona: "Daytona sandbox",
+  daytona: "the shared machine",
   upstash: "Upstash Box",
   codespaces: "GitHub Codespaces",
 };
@@ -52,49 +54,83 @@ function RuntimeRow({ name, detail, state, ready, children }: { name: string; de
   );
 }
 
-export function AgentLauncher({ filesReady, instabox, daytona, upstash, onLaunch, extra }: {
+export interface CodespacesLauncher {
+  connected: boolean;
+  loading: boolean;
+  repositoryReady: boolean;
+  /** GitHub's own state name, or null when this project has no machine yet. */
+  state: string | null;
+  ready: boolean;
+  busy: "sync" | "create" | "stop" | "delete" | null;
+  onConnect: () => void;
+  onLinkRepository: () => void;
+  onStart: () => void;
+  onStop: () => void;
+  onDelete: () => void;
+}
+
+export function AgentLauncher({ filesReady, codespaces, instabox, daytona, upstash, onLaunch, onUseChat }: {
   filesReady: boolean;
+  codespaces: CodespacesLauncher;
   instabox: { connected: boolean; loading: boolean; onConnect: () => void };
   daytona: { available: boolean; loading: boolean; message: string };
   upstash: { connected: boolean; loading: boolean; saving: boolean; onSave: (apiKey: string) => Promise<boolean>; onDisconnect: () => void };
   onLaunch: (provider: AgentRuntimeProvider) => void;
-  extra?: ReactNode;
+  onUseChat: () => void;
 }) {
+  const usage = useStudioUsage();
   const [apiKey, setApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
-  const launch = (provider: AgentRuntimeProvider, tone: "primary" | "default" = "primary") => (
-    <StudioButton tone={tone} className="w-full" disabled={!filesReady} onClick={() => onLaunch(provider)}>{filesReady ? "Launch agent" : "Loading project"}</StudioButton>
+  const minutesLeft = usage.data && !usage.data.unlimited ? usage.data.machineMinutesLimit - usage.data.machineMinutesUsed : null;
+  const launch = (provider: AgentRuntimeProvider, tone: "primary" | "default" = "default") => (
+    <StudioButton tone={tone} className="w-full" disabled={!filesReady} onClick={() => onLaunch(provider)}>{filesReady ? "Start the agent" : "Loading project"}</StudioButton>
   );
-  const checking = <StudioButton className="w-full" disabled icon={<Loader2 size={13} className="animate-spin motion-reduce:animate-none"/>}>Checking connection</StudioButton>;
+  const checking = <StudioButton className="w-full" disabled icon={<Loader2 size={13} className="animate-spin motion-reduce:animate-none"/>}>Checking</StudioButton>;
+  const spinner = <Loader2 size={13} className="animate-spin motion-reduce:animate-none"/>;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="px-4 pb-3 pt-5">
-        <h3 className="text-base font-semibold tracking-tight text-white">Where should the agent run?</h3>
-        <p className="mt-1 text-xs leading-5 text-[#94A3B8]">It works on this project's real files in its own machine. Changes appear in Code and Preview, and the session stays open if you reload.</p>
+        <h3 className="text-base font-semibold tracking-tight text-white">An agent with its own computer</h3>
+        <p className="mt-1 text-[13px] leading-5 text-[#94A3B8]">For people who know terminals. It installs packages, runs tests and works on big projects. For everything else, <button type="button" onClick={onUseChat} className={cn("rounded text-[#93C5FD] hover:underline", studioFocus)}>the chat</button> is easier.</p>
       </div>
+      <h4 className="px-4 pb-2 pt-1 text-xs font-medium text-[#CBD5E1]">On your own account</h4>
       <ul className="divide-y divide-[#1E293B] border-y border-[#1E293B] bg-[#111827]/60">
-        <RuntimeRow name="InstaBox" ready={instabox.connected} state={instabox.connected ? "Connected" : "Not connected"} detail="Your own machine. Deleted when you end the session.">
+        <RuntimeRow name="GitHub Codespaces" ready={codespaces.connected} state={codespaces.connected ? "Connected" : "Not connected"} detail="Best free choice. GitHub gives every personal account about 60 hours a month, without a card.">
+          {codespaces.loading ? checking
+            : !codespaces.connected ? <StudioButton tone="primary" className="w-full" onClick={codespaces.onConnect}>Connect GitHub</StudioButton>
+            : !codespaces.repositoryReady ? <StudioButton className="w-full" onClick={codespaces.onLinkRepository}>Choose where the code is kept</StudioButton>
+            : codespaces.ready ? <div className="flex gap-2">{launch("codespaces", "primary")}<StudioButton tone="ghost" disabled={Boolean(codespaces.busy)} onClick={codespaces.onStop}>{codespaces.busy === "stop" ? "Pausing" : "Pause"}</StudioButton></div>
+            : <div className="flex gap-2"><StudioButton tone="primary" className="flex-1" disabled={!filesReady || Boolean(codespaces.busy)} onClick={codespaces.onStart} icon={codespaces.busy === "sync" || codespaces.busy === "create" ? spinner : undefined}>{codespaces.busy === "sync" ? "Copying your project" : codespaces.busy === "create" ? "Starting, this takes minutes" : codespaces.state ? "Continue" : "Start the agent"}</StudioButton></div>}
+          {codespaces.connected && codespaces.state && <p className="mt-2 flex items-center justify-between gap-3 text-[11px] text-[#94A3B8]"><span>GitHub says: {codespaces.state}</span><button type="button" disabled={Boolean(codespaces.busy)} onClick={codespaces.onDelete} className={cn("rounded hover:text-rose-300 disabled:opacity-50", studioFocus)}>{codespaces.busy === "delete" ? "Deleting" : "Delete machine"}</button></p>}
+        </RuntimeRow>
+        <RuntimeRow name="InstaBox" ready={instabox.connected} state={instabox.connected ? "Connected" : "Not connected"} detail="A bigger machine on your own account. It is deleted when you end the session.">
           {instabox.loading ? checking : instabox.connected ? launch("instabox") : <StudioButton className="w-full" onClick={instabox.onConnect}>Connect InstaBox</StudioButton>}
         </RuntimeRow>
-        <RuntimeRow name="Daytona" ready={daytona.available} state={daytona.available ? "Ready" : "Unavailable"} detail="Shared by ExpertsTeam. Nothing to connect.">
-          {daytona.loading ? checking : daytona.available ? launch("daytona", instabox.connected ? "default" : "primary") : <p className="text-xs leading-5 text-[#FCD34D]">{daytona.message}</p>}
-        </RuntimeRow>
-        <RuntimeRow name="Upstash Box" ready={upstash.connected} state={upstash.connected ? "Connected" : "Not connected"} detail="Pauses when you end the session and keeps its workspace.">
+        <RuntimeRow name="Upstash Box" ready={upstash.connected} state={upstash.connected ? "Connected" : "Not connected"} detail="Only counts time while it works. It pauses and keeps your files.">
           {upstash.loading ? checking : upstash.connected
-            ? <div className="flex gap-2">{launch("upstash", instabox.connected || daytona.available ? "default" : "primary")}<StudioButton tone="ghost" onClick={upstash.onDisconnect}>Remove key</StudioButton></div>
+            ? <div className="flex gap-2">{launch("upstash")}<StudioButton tone="ghost" onClick={upstash.onDisconnect}>Remove key</StudioButton></div>
             : !showKey ? <StudioButton className="w-full" onClick={() => setShowKey(true)}>Add API key</StudioButton>
             : <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void upstash.onSave(apiKey.trim()).then((saved) => { if (saved) setApiKey(""); }); }}>
                 <label className="block text-xs text-[#94A3B8]" htmlFor="upstash-box-key">API key from the <a href="https://console.upstash.com/box" target="_blank" rel="noreferrer" className="text-[#93C5FD] underline underline-offset-2">Box console</a></label>
                 <input id="upstash-box-key" autoFocus type="password" autoComplete="new-password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} className={cn("h-9 w-full rounded-lg border border-[#334155] bg-[#0B0F17] px-3 text-xs text-white", studioFocus)}/>
                 <div className="flex gap-2">
-                  <StudioButton type="submit" tone="primary" className="flex-1" disabled={!apiKey.trim() || upstash.saving}>{upstash.saving ? "Verifying" : "Save key"}</StudioButton>
+                  <StudioButton type="submit" tone="primary" className="flex-1" disabled={!apiKey.trim() || upstash.saving}>{upstash.saving ? "Checking" : "Save key"}</StudioButton>
                   <StudioButton tone="ghost" onClick={() => { setShowKey(false); setApiKey(""); }}>Cancel</StudioButton>
                 </div>
               </form>}
         </RuntimeRow>
       </ul>
-      {extra}
-      <p className="px-4 py-4 text-[11px] leading-5 text-[#7C8BA1]">Keys are verified on the server and stored encrypted. <a href="/devstudio/connections" target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-[#93C5FD] hover:underline">Setup guides <ArrowUpRight size={11}/></a></p>
+      <h4 className="px-4 pb-2 pt-5 text-xs font-medium text-[#CBD5E1]">On our machine</h4>
+      <ul className="border-y border-[#1E293B] bg-[#111827]/60">
+        <RuntimeRow name="Shared machine" ready={daytona.available} state={daytona.available ? "Ready" : "Unavailable"}
+          detail={minutesLeft === null ? "Nothing to connect." : "Nothing to connect. You have " + formatMinutes(minutesLeft) + " left this month."}>
+          {daytona.loading ? checking
+            : !daytona.available ? <p className="text-xs leading-5 text-[#FCD34D]">{daytona.message}</p>
+            : minutesLeft !== null && minutesLeft < 1 ? <p className="text-xs leading-5 text-[#FCD34D]">This month's time is used. Use your own account above, or the chat.</p>
+            : launch("daytona")}
+        </RuntimeRow>
+      </ul>
+      <p className="px-4 py-4 text-[11px] leading-5 text-[#94A3B8]">Keys are checked on the server and stored encrypted. <a href="/devstudio/connections" target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-[#93C5FD] hover:underline">Setup guides <ArrowUpRight size={11}/></a></p>
     </div>
   );
 }

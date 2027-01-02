@@ -1,22 +1,27 @@
 /* eslint-disable no-control-regex, @typescript-eslint/no-explicit-any */
 import { scanProjectSecurity } from "@/lib/project-security-scan";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeft, Code2, Coins, Database, Eye, FileCode2, FilePlus2, Github, MessageSquareCode, MoreHorizontal, Play, PlugZap, TerminalSquare, Trash2, Upload, X } from "lucide-react";
+import { ArrowLeft, Code2, Database, Eye, FileCode2, FilePlus2, Github, Globe, MessageSquareCode, MoreHorizontal, Play, PlugZap, TerminalSquare, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AgentLauncher, AgentPaneHeader, AgentTerminalSurface } from "@/components/studio/agent-pane";
-import { useOverlay } from "@/components/studio/studio-dialogs";
+import { confirmDialog, useOverlay } from "@/components/studio/studio-dialogs";
 import { EmptyState, ResizeHandle, SaveIndicator, StudioButton, StudioIconButton, StudioTabs } from "@/components/studio/studio-ui";
-import { StudioPlanCheckoutButton } from "@/components/studio-plan-checkout";
+import { StudioBuilderChat } from "@/components/studio/studio-builder-chat";
+import { PlanCards, UsageButton } from "@/components/studio/studio-usage";
+import { studioUsageKey } from "@/hooks/use-studio-usage";
+import { appStorageScript } from "@/lib/app-storage";
+import { FRAMEWORK_OPTIONS, type AgentFramework } from "@/lib/framework-scaffolds";
+import { attachBuilderHost, readBuilder, subscribeBuilder } from "@/lib/studio-builder";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { loadProjectBinaryAssets, flushProjectGitHubSync, isCloudStorableProjectPath, loadProjectFiles, saveProjectFiles } from "@/lib/project-files";
 import { uploadViaDriveChunks } from "@/lib/upload";
-import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles, pushAgentTerminalFiles, refreshAgentTerminal, touchAgentTerminal, stopAgentTerminal } from "@/lib/agent.functions";
+import { deployNodeProjectToDaytona, getProjectPublicEnvironment, startAgentTerminal, syncAgentTerminalFiles, pushAgentTerminalFiles, refreshAgentTerminal, touchAgentTerminal, stopAgentTerminal, recordAgentMachineTime } from "@/lib/agent.functions";
 import { getBrowserRuntime, resetBrowserRuntime, isGeneratedVitePreviewManifest, openIndependentBrowserTerminal, startBrowserPreview, stopBrowserPreview, syncBrowserProject, beginBrowserProjectPublish, watchBrowserProject, getBrowserPreviewDiagnostics, subscribeBrowserPreviewDiagnostics, clearBrowserPreviewDiagnostics, type BrowserPreviewPort } from "@/lib/browser-webcontainer";
-import type { BrowserPreviewDiagnostic } from "@/lib/preview-diagnostics";
+import { normalizeWebContainerPreviewMessage, type BrowserPreviewDiagnostic } from "@/lib/preview-diagnostics";
 import CodeMirror from "@uiw/react-codemirror";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { javascript } from "@codemirror/lang-javascript";
@@ -164,7 +169,9 @@ function buildStaticPreviewDocument(
       console.warn("[DevStudio Preview] Service workers are unavailable in isolated static preview. Run the project server to test service-worker features.", error);
     }
   </script>`;
-  document = injectIntoHead(document, serviceWorkerPreviewGuard);
+  const reportErrors = `<script>(()=>{const send=(message,stack)=>parent.postMessage({type:"experts:preview-error",message:String(message||"Unknown error"),stack:String(stack||"")},"*");
+    addEventListener("error",e=>{if(e.message)send(e.message,e.error&&e.error.stack)});addEventListener("unhandledrejection",e=>send(e.reason&&e.reason.message||e.reason,e.reason&&e.reason.stack));})();</script>`;
+  document = injectIntoHead(document, serviceWorkerPreviewGuard + reportErrors + appStorageScript());
   let embeddedBytes = 0;
   const normalizeAssetPath = (reference: string) => {
     const clean = (reference.split(/[?#]/, 1)[0] ?? "").replace(/\\/g, "/").replace(/^\.\//, "").replace(/^\//, "");
@@ -332,10 +339,12 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   const syncProjectToGitHub = useServerFn(syncAgentProjectGitHub);
   const [showConnectionsCenter, setShowConnectionsCenter] = useState(false);
   const [showPlansModal, setShowPlansModal] = useState(false);
+  // The simple chat is the normal way to build. The terminal agent is for people who want it.
+  const [agentView, setAgentView] = useState<"builder" | "terminal">("builder");
+  const [builderSeed, setBuilderSeed] = useState<{ text: string; id: number } | null>(null);
   const [selectedAgentProvider, setSelectedAgentProvider] = useState<AgentRuntimeProvider>("instabox");
   const [savingConnection, setSavingConnection] = useState<"upstash" | null>(null);
   const [codespaceBusy, setCodespaceBusy] = useState<"sync" | "create" | "stop" | "delete" | null>(null);
-  const [confirmDeleteCodespace, setConfirmDeleteCodespace] = useState(false);
   const instaboxConnectionQuery = useQuery({
     queryKey: ["plugin-center", user?.id],
     enabled: Boolean(user),
@@ -488,7 +497,6 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setCodespaceBusy("delete");
     try {
       await deleteCodespace({ data: { projectId } });
-      setConfirmDeleteCodespace(false);
       await queryClient.invalidateQueries({ queryKey: ["devstudio-github-codespace", projectId] });
       toast.success("GitHub Codespace deleted.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not delete Codespace."); }
@@ -509,6 +517,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setAgentLaunchStage(resume ? "Finding your session" : "Preparing");
     setLaunchAttempt((value) => value + 1);
     setAgentLaunchRequested(true);
+    setAgentView("terminal");
   };
   const launchAgentWithProvider = (provider: AgentRuntimeProvider) => beginAgentLaunch(provider, null);
   const [files, setFiles] = useState<ProjectFiles>({});
@@ -587,6 +596,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     // Automatically submit captured errors to the active Agent session;
     // manual handoff keeps the existing insert-and-review behavior.
     writeToAgent(prompt + (automatic ? "\r" : ""));
+    setAgentView("terminal");
     setMobilePane("chat");
     toast.info(automatic ? "Agent detected a preview error and is investigating it automatically." : "Preview issue inserted into the Agent terminal. Review it and press Enter to submit.");
   }, [terminalConnected]);
@@ -700,6 +710,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     setSaveStatus("loading");
     setHydratedFilesKey("");
     setAgentLaunchRequested(false);
+    setAgentView("builder");
     setTerminalConnected(false);
     setTerminalError(false);
     hydratedRef.current = "";
@@ -1294,6 +1305,56 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     }, 1000);
     return () => window.clearTimeout(timer);
   }, [agentSandboxName, files, filesReady, machineRevision, projectId, runTerminalIo, terminalConnected, user]);
+
+  // Changes from the chat go through the open editor, so typing in progress is never lost.
+  const persistWorkspaceRef = useRef(persistWorkspace);
+  persistWorkspaceRef.current = persistWorkspace;
+  useEffect(() => {
+    if (!filesReady) return;
+    return attachBuilderHost(projectId, {
+      readFiles: () => latestFilesRef.current,
+      writeFiles: async (next) => {
+        latestFilesRef.current = next;
+        setFiles(next);
+        setActivePath((current) => current && current in next ? current : preferredProjectPath(next));
+        setOpenPaths((current) => current.filter((path) => path in next));
+        await persistWorkspaceRef.current(next);
+      },
+    });
+  }, [filesReady, projectId]);
+
+  // Show the result of a finished change. A running preview updates by itself.
+  const builds = useSyncExternalStore(subscribeBuilder, () => readBuilder(projectId).builds, () => 0);
+  const building = useSyncExternalStore(subscribeBuilder, () => { const job = readBuilder(projectId).job; return Boolean(job && job.mode !== "ask"); }, () => false);
+  const shownBuildsRef = useRef({ projectId, builds });
+  useEffect(() => {
+    if (shownBuildsRef.current.projectId !== projectId) shownBuildsRef.current = { projectId, builds };
+    if (!filesReady || shownBuildsRef.current.builds === builds) return;
+    shownBuildsRef.current.builds = builds;
+    setPreviewDiagnostics([]);
+    clearBrowserPreviewDiagnostics(projectId);
+    if (previewUrl || previewHtml || previewBootingRef.current) { setTab("preview"); return; }
+    if (["node", "node.js", "nodejs"].includes(String(projectQuery.data?.project.framework ?? "").toLowerCase())) return;
+    void openPreview();
+  }, [builds, filesReady, openPreview, previewHtml, previewUrl, projectId, projectQuery.data]);
+
+  const reportStaticError = useCallback((message: string, stack: string) => {
+    const diagnostic = normalizeWebContainerPreviewMessage({ type: "PREVIEW_UNCAUGHT_EXCEPTION", message, stack, pathname: "/index.html" }, projectId);
+    if (diagnostic) setPreviewDiagnostics((current) => current.some((item) => item.message === diagnostic.message) ? current : [...current, diagnostic].slice(-40));
+  }, [projectId]);
+
+  // Time on the shared machine is counted while it is connected, and it ends when the month's time is used.
+  useEffect(() => {
+    if (!terminalConnected || !agentSandboxName || agentSandboxName.includes(":")) return;
+    const beat = () => void recordAgentMachineTime({ data: { projectId, sandboxName: agentSandboxName } })
+      .then((result) => {
+        void queryClient.invalidateQueries({ queryKey: studioUsageKey(user?.id) });
+        if (result.ended) toast.warning(result.message, { duration: 20_000 });
+      })
+      .catch((error) => console.warn("[Agent Studio] Could not record machine time:", error));
+    const timer = window.setInterval(beat, 120_000);
+    return () => window.clearInterval(timer);
+  }, [agentSandboxName, projectId, queryClient, terminalConnected, user?.id]);
 
   // Retry transient browser-worker failures without asking the user to reload.
   // The saved project snapshot is already persisted before the runtime boots.
@@ -2427,6 +2488,7 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
   );
 
   const agentPane = mobilePane === "chat";
+  const builderFramework = FRAMEWORK_OPTIONS.find((option) => option.value !== "auto" && option.value === projectQuery.data.project.framework)?.value as AgentFramework | undefined;
   const workbenchTabs = [
     { id: "preview", label: "Preview", icon: <Eye size={13}/> },
     { id: "code", label: "Code", icon: <Code2 size={13}/> },
@@ -2437,13 +2499,17 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
     { label: "Database", icon: <Database size={14}/>, run: () => setWorkspaceModal("db") },
     { label: "GitHub", icon: <Github size={14}/>, run: () => setWorkspaceModal("github") },
   ];
-  const credits = (profile?.ai_credits ?? 0).toLocaleString();
   const failed = terminalError && !terminalConnected;
   const retryAgent = () => beginAgentLaunch(selectedAgentProvider, user ? readAgentSession(window.localStorage, user.id, projectId) : null);
 
   return (
     <main className="devstudio-workspace relative isolate flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#0B0F17] text-[#E2E8F0]" style={{ backgroundImage: "linear-gradient(180deg, rgba(3,7,15,.70), rgba(3,7,15,.88)), var(--et-site-background-image, url('/experts-team-background.svg?v=20261205-1'))", backgroundSize: "cover", backgroundPosition: "center", backgroundRepeat: "no-repeat" }}>
-      {showPlansModal && <div className="fixed inset-0 z-[170] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="studio-plans-title" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowPlansModal(false); }}><section ref={plansRef} className="max-h-[92dvh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-[#26364D] bg-[#0B1220] shadow-2xl"><header className="flex items-center justify-between border-b border-white/10 px-5 py-4"><div><h2 id="studio-plans-title" className="mt-1 text-lg font-semibold text-white">Choose your plan</h2><p className="mt-1 text-xs text-[#94A3B8]">Your balance: {profile?.ai_credits ?? 0} credits</p></div><button type="button" onClick={() => setShowPlansModal(false)} aria-label="Close plans" className="rounded-lg border border-white/10 p-2 text-[#94A3B8] hover:bg-white/5 hover:text-white"><X size={17}/></button></header><div className="grid gap-3 p-4 sm:grid-cols-3"><div className="flex flex-col rounded-xl border border-white/10 bg-[#101827] p-4"><p className="text-xs font-semibold text-[#94A3B8]">FREE</p><p className="mt-3 text-3xl font-bold text-white">$0</p><p className="mt-1 text-[11px] text-[#94A3B8]">Forever · 100 credits</p><p className="mt-3 flex-1 text-xs leading-5 text-[#94A3B8]">Start building at no cost.</p><a href="/devstudio/pricing" className="mt-4 rounded-lg border border-white/15 px-3 py-2 text-center text-xs font-semibold text-white hover:bg-white/5">Plan details</a></div><div className="flex flex-col rounded-xl border border-[#3B82F6]/50 bg-[#122039] p-4"><p className="text-xs font-semibold text-[#93C5FD]">STARTER</p><p className="mt-3 text-3xl font-bold text-white">500 RWF</p><p className="mt-1 text-[11px] text-[#94A3B8]">25,000 credits · 30 days</p><p className="mt-3 flex-1 text-xs leading-5 text-[#94A3B8]">More room for bigger builds.</p><StudioPlanCheckoutButton planCode="starter" className="mt-4 w-full">Choose Starter</StudioPlanCheckoutButton></div><div className="flex flex-col rounded-xl border border-white/10 bg-[#101827] p-4"><p className="text-xs font-semibold text-[#C4B5FD]">PRO</p><p className="mt-3 text-3xl font-bold text-white">1,000 RWF</p><p className="mt-1 text-[11px] text-[#94A3B8]">100,000 credits · 30 days</p><p className="mt-3 flex-1 text-xs leading-5 text-[#94A3B8]">Best for frequent building.</p><StudioPlanCheckoutButton planCode="pro" className="mt-4 w-full">Choose Pro</StudioPlanCheckoutButton></div></div><p className="px-5 pb-4 text-[11px] leading-4 text-[#7C8BA1]">Plans do not auto-renew. Checkout confirms payment before credits are added.</p></section></div>}
+      {showPlansModal && <div className="fixed inset-0 z-[170] flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-4" role="dialog" aria-modal="true" aria-labelledby="studio-plans-title" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowPlansModal(false); }}>
+        <section ref={plansRef} className="max-h-[92dvh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-[#26364D] bg-[#0B1220] shadow-2xl">
+          <header className="flex items-start justify-between gap-3 px-5 pb-1 pt-5"><div><h2 id="studio-plans-title" className="text-lg font-semibold text-white">Plans</h2><p className="mt-1 text-[13px] text-[#94A3B8]">Free is enough for most people. Plans last 30 days and never renew by themselves.</p></div><StudioIconButton label="Close plans" onClick={() => setShowPlansModal(false)}><X size={17}/></StudioIconButton></header>
+          <div className="p-4 sm:p-5"><PlanCards onClose={() => setShowPlansModal(false)}/><a href="/devstudio/pricing" target="_blank" rel="noreferrer" className="mt-4 inline-block text-xs text-[#93C5FD] hover:underline">See everything that is included</a></div>
+        </section>
+      </div>}
       {showConnectionsCenter && <div className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-[2px]" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowConnectionsCenter(false); }}>
         <aside ref={connectionsRef} role="dialog" aria-modal="true" aria-labelledby="devstudio-connections-title" className="absolute inset-y-0 right-0 flex w-full max-w-[min(520px,94vw)] flex-col overflow-hidden border-l border-[#26364D] bg-[#0B0F17] shadow-2xl">
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#1E293B] px-5 py-4"><div><h2 id="devstudio-connections-title" className="text-lg font-semibold text-white">Connections</h2><p className="mt-0.5 text-xs text-[#94A3B8]">Accounts and keys your projects can use.</p></div><button type="button" aria-label="Close connections" onClick={() => setShowConnectionsCenter(false)} className="rounded-lg border border-[#26364D] p-2 text-[#CBD5E1] hover:bg-white/5"><X size={16}/></button></div>
@@ -2457,21 +2523,20 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
           <SaveIndicator status={filesReady ? saveStatus : "loading"} error={saveError} onRetry={() => flushWorkspace()}/>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <StudioButton tone="ghost" className="max-lg:hidden" onClick={() => setShowPlansModal(true)} title="View plans" icon={<Coins size={14} className="text-[#F59E0B]"/>}>{credits} credits</StudioButton>
+          <UsageButton className="px-2 sm:px-3" onSeePlans={() => setShowPlansModal(true)}/>
           {secondaryActions.map((action) => <StudioButton key={action.label} tone="ghost" className="max-lg:hidden" onClick={action.run} title={action.label} aria-label={action.label} icon={action.icon}><span className="max-xl:hidden">{action.label}</span></StudioButton>)}
           <DropdownMenu>
             <DropdownMenuTrigger asChild><StudioIconButton label="More project actions" className="lg:hidden"><MoreHorizontal size={17}/></StudioIconButton></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="z-[120] min-w-48 border-[#26364D] bg-[#0D1322] text-[#E2E8F0]">
               {secondaryActions.map((action) => <DropdownMenuItem key={action.label} onSelect={action.run} className="h-10 gap-2 text-sm focus:bg-white/[0.07] focus:text-white">{action.icon}{action.label}</DropdownMenuItem>)}
-              <DropdownMenuItem onSelect={() => setShowPlansModal(true)} className="h-10 gap-2 text-sm focus:bg-white/[0.07] focus:text-white"><Coins size={14} className="text-[#F59E0B]"/>{credits} credits</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <StudioButton onClick={() => { setMobilePane("workbench"); void openPreview(); }} disabled={busy || previewBooting || !filesReady} aria-label="Run preview" icon={<Play size={13} className="text-[#34D399]"/>}><span className="max-sm:hidden">{previewBooting ? "Starting" : "Run"}</span></StudioButton>
-          <StudioButton tone="primary" onClick={() => setWorkspaceModal("deploy")} aria-label="Deploy" icon={<Upload size={13}/>}><span className="max-sm:hidden">Deploy</span></StudioButton>
+          <StudioButton onClick={() => { setMobilePane("workbench"); void openPreview(); }} disabled={busy || previewBooting || !filesReady} aria-label="Show my app" icon={<Play size={13} className="text-[#34D399]"/>}><span className="max-sm:hidden">{previewBooting ? "Starting" : "Preview"}</span></StudioButton>
+          <StudioButton tone="primary" onClick={() => setWorkspaceModal("deploy")} aria-label="Publish" icon={<Globe size={13}/>}><span className="max-sm:hidden">Publish</span></StudioButton>
         </div>
       </header>
       <div className="shrink-0 border-b border-[#1E293B] bg-[#111827] p-1.5 lg:hidden">
-        <StudioTabs label="Workspace view" active={agentPane ? "agent" : tab} tabs={[{ id: "agent", label: "Agent", icon: <MessageSquareCode size={13} className="max-[400px]:hidden"/> }, ...workbenchTabs]}
+        <StudioTabs label="Workspace view" active={agentPane ? "agent" : tab} tabs={[{ id: "agent", label: "Chat", icon: <MessageSquareCode size={13} className="max-[400px]:hidden"/> }, ...workbenchTabs]}
           onSelect={(id) => { if (id === "agent") { setMobilePane("chat"); return; } setMobilePane("workbench"); void openWorkbenchTab(id); }}
           className="[&>button]:h-9 [&>button]:px-1.5"/>
       </div>
@@ -2504,25 +2569,38 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             }
           }
           setSaveStatus("saved");
-        }} onPublish={() => void publishProject()} publishing={publishing} publishedUrl={publishedUrl} onFocusChat={() => { setMobilePane("chat"); chatTerminalHost.current?.scrollIntoView({ block: "nearest" }); }} modal={workspaceModal} onModalChange={setWorkspaceModal}/>
+        }} onPublish={() => void publishProject()} publishing={publishing} publishedUrl={publishedUrl} onFocusChat={() => { setMobilePane("chat"); setAgentView("builder"); chatTerminalHost.current?.scrollIntoView({ block: "nearest" }); }} modal={workspaceModal} onModalChange={setWorkspaceModal}/>
         <aside ref={chatTerminalPanel} aria-label="Expert Agent" style={{ width: chatPanelWidth }} className={`${agentPane ? "flex" : "hidden"} min-w-0 max-w-[45vw] shrink-0 flex-col bg-[#0B0F17] max-lg:!w-auto max-lg:!max-w-none max-lg:flex-1 lg:min-w-[300px] lg:flex`}>
-          <AgentPaneHeader provider={selectedAgentProvider} launched={agentLaunchRequested} connected={terminalConnected} failed={failed} detached={terminalDetached}
-            syncing={syncingFiles} stopping={stoppingAgent} canSync={Boolean(agentSandboxName)} onSync={() => void syncTerminalFiles()} onStop={() => void stopAgentRuntime()}/>
-          {agentLaunchRequested
-            ? <AgentTerminalSurface hostRef={chatTerminalHost} connected={terminalConnected} failed={failed} detached={terminalDetached} reconnecting={connectedAttempt === launchAttempt}
-                progress={agentLaunchProgress} stage={agentLaunchStage} seconds={terminalStartupSeconds}
-                onRetry={retryAgent} onTakeOver={() => reattachTerminalRef.current?.()} onStop={() => void stopAgentRuntime()}/>
-            : <AgentLauncher filesReady={filesReady} onLaunch={launchAgentWithProvider}
-                instabox={{ connected: instaboxConnected, loading: instaboxConnectionQuery.isLoading, onConnect: () => void connectInstaBox() }}
-                daytona={{ available: daytonaConnected, loading: providerConnectionsQuery.isLoading, message: providerConnectionsQuery.isError ? "Could not check this runtime. Reload the page to try again." : providerConnectionsQuery.data?.daytonaError || "Not available right now. The site administrator has to set it up." }}
-                upstash={{ connected: upstashConnected, loading: providerConnectionsQuery.isLoading, saving: savingConnection === "upstash", onSave: saveUpstashConnection, onDisconnect: () => void disconnectProviderConnection("upstash") }}
-                extra={<>
-                <div className="hidden">
-                  <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-[#E2E8F0]">GitHub Codespaces</p><span className={githubConnection ? "rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-300" : "rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-[#94A3B8]"}>{githubConnection ? "GitHub connected" : "Connect GitHub"}</span></div>
-                  <p className="mt-1 min-h-[36px] text-[11px] leading-4 text-[#94A3B8]">Uses your GitHub Codespaces allowance and billing as the execution host. Your Expert Agent fork runs headlessly; its API port stays private, while the terminal bridge is origin-locked and token-authenticated. The CLI opens in this existing DevStudio terminal, not a VS Code web editor or separate chat GUI. Project changes sync through the linked GitHub branch.</p>
-                  {codespaceInfoQuery.data?.codespace && !githubConnection ? <div className="mt-3 space-y-2"><p className="text-[11px] leading-4 text-amber-200">GitHub is disconnected. Reconnect to manage this Codespace and use the headless Expert Agent runtime.</p><button type="button" onClick={() => void connectGitHub()} className="w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1]">Reconnect GitHub</button></div> : !githubConnection ? <button type="button" onClick={() => void connectGitHub()} className="mt-3 w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1] hover:border-[#3B82F6]/50">Connect GitHub</button> : !codespaceInfoQuery.data?.repository ? <div className="mt-3 space-y-2"><button type="button" onClick={() => setWorkspaceModal("github")} className="w-full rounded-lg border border-[#334155] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1]">Link project repository</button><button type="button" onClick={() => void connectGitHub()} className="w-full text-[11px] text-[#94A3B8] underline">Reauthorize GitHub with Codespaces access</button></div> : <div className="mt-3 space-y-2"><div className="flex items-center justify-between gap-2"><span className="truncate text-[11px] text-[#94A3B8]">{codespaceInfoQuery.data.codespace?.repo_full_name || codespaceInfoQuery.data.repository.fullName} · {codespaceInfoQuery.data.codespace?.branch_name || codespaceInfoQuery.data.repository.branch}</span><button type="button" onClick={() => setWorkspaceModal("github")} className="shrink-0 text-[11px] text-[#94A3B8] underline">Change</button></div>{codespaceInfoQuery.data.codespace ? <><div className="flex items-center justify-between gap-2"><span className="text-[11px] text-[#94A3B8]">State: {codespaceInfoQuery.data.codespace.state}</span><span className="text-[11px] text-[#7C8BA1]">{codespaceInfoQuery.data.codespace.machine_type || "Default machine"}</span></div><div className="flex gap-2">{codespaceInfoQuery.data.codespace.runtime_version >= 3 && codespaceInfoQuery.data.codespace.runtime_bootstrap_ready && codespaceInfoQuery.data.codespace.state === "Available" ? <><button type="button" onClick={() => launchAgentWithProvider("codespaces")} className="flex-1 rounded-lg bg-[#3B82F6] px-2 py-2 text-center text-[11px] font-semibold text-white">Open CLI terminal</button><button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void resumeGitHubCodespace()} className="rounded-lg border border-white/10 px-2 py-2 text-[11px] text-[#CBD5E1] disabled:opacity-50">{codespaceBusy === "create" ? "Resuming…" : "Resume"}</button></> : codespaceInfoQuery.data.codespace.runtime_version >= 2 ? <button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void resumeGitHubCodespace()} className="flex-1 rounded-lg border border-white/10 px-2 py-2 text-center text-[11px] font-semibold text-[#CBD5E1] disabled:opacity-50">{codespaceBusy === "create" ? "Starting runtime…" : codespaceInfoQuery.data.codespace.runtime_version === 2 && codespaceInfoQuery.data.codespace.state === "Available" ? "Restart to finish setup" : "Resume headless runtime"}</button> : <button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void launchGitHubCodespace()} className="flex-1 rounded-lg bg-[#3B82F6] px-2 py-2 text-center text-[11px] font-semibold text-white disabled:opacity-50">{codespaceBusy === "sync" ? "Preparing upgrade…" : codespaceBusy === "create" ? "Upgrading…" : "Upgrade to headless Expert Agent"}</button>}<button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void stopGitHubCodespaceSession()} className="rounded-lg border border-white/10 px-2 py-2 text-[11px] text-[#CBD5E1] disabled:opacity-50">{codespaceBusy === "stop" ? "Stopping…" : "Stop"}</button></div>{codespaceInfoQuery.data.codespace.runtime_version < 2 && <p className="text-[11px] leading-4 text-amber-200">This Codespace uses the older runtime. Upgrade creates the headless Expert Agent server and terminal bridge on a new branch, preserving the previous workspace for recovery.</p>}{!confirmDeleteCodespace ? <button type="button" disabled={Boolean(codespaceBusy)} onClick={() => setConfirmDeleteCodespace(true)} className="w-full text-[11px] text-[#94A3B8] underline disabled:opacity-50">Delete Codespace</button> : <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-2"><p className="text-[11px] leading-4 text-[#CBD5E1]">Delete this cloud workspace? Uncommitted changes will be lost. Its GitHub branch will remain.</p><div className="mt-2 flex gap-2"><button type="button" onClick={() => setConfirmDeleteCodespace(false)} className="flex-1 rounded-md border border-white/10 px-2 py-1.5 text-[11px] text-[#94A3B8]">Cancel</button><button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void deleteGitHubCodespaceSession()} className="flex-1 rounded-md bg-red-500/80 px-2 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50">{codespaceBusy === "delete" ? "Deleting…" : "Confirm delete"}</button></div></div>}</> : <button type="button" disabled={Boolean(codespaceBusy)} onClick={() => void launchGitHubCodespace()} className="w-full rounded-lg bg-[#3B82F6] px-3 py-2 text-[11px] font-semibold text-white disabled:opacity-50">{codespaceBusy === "sync" ? "Preparing project…" : codespaceBusy === "create" ? "Starting Expert Agent…"  : "Start Expert Agent in DevStudio"}</button>}<button type="button" onClick={() => void connectGitHub()} className="w-full text-[11px] text-[#94A3B8] underline">Refresh GitHub permissions</button></div>}
-                </div>
-                </>}/>}
+          <div className="flex h-11 shrink-0 items-center border-b border-[#1E293B] bg-[#111827] px-2">
+            <StudioTabs label="How to build" active={agentView} onSelect={setAgentView} tabs={[{ id: "builder", label: "Chat", icon: <MessageSquareCode size={13}/> }, { id: "terminal", label: "Advanced agent", icon: <TerminalSquare size={13}/> }]}/>
+          </div>
+          <div className={agentView === "builder" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+            <StudioBuilderChat projectId={projectId} ownerId={workspaceOwnerId} framework={builderFramework} filesReady={filesReady} hasFiles={paths.length > 0} diagnostics={previewDiagnostics}
+              previewRunning={Boolean(previewUrl || previewHtml)} published={Boolean(publishedUrl)} seed={builderSeed}
+              onShowPreview={() => { setMobilePane("workbench"); if (previewUrl || previewHtml) setTab("preview"); else void openPreview(); }}
+              onPublish={() => setWorkspaceModal("deploy")} onSeePlans={() => setShowPlansModal(true)}/>
+          </div>
+          <div className={agentView === "terminal" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+            {agentLaunchRequested && <AgentPaneHeader provider={selectedAgentProvider} launched={agentLaunchRequested} connected={terminalConnected} failed={failed} detached={terminalDetached}
+              syncing={syncingFiles} stopping={stoppingAgent} canSync={Boolean(agentSandboxName)} onSync={() => void syncTerminalFiles()} onStop={() => void stopAgentRuntime()}/>}
+            {agentLaunchRequested
+              ? <AgentTerminalSurface hostRef={chatTerminalHost} connected={terminalConnected} failed={failed} detached={terminalDetached} reconnecting={connectedAttempt === launchAttempt}
+                  progress={agentLaunchProgress} stage={agentLaunchStage} seconds={terminalStartupSeconds}
+                  onRetry={retryAgent} onTakeOver={() => reattachTerminalRef.current?.()} onStop={() => void stopAgentRuntime()}/>
+              : <AgentLauncher filesReady={filesReady} onLaunch={launchAgentWithProvider} onUseChat={() => setAgentView("builder")}
+                  codespaces={{
+                    connected: Boolean(githubConnection), loading: codespaceInfoQuery.isLoading || instaboxConnectionQuery.isLoading,
+                    repositoryReady: Boolean(codespaceInfoQuery.data?.repository), state: codespaceInfoQuery.data?.codespace?.state ?? null,
+                    ready: Boolean(codespaceInfoQuery.data?.codespace && codespaceInfoQuery.data.codespace.runtime_version >= 3 && codespaceInfoQuery.data.codespace.runtime_bootstrap_ready && codespaceInfoQuery.data.codespace.state === "Available"),
+                    busy: codespaceBusy, onConnect: () => void connectGitHub(), onLinkRepository: () => setWorkspaceModal("github"),
+                    onStart: () => void (codespaceInfoQuery.data?.codespace && codespaceInfoQuery.data.codespace.runtime_version >= 2 ? resumeGitHubCodespace() : launchGitHubCodespace()),
+                    onStop: () => void stopGitHubCodespaceSession(),
+                    onDelete: () => void confirmDialog({ title: "Delete this GitHub machine?", description: "Work on it that was not saved is lost. Your project and its GitHub branch stay.", action: "Delete machine", danger: true }).then((yes) => { if (yes) void deleteGitHubCodespaceSession(); }),
+                  }}
+                  instabox={{ connected: instaboxConnected, loading: instaboxConnectionQuery.isLoading, onConnect: () => void connectInstaBox() }}
+                  daytona={{ available: daytonaConnected, loading: providerConnectionsQuery.isLoading, message: providerConnectionsQuery.isError ? "Could not check this machine. Reload the page to try again." : providerConnectionsQuery.data?.daytonaError || "Not available right now. The site administrator has to set it up." }}
+                  upstash={{ connected: upstashConnected, loading: providerConnectionsQuery.isLoading, saving: savingConnection === "upstash", onSave: saveUpstashConnection, onDisconnect: () => void disconnectProviderConnection("upstash") }}/>}
+          </div>
         </aside>
         <ResizeHandle label="Resize the agent panel" className="max-lg:hidden" value={chatPanelWidth} min={300} max={typeof window === "undefined" ? 600 : Math.max(300, Math.floor(window.innerWidth * 0.45))}
           onChange={setChatPanelWidth} onActive={(active) => { resizingRef.current = active; setIsResizingPanels(active); }}
@@ -2547,7 +2625,9 @@ export function AgentStudioWorkspace({ projectId }: { projectId: string }) {
             canRun={filesReady}
             visualEdit={previewVisualEdit}
             onToggleVisualEdit={setPreviewVisualEdit}
-            onElementSelected={(details) => { toast.info("Element selected in preview: " + details.slice(0, 180) + ". Ask Expert Agent to make the change."); }}
+            onElementSelected={(details) => { setBuilderSeed({ text: "Change this part of the page: " + details.replace(/\s+/g, " ").slice(0, 220) + "\n", id: Date.now() }); setAgentView("builder"); setMobilePane("chat"); }}
+            onStaticError={reportStaticError}
+            building={building}
             onStart={() => void openPreview()}
             onSelectPort={(port) => {
               const selected = previewPorts.find((item) => item.port === port);
