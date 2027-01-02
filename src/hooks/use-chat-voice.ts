@@ -5,7 +5,9 @@ import { confirmDialog } from "@/components/studio/studio-dialogs";
 import { toSpeakableText } from "@/lib/chat-format";
 
 type SpeechRecognitionAlternativeLike = { transcript: string };
-type SpeechRecognitionResultLike = ArrayLike<SpeechRecognitionAlternativeLike> & { isFinal: boolean };
+type SpeechRecognitionResultLike = ArrayLike<SpeechRecognitionAlternativeLike> & {
+  isFinal: boolean;
+};
 type SpeechRecognitionResultEventLike = {
   resultIndex: number;
   results: ArrayLike<SpeechRecognitionResultLike>;
@@ -23,12 +25,28 @@ type BrowserSpeechRecognition = {
   stop: () => void;
 };
 type BrowserSpeechRecognitionConstructor = (new () => BrowserSpeechRecognition) & {
-  available?: (options: { langs: string[]; processLocally: true; quality?: "dictation" }) => Promise<string>;
-  install?: (options: { langs: string[]; processLocally: true; quality?: "dictation" }) => Promise<boolean>;
+  available?: (options: {
+    langs: string[];
+    processLocally: true;
+    quality?: "dictation";
+  }) => Promise<string>;
+  install?: (options: {
+    langs: string[];
+    processLocally: true;
+    quality?: "dictation";
+  }) => Promise<boolean>;
 };
 
 /** Voice typing, spoken conversation and read-aloud for the chat page. */
-export function useChatVoice({ getInput, setInput, onSend }: { getInput: () => string; setInput: (value: string) => void; onSend: (prompt: string) => void }) {
+export function useChatVoice({
+  getInput,
+  setInput,
+  onSend,
+}: {
+  getInput: () => string;
+  setInput: (value: string) => void;
+  onSend: (prompt: string) => void;
+}) {
   const [isListening, setIsListening] = useState(false);
   const [isVoiceMode, setIsVoiceMode] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -49,14 +67,17 @@ export function useChatVoice({ getInput, setInput, onSend }: { getInput: () => s
   const voiceCaptureSuppressedRef = useRef(false);
   const voiceGeneratingRef = useRef(false);
 
-  useEffect(() => () => {
-    voiceModeRef.current = false;
-    speakTokenRef.current = null;
-    recognitionRef.current?.stop();
-    if (voicePauseTimerRef.current !== null) window.clearTimeout(voicePauseTimerRef.current);
-    voiceSpeechQueueRef.current = [];
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-  }, []);
+  useEffect(
+    () => () => {
+      voiceModeRef.current = false;
+      speakTokenRef.current = null;
+      recognitionRef.current?.stop();
+      if (voicePauseTimerRef.current !== null) window.clearTimeout(voicePauseTimerRef.current);
+      voiceSpeechQueueRef.current = [];
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    },
+    [],
+  );
 
   function getExpertAiVoice() {
     const voices = window.speechSynthesis.getVoices();
@@ -74,7 +95,8 @@ export function useChatVoice({ getInput, setInput, onSend }: { getInput: () => s
   }
 
   function drainVoiceSpeechQueue() {
-    if (!voiceModeRef.current || voiceSpeechActiveRef.current || !("speechSynthesis" in window)) return;
+    if (!voiceModeRef.current || voiceSpeechActiveRef.current || !("speechSynthesis" in window))
+      return;
     const next = voiceSpeechQueueRef.current.shift();
     if (!next) {
       if (voiceStreamFinishedRef.current) {
@@ -82,9 +104,13 @@ export function useChatVoice({ getInput, setInput, onSend }: { getInput: () => s
         // Give the output device and speech engine time to go silent before
         // reopening recognition, preventing the final syllables feeding back.
         window.setTimeout(() => {
-          if (voiceModeRef.current && !window.speechSynthesis.speaking &&
-            !voiceSpeechActiveRef.current && voiceSpeechQueueRef.current.length === 0 &&
-            !voiceGeneratingRef.current) {
+          if (
+            voiceModeRef.current &&
+            !window.speechSynthesis.speaking &&
+            !voiceSpeechActiveRef.current &&
+            voiceSpeechQueueRef.current.length === 0 &&
+            !voiceGeneratingRef.current
+          ) {
             voiceTranscriptRef.current = "";
             voiceCaptureSuppressedRef.current = false;
             beginVoiceCapture();
@@ -122,7 +148,9 @@ export function useChatVoice({ getInput, setInput, onSend }: { getInput: () => s
       voiceSpeechActiveRef.current = false;
       setIsSpeaking(false);
       if (event.error !== "canceled" && event.error !== "interrupted") {
-        stopVoiceConversation("The Expert Intelligence voice playback was interrupted. You can restart voice chat.");
+        stopVoiceConversation(
+          "The Expert Intelligence voice playback was interrupted. You can restart voice chat.",
+        );
       }
     };
     window.speechSynthesis.resume();
@@ -192,12 +220,18 @@ export function useChatVoice({ getInput, setInput, onSend }: { getInput: () => s
   ): Promise<boolean> {
     if (!SpeechRecognitionApi.available || !SpeechRecognitionApi.install) return false;
     const language = navigator.language || "en-US";
-    const options = { langs: [language], processLocally: true as const, quality: "dictation" as const };
+    const options = {
+      langs: [language],
+      processLocally: true as const,
+      quality: "dictation" as const,
+    };
     try {
       const availability = await SpeechRecognitionApi.available(options);
       if (availability === "available") return true;
       if (availability === "downloadable" || availability === "downloading") {
-        toast.message("Preparing private, on-device speech recognition. The language pack downloads once.");
+        toast.message(
+          "Preparing private, on-device speech recognition. The language pack downloads once.",
+        );
         const installed = await SpeechRecognitionApi.install(options);
         if (installed) return true;
       }
@@ -208,17 +242,28 @@ export function useChatVoice({ getInput, setInput, onSend }: { getInput: () => s
   }
 
   /** Private on-device recognition first; the browser's own service only after the person agrees. */
-  async function chooseRecognition(SpeechRecognitionApi: BrowserSpeechRecognitionConstructor): Promise<"device" | "browser" | null> {
+  async function chooseRecognition(
+    SpeechRecognitionApi: BrowserSpeechRecognitionConstructor,
+  ): Promise<"device" | "browser" | null> {
     if (await prepareOnDeviceSpeechRecognition(SpeechRecognitionApi)) return "device";
     const consentKey = "experts-team:browser-speech-allowed";
-    try { if (window.localStorage.getItem(consentKey) === "1") return "browser"; } catch { /* Ask again below. */ }
+    try {
+      if (window.localStorage.getItem(consentKey) === "1") return "browser";
+    } catch {
+      /* Ask again below. */
+    }
     const allowed = await confirmDialog({
       title: "Use your browser's speech service?",
-      description: "This device cannot turn speech into text by itself. Your browser can, but it may send the sound to its maker's servers.",
+      description:
+        "This device cannot turn speech into text by itself. Your browser can, but it may send the sound to its maker's servers.",
       action: "Use it",
     });
     if (!allowed) return null;
-    try { window.localStorage.setItem(consentKey, "1"); } catch { /* Allowed for this turn only. */ }
+    try {
+      window.localStorage.setItem(consentKey, "1");
+    } catch {
+      /* Allowed for this turn only. */
+    }
     return "browser";
   }
 
@@ -245,14 +290,22 @@ export function useChatVoice({ getInput, setInput, onSend }: { getInput: () => s
 
   async function beginVoiceCapture() {
     // Never reopen the microphone while Expert Intelligence audio is playing or queued.
-    if (!voiceModeRef.current || recognitionRef.current || voiceGeneratingRef.current ||
-      voiceCaptureSuppressedRef.current || voiceSpeechActiveRef.current ||
+    if (
+      !voiceModeRef.current ||
+      recognitionRef.current ||
+      voiceGeneratingRef.current ||
+      voiceCaptureSuppressedRef.current ||
+      voiceSpeechActiveRef.current ||
       voiceSpeechQueueRef.current.length > 0 ||
-      ("speechSynthesis" in window && window.speechSynthesis.speaking)) return;
+      ("speechSynthesis" in window && window.speechSynthesis.speaking)
+    )
+      return;
     const SpeechRecognitionApi = getSpeechRecognitionConstructor();
     if (!SpeechRecognitionApi) {
       stopVoiceConversation();
-      toast.error("This browser does not support speech recognition. Text chat is still available.");
+      toast.error(
+        "This browser does not support speech recognition. Text chat is still available.",
+      );
       return;
     }
     if (voiceLocalPreparingRef.current) return;
@@ -272,7 +325,11 @@ export function useChatVoice({ getInput, setInput, onSend }: { getInput: () => s
     recognition.onstart = () => setIsListening(true);
     recognition.onresult = (event) => {
       // Ignore acoustic echo if the browser delivers a late mic event during TTS.
-      if (voiceSpeechActiveRef.current || ("speechSynthesis" in window && window.speechSynthesis.speaking)) return;
+      if (
+        voiceSpeechActiveRef.current ||
+        ("speechSynthesis" in window && window.speechSynthesis.speaking)
+      )
+        return;
       let finalTranscript = "";
       let interimTranscript = "";
       for (let index = event.resultIndex; index < event.results.length; index += 1) {
@@ -298,11 +355,17 @@ export function useChatVoice({ getInput, setInput, onSend }: { getInput: () => s
     };
     recognition.onerror = (event) => {
       setIsListening(false);
-      if (event.error === "not-allowed" || event.error === "service-not-allowed" || event.error === "audio-capture") {
+      if (
+        event.error === "not-allowed" ||
+        event.error === "service-not-allowed" ||
+        event.error === "audio-capture"
+      ) {
         stopVoiceConversation();
-        toast.error(event.error === "audio-capture"
-          ? "No microphone was detected. Connect or enable a microphone and try again."
-          : "Microphone access was blocked. Allow microphone access for this site in your browser settings.");
+        toast.error(
+          event.error === "audio-capture"
+            ? "No microphone was detected. Connect or enable a microphone and try again."
+            : "Microphone access was blocked. Allow microphone access for this site in your browser settings.",
+        );
       } else if (event.error !== "no-speech" && event.error !== "aborted") {
         toast.error("Voice recognition error: " + event.error);
       }
@@ -314,10 +377,14 @@ export function useChatVoice({ getInput, setInput, onSend }: { getInput: () => s
         voicePauseTimerRef.current = null;
       }
       setIsListening(false);
-      if (!voiceModeRef.current || voiceCaptureSuppressedRef.current || voiceGeneratingRef.current) return;
+      if (!voiceModeRef.current || voiceCaptureSuppressedRef.current || voiceGeneratingRef.current)
+        return;
       // Speech recognition can end as playback starts. Discard anything captured
       // during playback instead of sending Expert Intelligence's own spoken words back to it.
-      if (voiceSpeechActiveRef.current || ("speechSynthesis" in window && window.speechSynthesis.speaking)) {
+      if (
+        voiceSpeechActiveRef.current ||
+        ("speechSynthesis" in window && window.speechSynthesis.speaking)
+      ) {
         voiceTranscriptRef.current = "";
         return;
       }
@@ -328,7 +395,12 @@ export function useChatVoice({ getInput, setInput, onSend }: { getInput: () => s
         sendRef.current(transcript);
       } else {
         window.setTimeout(() => {
-          if (voiceModeRef.current && !voiceCaptureSuppressedRef.current && !voiceGeneratingRef.current) beginVoiceCapture();
+          if (
+            voiceModeRef.current &&
+            !voiceCaptureSuppressedRef.current &&
+            !voiceGeneratingRef.current
+          )
+            beginVoiceCapture();
         }, 500);
       }
     };
@@ -354,7 +426,9 @@ export function useChatVoice({ getInput, setInput, onSend }: { getInput: () => s
       return;
     }
     if (!getSpeechRecognitionConstructor()) {
-      toast.error("This browser does not support speech recognition. Text chat is still available.");
+      toast.error(
+        "This browser does not support speech recognition. Text chat is still available.",
+      );
       return;
     }
     voiceTranscriptRef.current = "";
@@ -362,7 +436,6 @@ export function useChatVoice({ getInput, setInput, onSend }: { getInput: () => s
     voiceModeRef.current = true;
     setIsVoiceMode(true);
     beginVoiceCapture();
-    
   }
 
   async function startVoiceInput() {
@@ -375,7 +448,9 @@ export function useChatVoice({ getInput, setInput, onSend }: { getInput: () => s
     }
     const SpeechRecognitionApi = getSpeechRecognitionConstructor();
     if (!SpeechRecognitionApi) {
-      toast.error("This browser does not support speech recognition. Text input is still available.");
+      toast.error(
+        "This browser does not support speech recognition. Text input is still available.",
+      );
       return;
     }
     if (voiceLocalPreparingRef.current) return;
@@ -410,11 +485,13 @@ export function useChatVoice({ getInput, setInput, onSend }: { getInput: () => s
       setIsListening(false);
       if (recognitionRef.current === recognition) recognitionRef.current = null;
       if (event.error !== "no-speech" && event.error !== "aborted") {
-        toast.error(event.error === "not-allowed" || event.error === "service-not-allowed"
-          ? "Microphone access was blocked. Allow microphone access for this site in browser settings."
-          : event.error === "audio-capture"
-            ? "No microphone was detected. Connect or enable a microphone and try again."
-            : "Voice typing error: " + event.error);
+        toast.error(
+          event.error === "not-allowed" || event.error === "service-not-allowed"
+            ? "Microphone access was blocked. Allow microphone access for this site in browser settings."
+            : event.error === "audio-capture"
+              ? "No microphone was detected. Connect or enable a microphone and try again."
+              : "Voice typing error: " + event.error,
+        );
       }
     };
     recognition.onend = () => {
@@ -436,7 +513,10 @@ export function useChatVoice({ getInput, setInput, onSend }: { getInput: () => s
       toast.error("Read aloud is not supported in this browser.");
       return;
     }
-    if (voiceModeRef.current) { toast.message("Stop the voice conversation first."); return; }
+    if (voiceModeRef.current) {
+      toast.message("Stop the voice conversation first.");
+      return;
+    }
     const reading = speakTokenRef.current;
     speakTokenRef.current = null;
     window.speechSynthesis.cancel();
@@ -453,15 +533,23 @@ export function useChatVoice({ getInput, setInput, onSend }: { getInput: () => s
     const next = () => {
       if (speakTokenRef.current !== token) return;
       const piece = pieces.shift();
-      if (!piece) { speakTokenRef.current = null; setSpeakingId(null); return; }
+      if (!piece) {
+        speakTokenRef.current = null;
+        setSpeakingId(null);
+        return;
+      }
       const utterance = new SpeechSynthesisUtterance(piece);
-      if (voice) { utterance.voice = voice; utterance.lang = voice.lang; }
+      if (voice) {
+        utterance.voice = voice;
+        utterance.lang = voice.lang;
+      }
       utterance.onend = next;
       utterance.onerror = (event) => {
         if (speakTokenRef.current !== token) return;
         speakTokenRef.current = null;
         setSpeakingId(null);
-        if (event.error !== "canceled" && event.error !== "interrupted") toast.error("Could not play this answer aloud.");
+        if (event.error !== "canceled" && event.error !== "interrupted")
+          toast.error("Could not play this answer aloud.");
       };
       window.speechSynthesis.speak(utterance);
     };
@@ -478,14 +566,22 @@ export function useChatVoice({ getInput, setInput, onSend }: { getInput: () => s
   }
 
   return {
-    isListening, isVoiceMode, isSpeaking, speakingId, toggleVoiceMode, startVoiceInput, speak,
+    isListening,
+    isVoiceMode,
+    isSpeaking,
+    speakingId,
+    toggleVoiceMode,
+    startVoiceInput,
+    speak,
     onAnswerStart() {
       voiceGeneratingRef.current = true;
       if (!voiceModeRef.current) return;
       resetSpeech();
       voiceStreamFinishedRef.current = false;
     },
-    onAnswerText(text: string) { if (voiceModeRef.current) enqueueVoiceStreamText(text); },
+    onAnswerText(text: string) {
+      if (voiceModeRef.current) enqueueVoiceStreamText(text);
+    },
     onAnswerEnd() {
       voiceGeneratingRef.current = false;
       finishVoiceStream();
@@ -496,7 +592,9 @@ export function useChatVoice({ getInput, setInput, onSend }: { getInput: () => s
       resetSpeech();
       voiceStreamFinishedRef.current = true;
       voiceCaptureSuppressedRef.current = false;
-      window.setTimeout(() => { if (voiceModeRef.current) void beginVoiceCapture(); }, 900);
+      window.setTimeout(() => {
+        if (voiceModeRef.current) void beginVoiceCapture();
+      }, 900);
     },
   };
 }
